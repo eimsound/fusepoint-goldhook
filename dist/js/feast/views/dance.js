@@ -72,7 +72,7 @@ export default class DanceView{
     if(!a.beat)return
     const beat=(now-a.beat.at)*a.beat.bpm/60,pulse=Math.pow(1-(beat-Math.floor(beat)),2.2),dark=a.step==='dark'&&s.phase==='play',step=s.phase==='tally'?'cheer':a.step
     const changed=step!==this.step;this.step=step;if(changed)this.enter(step)
-    this.age=now-(a.from||0)
+    this.age=now-(a.from||0);this.reach=Math.max(2,...Object.values(a.d||{}).map(d=>Math.abs(d[0])))
     this.lights(dt,t,beat,pulse,dark,step,s,self)
     this.people(s,me,dt,t,beat,dark,step)
     this.floor(s,a,mine,now,beat,dt,me)
@@ -202,7 +202,7 @@ export default class DanceView{
     if(a==='load')return portrait?{eye:V(4.4,5.2,6.4),look:V(7.1,2,-2.6),fov:52}:{eye:V(4.2,4.7,4.6),look:V(6.8,1.9,-2.6),fov:44}
     if(a==='fly'&&k<.86){const up=clamp(k*2.2,0,1);return {eye:V(p.x*.2-1.5+(portrait?1:0),2.2+up*3.2,12.5),look:V(this.fly?.x??5,(this.fly?.y??3)*.93+.4,this.fly?.z??-2),fov:portrait?58:46}}
     // Fit the full width of the stage on tall screens and the full depth on wide ones.
-    const fov=portrait?46:38,tan=Math.tan(fov*Math.PI/360),half=portrait?5.4:7.6,need=Math.max(half/(tan*aspect),portrait?0:14.8),tilt=portrait?.5:.42
+    const fov=portrait?46:38,tan=Math.tan(fov*Math.PI/360),small=a==='dance'||a==='ready'||a==='lit',half=portrait?small?Math.min(5.4,this.reach+1.9):5.4:7.6,need=Math.max(portrait?half/(tan*aspect):small?0:half/(tan*aspect),portrait?0:small?Math.min(14.8,10.6+this.reach):14.8),tilt=portrait?.5:.42
     const look=portrait?V(p.x*.12,1.1,-.6):V(p.x*.05,1.05,-1.25),eye=V(sway+look.x,look.y+Math.sin(tilt)*need,look.z+Math.cos(tilt)*need)
     return {eye,look,fov}
   }
