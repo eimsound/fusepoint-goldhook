@@ -1,10 +1,31 @@
 // Shaders used only by the dinner table: cloth, soup, fire, steam and floor marks.
 import * as THREE from '../../../../vendor/three.js'
 import {NOISE} from '../../../kit/materials.js'
+import {SEE_FROM} from '../../acts/dumpling.js'
 
 const BUMP=`{ vec3 px=dFdx(vViewPosition),py=dFdy(vViewPosition);float hx=dFdx(gH),hy=dFdy(gH);
   vec3 r1=cross(py,normal),r2=cross(normal,px);float det=dot(px,r1);
   normal=normalize(abs(det)*normal-sign(det)*(hx*r1+hy*r2)*BUMPK);}`
+// Thins out whatever stands between the lens and the player. `hero` holds the
+// player's chest and, in w, how much of this is wanted. `at` is in view space.
+export const THIN=`uniform vec4 hero;
+float clearing(vec3 at,vec2 wide){vec3 h=(viewMatrix*vec4(hero.xyz,1.)).xyz;float far=length(h),k=dot(at,h)/far;
+  return mix(1.,smoothstep(wide.x,wide.y,length(at-h*(k/far))),smoothstep(.1,.45,far-k)*hero.w);}`
+export const SCREEN='fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584))))'
+// Kit materials are shared by all acts, so those are copied. `own` changes a private one in place.
+export function seeThrough(base,hero,own){
+  const m=own?base:base.clone(),build=base.onBeforeCompile,key=base.customProgramCacheKey
+  if(!own)m.userData.shared=false
+  m.onBeforeCompile=(sh,r)=>{
+    build.call(base,sh,r);sh.uniforms.hero=hero
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vSee;').replace('#include <project_vertex>','#include <project_vertex>\nvSee=mvPosition.xyz;')
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vSee;'+THIN)
+      .replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+        {float high=smoothstep(${(SEE_FROM/2).toFixed(2)},${SEE_FROM.toFixed(2)},cameraPosition.y+dot(viewMatrix[1].xyz,vSee));
+        float away=min(mix(1.,smoothstep(3.,5.5,length(vSee)),hero.w),max(.1,clearing(vSee,vec2(1.6,3.2))));if(mix(1.,away,high)<${SCREEN})discard;}`)
+  }
+  m.customProgramCacheKey=()=>key.call(base)+'see';return m
+}
 function patch(m,key,{uniforms={},vertex='',varyings='',head='',color='',rough='',metal='',glow='',bump=0}){
   m.onBeforeCompile=sh=>{
     Object.assign(sh.uniforms,uniforms)
@@ -91,13 +112,13 @@ export function flames(time,list){
         vec3 c=mix(vT.rgb,vec3(1.,.96,.9),smoothstep(.75,1.,b)*(1.-y)*.22);gl_FragColor=vec4(c*b*.8*step(.01,vT.w),1.);}`}))
   list.forEach((o,i)=>mesh.data.aAt.setXYZW(i,...o,i*.37));return mesh
 }
-export function steam(time,list){
-  const mesh=cloudOf(new THREE.PlaneGeometry(1,1),list.length,{aAt:4,aBig:3},new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time},
-    vertexShader:`attribute vec4 aAt;attribute vec3 aBig;varying vec2 vUv;varying float vA,vS;uniform float time;
+export function steam(time,list,hero){
+  const mesh=cloudOf(new THREE.PlaneGeometry(1,1),list.length,{aAt:4,aBig:3},new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time,hero},
+    vertexShader:`attribute vec4 aAt;attribute vec3 aBig;varying vec2 vUv;varying float vA,vS;uniform float time;${THIN}
       void main(){float t=fract(time*(.16+.05*fract(aAt.w*3.7))+aAt.w);vUv=uv;vS=aAt.w*17.;vA=aBig.z*smoothstep(0.,.18,t)*(1.-t)*(1.-t);
         vec3 r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),u=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
         float s=aBig.x*(.45+t*1.25);vec3 p=aAt.xyz+vec3(sin(t*4.+vS)*.5*aBig.x*t,t*aBig.y,cos(t*3.+vS)*.35*aBig.x*t)+(r*position.x+u*position.y)*s;
-        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+        vA*=clearing((viewMatrix*vec4(p,1.)).xyz,vec2(1.8,4.5));gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
     fragmentShader:`varying vec2 vUv;varying float vA,vS;uniform float time;${NOISE}
       void main(){vec2 p=vUv-.5;float d=length(p)*2.,n=vnoise(vec3(p*3.4+vS,time*.35))*.65+vnoise(vec3(p*7.5-vS,time*.5))*.35;
         gl_FragColor=vec4(vec3(1.,.95,.87),vA*smoothstep(1.,.0,d+(n-.5)*.7)*(.35+.65*n));

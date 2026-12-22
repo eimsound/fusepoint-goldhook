@@ -8,19 +8,22 @@ import {carbine,magazine} from './carbine.js'
 const {PI,sin,cos,abs,min,max,sqrt,hypot,exp}=Math
 const PELVIS=0,CHEST=1,HEAD=2,ARM=[3,5],FORE=[4,6],THIGH=[7,10],SHIN=[8,11],FOOT=[9,12],GUN=13,HAT=14,MAG=15,TAIL=16,BONES=17
 const LEG=.47,UPPER=.3,LOWER=.27,HIP=1.03
-// girth, cloth, camo amount, vest, gloves, skin tone, headgear
+// girth, jacket and trousers with their pattern, cuffs, vest, skin tone, headgear.
+// Cloth stays blue, green, violet or charcoal: lamps here turn grey, brown and pink into skin.
 const ROSTER=[
-  {g:1,cloth:'#6f7f8a',camo:.6,vest:'#2c3338',tone:'#c98f6c',hat:'helmet'},
-  {g:1.1,cloth:'#8a6d53',camo:.2,vest:'#33302c',tone:'#e0ab84',hat:'beanie'},
-  {g:.95,cloth:'#738560',camo:.6,vest:'#2d352c',tone:'#b87a58',hat:'cap'},
-  {g:1.04,cloth:'#5c6a72',camo:.2,vest:'#22282b',tone:'#d9a17c',hat:'gasmask'},
-  {g:.94,cloth:'#9a9066',camo:.62,vest:'#3d3a2a',tone:'#c58c66',hat:'boonie'},
-  {g:1.2,cloth:'#5a6a80',camo:.2,vest:'#1f2529',tone:'#d59c78',hat:'riot'},
-  {g:1.12,cloth:'#8d7d6a',camo:.6,vest:'#3a332c',tone:'#e6b48e',hat:'tiger'},
-  {g:1.06,cloth:'#7b5f68',camo:.2,vest:'#2b2528',tone:'#cf966f',hat:'lion'},
-  {g:.93,cloth:'#74748c',camo:.62,vest:'#2a2b34',tone:'#ad7250',hat:'bandana'},
-  {g:1.24,cloth:'#8d6568',camo:.2,vest:'#33272a',tone:'#eab891',hat:'wealth'}
+  {g:1,top:'#3f6491',legs:'#3f6491',knit:'camo',trim:'#1c2836',vest:'#23292e',tone:'#c98f6c',hat:'helmet'},
+  {g:1.1,top:'#22386b',legs:'#37476c',knit:'stripe',trim:'#e4dcc6',vest:'#2b2f36',tone:'#e0ab84',hat:'beanie'},
+  {g:.95,top:'#4b7a45',legs:'#41593f',knit:'camo',trim:'#1f2b22',vest:'#242c24',tone:'#b87a58',hat:'cap'},
+  {g:1.04,top:'#465a68',legs:'#435868',knit:'quilt',trim:'#d9b53c',vest:'#1f2528',tone:'#d9a17c',hat:'gasmask'},
+  {g:.94,top:'#5d7a2e',legs:'#5d7a2e',knit:'camo',trim:'#2c3a18',vest:'#33351f',tone:'#c58c66',hat:'boonie'},
+  {g:1.2,top:'#2c4a80',legs:'#2c4172',knit:'plain',trim:'#dfe3e2',vest:'#1a2024',tone:'#d59c78',hat:'riot'},
+  {g:1.12,top:'#243f8c',legs:'#34457c',knit:'floral',trim:'#f0dfc0',vest:'#25262e',tone:'#e6b48e',hat:'tiger'},
+  {g:1.06,top:'#25694a',legs:'#25694a',knit:'quilt',trim:'#efc04a',vest:'#23262a',tone:'#cf966f',hat:'lion'},
+  {g:.93,top:'#5a4a9c',legs:'#464668',knit:'camo',trim:'#191922',vest:'#22232c',tone:'#ad7250',hat:'bandana'},
+  {g:1.24,top:'#4d2a80',legs:'#47317c',knit:'floral',trim:'#e8b64a',vest:'#241d2c',tone:'#eab891',hat:'wealth'}
 ]
+// Pattern ids travel in the wear channel, see DRESS. Stripes need to know which way the limb runs.
+const KNIT={plain:.2,stripe:.3,stripeUp:.34,quilt:.38,floral:.43,camo:.62}
 function boot(b){
   // Ankle at the origin, toes towards +X.
   b.use('#1f2224','rubber',{wear:.35});b.box(.045,-.083,0,.3,.032,.108,.01);b.box(-.06,-.074,0,.09,.04,.104,.01)
@@ -29,15 +32,16 @@ function boot(b){
   b.use('#17191b','rubber');for(let i=0;i<4;i++)b.box(.075-i*.026,-.012+i*.018,0,.012,.008,.066,.002);b.use('#6a6d66','rubber').box(.165,-.055,0,.035,.05,.088,.012)
 }
 function body(b,k,c){
-  const g=c.g,cloth=()=>b.use(c.cloth,'cloth',{wear:c.camo}),vest=()=>b.use(c.vest,'cloth',{wear:.2}),team=()=>b.use('#ffffff','teamCloth'),strip=()=>b.use('#ffffff','team'),hard=(h='#2a3034')=>b.use(h,'rubber',{rough:.5,wear:.35})
+  const g=c.g,top=up=>b.use(c.top,'cloth',{wear:KNIT[up&&c.knit==='stripe'?'stripeUp':c.knit]}),legs=()=>b.use(c.legs,'cloth',{wear:KNIT[c.legs===c.top?c.knit:c.knit==='floral'?'quilt':c.knit==='camo'?'camo':'plain']}),trim=()=>b.use(c.trim,'cloth',{wear:.2}),vest=()=>b.use(c.vest,'cloth',{wear:.2}),team=()=>b.use('#ffffff','teamCloth'),strip=()=>b.use('#ffffff','team'),hard=(h='#2a3034')=>b.use(h,'rubber',{rough:.5,wear:.35})
   // Hips
-  b.bone=PELVIS;cloth().loft([[-.15,.075*g,.1*g],[-.1,.118*g,.165*g],[0,.13*g,.178*g],[.1,.122*g,.166*g],[.2,.12*g,.158*g]],16,2.5)
+  b.bone=PELVIS;legs().loft([[-.15,.075*g,.1*g],[-.1,.118*g,.165*g],[0,.13*g,.178*g],[.1,.122*g,.166*g],[.2,.12*g,.158*g]],16,2.5)
   hard('#23272a').loft([[.085,.13*g,.176*g],[.13,.13*g,.175*g]],16,2.6);b.use('#8a8f8b','steel',{wear:.3}).box(.13*g,.107,0,.014,.036,.05,.006)
   vest();for(const s of [-1,1]){b.box(-.02,.065,s*.192*g,.13,.12,.055,.014);b.box(-.115*g,.07,s*.09,.055,.11,.1,.014)}
   b.box(.105*g,.035,s1(-.1)*g,.05,.1,.075,.012);b.use('#5b6266','steel').ball(.12*g,.02,.1*g,.028,.036,.028,10,7);b.use('#c4391f','paint').box(.12*g,.055,.1*g,.02,.012,.02,.003)
   // Torso
   b.bone=CHEST;const belly=g>1.15?.035:0
-  cloth().loft([[-.06,.118*g+belly,.156*g,belly*.5],[.06,.124*g+belly,.166*g,belly*.6],[.18,.132*g,.186*g],[.29,.13*g,.2*g],[.36,.115*g,.185*g,-.008],[.395,.09,.13,-.012],[.415,.076,.082,-.008],[.445,.074,.078,-.004],[.45,.06,.064,-.004]],18,2.35)
+  top(1).loft([[-.06,.118*g+belly,.156*g,belly*.5],[.06,.124*g+belly,.166*g,belly*.6],[.18,.132*g,.186*g],[.29,.13*g,.2*g],[.36,.115*g,.185*g,-.008],[.395,.09,.13,-.012],[.415,.076,.082,-.008],[.42,.07,.074,-.006]],18,2.35)
+  trim().loft([[.398,.09,.118,-.01],[.425,.083,.09,-.007],[.462,.073,.077,-.003]],16,2.2,false)
   vest().loft([[.0,.148*g+belly,.176*g,belly*.5],[.1,.156*g+belly,.186*g,belly*.5],[.22,.16*g,.194*g],[.3,.15*g,.166*g]],16,3.4)
   team();b.box(.158*g+belly*.4,.2,0,.035,.2,.25*g,.014);b.box(-.156*g,.2,0,.03,.24,.26*g,.014)
   for(const s of [-1,1]){vest().beam([.128*g,.3,s*.1*g],[-.1*g,.375,s*.1*g],.06,.024,.008);team().beam([-.1*g,.374,s*.1*g],[-.15*g,.3,s*.1*g],.06,.024,.008)}
@@ -52,20 +56,21 @@ function body(b,k,c){
   // Arms. side 0 is left.
   for(let i=0;i<2;i++){
     const s=i?1:-1,w=.5+g*.5
-    b.bone=ARM[i];cloth().limb([-.03,0,0],[UPPER+.01,0,0],[[0,.064*w,.06*w],[.12,.08*w,.075*w],[.35,.074*w,.07*w],[.55,.07*w,.067*w],[.66,.062*w,.06*w],[.76,.066*w,.064*w],[1,.052*w,.052*w]],12)
+    b.bone=ARM[i];top().limb([-.03,0,0],[UPPER+.01,0,0],[[0,.064*w,.06*w],[.12,.08*w,.075*w],[.35,.074*w,.07*w],[.55,.07*w,.067*w],[.66,.062*w,.06*w],[.76,.066*w,.064*w],[1,.052*w,.052*w]],12)
     team();b.at(.05,.05*w,s*.03);b.box(0,.012,0,.15,.05,.135,.02);b.at(.085,.004,0,0,0,-.12);b.box(0,0,0,.09,.038,.12,.014);b.end();b.box(-.01,.004,s*.052,.12,.1,.034,.014);b.end()
     strip().box(.045,.046*w,s*.106,.06,.012,.008,0)
-    b.bone=FORE[i];cloth().limb([-.01,0,0],[LOWER-.03,0,0],[[0,.053*w,.053*w],[.25,.06*w,.059*w],[.55,.056*w,.056*w],[.68,.049*w,.05*w],[.8,.053*w,.054*w],[1,.04*w,.042*w]],12);hard().at(.0,.038*w,0).box(0,0,0,.1,.03,.085,.012).end()
-    team().limb([.13,0,0],[.165,0,0],[[0,.049*w,.05*w],[1,.047*w,.048*w]],12);hard('#1f2325').limb([LOWER-.055,0,0],[LOWER-.005,0,0],[[0,.041,.042],[1,.043,.044]],12)
+    b.bone=FORE[i];top().limb([-.01,0,0],[LOWER-.03,0,0],[[0,.053*w,.053*w],[.25,.06*w,.059*w],[.55,.056*w,.056*w],[.68,.049*w,.05*w],[.8,.053*w,.054*w],[1,.04*w,.042*w]],12);hard().at(.0,.038*w,0).box(0,0,0,.1,.03,.085,.012).end()
+    team().limb([.13,0,0],[.165,0,0],[[0,.049*w,.05*w],[1,.047*w,.048*w]],12);trim().limb([LOWER-.062,0,0],[LOWER-.002,0,0],[[0,.049*w,.05*w],[.35,.054*w,.055*w],[1,.047*w,.048*w]],12)
     // Closed fist, thumb up
     b.use('#2d3235','cloth',{wear:.2});b.box(LOWER+.045,.0,0,.09,.085,.058,.02);for(let j=0;j<4;j++)b.box(LOWER+.03+j*.021,-.044,0,.019,.04,.062,.008);b.beam([LOWER+.02,.03,-s*.03],[LOWER+.085,.035,-s*.025],.026,.026,.008);hard('#4c5354').box(LOWER+.035,.044,0,.05,.014,.05,.006)
   }
   for(let i=0;i<2;i++){
     const s=i?1:-1,w=.35+g*.65
-    b.bone=THIGH[i];cloth().limb([-.05,0,0],[LEG+.01,0,0],[[0,.1*w,.092*w,0,-s*.008],[.14,.116*w,.106*w],[.4,.108*w,.102*w],[.62,.098*w,.094*w],[.74,.084*w,.084*w],[.84,.09*w,.088*w],[1,.072*w,.072*w]],14)
+    b.bone=THIGH[i];legs().limb([-.05,0,0],[LEG+.01,0,0],[[0,.1*w,.092*w,0,-s*.008],[.14,.116*w,.106*w],[.4,.108*w,.102*w],[.62,.098*w,.094*w],[.74,.084*w,.084*w],[.84,.09*w,.088*w],[1,.072*w,.072*w]],14)
     vest().box(.23,.0,s*.094*w,.15,.12,.045,.014);hard('#23272a');b.limb([.13,0,0],[.155,0,0],[[0,.119*w,.11*w],[1,.118*w,.109*w]],12)
     if(i){hard('#23282b').box(.16,.01,.135*w,.15,.06,.045,.01);b.use('#3a3f42','steel').box(.075,.015,.137*w,.07,.045,.03,.008)}
-    b.bone=SHIN[i];cloth().limb([-.02,0,0],[LEG-.1,0,0],[[0,.072*w,.072*w],[.25,.082*w,.078*w,-.012],[.55,.076*w,.074*w,-.006],[.7,.07*w,.07*w],[.84,.078*w,.076*w],[.95,.07*w,.07*w],[1,.056*w,.058*w]],14)
+    b.bone=SHIN[i];legs().limb([-.02,0,0],[LEG-.1,0,0],[[0,.072*w,.072*w],[.25,.082*w,.078*w,-.012],[.55,.076*w,.074*w,-.006],[.7,.07*w,.07*w],[.84,.078*w,.076*w],[.95,.07*w,.07*w],[1,.056*w,.058*w]],14)
+    trim().limb([LEG-.165,0,0],[LEG-.1,0,0],[[0,.077*w,.076*w],[.35,.084*w,.083*w],[1,.076*w,.076*w]],12)
     team();b.at(.015,.068*w,0,0,0,-.06);b.box(0,.008,0,.14,.035,.112,.014);b.end();hard();b.at(.015,.098*w,0);b.box(0,.002,0,.07,.014,.07,.006);b.end();strip().box(.17,.072*w,0,.07,.01,.012,0)
     b.bone=FOOT[i];boot(b)
   }

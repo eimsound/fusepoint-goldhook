@@ -5,18 +5,19 @@ import {material} from '../../../kit/materials.js'
 import {LAKE,LAKES,PLATES,STOVES,TABLE,TURN,level} from '../../acts/dumpling.js'
 import {CELL,ROW,cloth,glaze,turntable} from './paint.js'
 import {Parts,ball,flatUv,picture,rod,slab,spin,tint,place,tube} from './geo.js'
-import {clothMaterial,soupMaterial} from './surfaces.js'
+import {clothMaterial,seeThrough,soupMaterial} from './surfaces.js'
 
 const TAU=Math.PI*2
 export function random(seed){let n=seed>>>0;return ()=>(n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296}
-export function kitchenware(env,quality){
+export function kitchenware(env,quality,hero){
   const atlas=glaze(quality==='high'?2048:1024)
   const china=new THREE.MeshStandardMaterial({map:atlas,color:'#e6e4e0',vertexColors:true,roughness:.2,envMap:env,envMapIntensity:.34})
-  return {atlas,china,
-    lacquer:material('lacquer',{color:'#ffffff',wear:'#2a0808',amount:.22,vertexColors:true}),
-    gold:material('gold',{amount:.2}),steel:material('steel',{amount:.3,rough:.3}),
-    bamboo:material('wood',{color:'#ffffff',wear:'#8a5a24',amount:.45,bump:.35,vertexColors:true}),
-    food:material('dough',{color:'#ffffff',wear:'#7a3a1c',amount:.16,rough:.42,scale:3,bump:.2,vertexColors:true})}
+  const see=(name,o)=>seeThrough(material(name,o),hero)
+  return {atlas,china:seeThrough(china,hero,true),
+    lacquer:see('lacquer',{color:'#ffffff',wear:'#2a0808',amount:.22,vertexColors:true}),
+    gold:see('gold',{amount:.2}),steel:see('steel',{amount:.3,rough:.3}),
+    bamboo:see('wood',{color:'#ffffff',wear:'#8a5a24',amount:.45,bump:.35,vertexColors:true}),
+    food:see('dough',{color:'#ffffff',wear:'#7a3a1c',amount:.16,rough:.42,scale:3,bump:.2,vertexColors:true})}
 }
 const RED='#b3151b',DARK='#57120f'
 const BUILD={
@@ -31,7 +32,7 @@ const BUILD={
     const heap=new THREE.SphereGeometry(2.16,48,16,0,TAU,0,1.1),p=heap.attributes.position
     for(let i=0;i<p.count;i++){const n=1+Math.sin(p.getX(i)*5+p.getZ(i)*3)*.018+Math.cos(p.getZ(i)*7)*.014;p.setXYZ(i,p.getX(i)*n*1.08,p.getY(i)*.34*n+1.1,p.getZ(i)*n*1.08)}
     heap.computeVertexNormals();add(k.food,heap,'#fffaf0')
-    for(let i=0;i<150;i++){const a=rnd()*TAU,r=Math.sqrt(rnd())*1.95;add(k.food,new THREE.CapsuleGeometry(.055,.15,2,5),i%9?'#fffdf6':'#f2e3bf',{at:[Math.cos(a)*r,1.1+.735*Math.sqrt(Math.max(0,1-(r/2.34)**2)),Math.sin(a)*r],turn:[1.57+rnd()*.5,rnd()*TAU,0]})}
+    for(let i=0;i<150;i++){const a=rnd()*TAU,r=Math.sqrt(rnd())*1.95;add(k.food,new THREE.CapsuleGeometry(.055,.15,1,4),i%9?'#fffdf6':'#f2e3bf',{at:[Math.cos(a)*r,1.1+.735*Math.sqrt(Math.max(0,1-(r/2.34)**2)),Math.sin(a)*r],turn:[1.57+rnd()*.5,rnd()*TAU,0]})}
     for(const [x,z,t] of [[-.75,.5,.3],[-.2,.95,.8]])add(k.food,new THREE.CapsuleGeometry(.24,1,4,14),(x,y,z)=>new THREE.Color(Math.sin(x*21+z*17)>.4?'#e8a08a':'#a8231c'),{at:[x,1.92,z],turn:[1.5,t,0]})
     add(k.food,ball(.52,24,14),(x,y)=>new THREE.Color(y>1.98?'#fff8ea':'#fffdf8'),{at:[.8,1.72,-.4],size:[1,.62,1]});add(k.food,ball(.25,18,10),'#f59a1e',{at:[.8,1.95,-.4],size:[1,.6,1]})
   },
@@ -44,7 +45,7 @@ const BUILD={
   orange(add,o,k,rnd){
     add(k.china,spin([[1.1,0],[1.2,.05],[1.75,.2],[1.9,.3]],48,ROW.key));add(k.china,spin([[1.9,.3],[1.86,.34],[1.6,.24],[0,.16]],48))
     const fruit=(x,y,z,i)=>{
-      const g=ball(.66,26,18),p=g.attributes.position;for(let j=0;j<p.count;j++){const a=Math.atan2(p.getZ(j),p.getX(j)),n=1+Math.cos(a*9)*.012;p.setXYZ(j,p.getX(j)*n,p.getY(j)*.84*(1-.12*Math.exp(-((p.getX(j)**2+p.getZ(j)**2)*22))),p.getZ(j)*n)}
+      const g=ball(.66,20,14),p=g.attributes.position;for(let j=0;j<p.count;j++){const a=Math.atan2(p.getZ(j),p.getX(j)),n=1+Math.cos(a*9)*.012;p.setXYZ(j,p.getX(j)*n,p.getY(j)*.84*(1-.12*Math.exp(-((p.getX(j)**2+p.getZ(j)**2)*22))),p.getZ(j)*n)}
       g.computeVertexNormals();add(k.food,g,i%2?'#f2831c':'#f59a22',{at:[x,y,z],turn:[rnd()*.7-.3,rnd()*6,rnd()*.5-.2]})
       const leaf=ball(.3,12,8);add(k.food,leaf,'#2f7d3a',{at:[x+.26,y+.58,z+.05],turn:[.2,i,.35],size:[1.25,.09,.55]});add(k.food,rod(.03,.04,.2,6),'#4d5a26',{at:[x,y+.6,z]})
     }
@@ -64,7 +65,7 @@ const BUILD={
     const faces=[CELL.zhong,CELL.fa,CELL.wan]
     for(let y=0;y<2;y++)for(let i=0;i<3;i++){
       const at=[(i-1)*.9,y*.445,0],turn=[0,(rnd()-.5)*.05,0]
-      add(k.china,flatUv(slab(.87,.16,1.42,.05,3)),'#1c9460',{at:[at[0],at[1]+.085,at[2]],turn});add(k.china,flatUv(slab(.87,.3,1.42,.06,3)),'#fffbea',{at:[at[0],at[1]+.29,at[2]],turn})
+      add(k.china,flatUv(slab(.87,.16,1.42,.05,1)),'#1c9460',{at:[at[0],at[1]+.085,at[2]],turn});add(k.china,flatUv(slab(.87,.3,1.42,.06,1)),'#fffbea',{at:[at[0],at[1]+.29,at[2]],turn})
       if(y)add(k.china,picture(new THREE.PlaneGeometry(.72,1.12),faces[i]),null,{at:[at[0],.888,0],turn:[-1.571,turn[1],0]})
     }
   },
@@ -73,21 +74,21 @@ const BUILD={
     for(let j=0;j<2;j++){
       const y=j*.92,wide=j?2.38:2.5
       add(k.bamboo,spin([[wide-.04,y],[wide,y+.03],[wide,y+.86],[wide-.05,y+.9],[wide-.2,y+.9],[wide-.2,y+.3]],64),cane)
-      for(const h of [.13,.74])add(k.bamboo,new THREE.TorusGeometry(wide+.01,.055,6,64),dark,{at:[0,y+h,0],turn:[1.571,0,0]})
-      for(let i=0;i<22;i++)add(k.bamboo,slab(.05,.52,.09,.02,1),i%2?dark:'#e8c07a',{at:[Math.cos(i*TAU/22)*wide,y+.44,Math.sin(i*TAU/22)*wide],turn:[0,-i*TAU/22,0]})
+      for(const h of [.13,.74])add(k.bamboo,new THREE.TorusGeometry(wide+.01,.055,5,48),dark,{at:[0,y+h,0],turn:[1.571,0,0]})
+      for(let i=0;i<22;i++)add(k.bamboo,new THREE.BoxGeometry(.05,.52,.09),i%2?dark:'#e8c07a',{at:[Math.cos(i*TAU/22)*wide,y+.44,Math.sin(i*TAU/22)*wide],turn:[0,-i*TAU/22,0]})
     }
     add(k.lacquer,new THREE.TorusGeometry(2.46,.1,8,64),t?'#1676ad':'#c51d22',{at:[0,.92,0],turn:[1.571,0,0]})
-    for(let i=0;i<13;i++)add(k.bamboo,slab(4.3*Math.sqrt(Math.max(.04,1-((i-6)/6.6)**2)),.06,.2,.02,1),i%2?'#e3b872':'#cc9a52',{at:[0,1.36,(i-6)*.33]})
+    for(let i=0;i<13;i++)add(k.bamboo,new THREE.BoxGeometry(4.3*Math.sqrt(Math.max(.04,1-((i-6)/6.6)**2)),.06,.2),i%2?'#e3b872':'#cc9a52',{at:[0,1.36,(i-6)*.33]})
     for(let i=0;i<7;i++){
-      const a=i*TAU/6,r=i<6?1.42:0,g=new THREE.SphereGeometry(.66,40,18,0,TAU,0,1.9),p=g.attributes.position
+      const a=i*TAU/6,r=i<6?1.42:0,g=new THREE.SphereGeometry(.66,42,10,0,TAU,0,1.9),p=g.attributes.position
       for(let j=0;j<p.count;j++){const q=Math.atan2(p.getZ(j),p.getX(j)),h=p.getY(j)/.66,n=1+Math.cos(q*14+h*2.4)*.055*Math.max(0,h)*(1.25-h);p.setXYZ(j,p.getX(j)*n,(h>.86?.86-(h-.86)*1.6:h)*.5,p.getZ(j)*n)}
       g.computeVertexNormals();add(k.food,g,(x,y)=>new THREE.Color('#fff6e6').lerp(new THREE.Color('#e9cfa2'),Math.max(0,1.6-y)*1.6),{at:[Math.cos(a)*r,1.6,Math.sin(a)*r]})
     }
   },
   stove(add,o,k){
-    add(k.lacquer,slab(2.6,.42,2.2,.1,3),'#22282c',{at:[0,.23,0]});add(k.steel,slab(2.42,.1,2,.05,2),null,{at:[0,.46,0]})
+    add(k.lacquer,slab(2.6,.42,2.2,.1,2),'#22282c',{at:[0,.23,0]});add(k.steel,slab(2.42,.1,2,.05,1),null,{at:[0,.46,0]})
     add(k.steel,spin([[.98,.5],[1,.53],[.86,.53],[.74,.47],[.2,.46]],36));add(k.lacquer,rod(.46,.56,.14,28),'#181310',{at:[0,.54,0]});add(k.gold,new THREE.TorusGeometry(.43,.05,8,32),null,{at:[0,.61,0],turn:[1.571,0,0]})
-    for(let i=0;i<4;i++){const a=i*1.571+.785;add(k.lacquer,slab(.62,.12,.1,.03,2),'#151313',{at:[Math.cos(a)*.82,.58,Math.sin(a)*.82],turn:[0,-a,0]})}
+    for(let i=0;i<4;i++){const a=i*1.571+.785;add(k.lacquer,slab(.62,.12,.1,.03,1),'#151313',{at:[Math.cos(a)*.82,.58,Math.sin(a)*.82],turn:[0,-a,0]})}
     for(const s of [-1,1]){add(k.lacquer,rod(.17,.19,.12,20),'#e8e2d4',{at:[s*.8,.26,1.14],turn:[1.571,0,0]});add(k.gold,slab(.05,.2,.05,.02,1),null,{at:[s*.8,.28,1.2]})}
     add(k.gold,slab(1,.16,.04,.02,1),null,{at:[0,.25,1.11]})
   },
@@ -97,8 +98,8 @@ const BUILD={
     add(k.china,spin([[1.34,.085],[1.2,.075],[0,.07]],44));add(k.china,picture(new THREE.PlaneGeometry(2.1,2.1),CELL.medal),null,{at:[0,.085,0],turn:[-1.571,.4,0]})
     for(let i=0;i<9;i++){
       const a=i*TAU/9,at=[Math.cos(a)*1.42,.17,Math.sin(a)*1.42],turn=[0,-a+1.571,0]
-      if(kind===0)add(k.food,new THREE.TorusGeometry(.19,.1,7,14,3.6),(x,y,z)=>new THREE.Color(Math.sin((x+z)*19)>.25?'#fbe3d6':'#d5555c'),{at,turn:[1.35,-a,0],size:[1,1,.8]})
-      if(kind===1)add(k.food,new THREE.TorusGeometry(.17,.085,8,14,4.4),(x,y,z)=>new THREE.Color(Math.sin((x-z)*23)>.1?'#ffb184':'#f0713c'),{at,turn:[1.45,-a,0]})
+      if(kind===0)add(k.food,new THREE.TorusGeometry(.19,.1,6,11,3.6),(x,y,z)=>new THREE.Color(Math.sin((x+z)*19)>.25?'#fbe3d6':'#d5555c'),{at,turn:[1.35,-a,0],size:[1,1,.8]})
+      if(kind===1)add(k.food,new THREE.TorusGeometry(.17,.085,6,11,4.4),(x,y,z)=>new THREE.Color(Math.sin((x-z)*23)>.1?'#ffb184':'#f0713c'),{at,turn:[1.45,-a,0]})
       if(kind===2){add(k.food,new THREE.ConeGeometry(.095,.5,9),'#d3151a',{at,turn:[0,-a+1.571,1.5]});add(k.food,rod(.02,.035,.14,6),'#2f7d3a',{at:[at[0]*1.0-Math.sin(a)*-.3,.17,at[2]-Math.cos(a)*.3],turn:[0,-a+1.571,1.5]})}
     }
   },
@@ -106,20 +107,20 @@ const BUILD={
     add(k.china,spin([[2.4,0],[2.5,.03],[3.3,.2],[3.7,.29]],72,ROW.key));add(k.china,spin([[3.7,.29],[3.72,.33],[3.6,.335]],72),'#d9a441')
     add(k.china,spin([[3.6,.335],[3.05,.27]],72,ROW.scroll));add(k.china,spin([[3.05,.27],[2.8,.1],[0,.06]],72))
   },
-  rest(add,o,k){add(k.china,flatUv(slab(1,.3,2,.13,4)),'#a8d8c6',{at:[0,.15,0]});for(const s of [-1,1])add(k.china,flatUv(ball(.2,16,10)),'#e9f4ec',{at:[0,.27,s*.82],size:[1.6,.8,.8]})},
+  rest(add,o,k){add(k.china,flatUv(slab(1,.3,2,.13,2)),'#a8d8c6',{at:[0,.15,0]});for(const s of [-1,1])add(k.china,flatUv(ball(.2,16,10)),'#e9f4ec',{at:[0,.27,s*.82],size:[1.6,.8,.8]})},
   chopsticks(add,o,k){
     for(const s of [-1,1]){
       const z=s*.31,y=.17
-      add(k.lacquer,slab(7.4,.34,.56,.09,3),RED,{at:[s*1.6,y,z]});add(k.lacquer,slab(3.3,.33,.5,.12,3),'#1d0c0a',{at:[-s*3.7,y,z]})
-      for(const x of [2.1,4.9])add(k.gold,slab(.12,.36,.58,.05,2),null,{at:[s*x,y,z]})
-      add(k.gold,slab(.5,.35,.57,.08,2),null,{at:[s*5.4,y,z]});add(k.gold,slab(.09,.35,.52,.05,2),null,{at:[-s*2.12,y,z]})
-      for(let i=0;i<5;i++)add(k.gold,slab(.2,.02,.2,.01,1),null,{at:[s*(2.5+i*.5),.345,z],turn:[0,.785,0]})
+      add(k.lacquer,slab(7.4,.34,.56,.09,2),RED,{at:[s*1.6,y,z]});add(k.lacquer,slab(3.3,.33,.5,.12,2),'#1d0c0a',{at:[-s*3.7,y,z]})
+      for(const x of [2.1,4.9])add(k.gold,slab(.12,.36,.58,.05,1),null,{at:[s*x,y,z]})
+      add(k.gold,slab(.5,.35,.57,.08,1),null,{at:[s*5.4,y,z]});add(k.gold,slab(.09,.35,.52,.05,1),null,{at:[-s*2.12,y,z]})
+      for(let i=0;i<5;i++)add(k.gold,new THREE.BoxGeometry(.2,.02,.2),null,{at:[s*(2.5+i*.5),.345,z],turn:[0,.785,0]})
     }
   }
 }
 export class Table{
-  constructor({stage,quality,time}){
-    const k=this.k=kitchenware(stage.envMap?.texture||null,quality),root=this.root=new THREE.Group(),rnd=random(88)
+  constructor({stage,quality,time,hero}){
+    const k=this.k=kitchenware(stage.envMap?.texture||null,quality,hero),root=this.root=new THREE.Group(),rnd=random(88)
     const maps=cloth(quality==='low'?32:quality==='medium'?48:64),parts=new Parts()
     const top=new THREE.Mesh(new THREE.PlaneGeometry(TABLE.w,TABLE.d),clothMaterial(maps,quality));top.rotation.x=-Math.PI/2;top.receiveShadow=true;root.add(top);this.top=top
     const base=(m,g,c,w)=>parts.add(m,g,c||'#fff',w)

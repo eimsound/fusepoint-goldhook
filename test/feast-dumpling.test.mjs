@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFeast,stepFeast,snapshotFeast} from '../dist/js/feast/index.js';
 import {trimFloats} from '../dist/js/room.js';
-import {ARRIVE,DIZZY,FLY,LAKES,MAX_UNITS,PLATES,POTS,STOVES,WALK,pack,unpack} from '../dist/js/feast/acts/dumpling.js';
+import {ARRIVE,DIZZY,FLY,LAKES,MAX_UNITS,PLATES,POTS,SEE_FROM,STOVES,WALK,level,pack,unpack} from '../dist/js/feast/acts/dumpling.js';
+import {FeastView} from '../dist/js/feast/view.js';
+import DumplingView from '../dist/js/feast/views/dumpling.js';
+import * as THREE from '../dist/vendor/three.js';
 
 const DT=1/30;
 const people=(n,bot)=>Array.from({length:n},(_,i)=>({id:'p'+i,name:'亲戚'+i,skin:i,bot}));
@@ -112,6 +115,52 @@ for(const n of [2,5,10])test(`${n} bots capture, recruit, merge and push within 
     assert.ok(Math.min(...s.act.hp)<75,'a pot is in real danger: '+s.act.hp);
     assert.ok(s.players.every(p=>p.score>0),'everybody earns something');
   }
+});
+// Eye position of the real follow cameras: the shared one and this act's own.
+const SCREENS=[[390,844],[844,390],[1280,720]],PITCH=.42;
+function eyes(p,yaw,pitch=PITCH){
+  return SCREENS.flatMap(([w,h])=>[false,true].map(own=>{
+    const stage={w,h,camera:new THREE.PerspectiveCamera(),focus:new THREE.Vector3()},view={stage,first:false,snap:true,eye:new THREE.Vector3(),look:new THREE.Vector3(),act:null};
+    if(own)view.act={stage,view,phase:'play',win:-1,camera:DumplingView.prototype.camera};
+    FeastView.prototype.camera.call(view,p,0,{yaw,pitch});
+    return {name:`${w}x${h} ${own?'own':'shared'} camera`,at:stage.camera.position};
+  }));
+}
+// First solid on the way from a to b. Heights above `cap` count as see-through.
+function blocker(solids,a,b,cap=Infinity){
+  for(let i=0;i<=400;i++){
+    const k=i/400,x=a.x+(b.x-a.x)*k,y=a.y+(b.y-a.y)*k,z=a.z+(b.z-a.z)*k;
+    for(const o of solids)if(y>=o.y&&y<=Math.min(o.y+o.h,cap)&&(o.r?Math.hypot(x-o.x,z-o.z)<o.r:Math.abs(x-o.x)<o.w/2&&Math.abs(z-o.z)<o.d/2))return o.kind;
+  }
+  return null;
+}
+const body=p=>[.35,1,1.6].map(h=>({x:p.x,y:p.y+h,z:p.z}));
+test('every spawn and respawn has a clear line from the camera, even without fading',()=>{
+  const {solids,spawns}=level();assert.equal(spawns.length,10);
+  for(const p of spawns)for(const eye of eyes(p,p.a))for(const at of body(p))
+    assert.equal(blocker(solids,eye.at,at),null,`${eye.name} to ${p.x},${p.z} at ${at.y}`);
+  for(let n=2;n<=10;n++){
+    const {s}=war(n,{seed:n}),used=new Set();
+    for(const p of s.players){
+      const home=p._.home;used.add(home.x+','+home.z);assert.ok(home.x*(p.team?1:-1)>0);
+      assert.ok(spawns.some(q=>q.x===home.x&&q.z===home.z&&q.a===home.a));
+    }
+    assert.equal(used.size,n);
+  }
+});
+test('right in front of any tall prop, only its see-through part is in the way',()=>{
+  const {solids}=level();let hidden=0;
+  for(const o of solids){
+    if(o.y+o.h<=SEE_FROM||o.kind==='table')continue;
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4,r=(o.r||Math.hypot(o.w,o.d)/2)+.5,p={x:o.x+Math.cos(a)*r,y:0,z:o.z+Math.sin(a)*r};
+      for(const eye of eyes(p,a))for(const at of body(p).slice(1)){
+        assert.equal(blocker(solids,eye.at,at,SEE_FROM),null,`${eye.name} past ${o.kind} at ${i}`);
+        if(blocker(solids,eye.at,at))hidden++;
+      }
+    }
+  }
+  assert.ok(hidden>0,'the check really looks through props');
 });
 test('the same seed fights the same war',()=>{
   const play=()=>{const {s}=war(6,{bot:true,seed:5});run(s,45);return JSON.stringify([s.act,s.players.map(p=>[p.x,p.z,p.score])])};

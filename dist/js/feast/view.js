@@ -52,17 +52,19 @@ export class FeastView{
       if(p.id===me&&this.first&&!(p.tumble>0))h.group.visible=false
     }
     for(const [id,h] of this.heroes)if(!seen.has(id)){h.dispose();this.heroes.delete(id)}
-    this.sync(this.items,s.items,o=>goods(o.kind),(m,o)=>{m.position.set(o.x,o.y+Math.sin(t*3+o.id)*.05+.05,o.z);m.rotation.y=t+o.id})
+    this.sync(this.items,s.items,o=>this.goods(o.kind),(m,o)=>{m.position.set(o.x,o.y+Math.sin(t*3+o.id)*.05+.05,o.z);m.rotation.y=t+o.id})
     this.sync(this.shots,s.shots,()=>rocket(),(m,o)=>{m.position.set(o.x,o.y,o.z);m.rotation.y=-o.a})
     this.act?.update(s,me,dt)
     this.camera(this.heroes.get(self.id)?.at||self,dt,cam)
     this.fx.update(dt,this.stage.h*this.stage.renderer.getPixelRatio())
     this.stage.render(dt)
   }
+  // An act may supply its own goods, for example to draw them instanced.
+  goods(kind){return this.act?.goods?.(kind)||goods(kind)}
   // The tower leans further the more it sways: a warning players can read.
   pile(h,p,t){
     while(h.pile.length>p.stack.length)release(h.pile.pop())
-    for(let i=h.pile.length;i<p.stack.length;i++){const g=goods(p.stack[i]);h.pile.push(g);h.group.add(g)}
+    for(let i=h.pile.length;i<p.stack.length;i++){const g=this.goods(p.stack[i]);h.pile.push(g);h.group.add(g)}
     const w=p.sway||0
     h.pile.forEach((g,i)=>{const k=(i+1)*.055;g.position.set(Math.sin(t*7)*w*k*i,1.72+i*.3,Math.cos(t*5.7)*w*k*i);g.rotation.set(Math.cos(t*5.7)*w*.16,i*.7,Math.sin(t*7)*w*.16)})
   }

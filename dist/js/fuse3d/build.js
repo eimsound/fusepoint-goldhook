@@ -152,6 +152,15 @@ export class Build{
     this.loft(rings.map(([t,r,s=r,y=0,z=0])=>[t*l,r,s,-y,z]),n,power)
     return this.end().end()
   }
+  // Round skin along a curve. Path entries are [point, radius, side radius].
+  sweep(path,n=12){
+    if(this.coarse)n=Math.max(5,Math.ceil(n*.6))
+    let s=[0,0,1];const at=i=>path[Math.max(0,Math.min(path.length-1,i))][0]
+    return this.grid(path.map(([p,a,b=a],i)=>{
+      const t=norm(sub(at(i+1),at(i-1)));s=norm(sub(s,t.map(x=>x*dot(s,t))));const o=cross(s,t)
+      return Array.from({length:n},(_,j)=>{const k=j/n*Math.PI*2,c=Math.cos(k)*a,d=Math.sin(k)*b;return p.map((x,h)=>x+o[h]*c+s[h]*d)})
+    }),true,false)
+  }
   ball(x,y,z,a,b=a,c=a,n=14,m=9){
     if(this.coarse)m=Math.max(4,Math.ceil(m*.6))
     const rows=[]

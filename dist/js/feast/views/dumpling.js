@@ -16,18 +16,18 @@ const TAU=Math.PI*2,PLATE=['#ff6a78','#ffa25c','#ff3b2e'].map(c=>new THREE.Color
 const BLUE=[.04,.2,.75],FIRE=[[.95,.13,.015],[.03,.3,1.1]]
 export default class DumplingView{
   constructor({stage,quality,fx,view}){
-    Object.assign(this,{stage,fx,view});const root=this.root=new THREE.Group(),time=this.time={value:0};stage.scene.add(root)
-    setDetail(quality);this.room=new Room({stage,root,time});this.table=new Table({stage,quality,time});root.add(this.table.root);const k=this.table.k
+    Object.assign(this,{stage,fx,view});const root=this.root=new THREE.Group(),time=this.time={value:0},hero=this.hero={value:new THREE.Vector4()};stage.scene.add(root)
+    setDetail(quality);this.room=new Room({stage,root,time});this.table=new Table({stage,quality,time,hero});root.add(this.table.root);const k=this.table.k
     this.bits=new Bits(root);this.marks=new Marks(time);this.bars=new Bars();root.add(this.marks.mesh,this.bars.mesh)
-    this.pots=new Pots({root,k,time,bits:this.bits,fx});this.soldiers=new Soldiers({root,quality,time,fx,marks:this.marks,bars:this.bars,bits:this.bits})
-    this.flags=new Flags(root,time,k,this.soldiers.hero);this.flags.attach(this.table.turn,k);this.signs=new Signs(root,k);this.sticks=new Chopsticks(root,k);this.golden=new Golden(root)
+    this.pots=new Pots({root,k,time,bits:this.bits,fx,hero});this.soldiers=new Soldiers({root,quality,time,fx,marks:this.marks,bars:this.bars,bits:this.bits,hero})
+    this.flags=new Flags(root,time,k,hero);this.flags.attach(this.table.turn,k);this.signs=new Signs(root,k);this.sticks=new Chopsticks(root,k);this.golden=new Golden(root,hero)
     this.sound=new Kitchen();this.hud=new Hud();this.heat=STOVES.map(()=>0);this.capes=new Map();this.peas=new Map();this.time0=0;this.units=[]
     const bag=sack(k).children[0].geometry;this.sacks=new THREE.InstancedMesh(bag,k.food,26);this.sacks.frustumCulled=false;this.sacks.castShadow=true;this.sacks.count=0;root.add(this.sacks);this.m=new THREE.Matrix4()
     const ring=[];STOVES.forEach(s=>{for(let i=0;i<14;i++){const a=i*TAU/14;ring.push([s.x+Math.cos(a)*.45,(s.x?0:TURN.h)+.6,s.z+Math.sin(a)*.45])}});this.fire=flames(time,ring);root.add(this.fire)
     const puff=[],low=quality==='low';for(const p of POTS)for(let i=0;i<(low?6:11);i++){const a=i*2.4;puff.push([p.x+Math.cos(a)*1.7,2.5,p.z+Math.sin(a)*1.7,2.6,6.5,.5])}
     for(const p of STEAMERS)for(let i=0;i<(low?4:8);i++){const a=i*2.4;puff.push([p.x+Math.cos(a)*1.3,2,p.z+Math.sin(a)*1.3,1.9,4.8,.46])}
     for(const p of LAKES)for(let i=0;i<(low?2:5);i++){const a=i*2.4;puff.push([p.x+Math.cos(a)*1.8,.4,p.z+Math.sin(a)*1.8,1.6,2.6,.24])}
-    this.steam=steam(time,puff);this.steam.renderOrder=5;root.add(this.steam)
+    this.steam=steam(time,puff,hero);this.steam.renderOrder=5;root.add(this.steam)
     this.solids=level().solids.filter(o=>o.h+o.y>.5&&!['table','rim','turn','chopsticks'].includes(o.kind)||o.kind==='rest');this.eye=new THREE.Vector3();this.look=new THREE.Vector3();this.dip=0
   }
   event(e,me){
@@ -63,7 +63,10 @@ export default class DumplingView{
     const slot=s.players.findIndex(p=>p.id===me),self=this.self=s.players[slot]||s.players[0];if(!self)return
     this.phase=s.phase;this.phaseT=s.t;this.win=a.win;this.units=(a.u||[]).map(unpack)
     this.room.update(dt);this.table.update(a.spin||0);this.marks.begin();this.bars.begin();this.ground(s,a,self,t)
-    const eye=this.stage.camera.position;this.soldiers.hero.value.set(self.x,self.y+1,self.z,this.view.first||s.phase!=='play'||this.win>=0?0:1);this.soldiers.update(this.units,slot,dt,t,eye);this.shoot(dt)
+    const eye=this.stage.camera.position;
+    // Props clear the view of the player as the opening flight comes down behind him.
+    const at=this.view.heroes.get(self.id)?.at||self;this.hero.value.set(at.x,at.y+1,at.z,this.view.first||this.win>=0?0:s.phase==='play'?1:s.phase==='intro'?THREE.MathUtils.smoothstep(s.t,2.8,4.2):0)
+    this.soldiers.update(this.units,slot,dt,t,eye);this.shoot(dt)
     this.pots.update(a,dt,t);this.flags.update(a,dt);this.signs.update(dt,t,eye);this.sticks.update(a.ev,dt,t);this.golden.update(a.gold,dt,t)
     this.stoves(a,dt);this.people(s,slot);this.bags(s,t);this.bits.update(dt);this.marks.end();this.bars.end();this.hud.update(s,self,slot,this.units,dt)
   }
