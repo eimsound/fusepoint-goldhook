@@ -63,5 +63,7 @@ export class FeastBattle extends BaseBattle{
     this.glCanvas.hidden=false
     this.view??=new FeastView(this.glCanvas,new URLSearchParams(location.search).get('q')||undefined)
     this.view.render(s,this.me,dt,{yaw:this.yaw,pitch:this.camPitch})
+    // An act may turn the player once, for example after a shared camera shot.
+    const yaw=this.view.act?.takeYaw?.();if(yaw!=null)this.yaw=yaw
   }
 }
