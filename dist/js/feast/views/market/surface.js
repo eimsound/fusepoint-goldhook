@@ -74,7 +74,7 @@ const PATTERN={
 export const CUT=`
 uniform vec4 uMe;
 float cutaway(vec3 p,float room){vec3 a=cameraPosition-uMe.xyz,q=p-uMe.xyz;float t=dot(q,a)/dot(a,a);if(uMe.w<.5||t<.1)return 1.;
-  float r=1.7*(1.-t)+.35+room;return min(smoothstep(3.1,4.3,length(p-cameraPosition)),max(smoothstep(r*.78,r,length((q-a*t)*vec3(1.,.62,1.))),smoothstep(1.05,1.2,t)));}
+  float r=1.7*(1.-t)+.35+room;return min(smoothstep(3.7,4.3,length(p-cameraPosition)),max(smoothstep(r*.78,r,length((q-a*t)*vec3(1.,.62,1.))),smoothstep(1.05,1.2,t)));}
 void dissolve(vec3 p){if(cutaway(p,0.)<=fract(52.983*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;}`
 export function makeSurfaces(lit){
   const shared={uLit:{value:lit},uTime:KIT.time,uMe:{value:new THREE.Vector4()}},all=new Map()

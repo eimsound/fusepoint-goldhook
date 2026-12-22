@@ -14,7 +14,7 @@ import {MarketSound} from './market/sound.js'
 const HALF=Math.PI/2,{smoothstep}=THREE.MathUtils
 const M=new THREE.Matrix4(),O=new THREE.Object3D()
 const pose=(x,y,z,ry=0,s=1,rx=0,rz=0)=>{O.position.set(x,y,z);O.rotation.set(rx,ry,rz);O.scale.setScalar(s);O.updateMatrix();return O.matrix}
-const NIGHT={...MOODS.night,top:'#081233',mid:'#22376c',low:'#7a5468',fog:'#26355f',near:24,far:112,sunPower:.95,fill:.42,env:.3,exposure:1.08,rimPower:.6,weather:{snow:1,wind:1.1,fireworks:.3}}
+const NIGHT={...MOODS.night,top:'#081233',mid:'#22376c',low:'#7a5468',fog:'#26355f',near:24,far:112,sunPower:.62,fill:.26,env:.2,exposure:1,rimPower:.7,weather:{snow:1,wind:1.1,fireworks:.3}}
 
 // One instanced mesh per kind of goods, shared by stalls, streets, heads and tables.
 class Goods{
@@ -128,7 +128,7 @@ export default class MarketView{
       if(n>=5)fx.burst('confetti',home.tx,1.6,home.tz,.7+n*.07);if(n>1)h?.react('happy',1.4);if(mine)this.stage.kick(Math.min(.6,n*.06))
     }else if(e.type==='reward'){this.fx.burst('boom',e.x,e.y+2,e.z,1.3);o.play('reward',mine?null:e);if(hero)fx.text('姥姥有赏',e.x,e.y+3.4,e.z,{size:.8,life:1.6})}
     else if(e.type==='order'){this.shout=3;o.play('pot');this.fx.burst('gold',0,5,-17,1.6)}
-    else if(e.type==='freeze'){fx.burst('flakes',e.x,e.y+1,e.z,1.6);o.play('freeze',mine?null:e)}
+    else if(e.type==='freeze'){fx.burst('flakes',e.x,e.y+1,e.z,1.1);o.play('freeze',mine?null:e)}
     else if(e.type==='crack'){fx.burst('flakes',e.x,e.y+1.2,e.z,.7);o.play('crack',e)}
     else if(e.type==='shatter'){fx.burst('puff',e.x,e.y+1,e.z,1.4);fx.burst('splash',e.x,e.y+1,e.z,1.3);o.play('shatter',mine?null:e);if(mine)this.stage.kick(.4)}
     else if(e.type==='boing'){this.fx.burst('dust',e.x,e.y,e.z,.8);o.play('boing',e)}
