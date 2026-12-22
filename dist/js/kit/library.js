@@ -10,17 +10,21 @@ function bytes(s){
   return out
 }
 const geometries=new WeakMap()
+// Packed colour channels have just 256 possible values. Apply exactly the
+// same Three colour transform once per value instead of once per vertex.
+const linear=new Float32Array(256),channel=new THREE.Color()
+for(let i=0;i<256;i++)linear[i]=channel.setRGB(i/255,0,0,THREE.SRGBColorSpace).r
 export function decode(record){
   if(geometries.has(record))return geometries.get(record)
   const data=bytes(record.v),view=new DataView(data.buffer),n=data.length/16
   const position=new Float32Array(n*3),uv=new Uint16Array(n*2),rgb=new Float32Array(n*3)
   const ids=record.paint&&new Uint8Array(n*4),weight=record.paint&&new Float32Array(n*4)
-  const tags=record.poseTags&&new Uint8Array(n*3),color=new THREE.Color()
+  const tags=record.poseTags&&new Uint8Array(n*3)
   for(let i=0;i<n;i++){
     const p=i*16
     for(let j=0;j<3;j++)position[i*3+j]=view.getInt16(p+j*2,true)/record.scale
     uv[2*i]=view.getUint16(p+6,true);uv[2*i+1]=view.getUint16(p+8,true)
-    color.setRGB(data[p+10]/255,data[p+11]/255,data[p+12]/255,THREE.SRGBColorSpace).toArray(rgb,i*3)
+    rgb[i*3]=linear[data[p+10]];rgb[i*3+1]=linear[data[p+11]];rgb[i*3+2]=linear[data[p+12]]
     if(ids){
       ids[4*i]=data[p+13];ids[4*i+1]=data[p+14];weight[4*i]=data[p+15]/255;weight[4*i+1]=1-weight[4*i]
     }

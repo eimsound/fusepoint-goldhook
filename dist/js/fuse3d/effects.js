@@ -139,7 +139,11 @@ export class Effects{
     this.spark(0,...at,n[0]*.8,n[1]*.8+.3,n[2]*.8,.7,.08,wet?[.3,.33,.36]:[.24,.21,.18],{grow:.6,alpha:.36,drag:2});this.spark(5,...at,0,0,0,.09,.45,[3,1.5,.5])
     if(wet)for(let i=0;i<7;i++)this.spark(6,...at,(random()-.5)*2.2,1.5+random()*2.4,(random()-.5)*2.2,.42,.014,[.35,.42,.5],{gravity:9.8})
     const m=new THREE.Matrix4(),q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),new THREE.Vector3(...n)),z=.11+random()*.05
-    m.compose(new THREE.Vector3(...at),q,new THREE.Vector3(z,z,z));this.hole.setMatrixAt(this.at,m);this.at=(this.at+1)%HOLES;this.hole.count=min(HOLES,this.hole.count+1);const attr=this.hole.instanceMatrix;attr.addUpdateRange((this.at||HOLES)*16-16,16);attr.needsUpdate=true
+    m.compose(new THREE.Vector3(...at),q,new THREE.Vector3(z,z,z))
+    this.hole.setMatrixAt(this.at,m)
+    const attr=this.hole.instanceMatrix
+    attr.addUpdateRange(this.at*attr.itemSize,attr.itemSize);attr.needsUpdate=true
+    this.at=(this.at+1)%HOLES;this.hole.count=min(HOLES,this.hole.count+1)
   }
   // Hits puff confetti instead of blood; headshots throw gold.
   body(x,y,z,head,strong){

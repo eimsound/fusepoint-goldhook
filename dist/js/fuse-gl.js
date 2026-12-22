@@ -119,11 +119,33 @@ export class PortView{
     cv.addEventListener('webglcontextrestored',()=>{try{this.build();this.lost=false}catch(error){this.failed=error}})
   }
   build(){
-    this.stale=true;this.quality=this.prefs?.quality
+    this.stale=true;this.quality=this.prefs?.quality;this.warmed=false
     const w=this.world=new Harbour(this.canvas,{map:this.map,quality:this.quality});this.cast=new Cast(w.scene,w.gun,w.shared,w.lamps,w.signs,{rain:this.map==='deck'?w.look.rain:0,lean:w.look.lean});w.mirror?.cam.layers.enable(4)
   }
   drop(){try{this.cast?.dispose();this.world?.dispose()}catch(error){console.warn('释放画面资源',error)}this.cast=this.world=null}
-  // Compiles every shader while players are still choosing cards.
+  setMap(map){
+    if(!this.lost&&((map&&map!==this.map)||this.prefs?.quality!==this.quality)){
+      this.drop();this.map=map||this.map;this.prev.clear();this.build()
+    }
+  }
+  // Compile all materials, including the hidden charge, shell cases and
+  // shield, before the first time the player actually needs them.
+  async compile(s,id){
+    this.setMap(s.map)
+    const w=this.world
+    if(!w)return
+    const r=w.renderer,me=s.players.find(p=>p.id===id)
+    this.cast.shadows=!!w.look.cast
+    for(const p of s.players)this.cast.member(p,me)
+    const target=r.getRenderTarget()
+    let programs
+    try{
+      r.setRenderTarget(w.post?.target||null)
+      programs=Promise.all([r.compileAsync(w.scene,w.camera),r.compileAsync(w.gun,w.gunCamera)])
+    }finally{r.setRenderTarget(target)}
+    await programs
+    return w
+  }
   // Snapshots hide everyone else's position until then, so stand them in front of the lens.
   warm(s,id){
     const p=s.players.find(q=>q.id===id),x=p.x??W/2,y=p.y??H/2;let n=0
@@ -144,9 +166,7 @@ export class PortView{
   }
   render(s,id,dt,a,touch,b,ads,quiet,elapsed){
     if(this.failed)throw this.failed
-    if(!this.lost&&((s.map&&s.map!==this.map)||this.prefs?.quality!==this.quality)){
-      this.drop();this.map=s.map||this.map;this.prev.clear();this.build()
-    }
+    this.setMap(s.map)
     this.fit()
     const {ctx:c,cast,world,w,h}=this
     if(this.deal!==s.deal||this.lastT>s.t+.25){this.deal=s.deal;this.prev.clear();this.zoom=0;cast?.reset()}
@@ -173,7 +193,7 @@ export class PortView{
     }
     c.clearRect(0,0,w,h);if(quiet)return
     this.tags(players,p,w,h,f,basis(a,b),walls)
-    renderHUD(c,s,p.id,w,h,a,touch,dt,{pitch:b,f:h*f*.5})
+    renderHUD(c,s,p.id,w,h,a,touch,dt,{pitch:b,f:h*f*.5,dpi:this.dpi})
     if(watching){
       c.save();c.font='bold 15px system-ui';c.textAlign='center'
       c.fillStyle='#191731dc';c.fillRect(w/2-110,h*.74-16,220,32)

@@ -33,7 +33,7 @@ const UI={vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=projectionMa
   }`}
 export class MineScene{
   constructor(canvas,quality){
-    const s=this.stage=new Stage(canvas,{quality,mood:MOOD});s.sky.visible=false;this.quality=''
+    const s=this.stage=new Stage(canvas,{quality,mood:MOOD,environment:false});s.sky.visible=false;this.quality=''
     const low=s.quality==='low',lite=s.quality!=='high';detail.k=lite?.62:.8;this.surfaces=new Surfaces(s.renderer,low);s.scene.environment=this.surfaces.env.texture;s.scene.environmentIntensity=lite?.85:.66
     this.cave=new Cave(s.scene,this.surfaces,{low,lite,lights:low?2:4});this.ores=new Ores(s.scene,this.surfaces);this.ropes=new Ropes(s.scene);this.fx=new Fx(s.scene,this.surfaces,low)
     this.flash=new THREE.PointLight('#ffb765',0,11,1.6);this.flash.visible=!low;s.scene.add(this.flash)
@@ -143,7 +143,7 @@ export class MineScene{
       }
     }
     this.camera(state,me,dt)
-    if(state.phase==='play')for(const e of this.watch.read(state.players))this.act(state,e,me)
+    if(this.fresh&&state.phase==='play')for(const e of this.watch.read(state.players))this.act(state,e,me)
     for(const e of state.events||[])if(e.id>this.seen){this.seen=e.id;this.event(e,me)}
     const {ores,ropes,fx,cam}=this,a=this.v,b=this.w;ores.begin();ropes.begin()
     for(const o of state.mine.ores){const q=o.k==='koi'?this.track('k'+o.id,o.x,o.y,dt,24):o;ores.item(o.k==='koi'?{...o,x:q.x,y:q.y}:o,t,dt,cam)

@@ -21,8 +21,8 @@ const FRAMES={
 const PARTY=['yangge','hips','cheer','chicken','kick','squat','spin']
 const PLACES=[[0,1.15,-.6],[-2.1,.78,-.1],[2.1,.5,-.1]]
 export class ClassicView{
-  constructor(canvas,flat,quality){
-    this.stage=new Stage(canvas,{quality});this.stage.camera.near=1;this.fx=new Fx(this.stage.scene);this.over=new Overlay(flat,this.stage)
+  constructor(canvas,flat,quality,mode){
+    this.stage=new Stage(canvas,{quality,mood:ARENAS[mode]?.mood});this.stage.camera.near=1;this.fx=new Fx(this.stage.scene);this.over=new Overlay(flat,this.stage)
     this.full=false;this.actors=new Actors(this.stage,this.fx,this.over);this.key='';this.eye=new THREE.Vector3(0,30,30);this.look=new THREE.Vector3();this.fov=34
     this.ray=new THREE.Raycaster();this.floor=new THREE.Plane(new THREE.Vector3(0,1,0),-.6);this.hit=new THREE.Vector3()
     this.ndc=new THREE.Vector2();this.fieldPoint=[0,0]
@@ -48,6 +48,7 @@ export class ClassicView{
       this.stand?.removeFromParent();this.arena?.dispose();this.actors.sweep();this.fx.clear();this.key=key;this.snap=true
       this.arena=new ARENAS[s.mode]({stage:this.stage,fx:this.fx,actors:this.actors,over:this.over},s)
     }
+    if(this.arena.ground.error)throw this.arena.ground.error
     clock.value+=dt;this.actors.age=age??this.actors.age+dt
     const p=s.players.find(q=>q.id===me)||s.players[0]
     this.actors.aim=aim;this.actors.aimLine=aimLine

@@ -17,7 +17,7 @@ export class Overlay{
     const px=Math.round(size*this.unit),key=str+'|'+px+color+line+weight+(chip||'')
     let s=this.cache.get(key)
     if(!s){
-      if(this.cache.size>260)this.cache.clear()
+      if(this.cache.size>=260)this.cache.delete(this.cache.keys().next().value)
       const cv=document.createElement('canvas'),c=cv.getContext('2d'),font=`${weight} ${px}px ${FONT}`;c.font=font
       const w=Math.ceil(c.measureText(str).width)+px*(chip?1.1:.7),h=Math.ceil(px*1.62);cv.width=w*this.k;cv.height=h*this.k
       c.scale(this.k,this.k);c.font=font;c.textAlign='center';c.textBaseline='middle';c.lineJoin='round'

@@ -16,9 +16,11 @@ export class Arena{
   constructor(ctx,s){
     Object.assign(this,ctx);this.root=new THREE.Group();this.live=new THREE.Group();this.root.add(this.live);this.stage.scene.add(this.root)
     this.rich=this.stage.quality!=='low';this.rng=seeded(s.round*97+13);this.decals=[];this.cheer=0;this.mats=[];this.fanOffset=(s.round*3)%RELATIVES
-    this.stage.setMood(this.constructor.mood);if(this.stage.sky?.material.uniforms?.stars)this.stage.sky.material.uniforms.stars.value=this.constructor.stars??1
-    const lights=arrange(this,s),glsl=this.constructor.ground
-    this.ground=new Ground(this.stage,typeof glsl==='function'?glsl(s):glsl,lights,{warm:this.constructor.warm,drop:this.constructor.drop})
+    if(this.stage.mood!==this.constructor.mood)this.stage.setMood(this.constructor.mood)
+    else this.stage.fresh=true
+    if(this.stage.sky?.material.uniforms?.stars)this.stage.sky.material.uniforms.stars.value=this.constructor.stars??1
+    const lights=arrange(this,s),{ground,groundUniforms,warm,drop}=this.constructor
+    this.ground=new Ground(this.stage,ground,lights,{warm,drop,uniforms:groundUniforms?.(s)})
     this.root.add(this.ground.group)
     this.build(s)
   }
@@ -47,6 +49,9 @@ export class Arena{
   }
   tick(dt){
     this.cheer=Math.max(0,this.cheer-dt*.7)
+    // The background crowd moves only a few centimetres between cheers.
+    if(!this.cheer&&clock.value<this.nextHop)return
+    this.nextHop=clock.value+1/30
     const height=.032+.38*Math.min(1,this.cheer)
     for(const {mesh,list} of this.fans){
       for(const [i,p] of list.entries()){

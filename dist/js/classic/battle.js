@@ -19,7 +19,7 @@ export class ClassicBattle extends BaseBattle{
   choose(i){if(this.phase==='draft'&&i<this.person.offers.length){this.choice=i;this.sinceSend=1;this.hud.picked(i)}}
   build(s,p){
     const want=[query.get('q'),this.prefs?.quality].find(q=>LEVEL.includes(q))
-    if(!this.view)this.view=new ClassicView(this.glCanvas,this.canvas,want)
+    if(!this.view)this.view=new ClassicView(this.glCanvas,this.canvas,want,s.mode)
     else if(want!==this.want)this.view.stage.configure(want)
     this.want=want
     this.scoresOpen=false;this.lastSec=null

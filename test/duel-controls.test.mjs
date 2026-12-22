@@ -40,6 +40,18 @@ test('locked aiming uses the full delta once and applies the current sensitivity
   b.paused=true;mouse('pointermove',{...move,buttons:2});near(b.angle,angle+.003*330*.5)
 })
 
+test('a missed release outside the canvas only clears the released button',t=>{
+  const {b,mouse}=controls(t)
+  b.prefs.invert=true
+  mouse('mousedown',{button:0});mouse('mousedown',{button:2});b.spent()
+  mouse('pointermove',{buttons:1,movementY:60})
+  assert.equal(b.input().ads,false);assert.equal(b.input().fire,true)
+  near(b.pitch,.003*1.5*60)
+  mouse('mousedown',{button:2});mouse('pointermove',{buttons:2,movementX:450})
+  assert.equal(b.input().fire,false);assert.equal(b.input().ads,true)
+  near(b.angle,.00165*1.5*450)
+})
+
 test('middle and side buttons never fire, recall, aim or capture the pointer',t=>{
   const {b,field,mouse,win,emit}=controls(t)
   let requests=0

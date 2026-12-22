@@ -223,10 +223,21 @@ export class Battle{
     }
   }
   // Builds the harbour behind the card screen so the round starts without a hitch.
-  prepare(){
+  async prepare(){
     if(!this.active||!this.fps||this.noGL||this.phase!=='augment')return
-    if(this.port&&this.port.map===this.state.map&&this.port.quality===this.prefs?.quality)return
-    try{this.port??=new PortView(this.glCanvas,this.canvas,this.state.map,this.prefs);this.port.warm(this.state,this.me)}catch(error){this.blocked(error)}
+    if(this.port?.warmed&&this.port.map===this.state.map&&this.port.quality===this.prefs?.quality)return
+    const {map,deal}=this.state
+    const current=()=>this.active&&this.fps&&this.phase==='augment'&&this.state.map===map&&this.state.deal===deal
+    try{
+      const view=this.port??=new PortView(this.glCanvas,this.canvas,map,this.prefs)
+      // Let the card UI process clicks between scene construction, linking
+      // and the first offscreen draw. Never paint a stale round after a switch.
+      await new Promise(resolve=>requestAnimationFrame(resolve))
+      if(!current())return
+      const world=await view.compile(this.state,this.me)
+      if(!world||!current()||view.world!==world)return
+      view.warm(this.state,this.me);view.warmed=true
+    }catch(error){if(current())this.blocked(error)}
   }
   blocked(error){
     console.warn('无法显示三维画面',error);this.glCanvas.hidden=this.noGL=true

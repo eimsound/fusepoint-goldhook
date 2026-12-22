@@ -78,7 +78,10 @@ export class Actors{
       }
       const was=h.tum;h.tum=Math.max(0,h.tum-dt);if(was>0&&!h.tum)this.fx.burst('dust',a.x,.1,a.z,1.2)
       h.flinch=Math.max(0,h.flinch-dt)
-      a.x=far?x:mix(a.x,x+vx*.03,k);a.z=far?z:mix(a.z,z+vz*.03,k);a.a=far?p.angle:swing(a.a,arena?.turn?.(p)??p.angle,near(15,dt))
+      const self=p.id===me,lead=Math.min(this.age,1/30),follow=self?near(44,dt):k
+      a.x=far?x:mix(a.x,x+vx*lead,follow);a.z=far?z:mix(a.z,z+vz*lead,follow)
+      const facing=arena?.turn?.(p)??p.angle
+      a.a=far?facing:swing(a.a,facing,near(self?36:15,dt))
       const lift=arena?.height?.(p,a)||0;h.base=mix(h.base||0,lift,near(14,dt))
       a.y=h.base+(h.tum>0?Math.sin(Math.PI*(1-h.tum/h.tumFor))*1.25:0)
       const run=h.tum>0?6:Math.min(speed,p.dashing>0?9:7),d=speed>.2?1/speed:0

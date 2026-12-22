@@ -36,14 +36,10 @@ function hudLabel(c,str,x,y,color=CHALK,size=15){
   fill(c,x-w/2,y-size*.93,2,size*1.86,color)
   text(c,str,x,y,size,color)
 }
-function minimap(c,s,me,angle,x,y,w,halfFov){
-  const h=H*w/W,k=w/W
-  c.save();c.translate(x,y)
-  poly(c,'#101416d9','#bcc2bf5a',1,0,0,w-9,0,w,9,w,h,9,h,0,h-9)
-  c.clip()
+function mapBase(c,s,w,h,walls){
+  const k=w/W
   for(let i=1;i<10;i++)fill(c,i*w/10,0,1,h,'#e9e6de10')
   for(let i=1;i<6;i++)fill(c,0,i*w/10,w,1,'#e9e6de10')
-  const {walls}=mapFor(s.map)
   for(const b of walls){
     fill(c,b.x*k,b.y*k,b.w*k,b.h*k,b.kind==='crate'?'#92787e':'#e5b593')
     fill(c,b.x*k,b.y*k,b.w*k,1,'#d9ddd380')
@@ -54,6 +50,25 @@ function minimap(c,s,me,angle,x,y,w,halfFov){
     oval(c,z.x*k,z.y*k,size,size,color+(armed?'7a':'2b'),color,1)
     text(c,z.name,z.x*k,z.y*k,max(9,size*1.16),CHALK,INK)
   }
+}
+function minimap(c,s,me,angle,x,y,w,halfFov,hud,dpi){
+  const h=H*w/W,k=w/W,{walls}=mapFor(s.map)
+  c.save();c.translate(x,y)
+  poly(c,'#101416d9','#bcc2bf5a',1,0,0,w-9,0,w,9,w,h,9,h,0,h-9)
+  c.clip()
+  // Only the cone and live markers follow the mouse. Draw the lettering and
+  // walls at HUD resolution once, or when arming a site changes its colour.
+  if(c.canvas?.ownerDocument){
+    const base=hud.base??=c.canvas.ownerDocument.createElement('canvas')
+    const width=Math.ceil(w*dpi),height=Math.ceil(h*dpi)
+    if(hud.map!==walls||hud.planted!==s.raid.planted||base.width!==width||base.height!==height){
+      base.width=width;base.height=height
+      const g=base.getContext('2d');g.scale(width/w,height/h);g.lineJoin=g.lineCap='round'
+      mapBase(g,s,w,h,walls)
+      hud.map=walls;hud.planted=s.raid.planted
+    }
+    c.drawImage(base,0,0,w,h)
+  }else mapBase(c,s,w,h,walls)
   const mx=me.x*k,my=me.y*k
   c.beginPath();c.moveTo(mx,my);c.arc(mx,my,w*.44,angle-halfFov,angle+halfFov);c.closePath()
   const cone=c.createRadialGradient(mx,my,1,mx,my,w*.44)
@@ -190,7 +205,7 @@ export function renderHUD(c,state,id,w,h,angle,touch=false,dt=1/60,options={}){
     }
   }
   const mw=small?100:port?109:clamp(w*.149,123,196)
-  minimap(c,s,me,angle,small?13:port?10:24,top,mw,Math.atan2(cx,f))
+  minimap(c,s,me,angle,small?13:port?10:24,top,mw,Math.atan2(cx,f),hud,options.dpi||1)
   if(!me.dead&&r.winner<0){
     objectives(c,s,me,w,h,angle,top,f,cy,pitch)
     const lock=aimTarget(s,me,angle,pitch)

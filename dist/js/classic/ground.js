@@ -1,14 +1,29 @@
 // Ground surfaces are painted once on the GPU by a GLSL function per arena, then
 // sampled as two textures. That allows rich detail at the cost of a plain floor.
 import * as THREE from '../../vendor/three.js'
-import {NOISE} from '../kit/materials.js'
-import {clock,surface} from './sculpt.js'
+import {clock,surface,seeded} from './sculpt.js'
 
-const LIB=`${NOISE}
+// The ground samples a fixed slice of noise. Reuse a small, tileable table
+// instead of expanding eight 3D hashes per octave at every call site.
+let grain
+function noiseGrid(){
+  if(grain)return grain
+  const r=seeded(493),data=new Uint8Array(256*256*2)
+  for(let i=0;i<data.length;i+=2){
+    data[i]=Math.round((r()+r())*127.5)
+    data[i+1]=Math.round((.8*r()+.2*r())*255)
+  }
+  grain=new THREE.DataTexture(data,256,256,THREE.RGFormat)
+  grain.magFilter=grain.minFilter=THREE.LinearFilter
+  grain.wrapS=grain.wrapT=THREE.RepeatWrapping;grain.needsUpdate=true
+  return grain
+}
+const LIB=`uniform sampler2D uGrain;
 struct S{vec3 c;float r,h,m,l;};
-float h2(vec2 p){return h31(vec3(p,3.7));}
-float n2(vec2 p){return vnoise(vec3(p,.5));}
-float f2(vec2 p){return fbm(vec3(p,1.7));}
+float h2(vec2 p){vec3 q=fract(vec3(p,3.7)*.1031);q+=dot(q,q.zyx+31.32);return fract((q.x+q.y)*q.z);}
+vec2 grainAt(vec2 p){vec2 f=fract(p);return textureLod(uGrain,(floor(p)+f*f*(3.-2.*f)+.5)/256.,0.).rg;}
+float n2(vec2 p){return grainAt(p).r;}
+float f2(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*grainAt(p).g;p=p*2.03+7.1;a*=.5;}return v;}
 float rr(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
 float field(vec2 p){return rr(p,vec2(15.,9.),2.125);}
 float seg(vec2 p,vec2 a,vec2 b){vec2 q=p-a,d=b-a;return length(q-d*clamp(dot(q,d)/dot(d,d),0.,1.));}
@@ -42,31 +57,81 @@ void main(){vec2 p=vP;S s=at(p);
   float cavity=clamp(1.+s.h*3.,.72,1.1);
   A=vec4(sqrt(clamp(s.c*cavity,0.,1.)),s.r);B=vec4(n.x*.5+.5,n.z*.5+.5,s.m,clamp(l*.5,0.,1.));}`
 export class Ground{
-  constructor(stage,glsl,lights=[],{seed=1,warm='#ff9a45',drop=.03}={}){
-    this.stage=stage;this.group=new THREE.Group();this.parts=[];this.warm=new THREE.Color(warm);this.level={value:1}
+  constructor(stage,glsl,lights=[],{seed=1,warm='#ff9a45',drop=.03,uniforms}={}){
+    this.stage=stage;this.group=new THREE.Group();this.parts=[]
+    this.warm=new THREE.Color(warm)
+    // All seven arenas display the baked maps with the same shader. Keep the
+    // two display materials alive across a ballot, but release each map's pixels.
+    const cache=stage.groundMaterials??=[]
+    this.level=cache[0]?.uniforms.uLevel??{value:1};this.level.value=1
     const k={low:.5,medium:.75,high:1}[stage.quality]||1
     const scene=new THREE.Scene(),cam=new THREE.OrthographicCamera(-1,1,1,-1,0,1)
     const near=[...lights].sort((a,b)=>Math.hypot(a[0],a[1])-Math.hypot(b[0],b[1])).slice(0,24),pack=near.map(l=>new THREE.Vector4(...l));while(pack.length<24)pack.push(new THREE.Vector4(0,0,1,0))
     const mat=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:VERT,fragmentShader:FRAG(glsl),depthTest:false,depthWrite:false,
-      uniforms:{uSize:{value:new THREE.Vector2()},uLights:{value:pack},uCount:{value:near.length},uSeed:{value:seed},uTexel:{value:.02},uOff:{value:0}}})
+      uniforms:{...uniforms,uGrain:{value:noiseGrid()},uSize:{value:new THREE.Vector2()},uLights:{value:pack},uCount:{value:near.length},uSeed:{value:seed},uTexel:{value:.02},uOff:{value:0}}})
     const quad=new THREE.Mesh(surface('slate',2,2),mat);quad.frustumCulled=false;scene.add(quad)
     // Bake at texel scale. The two flat surfaces have separate UVs and elevations.
     for(const [w,d,px,y,z] of [[34,22,768,0,0],[120,100,576,-drop,-14]]){
       const W=Math.round(px*k),H=Math.round(W*d/w)
       const rt=new THREE.WebGLRenderTarget(W,H,{count:2,depthBuffer:false,generateMipmaps:false,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter})
       for(const t of rt.textures){t.anisotropy=1;t.generateMipmaps=false}
-      mat.uniforms.uSize.value.set(w,d);mat.uniforms.uTexel.value=w/W;mat.uniforms.uOff.value=z
-      const keep=stage.renderer.getRenderTarget(),tone=stage.renderer.toneMapping
-      stage.renderer.toneMapping=THREE.NoToneMapping;stage.renderer.setRenderTarget(rt);stage.renderer.render(scene,cam);stage.renderer.setRenderTarget(keep);stage.renderer.toneMapping=tone
       const m=new THREE.Mesh(surface('pitch',w,d),this.material(rt.textures));m.rotation.x=-Math.PI/2;m.position.set(0,y,z);m.receiveShadow=true;m.renderOrder=-2
-      this.group.add(m);this.parts.push({rt,m})
+      this.group.add(m);this.parts.push({rt,m,w,d,z})
     }
-    quad.geometry.dispose();mat.dispose()
+    // Link against the actual offscreen target. Compiling the display variant
+    // instead would trigger a second, blocking compile on the first bake.
+    const r=stage.renderer,work=fn=>{
+      const keep=r.getRenderTarget(),tone=r.toneMapping
+      try{r.toneMapping=THREE.NoToneMapping;return fn()}
+      finally{r.setRenderTarget(keep);r.toneMapping=tone}
+    }
+    const bake=()=>{
+      if(this.disposed||stage.lost)return
+      work(()=>{
+        for(const {rt,w,d,z} of this.parts){
+          mat.uniforms.uSize.value.set(w,d);mat.uniforms.uTexel.value=w/rt.width;mat.uniforms.uOff.value=z
+          r.setRenderTarget(rt);r.render(scene,cam)
+        }
+      })
+    }
+    const free=()=>{quad.geometry.dispose();mat.dispose()}
+    if(r.compileAsync&&r.extensions?.has('KHR_parallel_shader_compile')){
+      const job=work(()=>{r.setRenderTarget(this.parts[0].rt);return r.compileAsync(scene,cam)})
+      this.pending=stage.groundReady=job.then(bake,bake).then(()=>this.finishBake()).catch(error=>{this.error=error}).finally(free)
+    }else{
+      try{bake()}finally{free()}
+    }
+  }
+  // The driver may still be drawing the two maps after link completion.
+  // Poll without blocking the UI before the main scene first samples them.
+  async finishBake(){
+    if(this.disposed||this.stage.lost)return
+    const gl=this.stage.renderer.getContext?.()
+    if(!gl?.fenceSync)return
+    const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+    if(!fence)return
+    try{
+      gl.flush()
+      const limit=performance.now()+1200
+      while(!this.disposed&&!this.stage.lost&&performance.now()<limit){
+        await new Promise(resolve=>requestAnimationFrame(resolve))
+        if(gl.clientWaitSync(fence,0,0)!==gl.TIMEOUT_EXPIRED)break
+      }
+    }finally{gl.deleteSync(fence)}
   }
   material([a,b]){
+    const cache=this.stage.groundMaterials,index=this.parts.length
+    const existing=cache[index]
+    if(existing){
+      const {tA,tB,uWarm}=existing.uniforms
+      tA.value=a;tB.value=b;uWarm.value=this.warm
+      return existing.material
+    }
     const m=new THREE.MeshStandardMaterial({color:'#fff'})
+    const uniforms={tA:{value:a},tB:{value:b},uWarm:{value:this.warm},uLevel:this.level,uTime:clock}
+    cache[index]={material:m,uniforms}
     m.onBeforeCompile=sh=>{
-      Object.assign(sh.uniforms,{tA:{value:a},tB:{value:b},uWarm:{value:this.warm},uLevel:this.level,uTime:clock})
+      Object.assign(sh.uniforms,uniforms)
       sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vQ;varying vec3 vW;')
         .replace('#include <begin_vertex>','#include <begin_vertex>\nvQ=uv;vW=(modelMatrix*vec4(position,1.)).xyz;')
       sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vQ;varying vec3 vW;uniform sampler2D tA,tB;uniform vec3 uWarm;uniform float uLevel,uTime;vec4 gA,gB;float gh(vec2 p){p=fract(p*vec2(.1031,.1137));p+=dot(p,p.yx+31.32);return fract((p.x+p.y)*p.x);}')
@@ -80,5 +145,14 @@ export class Ground{
     m.customProgramCacheKey=()=>'classic-ground'
     return m
   }
-  dispose(){for(const {rt,m} of this.parts){rt.dispose();m.geometry.dispose();m.material.dispose()}this.group.removeFromParent()}
+  dispose(){
+    this.disposed=true
+    if(this.stage.groundReady===this.pending)this.stage.groundReady=null
+    for(const [i,{rt,m}] of this.parts.entries()){
+      const {tA,tB}=this.stage.groundMaterials[i].uniforms
+      if(tA.value===rt.textures[0])tA.value=tB.value=null
+      rt.dispose();m.geometry.dispose()
+    }
+    this.group.removeFromParent()
+  }
 }

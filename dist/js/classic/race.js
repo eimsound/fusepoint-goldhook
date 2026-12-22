@@ -17,16 +17,19 @@ export default class Race extends Arena{
   static mood=mood({top:'#080a2c',mid:'#2a2468',low:'#8a3f7c',fog:'#241c56',near:56,far:92,hills:'#251c55',sun:'#c9b8ff',sunPower:1.75,sunAt:[-13,28,11],sky:'#8d8cf2',ground:'#6e3a5a',fill:1.15,exposure:1.16,weather:{snow:.45,fireworks:.2}})
   static warm='#ff9050'
   // A cobbled street is laid along this round's route, everything else is snow and ice.
-  static ground=s=>{
-    const pts=curve(s).getSpacedPoints(42);pts.pop()
-    return `const vec2 WAY[42]=vec2[42](${pts.map(p=>`vec2(${p.x.toFixed(2)},${p.z.toFixed(2)})`).join(',')});
-    void surface(vec2 p,inout S s){float d=field(p),w=99.;for(int i=0;i<42;i++)w=min(w,seg(p,WAY[i],WAY[(i+1)%42]));
+  // Pass the route as data so changing gates never changes the shader source.
+  static groundUniforms(s){
+    const points=curve(s).getSpacedPoints(42)
+    return {uWay:{value:points.map(p=>new THREE.Vector2(p.x,p.z))},uLegs:{value:points.length-1}}
+  }
+  static ground=`uniform vec2 uWay[43];uniform int uLegs;
+    void surface(vec2 p,inout S s){float d=field(p),w=99.;for(int i=0;i<uLegs;i++)w=min(w,seg(p,uWay[i],uWay[i+1]));
       float n=f2(p*.9);s.c=vec3(.50,.58,.78)*(.8+.35*n);s.r=.85;s.h=n*.09+f2(p*3.)*.03+n2(p*15.)*.005;
       float ice=smoothstep(.55,.62,f2(p*.33+21.))*smoothstep(1.7,2.5,w)*smoothstep(.2,-.6,d);vec3 ic=mix(vec3(.09,.17,.34),vec3(.22,.36,.58),f2(p*1.3));float crack=smoothstep(.03,.0,abs(f2(p*1.1+4.)-.5));s.c=mix(s.c,ic+crack*.35,ice);s.r=mix(s.r,.07,ice);s.h=mix(s.h,0.,ice);
       float road=smoothstep(1.62,1.38,w+.22*(n-.5));if(road>0.){vec3 a=cobble(p*2.1);float j=smoothstep(.03,.16,a.x);vec3 c=mix(vec3(.035,.03,.05),mix(vec3(.17,.15,.22),vec3(.36,.30,.36),a.y)*(.8+.4*n),j);s.c=mix(s.c,c,road);s.r=mix(s.r,mix(.9,.34+.3*a.y,j),road);s.h=mix(s.h,j*.05*(1.-a.z*.4)-.03,road);}
       float kerb=smoothstep(.09,.05,abs(w-1.62));s.c=mix(s.c,vec3(.45,.40,.44)*(.7+.5*n),kerb);s.h+=kerb*.05;
       puddle(s,p,.3*road);litter(s,p,.05,vec3(.62,.05,.04));litter(s,p+3.,.02,vec3(.75,.5,.1));
-      if(d>.05)snow(s,p,.86);float wall=smoothstep(.1,.0,abs(d-.05)-.06);s.c=mix(s.c,vec3(.4,.12,.12),wall);}`}
+      if(d>.05)snow(s,p,.86);float wall=smoothstep(.1,.0,abs(d-.05)-.06);s.c=mix(s.c,vec3(.4,.12,.12),wall);}`
   gates(s){return s.zones.filter(z=>z.type==='gate').sort((a,b)=>a.n-b.n)}
   build(s){
     const pts=curve(s).getSpacedPoints(160),n=pts.length,pos=[],uv=[],idx=[],gates=this.gates(s)

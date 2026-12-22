@@ -103,8 +103,9 @@ function surroundings(m){
 }
 const HIDDEN=30,_v=new THREE.Vector3(),_f=new THREE.Frustum(),_m=new THREE.Matrix4(),_s=new THREE.Sphere(),WHITE=new THREE.Color(1,1,1)
 export class Stage{
-  constructor(canvas,{quality,mood='night'}={}){
+  constructor(canvas,{quality,mood='night',environment=true}={}){
     this.canvas=canvas
+    this.environment=environment
     this.renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'})
     this.renderer.toneMapping=THREE.CustomToneMapping
     this.scene=new THREE.Scene()
@@ -119,7 +120,8 @@ export class Stage{
       this.observer=new ResizeObserver(()=>{this.measure=true})
       this.observer.observe(canvas)
     }
-    this.lost=false;canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true})
+    this.lost=false;this.onLost=e=>{e.preventDefault();this.lost=true}
+    canvas.addEventListener('webglcontextlost',this.onLost)
     this.configure(quality);this.setMood(mood)
   }
   setMood(name){
@@ -132,7 +134,8 @@ export class Stage{
     this.hemi.color.set(m.sky);this.hemi.groundColor.set(m.ground);this.hemi.intensity=m.fill
     KIT.rim.value.set(m.rim||m.sky).multiplyScalar(m.rimPower??.6)
     this.renderer.toneMappingExposure=m.exposure
-    this.scene.environment=this.reflections(m);this.scene.environmentIntensity=m.env??.5
+    if(this.environment)this.scene.environment=this.reflections(m)
+    this.scene.environmentIntensity=m.env??.5
     this.weather(m.weather||{});this.fresh=true;this.shadowAt=0
   }
   reflections(m){
@@ -246,7 +249,8 @@ export class Stage{
     this.hold=performance.now()+2500;this.collect(true)
     let job
     try{job=r.compileAsync(this.scene,this.camera)}finally{this.scene.remove(box)}
-    await job.catch(()=>{});if(token===this.token)this.hold=0
+    await Promise.all([job.catch(()=>{}),this.groundReady])
+    if(token===this.token)this.hold=0
   }
   // compileAsync links programs but leaves buffer uploads and some driver work
   // until the first draw. Exercise one group in a single pixel before the
@@ -282,7 +286,11 @@ export class Stage{
     // Resizing wipes the canvas, so it waits until there is a new frame to put there.
     if(this.hold>performance.now())return
     this.resize()
-    this.pace(dt)
+    // A long pause in browser frame callbacks can happen even with a fast
+    // draw. Do not mistake that gap for a sustained GPU load.
+    const now=performance.now()
+    if(!this.presentAt||now-this.presentAt<250||this.drawCost>25)this.pace(dt)
+    this.presentAt=now
     const c=this.camera,s=this.steady?0:this.shake*this.shake*.2,m=this.mood
     if(s){c.position.x+=(Math.random()-.5)*s;c.position.y+=(Math.random()-.5)*s}
     this.shake=Math.max(0,this.shake-dt*3)
@@ -305,9 +313,12 @@ export class Stage{
     }
     this.collect();this.scene.matrixWorldAutoUpdate=false
     this.renderer.render(this.scene,c)
+    this.drawCost=performance.now()-now
     this.scene.matrixWorldAutoUpdate=true;this.painted=(this.painted||0)+1
   }
   dispose(){
+    this.canvas.removeEventListener('webglcontextlost',this.onLost)
+    for(const entry of this.groundMaterials||[])entry.material.dispose()
     this.weather({});for(const b of this.batches.values())b.mesh.dispose();this.batches.clear()
     this.observer?.disconnect();this.sun.dispose();for(const e of this.envs.values())e.dispose();this.renderer.dispose()
   }
