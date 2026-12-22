@@ -129,7 +129,7 @@ const DRESS=`
     float dist=length(vViewPosition),soft=smoothstep(480.,1100.,dist);
     lit=flatTop?vec3(0.):mix(tone*on*pane*(.3+1.2*hs(id+2.2)),vec3(.8,.6,.4)*wear*.22,soft)*1.7;rgh=.35;
   }else if(K==12){base*=.8+.4*mist.g;bump=.2;}
-  if(K==10)base*=uTeam*1.35+.05;
+  if(K==10)base*=uTeam*.8+.03;
   float soak=uWet*(K==8?.25:1.);
   float film=soak*up*smoothstep(.34,.6,mist.r+.25*grit.g);
   base*=1.-soak*(met>.5?.12:.3)*(.45+.55*up);

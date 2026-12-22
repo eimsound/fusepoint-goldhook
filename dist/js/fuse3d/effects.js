@@ -20,17 +20,19 @@ class Sprites{
     for(const [k,d] of [['at',this.a],['to',this.b],['tone',this.c]]){const t=new THREE.InstancedBufferAttribute(d,4);t.setUsage(THREE.DynamicDrawUsage);g.setAttribute(k,t)}
     // Premultiplied output: alpha near zero adds light, alpha one covers.
     this.m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,uniforms:{uNoise:shared.uNoise,uTime:shared.uTime},
-      vertexShader:`attribute vec4 at,to,tone;varying vec2 q;varying vec4 c;varying float k,s;
+      vertexShader:`attribute vec4 at,to,tone;varying vec2 q;varying vec4 c;flat varying float k,s;
         void main(){q=position.xy;c=vec4(tone.rgb,at.w);k=floor(tone.a);s=fract(tone.a)*1.02;float size=to.w;vec3 p;
+          // Paper and smoke right on the lens would cover the whole screen.
+          float gap=distance(at.xyz,cameraPosition);if(k==0.)c.a*=smoothstep(.4,3.2,gap);else if(k==1.)size=min(size,.004+gap*.011);else if(k==4.||k==6.){float near=smoothstep(.25,1.5,gap);c.a*=near;size*=mix(.3,1.,near);}else if(k==5.)c.a*=smoothstep(0.,size*1.6,gap);
           if(k==1.){vec3 d=to.xyz-at.xyz;vec3 mid=mix(at.xyz,to.xyz,q.y*.5+.5);vec3 side=normalize(cross(d,cameraPosition-mid)+1e-6);p=mid+side*size*q.x;}
           else if(k==3.)p=at.xyz+vec3(q.x,0.,q.y)*size;
           else{float a=to.x;vec2 r=mat2(cos(a),-sin(a),sin(a),cos(a))*q*vec2(1.,k==4.?abs(cos(to.y))*.9+.1:1.);
             p=at.xyz+(vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0])*r.x+vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1])*r.y)*size;}
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-      fragmentShader:`varying vec2 q;varying vec4 c;varying float k,s;uniform sampler2D uNoise;uniform float uTime;
+      fragmentShader:`varying vec2 q;varying vec4 c;flat varying float k,s;uniform sampler2D uNoise;uniform float uTime;
         void main(){float d=length(q),a=0.,cover=0.;vec3 col=c.rgb;
           if(k==0.){float n=texture2D(uNoise,q*.21+s*7.).g*.65+texture2D(uNoise,q*.5+s*3.).a*.45;a=smoothstep(1.,.15,d)*smoothstep(.28,.72,n+.28-d*.32);cover=1.;}
-          else if(k==1.){float e=1.-abs(q.x);a=e*e*(.35+.65*smoothstep(-1.,.8,q.y));col+=vec3(1.)*pow(e,6.)*max(col.r,col.b)*.5;}
+          else if(k==1.){float e=max(0.,1.-abs(q.x));a=e*e*(.35+.65*smoothstep(-1.,.8,q.y));col+=vec3(1.)*pow(e,6.)*max(col.r,col.b)*.5;}
           else if(k==2.){float t=atan(q.y,q.x),r=.34+.5*pow(abs(cos(t*2.5+s*9.)),5.)+.16*pow(abs(sin(t*4.+s*20.)),3.);a=smoothstep(r,r*.2,d);col*=mix(vec3(1.),vec3(2.2,1.9,1.5),smoothstep(.4,.0,d));}
           else if(k==3.){a=smoothstep(.12,.0,abs(d-.86))*smoothstep(1.,.95,d)+smoothstep(.86,.2,d)*.1;}
           else if(k==4.){a=1.;cover=1.;}
@@ -59,7 +61,7 @@ export function surfaceAt(x,y,z){
   for(const [k,m] of [[x,[1,0,0]],[SIZE[0]-x,[-1,0,0]],[z,[0,0,1]],[SIZE[1]-z,[0,0,-1]]])if(k<best){best=k;n=m}
   return n
 }
-const HOLES=48,CASES=20,PAPER=['#ff4a2a','#ffc23a','#ff8a2a','#ffe9b0','#ff5a7a'].map(c=>new THREE.Color(c))
+const D=new THREE.Vector3(),HOLES=48,CASES=20,PAPER=['#ff4a2a','#ffc23a','#ff8a2a','#ffe9b0','#ff5a7a'].map(c=>new THREE.Color(c))
 export class Effects{
   constructor(scene,shared,lamps,{rain=1}={}){
     this.scene=scene;this.shared=shared;this.junk=[];this.live=[];this.fuse=[];this.sprites=new Sprites(scene,shared);this.age=0;this.boom=0;this.lamps=lamps.filter(l=>l.kind!=='string')
@@ -79,7 +81,7 @@ export class Effects{
     const m=this.brassMat=this.keep(built(shared,{fog:0}));this.case=new THREE.InstancedMesh(this.keep(b.geometry()),m,CASES);this.case.frustumCulled=false;this.case.layers.set(1);this.case.count=0;scene.add(this.case);this.shells=[]
   }
   weather(scene,shared,rate){
-    const r=dice(5),drops=Math.round(1500*rate),make=(n,draw,vertex,fragment)=>{
+    const r=dice(5),drops=Math.round(1500*rate),make=(draw,n,vertex,fragment)=>{
       const g=this.keep(quad()),seed=new Float32Array(n*4);for(let i=0;i<n*4;i++)seed[i]=r();g.setAttribute('seed',new THREE.InstancedBufferAttribute(seed,4));g.instanceCount=n
       const m=this.keep(new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{uTime:shared.uTime,uLamp:shared.uLamp,uArea:shared.uArea},vertexShader:vertex,fragmentShader:fragment}))
       const o=new THREE.Mesh(g,m);o.frustumCulled=false;o.renderOrder=15;o.layers.set(1);o.name=draw;scene.add(o);return o}
@@ -144,13 +146,13 @@ export class Effects{
   }
   party(x,y,z,n=46,power=1){
     for(let i=0;i<n;i++){const c=PAPER[Math.floor(random()*5)],a=random()*2*PI,s=(1+random()*4)*power;this.spark(4,x,y,z,cos(a)*s*.7,2+random()*4.6*power,sin(a)*s*.7,1.1+random()*.9,.03+random()*.03,[c.r,c.g,c.b],{gravity:4.6,drag:1.7,spin:10})}
-    for(let i=0;i<14;i++){const a=random()*2*PI,s=2+random()*5;this.spark(1,x,y,z,cos(a)*s,random()*5,sin(a)*s,.3+random()*.3,.012,[5,3,1],{gravity:8,stretch:.03})}
+    for(let i=0;i<14;i++){const a=random()*2*PI,s=2+random()*5;this.spark(1,x,y,z,cos(a)*s,random()*5,sin(a)*s,.3+random()*.3,.006,[5,3,1],{gravity:8,stretch:.03})}
     this.spark(5,x,y,z,0,0,0,.2,1.6*power,[3,1.7,.6]);for(let i=0;i<5;i++)this.spark(0,x+(random()-.5)*.6,y*.6,z+(random()-.5)*.6,(random()-.5)*.8,.5+random()*.5,(random()-.5)*.8,1.1,.3,[.3,.27,.26],{grow:.7,alpha:.4,drag:1.5})
   }
   burst(x,y,z,r=3){
-    this.light(x,y+.8,z,4.5);this.boom=1;this.spark(3,x,.06,z,0,0,0,.45,.4,[3,1.5,.5],{grow:r*2.4});this.spark(2,x,y+.5,z,0,0,0,.12,r*.8,[8,4,1.4]);this.spark(5,x,y+.5,z,0,0,0,.3,r*1.4,[4,1.8,.6])
-    for(let i=0;i<16;i++){const a=random()*2*PI,s=random()*r*.9;this.spark(0,x+cos(a)*.3,y+.3,z+sin(a)*.3,cos(a)*s,1+random()*2,sin(a)*s,1.2+random()*.8,.4,i<6?[1.4,.5,.14]:[.2,.18,.18],{grow:1,alpha:.7,drag:2.2})}
-    for(let i=0;i<34;i++){const a=random()*2*PI,s=4+random()*8;this.spark(1,x,y+.4,z,cos(a)*s,2+random()*7,sin(a)*s,.4+random()*.5,.016,[6,3,.9],{gravity:9,stretch:.03})}
+    this.light(x,y+.8,z,4.5);this.boom=1;this.spark(3,x,.06,z,0,0,0,.45,.4,[3,1.5,.5],{grow:r*2.4});this.spark(2,x,y+.5,z,0,0,0,.12,r*.8,[8,4,1.4]);this.spark(5,x,y+.5,z,0,0,0,.22,r*1.1,[2.4,1.05,.34])
+    for(let i=0;i<16;i++){const a=random()*2*PI,s=random()*r*.9;this.spark(0,x+cos(a)*.3,y+.3,z+sin(a)*.3,cos(a)*s,1+random()*2,sin(a)*s,1.2+random()*.8,.4,i<6?[1.2,.42,.12]:[.17,.16,.16],{grow:.8,alpha:.5,drag:2.2})}
+    for(let i=0;i<34;i++){const a=random()*2*PI,s=4+random()*8;this.spark(1,x,y+.4,z,cos(a)*s,2+random()*7,sin(a)*s,.4+random()*.5,.0075,[6,3,.9],{gravity:9,stretch:.03})}
     this.party(x,y+.5,z,40,1.3)
   }
   // Objective settled: shells rise from the pad and open over the yard.
@@ -186,7 +188,7 @@ export class Effects{
       s.put(1,...p,(1-k)*1.1,...q,f.wide*(f.lance?1-k*.6:1),...f.color);return true
     })
     this.extra?.(s,now);s.end()
-    const m=new THREE.Matrix4(),e=new THREE.Euler();this.shells=this.shells.filter(c=>(c.t+=dt)<1.1);this.shells.forEach((c,i)=>{c.vy-=9.8*dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.z+=c.vz*dt;if(c.y<.012){c.y=.012;c.vy*=-.35;c.vx*=.55;c.vz*=.55;c.w*=.5}c.r+=c.w*dt;m.makeRotationFromEuler(e.set(c.r*.4,c.r,c.r*.7)).setPosition(c.x,c.y,c.z);this.case.setMatrixAt(i,m)});this.case.count=this.shells.length;this.case.instanceMatrix.needsUpdate=true
+    const m=new THREE.Matrix4(),e=new THREE.Euler();this.shells=this.shells.filter(c=>(c.t+=dt)<1.1);this.shells.forEach((c,i)=>{c.vy-=9.8*dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.z+=c.vz*dt;if(c.y<.012){c.y=.012;c.vy*=-.35;c.vx*=.55;c.vz*=.55;c.w*=.5}c.r+=c.w*dt;m.makeRotationFromEuler(e.set(c.r*.4,c.r,c.r*.7)).scale(D.setScalar(min(1,.5+c.t*2))).setPosition(c.x,c.y,c.z);this.case.setMatrixAt(i,m)});this.case.count=this.shells.length;this.case.instanceMatrix.needsUpdate=true
   }
   // Per-frame operator dressing: contact shadows, bubbles, flames.
   dress(list,me,now){

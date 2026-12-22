@@ -178,7 +178,7 @@ export class Operator{
   fall(from){this.dead=1e-3;this.face=from??-this.root.rotation.y;this.spin=(this.skin%2?1:-1)*(.4+(this.skin%3)*.3);this.style=(this.style??this.skin)+1}
   rise(){this.dead=0;this.air=1}
   update(q,dt,now,{cheer=0,slump=0}={}){
-    const m=this.m,ang=q.angle,dirX=cos(ang),dirZ=sin(ang),vx=(q.vx||0)*U,vz=(q.vy||0)*U,fwd=vx*dirX+vz*dirZ,side=-vx*dirZ+vz*dirX,k=1-exp(-dt*11)
+    const m=this.m,ang=q.angle||0,dirX=cos(ang),dirZ=sin(ang),vx=(q.vx||0)*U,vz=(q.vy||0)*U,fwd=vx*dirX+vz*dirZ,side=-vx*dirZ+vz*dirX,k=1-exp(-dt*11)
     const sp=hypot(fwd,side);this.speed+=(sp-this.speed)*k;this.lean+=(fwd-this.lean)*k;this.side+=(side-this.side)*k
     this.kick*=exp(-dt*15);this.hit*=exp(-dt*9);this.low+=((q.dashing>0?1:0)-this.low)*(1-exp(-dt*18));this.air*=exp(-dt*5);this.cheer+=((cheer||0)-this.cheer)*(1-exp(-dt*7))
     const giant=q.giant||1,amt=min(1,this.speed/6.2),down=this.dead>0

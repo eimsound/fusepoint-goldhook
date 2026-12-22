@@ -125,7 +125,7 @@ export class PortView{
       this.right.setFromMatrixColumn(camera.matrixWorld,0);this.up.setFromMatrixColumn(camera.matrixWorld,1)
       world.mirror?.cam.layers.enable(4)
       cast.update(s,players,p,dt,{zoom:this.zoom,yaw:a,pitch:b,camera,muzzle:this.muzzle,right:this.right,up:this.up,ground:world.ground})
-      world.render(dt,{gun:!p.dead,grade:{hurt:p.dead?1:max(cast.hurt*.5,p.hp/p.maxHp<.27?.35:0),flash:min(1,cast.fx.boom)}})
+      world.render(dt,{gun:!p.dead,grade:{hurt:s.raid?.winner>=0?0:p.dead?.55:max(cast.hurt*.5,p.hp/p.maxHp<.27?.2:0),flash:min(1,cast.fx.boom)}})
     }
     c.clearRect(0,0,w,h);if(quiet)return
     this.tags(players,p,w,h,f,basis(a,b))
