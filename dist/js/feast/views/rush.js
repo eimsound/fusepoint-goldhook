@@ -12,7 +12,7 @@ import {Clock,Shouts} from './rush/signs.js'
 import {Backdrop,Steam,Streaks} from './rush/weather.js'
 
 const mix=(a,b,f)=>a+(b-a)*f,clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
-const MOOD={...MOODS.night,top:'#040a1f',mid:'#122456',low:'#41528c',fog:'#1c2b58',near:34,far:158,sun:'#b4ccff',sunPower:1.55,sunAt:[-15,27,-17],sky:'#6f8fe0',ground:'#5a3f42',fill:.72,exposure:1.12,rim:'#7ea6ff',rimPower:.9,env:.42,weather:{snow:.9,wind:3,fireworks:.3}}
+const MOOD={...MOODS.night,top:'#040a1f',mid:'#122456',low:'#41528c',fog:'#1c2b58',near:34,far:158,sun:'#b4ccff',sunPower:2.5,sunAt:[-19,25,9],sky:'#8fabf0',ground:'#8a5c50',fill:1.25,exposure:1.3,rim:'#7ea6ff',rimPower:.9,env:.42,weather:{snow:.9,wind:3,fireworks:.14}}
 const PINK=new THREE.Color('#ff8fb4'),WHITE=new THREE.Color('#fff7ec'),GREEN=new THREE.Color('#2dff7e'),RED=new THREE.Color('#ff2a1c'),CALM=new THREE.Color(1,1,1),HOT=new THREE.Color(1.9,.7,.5)
 const COATS=['#c5362b','#2f6fb0','#e6a233','#3b8c65','#7a4aa8','#c9517f'].map(c=>new THREE.Color(c))
 const HIT=['哎哟！','我的箱子！','妈呀！','走你！'],FLAT=['压扁了','成煎饼了','好黏'],FALL=['掉坑里了','我先下去了','噗通']
