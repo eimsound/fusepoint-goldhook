@@ -80,7 +80,7 @@ export async function peerChannel(roomCode,isHost,id,signal) {
     const guests=new Map();
     let upstream, hostId, closed=false, ready=false, retryTimer;
     // A slow phone still building its scene can sit on the network for seconds.
-    const late=()=>setTimeout(()=>fail('直连超时，请检查网络或改用联机服务器'),25000);
+    const late=()=>setTimeout(()=>fail(Object.assign(new Error('直连超时，请检查网络或改用联机服务器'),{code:'slow'})),25000);
     let timeout=late();
     const channel={postMessage,onmessage:null,onerror:null,close,shareUrl:invite(code),inviteFor:settings=>invite(code,settings)};
     function abort(){ fail(cancel()); }

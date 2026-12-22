@@ -89,6 +89,8 @@ export class LocalNet {
       } catch(error) {
         if(epoch!==this.epoch)return;
         if(owner && error?.code==='collision')continue;
+        // The first try often loses to a page that is still building its scene.
+        if(!owner && !this.ticket && error?.code==='slow' && !attempt){this.id=playerId();continue}
         return this.fail(this.factory===partyChannel?'此浏览器不支持本机多窗口联机':error?.message||'无法连接房间');
       }
       this.code=code;

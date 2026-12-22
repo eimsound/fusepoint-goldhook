@@ -174,6 +174,21 @@ test('Hosted direct invites open the right edition and reject the other one',asy
   }finally{for(const net of clients)net.close();await delay(300)}
 });
 
+test('A guest whose first link is too slow gets a second try without asking',async()=>{
+  let tries=0;const ids=[],heard=[];
+  const net=new LocalNet(evt=>heard.push(evt.type),async(code,isHost,id)=>{
+    ids.push(id);
+    if(++tries===1)throw Object.assign(new Error('slow'),{code:'slow'});
+    return {postMessage(){},close(){}};
+  });
+  net.send({type:'join',code:'172071'});
+  await delay(10);
+  assert.equal(tries,2);
+  assert.notEqual(ids[0],ids[1]);
+  assert.ok(!heard.includes('error'));
+  net.close();
+});
+
 test('Collision retry hint, missing host, cancellation and file URL handling',async()=>{
   globalThis.location=new URL('file:///Users/player/feast.html');
   const host=await peerChannel('172071',true,'p12345');
