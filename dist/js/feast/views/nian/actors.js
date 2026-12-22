@@ -74,7 +74,7 @@ export class Actors{
           if(p.x>.05){vec2 e=vec2(abs(p.z)-.15,p.y-.07);float blink=step(.04,fract(time*.31+c.r*3.));float eye=smoothstep(.02,.0,length(e*vec2(1.,mix(5.,.78,blink)))-.075);float glint=smoothstep(.012,.0,length(e-vec2(-.02,.035))-.02);float mouth=smoothstep(.015,.0,length(vec2(p.z,p.y+.15)*vec2(1.,.7+.2*sin(time*6.)))-.055);float tongue=smoothstep(.01,.0,length(vec2(p.z,p.y+.19)*vec2(1.,.8))-.035);
             o=mix(o,vec3(.05,.01,.06),max(eye,mouth));o=mix(o,vec3(1.),glint);o=mix(o,vec3(1.,.35,.45),tongue);a=mix(a,.95,max(eye,mouth));}
           if(abs(p.y)>.37){o=vec3(1.,.72,.25)*(.55+f);a=.9;}}
-        o*=.62+fl*1.1;gl_FragColor=vec4(o,a);
+        o*=.5+fl*.7;gl_FragColor=vec4(o,min(1.,a*1.25));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`})}

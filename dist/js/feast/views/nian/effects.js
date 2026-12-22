@@ -45,8 +45,9 @@ export class Cloud{
     this.time+=dt;this.mesh.material.uniforms.time.value=this.time;this.mesh.material.uniforms.h.value=h
     if(!this.count)return
     for(const a of Object.values(this.a)){
-      a.clearUpdateRanges()
-      if(this.count<this.max){const end=this.from+this.count;a.addUpdateRange(this.from*a.itemSize,(Math.min(end,this.max)-this.from)*a.itemSize);if(end>this.max)a.addUpdateRange(0,(end-this.max)*a.itemSize)}
+      // Ranges pile up until the renderer uploads them, also when it skips frames.
+      if(this.count>=this.max||a.updateRanges.length>24){a.clearUpdateRanges();a.addUpdateRange(0,a.array.length)}
+      else{const end=this.from+this.count;a.addUpdateRange(this.from*a.itemSize,(Math.min(end,this.max)-this.from)*a.itemSize);if(end>this.max)a.addUpdateRange(0,(end-this.max)*a.itemSize)}
       a.needsUpdate=true
     }
     this.count=0;this.from=-1

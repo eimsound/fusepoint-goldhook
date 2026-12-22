@@ -201,7 +201,7 @@ export class Beast{
         .replace('#include <color_fragment>','#include <color_fragment>\nglowing=vec3(0.);'+body+'\ndiffuseColor.rgb*=1.-uRage*.42;')
         .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
           float edge=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),3.);
-          totalEmissiveRadiance+=glowing+diffuseColor.rgb*edge*.55+vec3(.35,.85,1.)*edge*uLit*.9+vec3(1.,.75,.6)*uHurt*.7;`)
+          totalEmissiveRadiance+=glowing+diffuseColor.rgb*edge*.55+vec3(.35,.85,1.)*edge*uLit*.9+vec3(1.,.6,.42)*uHurt*.3;`)
     }
     m.customProgramCacheKey=()=>'nian'+key;return m
   }

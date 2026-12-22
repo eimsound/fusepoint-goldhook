@@ -86,6 +86,7 @@ export default class NianView{
     for(const p of s.players){
       if(p.id===a.beast)continue
       const h=this.body(p.id);if(!h)continue
+      if(p.id===a.dunker)h.group.visible=true
       const lamp=a.lamps.find(l=>l.id===p.id);h.group.visible&&=!p.down
       const f=Math.max(0,(this.flash.get(p.id)||0)-dt*3);this.flash.set(p.id,f)
       if(p.down){this.actors.ghost(h.at,p,f);if(lamp){this.actors.lamp(lamp,p.skin);this.marks.add(MARK.revive,lamp.x,lamp.z,4,4,{k:lamp.k})}}
@@ -179,7 +180,7 @@ export default class NianView{
     // A dunk is the best moment of the night: everybody close by sees it side on.
     if(a.move==='dunk'){this.star={id:a.dunker,t:this.t,side:this.star&&this.t-this.star.t<1?this.star.side:Math.atan2(this.stage.camera.position.z-b.z,this.stage.camera.position.x-b.x)}}
     if(this.star&&this.t-this.star.t<.85&&(own||this.star.id===this.me||Math.hypot(b.x-p.x,b.z-p.z)<13)){
-      const d=portrait?17:12.5,w=this.star.side,look=V(b.x,Math.max(2.4,b.y+2.6),b.z);return {eye:this.clear(V(clamp(b.x+Math.cos(w)*d,-25,25),3.2,clamp(b.z+Math.sin(w)*d,-17,25)),look),look,fov}
+      const d=portrait?19:14.5,w=this.star.side,look=V(b.x,Math.max(2.6,b.y+3.4),b.z);return {eye:this.clear(V(clamp(b.x+Math.cos(w)*d,-25,25),3.2,clamp(b.z+Math.sin(w)*d,-17,25)),look),look,fov}
     }
     if(a.over||s.phase==='tally'){
       const w=this.t*.22,d=portrait?19:14.5,up=clamp(b.y*.55,0,9);return {eye:V(clamp(b.x*.75+Math.cos(w)*d,-28,28),6.4+up*.6,clamp(b.z*.75+Math.sin(w)*d,-17,28)),look:V(b.x,b.y*.8+2.2,b.z),fov}
