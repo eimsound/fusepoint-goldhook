@@ -19,7 +19,7 @@ const FIELD=[['gold',690,300],['ruby',742,425],['rock',1105,300],['gold',1120,44
 class Show{
   constructor(element,{quality}={}){
     const c=this.canvas=element.ownerDocument.createElement('canvas');c.style.cssText='position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none';c.setAttribute('aria-hidden','true')
-    this.element=element;element.append(c)
+    element.append(c);c.addEventListener('webglcontextrestored',()=>{if(!this.dead)mount(element,{quality})})
     // The menu can stay open for an hour, so it never uses the costly tier.
     const s=this.stage=new Stage(c,{quality:quality||'medium',mood:MOOD}),low=s.quality==='low';s.sky.visible=false;detail.k=low?.62:.8
     this.surfaces=new Surfaces(s.renderer,low);s.scene.environment=this.surfaces.env.texture;s.scene.environmentIntensity=.85;Object.assign(s.sun.shadow.camera,{left:-15,right:15,top:11,bottom:-12,near:1,far:60});s.sun.shadow.camera.updateProjectionMatrix()
@@ -83,6 +83,6 @@ export function mount(element,options){
   dispose()
   try{live=new Show(element,options)}
   catch(error){console.warn('矿洞背景未启用',error);element.querySelector('canvas')?.remove();element.style.background='radial-gradient(90% 70% at 72% 30%,#5b3420,#17110f 60%,#0a0b0f)';live=null;return {dispose(){}}}
-  const mine=live;return {dispose(){mine.dispose();if(live===mine)live=null}}
+  return {dispose}
 }
 export function dispose(){live?.dispose();live=null}
