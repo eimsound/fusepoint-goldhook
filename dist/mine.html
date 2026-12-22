@@ -3,11 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#061425">
+<meta name="theme-color" content="#120f0c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
 <title>金钩夺宝 · GOLD HOOK</title>
 <link rel="icon" href="data:,">
 <style>/* One material and type system, shared by both games. */
 :root{color-scheme:dark;--paper:#edece6;--muted:#b3b7b5;--brass:#e5ac64;--edge:#b2bcc037;--ink:#0b0e10;--cut:3px;--panel:#171c1f;--top:max(20px,env(safe-area-inset-top));--bottom:max(22px,env(safe-area-inset-bottom));--side:max(3vw,env(safe-area-inset-left),env(safe-area-inset-right));font:16px/1.5 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--paper);background:#0c1012}
+@view-transition{navigation:auto}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body[data-game=mine]{--panel:#201e1b;--brass:#e6b267;--muted:#c3bcb2}
 html,body,#game,.screen,#stage,.art,.glow,#field,#port,#hud,#mobile,#phase,#overlay{position:absolute;inset:0;width:100%;height:100%;margin:0;overflow:hidden}
@@ -22,7 +27,10 @@ button:active:not(:disabled){filter:brightness(.84)}
 h1,h2,h3,p{margin:0}b,strong{font-weight:720}small{font-size:.84rem}
 svg.icon{display:block;pointer-events:none;flex-shrink:0}
 ::selection{color:black;background:var(--brass)}
-.art{background:var(--keyart) 50% 42% /cover no-repeat}
+.art{background:var(--ink)}
+.art>*,.art canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
+.view{opacity:0;transition:opacity .7s}.live .view{opacity:1}
+.live .scene{visibility:hidden;transition:visibility 0s .7s}.live .scene *{animation-play-state:paused!important}
 .glow{background:linear-gradient(90deg,#05090dd1,#05090d64 38%,transparent 67%),linear-gradient(0deg,#080c10a1,transparent 24%,transparent 80%,#04080c4f)}
 [data-game=mine] .glow{background:linear-gradient(90deg,#09080599,transparent 64%),linear-gradient(0deg,#0e0a08bd,transparent 27%)}
 #identity,.topRight,#extras{position:absolute;display:flex;align-items:center;gap:9px;z-index:1}
@@ -106,7 +114,41 @@ input::placeholder{color:#adafae;font-weight:500;letter-spacing:.01em}
 .place small{color:var(--muted);font-size:12px;font-weight:500}
 .place b{font-size:.95rem;max-width:100%}.place .portrait{font-size:1.15rem;color:#d5d9d8}
 .place.me .portrait{color:var(--brass)}.place.empty{font-size:.86rem;color:var(--muted);border-style:dashed}
-.roomCode{font:bold 1.7rem ui-monospace,monospace;letter-spacing:.14em;color:var(--brass)}
+.lobby{display:grid;gap:14px;width:min(100%,660px);margin:auto;grid-template-columns:minmax(0,1fr);animation:appear .2s ease-out}
+.lobby>header{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px}
+.lobby>header h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ticket{display:flex;align-items:stretch;gap:16px;padding:14px;background:var(--panel);border:1px solid var(--edge);border-radius:4px}
+.qrThumb{flex:none;width:122px;height:122px;background:#fff;padding:5px;border-radius:3px}
+.qrThumb canvas{width:100%;height:100%;image-rendering:pixelated}
+.ticketMain{flex:1;min-width:0;display:grid;align-content:space-between;justify-items:start;gap:8px}
+.ticketMain>small{color:var(--muted)}.ticketMain .row{gap:8px;flex-wrap:wrap}
+.roomCode{display:flex;gap:.14em;justify-content:center;font:800 clamp(30px,3.4vw,44px)/1 ui-monospace,Consolas,monospace;color:var(--brass)}
+.roomCode i{font-style:normal}.roomCode.big{font-size:clamp(44px,13vw,76px)}
+.place{position:relative}.place.arrive{animation:arrive .45s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes arrive{from{transform:scale(.4) rotate(-9deg);opacity:0}}
+.lobbyRules{display:grid;gap:8px}.lobbyRules .note{text-align:left}
+.games{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.games:empty{display:none}
+.games button{min-height:42px;font-size:.93rem;border:1px solid var(--edge);background:#ffffff08;color:var(--muted)}
+.games .selected{color:var(--brass);border-color:var(--brass)}
+.wait{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:46px;color:var(--brass)}
+.dots{width:34px;height:8px;background:radial-gradient(circle,currentColor 3px,transparent 4px) 0 0/33.4% 100%;animation:dots 1s steps(1) infinite}
+@keyframes dots{0%{clip-path:inset(0 67% 0 0)}33%{clip-path:inset(0 33% 0 0)}66%{clip-path:none}}
+.codeBox{position:relative;display:block}.codeBox #code{position:absolute;inset:0;height:100%;opacity:0;cursor:pointer}
+.digits{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;pointer-events:none}
+.digits i{display:grid;place-items:center;height:clamp(54px,14vw,72px);font:800 clamp(28px,8vw,42px)/1 ui-monospace,Consolas,monospace;border:2px solid var(--edge);border-radius:6px;background:#0002}
+.codeBox:focus-within .next{border-color:var(--brass);animation:caret 1s steps(2) infinite}@keyframes caret{50%{background:#e5ac6430}}
+.busy{width:46px;height:46px;margin:6px auto;border-radius:50%;border:4px solid var(--edge);border-top-color:var(--brass);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+.busyToast:before{content:"";display:inline-block;width:.9em;height:.9em;margin-right:.6em;vertical-align:-.1em;border:2px solid #fff4;border-top-color:currentColor;border-radius:50%;animation:spin .8s linear infinite}
+.doorCode{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--muted)}.doorCode b{color:var(--brass);letter-spacing:.08em}
+.nameRow{display:flex;gap:9px}.nameRow .smallbtn{width:50px;height:auto}
+.skin.taken{opacity:.5}.skin small{font-size:12px;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.amount{min-width:3.6em;text-align:center}
+input[type=range]{appearance:none;-webkit-appearance:none;width:min(52%,230px);height:30px;padding:0;background:linear-gradient(var(--edge) 0 0) center/100% 5px no-repeat;border:0;touch-action:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:var(--brass);border:0}
+input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--brass);border:0}
+a.round{display:grid;place-items:center;border-radius:var(--cut)}
+.wires summary{cursor:pointer;font-size:.92rem;color:var(--muted);padding:6px 0}.wires .note{margin-top:8px}
 #qr{width:min(74%,248px);margin:0 auto;background:#fff;image-rendering:pixelated}
 .scoreList{display:grid;gap:1px}
 .scoreRow{display:grid;grid-template-columns:30px 32px minmax(0,1fr) auto minmax(52px,auto);gap:12px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--edge)}
@@ -120,7 +162,7 @@ input::placeholder{color:#adafae;font-weight:500;letter-spacing:.01em}
 #port,#hud,#mobile{pointer-events:none}
 #hud button,#mobile>*{pointer-events:auto;touch-action:none}
 #field{display:block;cursor:crosshair}
-#phase.augment{background:linear-gradient(#090d10ef,#101315e8),var(--keyart) center/cover}
+#phase.augment{background:radial-gradient(80% 60% at 70% 20%,#e5ac6426,transparent),linear-gradient(#090d10,#101315)}
 .draftShell{display:grid;gap:clamp(14px,3.2vh,38px);margin:auto;width:min(96%,974px)}
 .draftShell header,.draftTime,.matchBar,.matchSide,.matchTools,.matchCenter{display:flex;align-items:center}
 .draftShell header{gap:28px}.draftShell h1{font-size:clamp(26px,4.4vh,43px);letter-spacing:.05em}
@@ -179,9 +221,8 @@ input::placeholder{color:#adafae;font-weight:500;letter-spacing:.01em}
  .glass,.custom{font-size:14px}
 }
 @media(max-aspect-ratio:1/1){
- .art{height:70%;background-position:82% center;mask-image:linear-gradient(black 55%,transparent 100%);-webkit-mask-image:linear-gradient(black 55%,transparent 100%)}
+ .art{height:70%;mask-image:linear-gradient(black 55%,transparent 100%);-webkit-mask-image:linear-gradient(black 55%,transparent 100%)}
  .glow,[data-game=mine] .glow{background:linear-gradient(#090c1082,transparent 28%,#0b0e1000 46%,#0b0e10da 70%)}
- [data-game=mine] .art{background-position:86% center}
  .launcher{width:min(86vw,49vh,510px);top:auto;left:50%;transform:translateX(-50%);bottom:calc(var(--bottom) + 54px)}
  .wordmark small{font-size:clamp(12px,1.58vh,16px)}
  .wordmark h1{font-size:min(16vw,8.3vh,94px)}
@@ -199,7 +240,7 @@ input::placeholder{color:#adafae;font-weight:500;letter-spacing:.01em}
  .group{min-width:0}.setting,.row{font-size:.91rem;gap:7px}
  .btn{padding:.72em .5em;font-size:1rem;min-height:45px}
  .skinGrid,.roster{gap:5px}.place{min-height:79px;padding:6px 3px}.place b{font-size:12px}
- .roomCode{font-size:1.28rem;letter-spacing:.05em}
+ .lobby{gap:10px}.ticket{padding:10px;gap:12px}.qrThumb{width:98px;height:98px}
  .pill{padding:7px 9px;font-size:.86rem}.roomLine .icon{width:15px}
  .modeGrid{grid-template-columns:minmax(0,1fr)}
  .scoreRow{padding:6px 4px;grid-template-columns:21px 18px minmax(0,1fr) auto minmax(36px,auto);font-size:14px;gap:6px}
@@ -251,6 +292,9 @@ input::placeholder{color:#adafae;font-weight:500;letter-spacing:.01em}
  #mobile #reloadKey,#mobile #adsKey{bottom:calc(var(--bottom) + 84px)!important;width:45px;height:45px;font-size:12px}
  #mobile #adsKey{right:calc(var(--side) + 54px)}.desktopHelp{padding:4px 8px;font-size:12px}
  #liveScores{gap:3px;font-size:13px;padding:9px 16px}
+ .lobby{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:8px 14px;width:min(100%,900px)}.lobby>header,.lobby>.note{grid-column:1/-1}
+ .roster{grid-row:2/4;grid-column:2;align-content:start}.place{min-height:62px}.lobby>.actions{grid-column:1}.lobbyRules{grid-column:1}.lobby>.actions{grid-column:2}.lobbyRules{grid-row:3/5}.roster{grid-row:2/4}
+ .qrThumb{width:84px;height:84px}.content{padding:11px 16px;gap:10px}
 }
 @media(max-width:355px){
  .roomLine .pill svg,.profile .lv,.roomLine .row>span:first-child{display:none}
@@ -258,18 +302,17 @@ input::placeholder{color:#adafae;font-weight:500;letter-spacing:.01em}
  .skinGrid .skin{min-height:42px}.content{padding:13px}.place{padding:5px 2px}.place b{font-size:11px}
  #menu .custom{min-height:29px}
 }
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){@view-transition{navigation:none}*,*::before,*::after{animation:none!important;transition:none!important}}
 
-
-body{--keyart:url("assets/mine.jpg")}</style>
+</style>
 </head>
 <body data-game="mine">
 <div id="game">
-  <div id="stage"><div class="art"></div><div class="glow"></div></div>
+  <div id="stage"><div class="art"><div class="view"></div></div><div class="glow"></div></div>
   <div id="home" class="screen">
     <div id="identity"></div><div class="topRight" id="tools"></div>
     <main class="launcher">
-      <div class="wordmark"><small>GOLD HOOK</small><h1>金钩夺宝</h1><p>深井采掘　·　多人夺矿</p></div>
+      <div class="wordmark"><small>GOLD HOOK</small><h1><i>金</i><i>钩</i><i>夺</i><i>宝</i></h1><p>深井采掘　·　多人夺矿</p></div>
       <div id="menu"></div>
     </main>
     <div id="extras"></div>
@@ -283,5 +326,6 @@ body{--keyart:url("assets/mine.jpg")}</style>
   <div id="toast" role="status" hidden></div>
 </div>
 <script type="module" src="js/launch.js"></script>
+<script type="module" src="js/pages/mine.js"></script>
 </body>
 </html>
