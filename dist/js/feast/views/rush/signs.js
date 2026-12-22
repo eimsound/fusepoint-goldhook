@@ -64,13 +64,15 @@ export class Clock{
 export class Shouts{
   constructor(root){this.root=root;this.live=[]}
   add(text,x,y,z,color='#ffe27a',scale=1){
+    // Two hits in the same moment read as one shout, not a stack of copies.
+    if(this.live.some(q=>q.text===text&&q.t<.6&&Math.hypot(q.o.position.x-x,q.o.position.z-z)<4))return
     if(this.live.length>7)this.drop(this.live.shift())
     const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128
     const c=canvas.getContext('2d');c.textAlign='center';c.textBaseline='middle';c.font=`900 70px ${FONT}`;c.lineJoin='round'
     c.lineWidth=16;c.strokeStyle='#2a0808';c.strokeText(text,256,66,490);c.fillStyle=color;c.fillText(text,256,66,490)
     const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace
     const o=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthTest:false,fog:false}))
-    o.position.set(x,y,z);o.renderOrder=20;this.root.add(o);this.live.push({o,t:0,scale})
+    o.position.set(x,y,z);o.renderOrder=20;this.root.add(o);this.live.push({o,t:0,scale,text})
   }
   drop(q){q.o.material.map.dispose();q.o.material.dispose();q.o.removeFromParent()}
   update(dt){
