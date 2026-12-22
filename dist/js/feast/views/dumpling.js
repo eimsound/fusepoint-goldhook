@@ -1,1 +1,152 @@
-export {StubView as default} from './stub.js'
+// 饺子大战 on screen: a New Year's Eve table seen by people the size of a peanut.
+import * as THREE from '../../../vendor/three.js'
+import {release} from '../../kit/engine.js'
+import {FIGHT,LAKE,LAKES,PLATES,POTS,STEAMERS,STOVES,TURN,level,unpack} from '../acts/dumpling.js'
+import {Bars,Marks,flames,steam} from './dumpling/surfaces.js'
+import {RIBBON,Soldiers} from './dumpling/soldiers.js'
+import {Bits,Chopsticks,Flags,Golden,Signs,sack} from './dumpling/props.js'
+import {Table} from './dumpling/table.js'
+import {Pots} from './dumpling/pots.js'
+import {Room} from './dumpling/room.js'
+import {Kitchen} from './dumpling/sound.js'
+import {Hud} from './dumpling/hud.js'
+
+const TAU=Math.PI*2,PLATE=['#ff6a78','#ffa25c','#ff3b2e'].map(c=>new THREE.Color(c)),PALE=new THREE.Color('#c9ab86')
+const BLUE=[.16,.5,1],FIRE=[[1.3,.34,.08],[.12,.62,1.5]]
+export default class DumplingView{
+  constructor({stage,quality,fx,view}){
+    Object.assign(this,{stage,fx,view});const root=this.root=new THREE.Group(),time=this.time={value:0};stage.scene.add(root)
+    this.room=new Room({stage,root,time});this.table=new Table({stage,quality,time});root.add(this.table.root);const k=this.table.k
+    this.bits=new Bits(root);this.marks=new Marks(time);this.bars=new Bars();root.add(this.marks.mesh,this.bars.mesh)
+    this.pots=new Pots({root,k,time,bits:this.bits,fx});this.soldiers=new Soldiers({root,quality,time,fx,marks:this.marks,bars:this.bars,bits:this.bits})
+    this.flags=new Flags(root,time,k);this.flags.attach(this.table.turn,k);this.signs=new Signs(root,k);this.sticks=new Chopsticks(root,k);this.golden=new Golden(root)
+    this.sound=new Kitchen();this.hud=new Hud();this.heat=STOVES.map(()=>0);this.capes=new Map();this.peas=new Map();this.time0=0;this.units=[]
+    const bag=sack(k).children[0].geometry;this.sacks=new THREE.InstancedMesh(bag,k.food,26);this.sacks.frustumCulled=false;this.sacks.castShadow=true;this.sacks.count=0;root.add(this.sacks);this.m=new THREE.Matrix4()
+    const ring=[];STOVES.forEach(s=>{for(let i=0;i<14;i++){const a=i*TAU/14;ring.push([s.x+Math.cos(a)*.45,(s.x?0:TURN.h)+.6,s.z+Math.sin(a)*.45])}});this.fire=flames(time,ring);root.add(this.fire)
+    const puff=[],low=quality==='low';for(const p of POTS)for(let i=0;i<(low?6:11);i++){const a=i*2.4;puff.push([p.x+Math.cos(a)*1.7,2.5,p.z+Math.sin(a)*1.7,2.6,6.5,.5])}
+    for(const p of STEAMERS)for(let i=0;i<(low?4:8);i++){const a=i*2.4;puff.push([p.x+Math.cos(a)*1.3,2,p.z+Math.sin(a)*1.3,1.9,4.8,.46])}
+    for(const p of LAKES)for(let i=0;i<(low?2:5);i++){const a=i*2.4;puff.push([p.x+Math.cos(a)*1.8,.4,p.z+Math.sin(a)*1.8,1.6,2.6,.24])}
+    this.steam=steam(time,puff);this.steam.renderOrder=5;root.add(this.steam)
+    this.solids=level().solids.filter(o=>o.h+o.y>.5&&!['table','rim','turn','chopsticks'].includes(o.kind)||o.kind==='rest');this.eye=new THREE.Vector3();this.look=new THREE.Vector3();this.dip=0
+  }
+  event(e,me){
+    this.me=me;const self=this.self||{x:0,z:0},d=Math.hypot(e.x-self.x,e.z-self.z),near=Math.max(0,1-d/22),{fx,bits,sound,stage}=this,dough=['#fff6e2','#f3dcb4','#ffffff']
+    this.hud.event(e,me,this.players||[])
+    switch(e.type){
+      case 'recruit':this.signs.hop(e.x,e.z);fx.burst('dust',e.x,e.y+.5,e.z,.7);sound.play('recruit',d);break
+      case 'smack':bits.burst(e.x,e.y,e.z,6,1.1,dough);fx.burst('star',e.x,e.y,e.z,.7);sound.play('smack',d);if(e.pid===me)stage.kick(.28);break
+      case 'plop':bits.burst(e.x,e.y+.3,e.z,8,1.1,dough);fx.burst('dust',e.x,.3,e.z,.8);sound.play('plop',d);break
+      case 'whomp':fx.burst('dust',e.x,.3,e.z,1.4);bits.burst(e.x,.4,e.z,5,1.3,e.k===6?['#ff8a2a','#ffd24a']:e.k===5?['#ff9a5e','#ffe0c8']:dough);if(e.k===6)fx.burst('boom',e.x,.7,e.z,.6);sound.play('whomp',d);stage.kick(near*.14);break
+      case 'boom':bits.burst(e.x,.5,e.z,e.big?20:8,e.big?2:1.2,['#e0241a','#ff8a2a','#ffd24a']);if(e.big){fx.burst('boom',e.x,1.4,e.z,1.8);stage.kick(near*.7);sound.play('thud',d)}break
+      case 'general':sound.play('general',e.pid===me?0:d,e.pid===me);this.room.cheer(.6);break
+      case 'thud':fx.burst('dust',e.x,.4,e.z,2.6);fx.burst('gold',e.x,1,e.z,2);bits.burst(e.x,.3,e.z,18,1.8,dough);sound.play('thud',d);stage.kick(near*.75);break
+      case 'splash':bits.burst(e.x,e.y+.2,e.z,14,1.4,Math.abs(e.x)>20?e.x>0?['#f6e8b4','#fff4cf']:['#e2431c','#ff8a2c']:e.z<0?['#c8411e','#ff9a3a']:['#e08a2c','#ffcf5e']);fx.burst('dust',e.x,e.y+.4,e.z,1.3);sound.play('splash',d);break
+      case 'scald':bits.burst(e.x,.4,e.z,16,1.5,['#ff9a3a','#ffcf5e']);fx.burst('dust',e.x,.6,e.z,1.6);sound.play('scald',d);if(e.pid===me)stage.kick(.5);break
+      case 'clang':this.pots.event(e);bits.burst(e.x,e.y,e.z,8,1.2,e.t?['#fff4cf']:['#ff8a2c']);fx.burst('star',e.x,e.y,e.z,1.2);sound.play('clang',d);if(e.pid===me)stage.kick(.45);break
+      case 'ping':this.pots.event(e);sound.play('ping',d);break
+      case 'spit':{const p=POTS[e.t],c=e.t?'#f4e2a4':'#e2381a';bits.lob([p.x,2.6,p.z],[e.x,e.y+.2,e.z],.58,.44,c,()=>{bits.burst(e.x,e.y+.2,e.z,9,1.3,[c,'#ffb04a']);fx.burst('dust',e.x,e.y+.4,e.z,1)},3.4);sound.play('spit',d);break}
+      case 'stove':this.heat[e.i]=1.8;fx.burst('gold',e.x,1.1,e.z,1.5);sound.play('stove',d);break
+      case 'stomp':fx.burst('star',e.x,e.y,e.z,1);bits.burst(e.x,.2,e.z,8,1,dough);sound.play('boing',d);break
+      case 'erupt':this.pots.event(e);for(let i=0;i<3;i++)fx.burst(i?'dust':'boom',e.x,3+i,e.z,2.4+i);bits.burst(e.x,2.6,e.z,54,3.3,e.t?['#f6e8b4','#fff4cf','#d8c27a']:['#e2431c','#ff8a2c','#a51208']);sound.play('erupt',d*.4);stage.kick(.35+near*.6);this.room.cheer(1);break
+      case 'show':sound.play('show');this.room.cheer(1);break
+      case 'chop':this.sticks.strike(e.x,e.z);fx.burst('dust',e.x,.5,e.z,3);fx.burst('star',e.x,.7,e.z,2.2);bits.burst(e.x,.3,e.z,22,2.2,['#a3161c','#fff6e2','#e9b44c']);sound.play('chop',d*.6);stage.kick(.2+near*.8);break
+      case 'goldhop':fx.burst('dust',e.x,.4,e.z,1.7);sound.play('boing',d);stage.kick(near*.22);break
+      case 'goldhit':this.golden.hit=1;fx.burst('gold',e.x,e.y,e.z,1.2);sound.play('gold',d);break
+      case 'goldpop':for(let i=0;i<4;i++)fx.burst('gold',e.x,1+i*.6,e.z,2.5);fx.burst('boom',e.x,1.6,e.z,2);bits.burst(e.x,1.2,e.z,30,2.4,['#ffd75e','#ffb52e','#fff6d0']);sound.play('show');stage.kick(near*.6);break
+      case 'goldgone':fx.burst('dust',e.x,1,e.z,2);break
+      case 'ko':this.pots.event(e);for(let i=0;i<5;i++)fx.burst(i%2?'boom':'dust',e.x,1.5+i,e.z,3);bits.burst(e.x,2.2,e.z,60,3.6,e.t?['#f6e8b4','#fff4cf','#7cc05a']:['#e2431c','#ff8a2c','#4f9a3c']);sound.play('ko');stage.kick(1);this.room.cheer(1);this.ko=e.t;break
+    }
+  }
+  update(s,me,dt){
+    const t=this.time.value=(this.time.value+dt)%3600,a=s.act||{};this.me=me;this.players=s.players
+    const slot=s.players.findIndex(p=>p.id===me),self=this.self=s.players[slot]||s.players[0];if(!self)return
+    this.phase=s.phase;this.phaseT=s.t;this.win=a.win;this.units=(a.u||[]).map(unpack)
+    this.room.update(dt);this.table.update(a.spin||0);this.marks.begin();this.bars.begin();this.ground(s,a,self,t)
+    const eye=this.stage.camera.position;this.soldiers.update(this.units,slot,dt,t,eye);this.shoot(dt)
+    this.pots.update(a,dt,t);this.flags.update(a,dt);this.signs.update(dt,t,eye);this.sticks.update(a.ev,dt,t);this.golden.update(a.gold,dt,t)
+    this.stoves(a,dt);this.people(s,slot);this.bags(s,t);this.bits.update(dt);this.marks.end();this.bars.end();this.hud.update(s,self,slot,this.units,dt)
+  }
+  ground(s,a,self,t){
+    const m=this.marks
+    for(const o of this.solids)if(o.kind!=='dish')m.put(o.x,o.y,o.z,(o.r||Math.hypot(o.w,o.d)/2)*1.34,null,.95)
+    STOVES.forEach((g,i)=>{const [o,v]=a.st?.[i]||[-1,0];m.put(g.x,g.x?0:TURN.h,g.z,3.6,v?RIBBON[v>0?1:0]:PALE,1,3,Math.abs(v)/20)})
+    const flush=(a.fl?.[self.team]||0)>=3;for(const p of PLATES)m.put(p.x,.02,p.z,2,PLATE[p.k],flush?1:.45,5,flush?1:0)
+    if(a.gold)m.put(a.gold[0],.02,a.gold[1],2.1,null,Math.max(.3,1-a.gold[2]*.08))
+    if(a.ev?.k==='chop')m.put(a.ev.x,.03,a.ev.z,3.5,null,1,4,1-Math.min(1,a.ev.t/1.75))
+    for(const p of s.players){
+      const h=this.view.heroes.get(p.id)?.at||p,off=Math.abs(h.x)>32||Math.abs(h.z)>20;if(off)continue
+      const y=Math.hypot(h.x,h.z)<TURN.r?TURN.h:LAKES.some(o=>Math.hypot(h.x-o.x,h.z-o.z)<LAKE.r)?LAKE.h:0
+      m.put(h.x,y,h.z,1.02*(p.size||1),RIBBON[p.team??0],Math.max(.25,1-(h.y-y)*.16),1)
+    }
+  }
+  shoot(dt){
+    for(const [id,o] of this.soldiers.all){
+      if(o.st!==FIGHT||o.k!==1&&o.k!==5){this.peas.delete(id);continue}
+      const old=this.peas.get(id)??.9,now=o.beat;this.peas.set(id,now)
+      if(!(old<.5&&now>=.5))continue
+      const big=o.k===5,v=this.soldiers.target(o,big?11:8.5),to=v?[v.x,v.y+.6,v.z]:[o.x+Math.cos(o.a)*6,.8,o.z+Math.sin(o.a)*6]
+      this.bits.lob([o.x+Math.cos(o.a)*(big?2:1.2),o.y+(big?1.9:.62),o.z+Math.sin(o.a)*(big?2:1.2)],to,.2,big?.3:.115,big?'#ff7a42':'#86d64c',null,big?.5:.12)
+      this.sound.play('pea',Math.hypot(o.x-this.self.x,o.z-this.self.z))
+    }
+  }
+  stoves(a,dt){
+    const f=this.fire.data
+    STOVES.forEach((s,i)=>{
+      this.heat[i]=Math.max(0,this.heat[i]-dt);const [o,v]=a.st?.[i]||[-1,0],c=o<0?BLUE:FIRE[o],h=(o<0?.34+Math.abs(v)*.012:.86)+this.heat[i]*.9
+      for(let j=0;j<14;j++){
+        const n=i*14+j,g=j*TAU/14-(s.x?0:a.spin||0);f.aTint.setXYZW(n,c[0],c[1],c[2],h)
+        if(!s.x){f.aAt.setX(n,Math.cos(g)*.45);f.aAt.setZ(n,Math.sin(g)*.45)}
+      }
+    });f.aTint.needsUpdate=f.aAt.needsUpdate=true
+  }
+  // Opera flags on every back: the quickest answer to "is that one ours?".
+  people(s,slot){
+    for(const p of s.players){
+      const h=this.view.heroes.get(p.id);if(!h||p.team==null)continue
+      let c=this.capes.get(p.id);if(c&&(c.team!==p.team||c.host!==h)){release(c.mesh);c=null}
+      if(!c){
+        const g=[],shape=new THREE.Shape();shape.moveTo(0,0);shape.lineTo(.62,-.17);shape.lineTo(.5,-.36);shape.lineTo(0,-.52)
+        const col=[],pos=[],put=(geo,color)=>{const q=geo.index?geo.toNonIndexed():geo,n=q.attributes.position.count,k=new THREE.Color(color);for(let i=0;i<n;i++){pos.push(q.attributes.position.getX(i),q.attributes.position.getY(i),q.attributes.position.getZ(i));col.push(k.r,k.g,k.b)}q.dispose();geo.dispose()}
+        for(const [z,r] of [[-.24,.55],[.24,-.55]]){
+          const m=new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(r,0,.3)).setPosition(-.36,1,z),flag=new THREE.ShapeGeometry(shape).rotateY(Math.PI).translate(0,1.12,0).applyMatrix4(m)
+          put(flag,p.team?'#1690e6':'#f02a1c');put(new THREE.CylinderGeometry(.022,.022,1.2,6).translate(0,.56,0).applyMatrix4(m),'#f0c050');put(new THREE.SphereGeometry(.05,8,6).translate(0,1.18,0).applyMatrix4(m),'#ffe08a')
+        }
+        const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));geo.computeVertexNormals()
+        const mesh=new THREE.Mesh(geo,this.cape??=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.75}));mesh.castShadow=true;(h.body||h.group).add(mesh);c={mesh,team:p.team,host:h};this.capes.set(p.id,c)
+      }
+    }
+  }
+  bags(s,t){
+    let n=0
+    for(const o of s.items){
+      const mesh=this.view.items.get(o.id);if(o.kind!=='flour')continue
+      if(mesh)mesh.visible=false
+      if(n<26){this.m.makeRotationY(t*1.6+o.id).scale(new THREE.Vector3(1.35,1.35+Math.sin(t*5+o.id)*.09,1.35)).setPosition(o.x,o.y+.06+Math.abs(Math.sin(t*3+o.id))*.1,o.z);this.sacks.setMatrixAt(n++,this.m);this.marks.put(o.x,Math.max(0,o.y-.02),o.z,.62,null,.8)}
+    }
+    this.sacks.count=n;this.sacks.instanceMatrix.needsUpdate=true
+  }
+  camera(p,{yaw,pitch}){
+    const view=this.view,portrait=this.stage.w<this.stage.h
+    if(this.phase==='intro'){
+      // Fly from grandma's shoulder down to the squad.
+      const k=THREE.MathUtils.smoothstep(this.phaseT||0,.3,4.6),side=(this.self?.team?1:-1),a=(1-k)*1.15,r=THREE.MathUtils.lerp(portrait?46:36,portrait?13:10.5,k)
+      const eye=new THREE.Vector3(p.x*k-Math.cos(yaw+a)*r,THREE.MathUtils.lerp(20,5.6,k),p.z*k-Math.sin(yaw+a)*r),look=new THREE.Vector3(THREE.MathUtils.lerp(side*-4,p.x-side*3,k),THREE.MathUtils.lerp(-1,1.4,k),p.z*k)
+      view.eye.copy(eye);view.look.copy(look);this.eye.copy(eye);this.look.copy(look);return {eye,look,fov:portrait?66:52}
+    }
+    if(this.win>=0&&this.win<2){
+      this.dip=Math.min(1,this.dip+.012);const c=POTS[1-this.win],s=c.x>0?-1:1,eye=new THREE.Vector3(c.x+s*(portrait?22:15),8.5,c.z+9),look=new THREE.Vector3(c.x+s*2,1.6,0);return {eye,look,fov:portrait?64:54}
+    }
+    if(view.first)return null
+    // Slightly higher and further back than the other acts: an army needs room.
+    const d=portrait?12:9.2,tilt=pitch*.86+.06,h=Math.sin(tilt)*d+1.9,r=Math.cos(tilt)*d,fall=Math.max(-1,p.y||0)
+    const eye=new THREE.Vector3(p.x-Math.cos(yaw)*r,Math.max(.8,fall*.55+h),p.z-Math.sin(yaw)*r),look=new THREE.Vector3(p.x+Math.cos(yaw)*3.4,fall*.55+1.35,p.z+Math.sin(yaw)*3.4)
+    // Follow the mouse at once. The shared rig smooths positions, not aim.
+    view.eye.copy(eye);view.look.copy(look);return {eye,look,fov:(portrait?66:56)+(p.dash>0?7:0)}
+  }
+  dispose(){
+    this.hud.dispose();this.sound.dispose();this.room.dispose()
+    for(const c of this.capes.values())release(c.mesh);this.cape?.dispose()
+    this.soldiers.dispose();this.table.dispose();this.pots.dispose();this.flags.dispose();this.bits.dispose()
+    release(this.root)
+  }
+}
