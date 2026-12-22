@@ -61,7 +61,8 @@ const CSS=`
 .pVote h3{margin:0;font-size:15px;text-align:center;color:var(--gold)}.pVote>div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .pVote button{display:grid;justify-items:center;gap:1px;padding:5px 2px 4px;border-radius:10px;background:#1d060999;border:1.500px solid #e0a94a44;color:#ffeed6;font-size:12px;min-height:58px}.pVote button b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pVote button small{font-size:10.500px;color:#ffb49a;line-height:1.2}
 .pVote button.on{background:#c3261a;border-color:#ffe08a}.pVote button.on small{color:#fff}.pVote .pFace{font-size:12px}
-.pVote.done button{pointer-events:none}.pVote button.spy{background:#5a1a86;border-color:#f0b8ff}
+.pVote.done{width:max-content;max-width:94vw;padding:8px 20px;pointer-events:none}.pVote.done>div{display:flex;align-items:center;justify-content:center;gap:10px;font-size:20px;font-weight:800}.pVote.done .pFace{font-size:17px}.pVote.done small{font-size:14px;color:#ffcfae}
+.pVote:not([hidden])~#pSay{display:none}
 .pBoard{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(94vw,520px);max-height:92%;overflow:auto;padding:14px 16px;border-radius:18px;pointer-events:auto;z-index:4}
 .pBoard h3{margin:0 0 8px;font-size:22px;text-align:center;color:var(--gold)}
 .pRow{display:grid;grid-template-columns:26px 30px minmax(0,1fr) auto 54px 60px;gap:8px;align-items:center;padding:4px 6px;border-radius:9px;font-size:14px;font-weight:650}.pRow.me{background:#ffcf6b2e;color:#ffe9b4}.pRow>b:last-child,.pRow>span:nth-last-child(2){text-align:right;font-variant-numeric:tabular-nums}
@@ -177,8 +178,10 @@ export class Hud{
     const el=$('pVote');el.hidden=!s.voteTime&&!s.reveal||!s.spy&&s.reveal;if(el.hidden)return
     const got=q=>s.players.filter(v=>v.vote===q.id).length,key=[s.reveal,p.vote,...s.players.map(q=>this.clues.get(q.id).n+'/'+got(q))].join();if(key===this.voteKey)return;this.voteKey=key
     el.classList.toggle('done',!!s.reveal)
-    el.innerHTML=`<h3>${s.reveal?(s.caught?'抓到内鬼了！':'内鬼溜了！'):'谁是内鬼？点他，或者打他'}</h3><div>${s.players.filter(q=>s.reveal||q.id!==p.id).map(q=>{const n=this.clues.get(q.id).n;return `<button data-act="vote:${esc(q.id)}" class="${q.id===p.vote?'on':''} ${s.reveal&&q.id===s.spy?'spy':''}">${face(q)}<b>${esc(q.name)}</b><small>${s.reveal?(got(q)?got(q)+' 票':'没票'):n?'打人 '+n+' 次':'挺老实'}</small></button>`}).join('')}</div>`
+    el.innerHTML=s.reveal?this.verdict(s,p,got):`<h3>谁是内鬼？点他，或者打他</h3><div>${s.players.filter(q=>q.id!==p.id).map(q=>{const n=this.clues.get(q.id).n;return `<button data-act="vote:${esc(q.id)}" class="${q.id===p.vote?'on':''}">${face(q)}<b>${esc(q.name)}</b><small>${n?'打人 '+n+' 次':'挺老实'}</small></button>`}).join('')}</div>`
   }
+  // One slim line, so the cage or the victory dance below stays in full view.
+  verdict(s,p,got){const q=by(s,s.spy);return q?`<h3>${s.caught?'抓到内鬼了！':'内鬼溜了！'}</h3><div>${face(q)}<span>${esc(q.name)}</span><small>${got(q)} 票${q.id===p.id?'，就是你':p.vote===q.id?'，你投对了':p.vote?'，你冤枉好人了':''}</small></div>`:''}
   say(text){const e=$('pSay');if(!e)return;e.innerHTML='';const d=document.createElement('div');d.className='pSay';d.textContent=text;e.append(d)}
   draft(s,p,touch){
     const me=s.lastModeResult.find(r=>r.id===p.id),n=s.lastModeResult.length,praise=me?.rank===1?'全场最佳就是你':me&&me.rank===n&&n>1?'没事，下局翻盘':me?`你拿了第 ${me.rank} 名`:''

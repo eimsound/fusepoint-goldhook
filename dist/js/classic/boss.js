@@ -6,7 +6,7 @@ import {house,wall,tree,pine,lanternLine,lantern,stoneLion,curb,drum,outline} fr
 import {Beast} from './beast.js'
 import {WARNING} from './decals.js'
 export default class Boss extends Arena{
-  static mood=mood({top:'#120a26',mid:'#43264f',low:'#b04a3a',fog:'#35234a',near:44,far:104,sun:'#ffc99a',sunPower:2.2,sky:'#a48fe0',ground:'#7e3a2c',fill:1,weather:{snow:.3}})
+  static mood=mood({top:'#120a26',mid:'#43264f',low:'#b04a3a',fog:'#35234a',near:54,far:90,hills:'#3a2140',sun:'#ffc99a',sunPower:2.2,sky:'#a48fe0',ground:'#7e3a2c',fill:1,weather:{snow:.3}})
   static ground=`void surface(vec2 p,inout S s){
     float d=field(p),r=length(p),t=atan(p.y,p.x);vec3 a=slab(p,vec2(1.45,1.45),0.);float j=smoothstep(.012,.05,a.x);
     s.c=mix(vec3(.05,.045,.05),mix(vec3(.25,.215,.21),vec3(.36,.30,.28),a.y)*(.72+.5*f2(p*1.9+a.z*8.)),j);s.r=mix(.95,.55+.3*a.z,j);s.h=j*.035+a.z*.012;
@@ -48,7 +48,7 @@ export default class Boss extends Arena{
     const cage=new Sculpt();for(let i=0;i<14;i++){const a=i/14*6.2832;cage.add(rod(.05,.05,2.5,7),'bamboo',Math.cos(a)*.95,1.25,Math.sin(a)*.95,{c:'#c9a04a'})}
     for(const y of [.12,1.25,2.45])cage.add(ring(.95,.075,28,6),'bamboo',0,y,0,{rx:Math.PI/2,c:'#a87c34'});cage.add(cone(1.12,.6,14),'wood',0,2.8,0,{c:'#9c2a1e'}).add(ball(.14,8),'gold',0,3.15,0)
     this.cage=cage.mesh(this.paint);this.cage.visible=false;this.live.add(this.cage)
-    this.spots=[];const sg=new Signs(['年兽庙']);sg.put('年兽庙',0,5.36,-12.93,3,{rx:-.14});this.root.add(sg.mesh(1.6))
+    this.spots=[];const sg=new Signs(['年兽庙']);sg.put('年兽庙',0,5.35,-12.95,2.9,{rx:.14});this.root.add(sg.mesh(1.6))
     const fans=[];for(const k of [-1,1]){for(let i=0;i<5;i++)fans.push([k*(17.9+(i%2)*.9),-3+i*1.75,-k*1.35]);for(let i=0;i<3;i++)fans.push([k*(12.7+i*1.1),-10.8,0])}
     this.crowd(fans)
   }
@@ -60,15 +60,15 @@ export default class Boss extends Arena{
       if(angry&&!this.angry&&s.phase==='play'){this.beast.roar=1.2;this.stage.kick(.8);this.over.pop('年兽暴走了！',this.b.x,5.6,this.b.z,{size:28,color:'#ff6a3a',line:'#2a0504',life:1.6})}
       this.angry=angry;if(s.zones.length>(this.count||0)){this.beast.roar=1;this.fx.burst('dust',this.b.x,.2,this.b.z,2)}this.count=s.zones.length
       if(this.hp!=null&&o.hp<this.hp)this.beast.hurt=Math.min(1,this.beast.hurt+.5);if(this.hp!=null&&o.hp>this.hp){this.fx.burst('star',this.b.x,3.4,this.b.z,1.4);if(s.spy===me&&(p.suspect>0))this.whisper={text:'回血成功，别露馅',until:t+1.6}}this.hp=o.hp
-      this.beast.update({x:this.b.x,z:this.b.z,face:foe?Math.atan2(foe.y-o.y,foe.x-o.x):Math.PI/2,speed:Math.hypot(vx,vz),angry},dt,t)
+      this.beast.update({x:this.b.x,z:this.b.z,face:s.phase==='intro'?Math.atan2(16-z,(s.round%2?13:-13)-x):foe?Math.atan2(foe.y-o.y,foe.x-o.x):Math.PI/2,speed:Math.hypot(vx,vz),angry},dt,t)
       if(angry&&(this.steam=(this.steam||0)-dt)<0){this.steam=.16;const a=this.beast.a;this.fx.burst('spark',this.b.x+Math.cos(a)*2.9,2.7,this.b.z+Math.sin(a)*2.9,.45)}
       this.under.at(this.b.x,this.b.z,o.r/40,angry?1:0)
     }else{this.under.hide();if(this.b){if(!this.beast.away){this.fx.burst(s.bossWon?'boom':'dust',this.b.x,2,this.b.z,3);this.fx.burst('gold',this.b.x,3,this.b.z,3);this.stage.kick(1);this.cheer=2}this.beast.leave(dt,s.bossWon)}}
     const list=s.zones.filter(z=>z.type==='warning'),pool=this.pool('warn',list.length,()=>this.decal(7,WARNING))
     list.forEach((z,i)=>pool[i].at(mx(z.x),mz(z.y),z.r/40,z.progress))
     // The square dims for the vote, leaving everyone in a pool of light.
-    this.dim=mix(this.dim,s.voteTime?.28:s.reveal?.5:1,near(3,dt));const m=this.constructor.mood;this.stage.sun.intensity=m.sunPower*this.dim;this.stage.hemi.intensity=m.fill*(.45+.55*this.dim);this.ground.level.value=.35+.65*this.dim
-    const lit=s.voteTime||s.reveal?s.players:[],spots=this.pool('spots',lit.length,()=>this.decal(4,`o+=glow(C*(.5+.15*sin(T*3.)),smoothstep(1.6,.2,d));o+=glow(C*1.2,band(d-1.45,.03));`,{order:1}))
+    this.dim=mix(this.dim,s.voteTime?.28:s.reveal?.5:1,near(3,dt));const m=this.constructor.mood;this.stage.sun.intensity=m.sunPower*this.dim;this.stage.mood={...m,fill:m.fill*(.3+.7*this.dim)};this.stage.scene.environmentIntensity=(m.env??.5)*this.dim;this.ground.level.value=.35+.65*this.dim
+    const lit=s.voteTime||s.reveal?s.players:[],spots=this.pool('spots',lit.length,()=>this.decal(4,`o+=glow(C*(.42+.1*sin(T*3.)),smoothstep(1.6,.1,d));o+=glow(C*.55,band(d-1.45,.025));`,{order:1}))
     lit.forEach((q,i)=>{const a=this.actors.pos(q.id);if(a)spots[i].at(a.x,a.z,1).color(s.reveal&&q.id===s.spy?'#ff4a2a':q.id===p.vote?'#ff8a3a':'#ffd9a0')})
     for(const q of s.players){
       const a=this.actors.pos(q.id);if(!a)continue
@@ -89,7 +89,7 @@ export default class Boss extends Arena{
   }
   turn(p){if(!(this.s?.voteTime&&p.vote))return this.s?.reveal?Math.PI/2:null;const a=this.actors.pos(p.id),b=this.actors.pos(p.vote);return a&&b?Math.atan2(b.z-a.z,b.x-a.x):null}
   focus(s,p,wide){return s.reveal?this.actors.pos(s.spy):s.boss?this.lean(p,this.b,wide):null}
-  zoom(s){return s.reveal?.62:1}
+  zoom(s){return s.reveal?.5:1}
   paintOver(s,p,o){
     if(!s.boss||!this.b)return
     const f=s.boss.hp/s.boss.maxHp,q=o.at(this.b.x,5.35,this.b.z),w=118*o.unit;if(q.out)return;q.y=Math.max(q.y,118)

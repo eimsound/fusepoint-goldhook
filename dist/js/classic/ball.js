@@ -6,7 +6,7 @@ import {house,wall,tree,pine,lanternLine,lantern,snowman,stall,outline,drum} fro
 import {TEAM} from './decals.js'
 const RAISE=[a=>Math.max(0,-Math.cos(a)),a=>Math.max(0,Math.cos(a))]
 export default class Ball extends Arena{
-  static mood=mood({top:'#0d1c44',mid:'#3c5690',low:'#9a7a9c',fog:'#3a5082',near:46,far:112,sun:'#fff0da',sunPower:2.2,sky:'#a5c0ff',ground:'#6b6f92',fill:1.05,exposure:1.02,weather:{snow:.75}})
+  static mood=mood({top:'#0d1c44',mid:'#3c5690',low:'#9a7a9c',fog:'#3a5082',near:56,far:92,hills:'#33456f',sun:'#fff0da',sunPower:2.2,sky:'#a5c0ff',ground:'#6b6f92',fill:1.05,exposure:1.02,weather:{snow:.75}})
   static ground=`void surface(vec2 p,inout S s){
     float d=field(p),n=f2(p*1.1),fine=n2(p*17.);
     // Swept snow over packed ice, with broom arcs and boot tracks.

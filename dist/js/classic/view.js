@@ -15,7 +15,7 @@ import Race from './race.js'
 import Rhythm from './rhythm.js'
 const ARENAS={loot:Loot,bomb:Bomb,ball:Ball,boss:Boss,zone:Zone,race:Race,rhythm:Rhythm}
 const FRAMES={
-  desk:{wide:31.5,tilt:.9,fov:33,fx:.26,fz:.2,dz:.2,pad:{left:46,right:46,top:120,bottom:92}},
+  desk:{wide:33.2,tilt:.9,fov:33,fx:.26,fz:.2,dz:.2,pad:{left:46,right:46,top:120,bottom:92}},
   flat:{wide:24.5,tilt:.86,fov:31,fx:.72,fz:.62,dz:.3,pad:{left:40,right:40,top:62,bottom:40}},
   tall:{wide:12.6,tilt:.95,fov:40,fx:1,fz:.42,dz:2.2,pad:{left:30,right:30,top:150,bottom:210}}
 }
@@ -72,7 +72,7 @@ export class ClassicView{
     // The wide view already shows everything, so it only leans in for a reveal.
     const wideView=f===FRAMES.desk,to=!wideView||s.reveal?this.arena.focus?.(s,p,wide):null
     let x=me.x*f.fx,z=me.z*f.fz
-    if(to&&s.reveal){x=to.x*.8;z=to.z*.75}else{if(to){x=to.x;z=to.z*f.fz}if(!wideView)x=clamp(x,-half,half)}
+    if(to&&s.reveal){x=to.x;z=to.z-1.2}else{if(to){x=to.x;z=to.z*f.fz}if(!wideView)x=clamp(x,-half,half)}
     const look=new THREE.Vector3(x,.6,z+f.dz),eye=new THREE.Vector3(x,Math.sin(f.tilt)*dist,z+f.dz+Math.cos(f.tilt)*dist)
     if(s.phase==='intro'){
       // Opening shot: glide from the scenery down to the playing view.

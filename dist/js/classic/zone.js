@@ -5,10 +5,11 @@ import {Sculpt,clock,place,commit,box,soft,ball,rod,cone,ring,pill,lathe,tube} f
 import {house,tree,pine,lanternLine,lantern,curb,drum,roof} from './pieces.js'
 import {swing} from './actors.js'
 import {TEAM} from './decals.js'
-const GREY='#d8cdb8',TOP=2.75
+// Towers stand at the back of their ring, so nobody fighting over one is hidden.
+const GREY='#d8cdb8',TOP=2.45,BACK=1.75
 const piece=(b,x,z,r=.95,ry=0,c='#e9cf9c')=>b.at(x,0,z,{ry},()=>b.add(lathe([[.001,0],[r*.86,0],[r,.16],[r,.38],[r*.88,.56],[.001,.56]],26),'dough',0,0,0,{c,rough:.38,shade:(k,px,y,pz)=>k.multiplyScalar(.82+.18*Math.sin(px*9+Math.sin(pz*5)))}).add(ring(r*.72,.028,30,5),'red',0,.565,0,{rx:Math.PI/2}))
 export default class Zone extends Arena{
-  static mood=mood({top:'#1a1742',mid:'#7a3f6e',low:'#f08a5a',fog:'#6a3f62',near:46,far:112,sun:'#ffcf9a',sunPower:2.7,sunAt:[-19,24,9],sky:'#b9a4ee',ground:'#8a4a34',fill:1,weather:{snow:.3}})
+  static mood=mood({top:'#1a1742',mid:'#7a3f6e',low:'#f08a5a',fog:'#6a3f62',near:56,far:92,hills:'#54305a',sun:'#ffcf9a',sunPower:2.7,sunAt:[-19,24,9],sky:'#b9a4ee',ground:'#8a4a34',fill:1,weather:{snow:.3}})
   static warm='#ffa050'
   static stars=.5
   static ground=`void surface(vec2 p,inout S s){
@@ -48,7 +49,7 @@ export default class Zone extends Arena{
       b.at(k*18.6,0,9.2,{},()=>tree(b,k>0?17:3,4.6,{lanterns:2}));b.at(k*13,0,-11.6,{ry:-k*.3},()=>this.cannon(b,c))
       for(let i=0;i<4;i++)b.at(k*(6+i*8),0,-25-(i%2)*3,{},()=>pine(b,6+i));b.at(k*13,0,-27,{},()=>house(b,11,5,3.4,{lit:.7,ribs:.8,door:false}))
     }
-    s.zones.forEach(z=>this.tower(b,mx(z.x),mz(z.y)))
+    s.zones.forEach(z=>this.tower(b,mx(z.x),mz(z.y)-BACK))
   }
   cannon(b,c){b.add(rod(.28,.4,2,14),'iron',0,.95,.2,{rx:1.1}).add(ring(.3,.07,16,6),'gold',0,1.42,1.08,{rx:-.47});for(const k of [-1,1])b.add(ring(.52,.09,18,6),'wood',k*.5,.56,0,{ry:Math.PI/2}).add(rod(.05,.05,1,5),'wood',k*.5,.56,0).add(rod(.05,.05,1,5),'wood',k*.5,.56,0,{rx:Math.PI/2});b.add(box(.7,.2,1.6),'red',0,.6,-.3,{c,rx:-.15})}
   tower(b,x,z){
@@ -70,7 +71,7 @@ export default class Zone extends Arena{
       o+=glow(mix(C,vec3(1.),.12)*1.5,band(d-R+.06,.06));
       put(o,paint(vec3(.03,.02,.03),band(d-R-.2,.13)*.75));float seg=smoothstep(.0,.05,abs(fract(a*24.)-.5)-.04);o+=glow(D*2.,band(d-R-.2,.095)*arc(p,k)*seg);
       o+=glow(C*V.x*1.6,band(d-R*(1.-V.x)*1.05,.09));`,{color:GREY,y:.03}).at(mx(z.x),mz(z.y),z.r/40,0))
-    this.flags=s.zones.map(z=>new Banner(this.live,1.75,1.1,{color:GREY,x:mx(z.x)-.82,y:TOP+1.2,z:mz(z.y)-.86}))
+    this.flags=s.zones.map(z=>new Banner(this.live,1.75,1.1,{color:GREY,x:mx(z.x)-.82,y:TOP+1.2,z:mz(z.y)-.86-BACK}))
     for(const k of [-1,1])for(const x of [4.4,10.2])new Banner(this.live,1.6,2.2,{color:TEAM[k>0?1:0],x:k*x,y:3.3,z:-11.7,ry:k>0?.12:-.12})
     this.owner=s.zones.map(z=>z.team);this.pulse=s.zones.map(()=>0)
     this.guards=this.guard().instanced(this.paint,12);this.runners=this.runner().instanced(this.paint,12);this.live.add(this.guards,this.runners);this.units=new Map()
@@ -99,15 +100,15 @@ export default class Zone extends Arena{
     const t=clock.value
     s.zones.forEach((z,i)=>{
       const x=mx(z.x),y=mz(z.y),held=z.team>=0,taking=z.capturing>=0&&z.progress>0
-      if(z.team!==this.owner[i]){if(held){this.pulse[i]=1;this.cheer=1.2;this.fx.burst('boom',x,TOP+1.4,y,1.8);this.fx.burst('gold',x,TOP+1,y,2);if(z.team===p.team&&s.phase==='play')this.over.pop('这塔归咱了！',x,TOP+2.4,y,{size:22,color:'#ffe9a0',life:1.4})}this.owner[i]=z.team}
+      if(z.team!==this.owner[i]){if(held){this.pulse[i]=1;this.cheer=1.2;this.fx.burst('boom',x,TOP+1.4,y-BACK,1.8);this.fx.burst('gold',x,TOP+1,y-BACK,2);if(z.team===p.team&&s.phase==='play')this.over.pop('这塔归咱了！',x,TOP+2.4,y,{size:22,color:'#ffe9a0',life:1.4})}this.owner[i]=z.team}
       this.pulse[i]=Math.max(0,this.pulse[i]-dt*1.2)
       const d=this.rings[i].at(x,y,z.r/40,taking?z.progress:0).color(held?TEAM[z.team]:GREY).v(this.pulse[i]);d.u.D.value.set(taking?TEAM[z.capturing]:GREY)
       const f=this.flags[i];f.tint(held?TEAM[z.team]:taking?TEAM[z.capturing]:GREY,dt);f.mesh.position.y=mix(f.mesh.position.y,held?TOP+(taking?2.3-1.5*z.progress:2.3):TOP+.75+(taking?z.progress*1.5:0),near(7,dt))
       let foe=null,best=328;if(held)for(const q of [...s.players,...(s.squads||[])]){const m=Math.hypot(q.x-z.x,q.y-z.y);if(q.team!==z.team&&m<best){best=m;foe=q}}
       this.aimAt[i]=swing(this.aimAt[i],foe?Math.atan2(foe.y-z.y,foe.x-z.x):Math.PI/2+Math.sin(t*.7+i)*.7,near(6,dt))
-      for(const o of s.shots)if(!this.seen?.has(o.id)&&Math.hypot(o.x-z.x,o.y-z.y)<46&&held){this.kick[i]=1;this.fx.burst('dust',x+Math.cos(this.aimAt[i])*1.1,TOP+.7,y+Math.sin(this.aimAt[i])*1.1,.7)}
+      for(const o of s.shots)if(!this.seen?.has(o.id)&&Math.hypot(o.x-z.x,o.y-z.y)<46&&held){this.kick[i]=1;this.fx.burst('dust',x+Math.cos(this.aimAt[i])*1.1,TOP+.7,y-BACK+Math.sin(this.aimAt[i])*1.1,.7)}
       this.kick[i]=Math.max(0,this.kick[i]-dt*4);const k=this.kick[i],g=this.aimAt[i]
-      place(this.guns,i,x-Math.cos(g)*k*.28,TOP+.22,y-Math.sin(g)*k*.28,{ry:-g,rz:k*.2,s:1.12,c:held?TEAM[z.team]:'#9a9088'})
+      place(this.guns,i,x-Math.cos(g)*k*.28,TOP+.22,y-BACK-Math.sin(g)*k*.28,{ry:-g,rz:k*.2,s:1.12,c:held?TEAM[z.team]:'#9a9088'})
     })
     this.seen=new Set(s.shots.map(o=>o.id));commit(this.guns,3)
     let a=0,r=0;const live=new Set()

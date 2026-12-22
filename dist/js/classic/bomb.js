@@ -4,7 +4,7 @@ import {Sculpt,clock,box,soft,ball,rod,cone,ring,tube} from './sculpt.js'
 import {house,roof,lanternLine,lantern,crackers,outline,gift,snowman} from './pieces.js'
 const PANIC=['快跑！','别过来！','要炸了！','救命！'],HOT=['烫烫烫！','谁要？','接着！','不是我的！']
 export default class Bomb extends Arena{
-  static mood=mood({top:'#0a0f2c',mid:'#33305f',low:'#a3504a',fog:'#2a2a55',near:44,far:100,sun:'#ffd3a8',sunPower:2.1,sky:'#8f9be6',ground:'#7a3f30',weather:{snow:.22}})
+  static mood=mood({top:'#0a0f2c',mid:'#33305f',low:'#a3504a',fog:'#2a2a55',near:54,far:92,hills:'#241a40',sun:'#ffd3a8',sunPower:2.1,sky:'#8f9be6',ground:'#7a3f30',weather:{snow:.22}})
   static drop=6.5
   static deck='#6d3a2c'
   static ground=`void surface(vec2 p,inout S s){

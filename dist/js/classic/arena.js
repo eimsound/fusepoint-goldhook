@@ -9,7 +9,7 @@ import {folk,lanternLine} from './pieces.js'
 import {S,mx,mz,near,mix,clamp} from './actors.js'
 export {S,mx,mz,near,mix,clamp}
 // Tilted diorama view: fog begins behind the pitch so rules stay crisp.
-const mood=o=>({top:'#0b1533',mid:'#2b3b68',low:'#7a4f63',fog:'#243155',near:46,far:118,sun:'#ffe2bd',sunPower:2.3,sunAt:[-15,27,13],sky:'#8fa9ea',ground:'#6a4034',fill:1.05,exposure:1.12,...o})
+const mood=o=>({hills:'#231c48',cloud:.45,rim:'#9db4ff',rimPower:.7,top:'#0b1533',mid:'#2b3b68',low:'#7a4f63',fog:'#243155',near:56,far:92,sun:'#ffe2bd',sunPower:2.3,sunAt:[-15,27,13],sky:'#8fa9ea',ground:'#6a4034',fill:1.05,exposure:1.12,...o})
 export {mood}
 const COATS=['#d8432f','#3f74b5','#e0a02c','#7c4fc0','#4f8a4a','#d8467f','#5b6470','#c98f3c']
 export class Arena{

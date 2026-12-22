@@ -15,7 +15,7 @@ POSES.gallop=(T,b,t,h)=>{
 const HUES=['#ff3a5e','#ff9a1f','#ffd83a','#3fd07a','#35b6ff','#b06aff']
 const curve=s=>new THREE.CatmullRomCurve3(s.zones.filter(z=>z.type==='gate').sort((a,b)=>a.n-b.n).map(z=>new THREE.Vector3(mx(z.x),0,mz(z.y))),true,'centripetal')
 export default class Race extends Arena{
-  static mood=mood({top:'#080a2c',mid:'#2a2468',low:'#8a3f7c',fog:'#241c56',near:46,far:112,sun:'#c9b8ff',sunPower:1.75,sunAt:[-13,28,11],sky:'#8d8cf2',ground:'#6e3a5a',fill:1.15,exposure:1.16,weather:{snow:.45,fireworks:.2}})
+  static mood=mood({top:'#080a2c',mid:'#2a2468',low:'#8a3f7c',fog:'#241c56',near:56,far:92,hills:'#251c55',sun:'#c9b8ff',sunPower:1.75,sunAt:[-13,28,11],sky:'#8d8cf2',ground:'#6e3a5a',fill:1.15,exposure:1.16,weather:{snow:.45,fireworks:.2}})
   static warm='#ff9050'
   // A cobbled street is laid along this round's route, everything else is snow and ice.
   static ground=s=>{

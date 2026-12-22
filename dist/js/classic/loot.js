@@ -43,7 +43,7 @@ export default class Loot extends Arena{
     }
   }
   build(s){
-    const signs=new Signs(['福','财','春','存','招财进宝']);signs.put('招财进宝',0,3.37,-12,2.9,{rx:-.12+.0,h:2.9})
+    const signs=new Signs(['福','财','春','存','招财进宝']);signs.put('招财进宝',0,3.36,-11.99,2.9,{rx:.12})
     for(const k of [-1,1])signs.put('福',k*.33,2.12,-12.56,.34,{rz:Math.PI})
     this.root.add(signs.mesh(1.5))
     const e=new Sculpt();envelope(e,0,0,0,1);this.envelopes=e.instanced(this.paint,220);this.live.add(this.envelopes)
