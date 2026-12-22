@@ -1,7 +1,7 @@
 // Night-market surfaces: kit materials plus a baked map of lantern light, trodden
 // paths and contact shade, so a hundred lanterns cost one texture lookup.
 import * as THREE from '../../../../vendor/three.js'
-import {material} from '../../../kit/materials.js'
+import {KIT,material} from '../../../kit/materials.js'
 
 export const SPAN=96,TEXELS=320
 const {smoothstep,clamp}=THREE.MathUtils
@@ -34,7 +34,7 @@ export function bake(lights,paths,blocks){
 }
 
 const HELP=`
-varying vec3 vWp;uniform sampler2D uLit;uniform float uTime;float mkH;
+varying vec3 vWp;uniform sampler2D uLit;float mkH;
 float mh(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float mn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mh(i),mh(i+vec2(1,0)),f.x),mix(mh(i+vec2(0,1)),mh(i+vec2(1,1)),f.x),f.y);}
 float mf(vec2 p){return mn(p)*.5+mn(p*2.1+3.)*.3+mn(p*4.3+9.)*.2;}
@@ -77,13 +77,14 @@ float cutaway(vec3 p,float room){vec3 a=cameraPosition-uMe.xyz,q=p-uMe.xyz;float
   float r=1.7*(1.-t)+.35+room;return min(smoothstep(3.1,4.3,length(p-cameraPosition)),max(smoothstep(r*.78,r,length((q-a*t)*vec3(1.,.62,1.))),smoothstep(1.05,1.2,t)));}
 void dissolve(vec3 p){if(cutaway(p,0.)<=fract(52.983*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;}`
 export function makeSurfaces(lit){
-  const shared={uLit:{value:lit},uTime:{value:0},uMe:{value:new THREE.Vector4()}},all=new Map()
+  const shared={uLit:{value:lit},uTime:KIT.time,uMe:{value:new THREE.Vector4()}},all=new Map()
   // Wraps a kit material, so improvements to the kit show up here for free.
   const make=(name,options={},pattern='none')=>{
-    const key=name+pattern+JSON.stringify(options);if(all.has(key))return all.get(key)
-    const {boost=0,cut=pattern!=='ground'}=options,base=material(name,options),m=base.clone();m.userData={}
+    const key=(name.uuid||name)+pattern+JSON.stringify(options);if(all.has(key))return all.get(key)
+    const {boost=0,cut=pattern!=='ground'}=options,base=name.isMaterial?name:material(name,options),m=base.clone();m.userData={}
     m.onBeforeCompile=(sh,r)=>{
-      base.onBeforeCompile.call(m,sh,r);Object.assign(sh.uniforms,shared)
+      // Mine goes in first: the kit replaces some of these markers with its own code.
+      Object.assign(sh.uniforms,shared)
       const tile=pattern==='tile'
       sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWp;'+(tile?'attribute float slope;varying float vTile;':''))
         .replace('#include <project_vertex>',`#include <project_vertex>
@@ -94,10 +95,9 @@ export function makeSurfaces(lit){
           vWp=(modelMatrix*w_).xyz;}${tile?'vTile=slope;':''}`)
       sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\n'+(tile?'varying float vTile;':'')+'float mkWet,mkS;'+HELP+CUT)
         .replace('#include <clipping_planes_fragment>',cut?'dissolve(vWp);':'')
-        .replace('#include <opaque_fragment>','{float top=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));if(top>.7)outgoingLight*=(.7+(top-.7)/(1.+(top-.7)*1.5))/top;}\n#include <opaque_fragment>')
         .replace('#include <roughnessmap_fragment>',`mkWet=mkS=0.;vec3 mkN=normalize(cross(dFdx(vWp),dFdy(vWp)));${PATTERN[pattern]}
-          #include <roughnessmap_fragment>
-          roughnessFactor=mix(roughnessFactor,.16,mkWet);`)
+          #include <roughnessmap_fragment>`)
+        .replace('#include <metalnessmap_fragment>','roughnessFactor=mix(roughnessFactor,.16,mkWet);\n#include <metalnessmap_fragment>')
         .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
           {vec3 px=dFdx(vViewPosition),py=dFdy(vViewPosition),r1=cross(py,normal),r2=cross(normal,px);float det=dot(px,r1);
           float far=smoothstep(34.,12.,length(vViewPosition));
@@ -111,6 +111,8 @@ export function makeSurfaces(lit){
           float ao=1.-lm.b*.62*exp(-max(0.,vWp.y)*2.4);diffuseColor.rgb*=ao;totalEmissiveRadiance*=ao;
           float glint=step(.9965,mh(floor(vWp.xz*34.)+floor(vWp.y*20.)))*mkS*far*(.5+.5*sin(uTime*1.7+mh(floor(vWp.xz*34.))*40.+vViewPosition.x*3.));
           totalEmissiveRadiance+=vec3(.8,.9,1.)*glint*1.1+diffuseColor.rgb*${boost.toFixed(3)};}`)
+      base.onBeforeCompile.call(m,sh,r)
+      sh.fragmentShader=sh.fragmentShader.replace('#include <opaque_fragment>','{float top=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));if(top>.7)outgoingLight*=(.7+(top-.7)/(1.+(top-.7)*1.5))/top;}\n#include <opaque_fragment>')
     }
     m.customProgramCacheKey=()=>base.customProgramCacheKey()+'market'+pattern+boost+cut
     all.set(key,m);return m

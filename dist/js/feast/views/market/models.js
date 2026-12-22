@@ -18,9 +18,8 @@ export function shade(g,fn){
 const mixed=(a,b)=>{const x=new THREE.Color(a),y=new THREE.Color(b),o=new THREE.Color();return k=>o.lerpColors(x,y,Math.max(0,Math.min(1,k)))}
 export function merged(fn){const b=new Builder();fn(b);return b.merge('m')}
 function fishBody(b,s,back,belly,fin){
-  const tone=mixed(belly,back),g=ball(.2*s,18);g.scale(1.75,.95,.62)
-  shade(g,(x,y)=>tone(y*3.4/s+.45+.25*Math.sin(x*60/s)*Math.cos(y*60/s)))
-  b.add('m',g,'#fff',0,.19*s)
+  const tone=mixed(belly,back),g=ball(.2*s,14);g.scale(1.75,.95,.62)
+  b.add('m',shade(g,(x,y,z)=>tone(y*4.2/s+.62+.16*Math.sin(x*34/s+y*20/s))),'#fff',0,.19*s)
   for(const z of [-1,1]){
     b.add('m',new Cone(.13*s,.24*s,5),fin,-.4*s,(.19+z*.07)*s,0,{rz:-HALF+z*.62,s:[1,1,.22]})
     b.add('m',ball(.042*s,8),'#fff',.25*s,.23*s,z*.085*s).add('m',ball(.022*s,6),'#111',.27*s,.235*s,z*.115*s)

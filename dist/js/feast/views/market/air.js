@@ -1,8 +1,7 @@
-// Weather, fire, smoke, light and signals. Everything is animated on the GPU and
+// Fire, smoke, light and signals. Everything is animated on the GPU and
 // each effect is one draw call.
 import * as THREE from '../../../../vendor/three.js'
 import {CUT} from './surface.js'
-const {clamp}=THREE.MathUtils
 const NOISE=`float mh(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float mn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mh(i),mh(i+vec2(1,0)),f.x),mix(mh(i+vec2(0,1)),mh(i+vec2(1,1)),f.x),f.y);}`
 const OUT='\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n'
@@ -14,17 +13,6 @@ function cards(list,material,extra=0,geometry=new THREE.PlaneGeometry(1,1)){
   g.setAttribute('spot',new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(o=>o.slice(0,4))),4))
   if(extra)g.setAttribute('more',new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(o=>o.slice(4,8))),4))
   g.instanceCount=list.length;const m=new THREE.Mesh(g,material);m.frustumCulled=false;return m
-}
-export function snowfall(count,time){
-  const g=new THREE.BufferGeometry(),p=new Float32Array(count*3);for(let i=0;i<p.length;i++)p[i]=Math.random()
-  g.setAttribute('position',new THREE.BufferAttribute(p,3))
-  const m=new THREE.Points(g,shader({uTime:time,uEye:{value:new THREE.Vector3()},h:{value:700}},
-    `uniform float uTime,h;uniform vec3 uEye;varying float a;void main(){vec3 s=vec3(34.,18.,34.);vec3 p=position*s;
-      p.y-=uTime*(1.1+position.x*1.1);p.x+=sin(uTime*.6+position.z*40.)*.7+uTime*.55;p.z+=cos(uTime*.5+position.x*40.)*.6;
-      vec3 o=uEye-s*.5+vec3(0.,1.,0.);p=o+mod(p-o,s);vec4 v=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;
-      a=smoothstep(1.2,3.5,-v.z)*smoothstep(20.,12.,-v.z);gl_PointSize=clamp((.03+.045*position.y)*h/max(1.,-v.z),1.,14.);}`,
-    `varying float a;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vec3(.82,.9,1.)*.95,smoothstep(1.,.35,d)*a*.8);${OUT}}`))
-  m.frustumCulled=false;m.renderOrder=6;return m
 }
 export function flames(fires,time){
   const m=shader({uTime:time},`attribute vec4 spot;uniform float uTime;varying vec2 u;varying float s;void main(){u=uv;s=spot.w*7.+spot.x;
@@ -54,23 +42,6 @@ export function halos(list,time,uMe){
     `varying vec2 u;varying float a;void main(){float d=length(u-.5)*2.;float f=pow(max(0.,1.-d),2.4);gl_FragColor=vec4(vec3(1.,.36,.12)*f*a*.42,1.);${OUT}}`,add)
   return cards(list,m)
 }
-export function fireworks(time){
-  const rows=[];for(let b=0;b<6;b++)for(let i=0;i<70;i++){const y=1-2*(i+.5)/70,r=Math.sqrt(1-y*y),a=i*2.39996;rows.push([Math.cos(a)*r,y,Math.sin(a)*r,b])}
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(rows.flatMap(o=>o.slice(0,3)),3));g.setAttribute('burst',new THREE.Float32BufferAttribute(rows.map(o=>o[3]),1))
-  const m=new THREE.Points(g,shader({uTime:time,h:{value:700},uJoy:{value:0}},`attribute float burst;uniform float uTime,h,uJoy;varying vec3 c;
-      float r1(float n){return fract(sin(n*91.7)*4375.5);}void main(){float w=uTime*.27*(1.+uJoy)+burst*.37,n=floor(w),t=fract(w)*1.9;float s=n*7.+burst*13.;
-      float a=r1(s)*6.283,R=74.+r1(s+1.)*18.;vec3 o=vec3(cos(a)*R,24.+r1(s+2.)*15.,sin(a)*R);float e=1.-exp(-t*3.2);
-      vec3 p=o+position*(7.+r1(s+3.)*6.)*e-vec3(0.,t*t*2.6,0.);float f=smoothstep(1.55,.2,t)*step(.02,t);
-      float k=r1(s+4.);c=(k<.3?vec3(1.,.3,.12):k<.55?vec3(1.,.72,.2):k<.8?vec3(.35,.8,1.):vec3(1.,.35,.7))*f*3.2;c+=vec3(1.)*exp(-t*9.)*2.;
-      vec4 v=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;gl_PointSize=clamp(h*.85*(.5+.5*f)/max(1.,-v.z),1.,16.)*step(.01,f);}`,
-    `varying vec3 c;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(c*smoothstep(1.,.0,d),1.);${OUT}}`,add))
-  m.frustumCulled=false;return m
-}
-export function moon(){
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(26,26),shader({},'varying vec2 u;void main(){u=uv;vec4 v=modelViewMatrix*vec4(0.,0.,0.,1.);v.xy+=position.xy;gl_Position=projectionMatrix*v;}',
-    `varying vec2 u;${NOISE}void main(){float d=length(u-.5)*2.;float disc=smoothstep(.235,.225,d);float sea=mn(u*17.)*.5+mn(u*34.)*.3;vec3 c=vec3(1.,.95,.82)*(1.15-sea*.55)*disc+vec3(.42,.55,.95)*pow(max(0.,1.-d),3.)*.34;gl_FragColor=vec4(c,1.);${OUT}}`,{...add,fog:false}))
-  m.position.set(-62,62,-104);m.frustumCulled=false;return m
-}
 // Signal pillars: home, fire, tricycle and whatever grandma just asked for.
 export class Beacons{
   constructor(time,max=24){
@@ -92,13 +63,12 @@ export class Marks{
         if(k.x<.5){a=(smoothstep(1.,.96,r)*smoothstep(.86,.9,r)+smoothstep(1.,.0,r)*.22+step(abs(r-.74),.018)*.6)*(.62+.38*k.y*sin(uTime*6.));o*=1.+k.y*.8;}
         else if(k.x<1.5){a=pow(max(0.,1.-r),1.6)*.75+smoothstep(.12,.0,abs(r-.62-.1*sin(uTime*3.)))*.35;a*=k.y;}
         else if(k.x<2.5){vec2 p=u*2.;float w=0.;for(int i=0;i<3;i++){float x=p.x+.62-float(i)*.52;float d=abs(x+abs(p.y)*.62-.3);w=max(w,smoothstep(.13,.07,d)*step(abs(p.y),.62)*(.45+.55*sin(uTime*7.-float(i)*1.3)));}a=w*k.y;}
-        else if(k.x>3.5)a=smoothstep(1.,.1,r)*k.y;
         else{vec2 p=u*2.;float d=min(length((p-vec2(.22,0.))/vec2(.5,.42)),length((p+vec2(.42,0.))/vec2(.32,.36)));a=smoothstep(1.,.7,d)*k.y*.5;}
         if(a<.004)discard;gl_FragColor=vec4(o,min(1.,a));${OUT}}`,{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),max)
     this.mesh.setColorAt(0,new THREE.Color());this.mesh.frustumCulled=false;this.mesh.renderOrder=1;this.o=new THREE.Object3D();this.c=new THREE.Color();this.n=0;this.max=max
   }
   begin(){this.n=0}
-  // kind: 0 rug, 1 glow, 2 arrow, 3 footprint, 4 soft shadow
+  // kind: 0 rug, 1 glow, 2 arrow, 3 footprint
   put(kind,x,y,z,size,turn,color,power=1){
     if(this.n>=this.max)return;const o=this.o;o.position.set(x,y,z);o.rotation.y=-turn;o.scale.setScalar(size);o.updateMatrix()
     this.mesh.setMatrixAt(this.n,o.matrix);this.mesh.setColorAt(this.n,this.c.set(color));this.kind.setXY(this.n++,kind,power)
@@ -121,23 +91,4 @@ export function iceMaterial(time){
     `uniform float uTime;varying vec3 n,w,l;${NOISE}void main(){vec3 v=normalize(cameraPosition-w);float f=pow(1.-abs(dot(n,v)),2.2);
       float a=mn(l.xy*5.+l.z*3.),b=mn(l.zy*11.+4.),crack=smoothstep(.045,.0,abs(mn(l.xy*2.6+l.zx*2.2)-.5))*.8;float spec=pow(max(0.,dot(reflect(-v,n),normalize(vec3(-.5,.8,-.4)))),26.);
       vec3 c=mix(vec3(.18,.45,.72),vec3(.72,.92,1.),f+a*.35)+spec*1.6+crack*.5;gl_FragColor=vec4(c,clamp(.34+f*.55+b*.12+crack*.3+spec,0.,.95));${OUT}}`)
-}
-// Words that pop out of heads: a small pool of canvas sprites.
-export class Popups{
-  constructor(scene){this.scene=scene;this.pool=[]}
-  say(text,x,y,z,{color='#ffe08a',size=1,life=1.25,edge='#5a1108'}={}){
-    let p=this.pool.find(o=>!o.live)
-    if(!p){if(this.pool.length>9)return;const c=document.createElement('canvas');c.width=512;c.height=128;const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;p={c,map,mesh:new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthTest:false,depthWrite:false,fog:false}))};p.mesh.renderOrder=20;this.scene.add(p.mesh);this.pool.push(p)}
-    const g=p.c.getContext('2d');g.clearRect(0,0,512,128);g.font='900 76px "PingFang SC","Microsoft YaHei",sans-serif';const fit=Math.min(1,480/g.measureText(text).width)
-    g.save();g.translate(256,66);g.scale(fit,fit);g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';g.lineWidth=16;g.strokeStyle=edge;g.strokeText(text,0,0);g.fillStyle=color;g.fillText(text,0,0);g.restore();p.map.needsUpdate=true
-    Object.assign(p,{live:life,life,x,y,z,size});p.mesh.visible=true
-  }
-  update(dt,eye){
-    for(const p of this.pool){
-      if(!p.live)continue;p.live-=dt;if(p.live<=0){p.live=0;p.mesh.visible=false;continue}
-      const t=1-p.live/p.life,near=clamp(eye.distanceTo(p.mesh.position)/9,.3,1.5),k=near*(t<.14?t/.14*1.25:t<.24?1.25-(t-.14)*2.5:1)
-      p.mesh.position.set(p.x,p.y+t*1.15,p.z);p.mesh.scale.set(2.8*p.size*k,.7*p.size*k,1);p.mesh.material.opacity=Math.min(1,(1-t)*3.4)
-    }
-  }
-  dispose(){for(const p of this.pool){p.mesh.removeFromParent();p.map.dispose();p.mesh.material.dispose()}}
 }
