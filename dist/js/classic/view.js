@@ -36,7 +36,8 @@ export class ClassicView{
   }
   frame(){const {w,h}=this.stage;return w<h*.85?FRAMES.tall:h<520?FRAMES.flat:FRAMES.desk}
   render(s,me,dt,{aim,aimLine,podium}){
-    const key=s.round+s.mode
+    // Without a real size the first camera position is NaN and never recovers.
+    this.stage.resize();const key=s.round+s.mode
     if(this.key!==key){
       this.arena?.dispose();this.actors.sweep();this.fx.clear();this.key=key;this.snap=true
       this.arena=new ARENAS[s.mode]({stage:this.stage,fx:this.fx,actors:this.actors,over:this.over},s)
