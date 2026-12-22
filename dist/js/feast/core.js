@@ -37,8 +37,13 @@ export function spawn(identity,at,mods){
   })
 }
 
+// A solid with `r` is round, such as a bowl. Its w and d still give the outer box.
+function nearest(p,o){
+  if(!o.r)return [clamp(p.x,o.x-o.w/2,o.x+o.w/2),clamp(p.z,o.z-o.d/2,o.z+o.d/2)]
+  const k=Math.min(1,o.r/(flat(p,o)||1));return [o.x+(p.x-o.x)*k,o.z+(p.z-o.z)*k]
+}
 function overlap(p,o,r){
-  const nx=clamp(p.x,o.x-o.w/2,o.x+o.w/2),nz=clamp(p.z,o.z-o.d/2,o.z+o.d/2)
+  const [nx,nz]=nearest(p,o)
   return (p.x-nx)**2+(p.z-nz)**2<r*r
 }
 export function groundAt(s,p,r=TUNE.radius*.7){
@@ -56,12 +61,13 @@ function blocked(s,p,r){
   let hit=null
   for(const o of level.solids){
     if(p.y>=o.y+o.h-TUNE.step||p.y+TUNE.height*.9<=o.y)continue
-    const nx=clamp(p.x,o.x-o.w/2,o.x+o.w/2),nz=clamp(p.z,o.z-o.d/2,o.z+o.d/2)
+    const [nx,nz]=nearest(p,o)
     let dx=p.x-nx,dz=p.z-nz,d=Math.hypot(dx,dz)
     if(d>=r)continue
     if(d<1e-5){
       const px=o.w/2-Math.abs(p.x-o.x),pz=o.d/2-Math.abs(p.z-o.z)
-      if(px<pz){dx=Math.sign(p.x-o.x)||1;dz=0;p.x=o.x+dx*(o.w/2+r)}
+      if(o.r){[dx,dz]=unit(p.x-o.x,p.z-o.z);p.x=o.x+dx*(o.r+r);p.z=o.z+dz*(o.r+r)}
+      else if(px<pz){dx=Math.sign(p.x-o.x)||1;dz=0;p.x=o.x+dx*(o.w/2+r)}
       else{dx=0;dz=Math.sign(p.z-o.z)||1;p.z=o.z+dz*(o.d/2+r)}
       hit=[dx,dz]
     }else{dx/=d;dz/=d;p.x=nx+dx*r;p.z=nz+dz*r;hit=[dx,dz]}
@@ -283,8 +289,12 @@ export function updateShots(s,api,dt){
       b.x+=m.vx*dt/steps;b.z+=m.vz*dt/steps;b.y+=m.vy*dt/steps
       if(b.y<(s._.level.floor??-20))live=false
       for(const o of s._.level.solids){
-        if(!live||b.y<o.y||b.y>o.y+o.h||Math.abs(b.x-o.x)>o.w/2||Math.abs(b.z-o.z)>o.d/2)continue
+        if(!live||b.y<o.y||b.y>o.y+o.h||Math.abs(b.x-o.x)>o.w/2||Math.abs(b.z-o.z)>o.d/2||o.r&&flat(b,o)>o.r)continue
         if(m.bounce-->0){
+          if(o.r){
+            const [nx,nz]=unit(b.x-o.x,b.z-o.z),k=2*(m.vx*nx+m.vz*nz)
+            m.vx-=k*nx;m.vz-=k*nz;b.x=o.x+nx*o.r;b.z=o.z+nz*o.r;b.a=Math.atan2(m.vz,m.vx);continue
+          }
           const sx=o.w/2-Math.abs(b.x-o.x),sz=o.d/2-Math.abs(b.z-o.z)
           if(sx<sz){m.vx*=-1;b.x+=Math.sign(b.x-o.x)*sx}else{m.vz*=-1;b.z+=Math.sign(b.z-o.z)*sz}
           b.a=Math.atan2(m.vz,m.vx)

@@ -54,7 +54,15 @@ function finishAct(s){
   s.phase='tally';s.t=0;s.left=TIMES.tally
 }
 // Every title quotes that player's own number.
+// Rare feats come first, because each player keeps only the first title won.
 const TITLES=[
+  ['launched',n=>'人间大炮·被轰上天'+n+'次'],['escaped',n=>'影帝·偷吃还溜了'+n+'次'],
+  ['strikes',n=>'冰壶国手·拿人砸人'+n+'次'],['roasted',n=>'烤全羊·屁股着火'+n+'次'],
+  ['pigs',n=>'抢猪冠军·扛走活猪'+n+'头'],['goals',n=>'汤圆射手·进了'+n+'个'],
+  ['chopped',n=>'筷子夹过的菜·飞了'+n+'回'],['scalded',n=>'涮羊肉·下锅'+n+'次'],
+  ['eaten',n=>'嘴角有油·偷吃'+n+'口'],['solved',n=>'村口柯南·猜中'+n+'次'],
+  ['frozen',n=>'冰棍本棍·冻住'+n+'次'],['late',n=>'末班车没赶上·丢了'+n+'件'],
+  ['delivered',n=>'春节快递员·送到'+n+'件'],['flung',n=>'饺子投掷手·扇飞'+n+'个'],
   ['falls',n=>'自由落体爱好者·掉下去'+n+'次'],['spilled',n=>'散财童子·撒了'+n+'件年货'],
   ['bonks',n=>'撞墙艺术家·撞了'+n+'回'],['slams',n=>'全村最强屁股·撞飞'+n+'人'],
   ['bullied',n=>'人形沙包·挨了'+n+'下'],['shots',n=>'窜天猴狙击手·命中'+n+'发'],
