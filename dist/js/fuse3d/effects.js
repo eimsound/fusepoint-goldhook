@@ -23,8 +23,8 @@ class Sprites{
       vertexShader:`attribute vec4 at,to,tone;varying vec2 q;varying vec4 c;flat varying float k,s;
         void main(){q=position.xy;c=vec4(tone.rgb,at.w);k=floor(tone.a);s=fract(tone.a)*1.02;float size=to.w;vec3 p;
           // Paper and smoke right on the lens would cover the whole screen.
-          float gap=distance(at.xyz,cameraPosition);if(k==0.)c.a*=smoothstep(.4,3.2,gap);else if(k==1.)size=min(size,.004+gap*.011);else if(k==4.||k==6.){float near=smoothstep(.4,3.4,gap);c.a*=near;size*=mix(.3,1.,near);}else if(k==5.)c.a*=smoothstep(0.,size*1.6,gap);
-          if(k==1.){vec3 d=to.xyz-at.xyz;vec3 mid=mix(at.xyz,to.xyz,q.y*.5+.5);vec3 side=normalize(cross(d,cameraPosition-mid)+1e-6);p=mid+side*size*q.x;}
+          float gap=distance(at.xyz,cameraPosition);if(k==0.)c.a*=smoothstep(.4,3.2,gap);else if(k==4.||k==6.){float near=smoothstep(.4,3.4,gap);c.a*=near;size*=mix(.3,1.,near);}else if(k==5.||k==2.)c.a*=smoothstep(.1,.1+size*1.5,gap);
+          if(k==1.){vec3 d=to.xyz-at.xyz;vec3 mid=mix(at.xyz,to.xyz,q.y*.5+.5);vec3 side=normalize(cross(d,cameraPosition-mid)+1e-6);gap=distance(mid,cameraPosition);c.a*=smoothstep(.3,1.1,gap);p=mid+side*min(size,.0015+gap*.0045)*q.x;}
           else if(k==3.)p=at.xyz+vec3(q.x,0.,q.y)*size;
           else{float a=to.x;vec2 r=mat2(cos(a),-sin(a),sin(a),cos(a))*q*vec2(1.,k==4.?abs(cos(to.y))*.9+.1:1.);
             p=at.xyz+(vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0])*r.x+vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1])*r.y)*size;}
@@ -134,7 +134,7 @@ export class Effects{
     const n=surfaceAt(...p);if(!n)return
     const at=p.map((v,i)=>v+n[i]*.02),wet=n[1]>.5
     for(let i=0;i<(wet?5:9);i++){const s=2+random()*5,r=[n[0]-dir[0]*.35+(random()-.5)*1.3,n[1]-dir[1]*.35+random()*.8,n[2]-dir[2]*.35+(random()-.5)*1.3];this.spark(1,...at,r[0]*s,r[1]*s,r[2]*s,.12+random()*.25,.008,[4.5,2.4,.8],{gravity:9,stretch:.022})}
-    this.spark(0,...at,n[0]*.8,n[1]*.8+.3,n[2]*.8,.7,.08,wet?[.3,.33,.36]:[.24,.21,.18],{grow:.75,alpha:.5,drag:2});this.spark(5,...at,0,0,0,.09,.45,[3,1.5,.5])
+    this.spark(0,...at,n[0]*.8,n[1]*.8+.3,n[2]*.8,.7,.08,wet?[.3,.33,.36]:[.24,.21,.18],{grow:.6,alpha:.36,drag:2});this.spark(5,...at,0,0,0,.09,.45,[3,1.5,.5])
     if(wet)for(let i=0;i<7;i++)this.spark(6,...at,(random()-.5)*2.2,1.5+random()*2.4,(random()-.5)*2.2,.42,.014,[.35,.42,.5],{gravity:9.8})
     const m=new THREE.Matrix4(),q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),new THREE.Vector3(...n)),z=.11+random()*.05
     m.compose(new THREE.Vector3(...at),q,new THREE.Vector3(z,z,z));this.hole.setMatrixAt(this.at,m);this.at=(this.at+1)%HOLES;this.hole.count=min(HOLES,this.hole.count+1);this.hole.instanceMatrix.needsUpdate=true
@@ -147,10 +147,10 @@ export class Effects{
   party(x,y,z,n=46,power=1){
     for(let i=0;i<n;i++){const c=PAPER[Math.floor(random()*5)],a=random()*2*PI,s=(1+random()*4)*power;this.spark(4,x,y,z,cos(a)*s*.7,2+random()*4.6*power,sin(a)*s*.7,1.1+random()*.9,.03+random()*.03,[c.r,c.g,c.b],{gravity:4.6,drag:1.7,spin:10})}
     for(let i=0;i<14;i++){const a=random()*2*PI,s=2+random()*5;this.spark(1,x,y,z,cos(a)*s,random()*5,sin(a)*s,.3+random()*.3,.006,[5,3,1],{gravity:8,stretch:.03})}
-    this.spark(5,x,y,z,0,0,0,.2,1.6*power,[3,1.7,.6]);for(let i=0;i<5;i++)this.spark(0,x+(random()-.5)*.6,y*.6,z+(random()-.5)*.6,(random()-.5)*.8,.5+random()*.5,(random()-.5)*.8,1.1,.3,[.3,.27,.26],{grow:.7,alpha:.4,drag:1.5})
+    this.spark(5,x,y,z,0,0,0,.2,1.6*power,[3,1.7,.6]);for(let i=0;i<4;i++)this.spark(0,x+(random()-.5)*.6,y*.5,z+(random()-.5)*.6,(random()-.5)*.8,.3+random()*.4,(random()-.5)*.8,.8,.24,[.2,.18,.18],{grow:.5,alpha:.3,drag:1.5})
   }
   burst(x,y,z,r=3){
-    this.light(x,y+.8,z,4.5);this.boom=1;this.spark(3,x,.06,z,0,0,0,.45,.4,[3,1.5,.5],{grow:r*2.4});this.spark(2,x,y+.5,z,0,0,0,.12,r*.8,[8,4,1.4]);this.spark(5,x,y+.5,z,0,0,0,.22,r*1.1,[2.4,1.05,.34])
+    this.light(x,y+.8,z,4.5);this.boom=1;this.spark(3,x,.06,z,0,0,0,.45,.4,[3,1.5,.5],{grow:r*2.4});this.spark(2,x,y+.5,z,0,0,0,.11,r*.55,[6,3,1]);this.spark(5,x,y+.5,z,0,0,0,.2,r*.95,[1.7,.75,.24])
     for(let i=0;i<16;i++){const a=random()*2*PI,s=random()*r*.9;this.spark(0,x+cos(a)*.3,y+.3,z+sin(a)*.3,cos(a)*s,1+random()*2,sin(a)*s,1.2+random()*.8,.4,i<6?[1.2,.42,.12]:[.17,.16,.16],{grow:.8,alpha:.5,drag:2.2})}
     for(let i=0;i<34;i++){const a=random()*2*PI,s=4+random()*8;this.spark(1,x,y+.4,z,cos(a)*s,2+random()*7,sin(a)*s,.4+random()*.5,.0075,[6,3,.9],{gravity:9,stretch:.03})}
     this.party(x,y+.5,z,40,1.3)

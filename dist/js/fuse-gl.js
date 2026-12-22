@@ -28,7 +28,7 @@ export function settle(prev,q,id,dt){
 export class Cast{
   constructor(scene,gun,shared,lamps,signs,options){
     this.scene=scene;this.shared=shared;this.crew=new Map();this.fx=new Effects(scene,shared,lamps,options);this.charge=new Charge(scene,shared,signs);this.arms=gun?new Arms(gun,shared):null
-    this.last=-1;this.now=0;this.won=-1;this.hurt=0
+    this.last=-1;this.now=0;this.won=-1;this.hurt=0;this.shadows=true
   }
   reset(){this.last=-1;this.won=-1;this.hurt=0;this.fx.clear();for(const o of this.crew.values()){o.dead=0;o.gone=false}}
   member(q,me){
@@ -37,7 +37,7 @@ export class Cast{
     if(!o){o=new Operator(this.scene,this.shared,q.skin,color);this.crew.set(q.id,o)}
     if(o.color!==color){o.color=color;o.tint(color)}
     // Your own body exists only as a shadow and a puddle reflection.
-    const own=q.id===me.id;if(o.own!==own){o.own=own;o.mesh.layers.set(own?4:0);o.mesh.layers.enable(2)}
+    const own=q.id===me.id,key=(own?4:0)+(this.shadows?8:0);if(o.key!==key){o.key=key;o.mesh.layers.set(own?4:0);if(this.shadows)o.mesh.layers.enable(2)}
     return o
   }
   // muzzle: where the first-person barrel appears in the main camera.
@@ -123,7 +123,7 @@ export class PortView{
       // Same pixel, main camera: the weapon pass has its own field of view.
       this.muzzle.copy(cast.arms.muzzle).applyMatrix4(g.matrixWorldInverse);this.muzzle.x*=fGun/f;this.muzzle.y*=fGun/f;this.muzzle.applyMatrix4(camera.matrixWorld)
       this.right.setFromMatrixColumn(camera.matrixWorld,0);this.up.setFromMatrixColumn(camera.matrixWorld,1)
-      world.mirror?.cam.layers.enable(4)
+      world.mirror?.cam.layers.enable(4);cast.shadows=!!world.look.cast
       cast.update(s,players,p,dt,{zoom:this.zoom,yaw:a,pitch:b,camera,muzzle:this.muzzle,right:this.right,up:this.up,ground:world.ground})
       world.render(dt,{gun:!p.dead,grade:{hurt:s.raid?.winner>=0?0:p.dead?.55:max(cast.hurt*.5,p.hp/p.maxHp<.27?.2:0),flash:min(1,cast.fx.boom)}})
     }

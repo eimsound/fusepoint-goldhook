@@ -11,8 +11,8 @@ const {min,max,round}=Math
 const FULL='varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}'
 const TIERS=['low','medium','high']
 const LOOKS={
-  high:{dpr:1.6,mirror:.5,shadow:2048,bloom:true,msaa:4,rain:1,lean:false},
-  medium:{dpr:1.5,mirror:.36,shadow:1024,bloom:false,msaa:0,rain:.6,lean:false},
+  high:{dpr:1.6,mirror:.5,shadow:2048,bloom:true,msaa:4,rain:1,lean:false,cast:true},
+  medium:{dpr:1.5,mirror:.36,shadow:1024,bloom:false,msaa:0,rain:.6,lean:true,cast:false},
   low:{dpr:1,mirror:0,shadow:0,bloom:false,msaa:0,rain:.35,lean:true}
 }
 export function pickTier(){

@@ -69,11 +69,11 @@ export function glove(b,side,curl=1,fine=true){
     const z=-.033+i*.022,l=[.9,1,.97,.8][i],a=curl*(1.05+i*.03),p=[-.002,.036,z],q=[p[0]+.034*l*sin(.5*a),p[1]+.034*l*cos(.5*a)-.006,z],s=[q[0]+.03*l*sin(1.25*a),q[1]+.03*l*cos(1.25*a),z],t=[s[0]+.022*l*sin(1.9*a),s[1]+.022*l*cos(1.9*a),z]
     const hide=(c,r=.7)=>b.use(c,'rubber',{rough:r,wear:.15}),mid=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k)
     hide('#2e3336').limb(p,q,[[0,.0104],[.2,.0111],[.75,.0107],[.93,.0094],[1,.0097]],n);b.limb(q,s,[[0,.0097],[.12,.0104],[.75,.0099],[.93,.0087],[1,.009]],n)
-    hide('#1b1e20',.8).limb(s,t,[[0,.009],[.15,.0096],[.55,.0093],[.8,.0078],[.94,.005],[1,.0015]],n)
-    if(fine){hide('#14171a',.5);for(const [u,v] of [[p,q],[q,s]])b.limb(mid(u,v,.42),mid(u,v,.5),[[0,.0113],[1,.0113]],n);hide('#6b2320',.6).limb(mid(s,t,.02),mid(s,t,.13),[[0,.0099],[1,.0101]],n)}
+    hide('#2c2a27',.9).limb(s,t,[[0,.009],[.15,.0096],[.55,.0093],[.8,.0078],[.94,.005],[1,.0015]],n)
+    if(fine){hide('#14171a',.5);for(const [u,v] of [[p,q],[q,s]])b.limb(mid(u,v,.42),mid(u,v,.5),[[0,.0113],[1,.0113]],n);hide('#3f4548',.6).limb(mid(s,t,.02),mid(s,t,.13),[[0,.0099],[1,.0101]],n)}
     if(fine){b.use('#565c5a','rubber',{rough:.55});b.ball(p[0]-.008,p[1]+.004,z,.0085,.009,.0095,8,6)}
   }
-  const zt=-side*.04;b.use('#2e3336','rubber',{rough:.7,wear:.15}).limb([-.004,-.018,zt],[.02,.008,zt*1.25],[[0,.013],[.6,.0135],[1,.0115]],n);b.use('#1b1e20','rubber',{rough:.8}).limb([.02,.008,zt*1.25],[.044,.022,zt*1.05],[[0,.0113],[.5,.0112],[.8,.009],[.94,.0058],[1,.002]],n)
+  const zt=-side*.04;b.use('#2e3336','rubber',{rough:.7,wear:.15}).limb([-.004,-.018,zt],[.02,.008,zt*1.25],[[0,.013],[.6,.0135],[1,.0115]],n);b.use('#2c2a27','rubber',{rough:.9}).limb([.02,.008,zt*1.25],[.044,.022,zt*1.05],[[0,.0113],[.5,.0112],[.8,.009],[.94,.0058],[1,.002]],n)
 }
 const V=(x,y,z)=>new THREE.Vector3(x,y,z),ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t),span=(t,a,b)=>ease((t-a)/(b-a))
 export class Arms{
@@ -111,9 +111,9 @@ export class Arms{
     const bob=this.run*still,bx=sin(this.step)*.0075*bob,by=Math.abs(cos(this.step))*.0095*bob+sin(performanceNow(dt,this)*1.6)*.0014*still
     const dash=this.dash=(this.dash||0)+((p.dashing>0?1:0)-(this.dash||0))*(1-exp(-dt*16))
     // Hip to sight. In portrait the hip pose moves in so the gun stays on screen.
-    const z=ease(zoom),hx=narrow?.052:.096,mix=(a,b)=>a+(b-a)*z
+    const z=ease(zoom),hx=narrow?.06:.096,mix=(a,b)=>a+(b-a)*z
     this.root.position.copy(camera.position);this.root.quaternion.copy(camera.quaternion)
-    let gx=mix(hx,0),gy=mix(narrow?-.142:-.128,-SIGHT),gz=mix(narrow?-.27:-.24,-.19),roll=mix(-.045,0),yw=mix(.035,0),pt=mix(.018,0)
+    let gx=mix(hx,0),gy=mix(narrow?-.162:-.128,-SIGHT),gz=mix(narrow?-.27:-.24,-.19),roll=mix(-.045,0),yw=mix(.035,0),pt=mix(.018,0)
     const r=p.reload>0?1-p.reload/p.reloadMax:0,on=p.reload>0,lift=on?span(r,0,.16)*(1-span(r,.82,1)):0
     gx+=-lift*.03;gy+=lift*.02;roll+=lift*-.42;gz-=lift*.05;pt+=lift*.3;yw+=lift*.2
     gx+=bx-this.sway*.12+dash*.02;gy+=-by-this.tilt*.12-dash*.05;roll+=this.sway*1.5*still-bx*2.2+this.roll+dash*.42;yw+=-this.sway*.7*still;pt+=this.tilt*.7*still-dash*.3
