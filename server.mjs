@@ -1,10 +1,12 @@
 // Authoritative game server. Run one process per public origin (rooms live in memory).
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { networkInterfaces } from 'node:os';
-import { randomBytes, randomInt } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { execFile } from 'node:child_process';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createGame, step, snapshot, isPrivate } from './dist/js/sim.js';
@@ -20,6 +22,18 @@ const TYPES = {
   '.mp3':'audio/mpeg', '.ogg':'audio/ogg', '.wav':'audio/wav', '.m4a':'audio/mp4',
   '.webmanifest':'application/manifest+json'
 };
+const squeeze = promisify(gzip), assets = new Map();
+// Compressed once per file version and kept in memory: ten phones joining over
+// one hotspot then cost one read, and a page change costs only 304 replies.
+async function asset(file, type) {
+  const {mtimeMs, size} = await stat(ROOT + file), known = assets.get(file);
+  if (known?.mtimeMs === mtimeMs && known.size === size) return known;
+  const data = await readFile(ROOT + file);
+  const entry = {mtimeMs, size, data, etag:'W/"'+createHash('sha1').update(data).digest('base64url')+'"',
+    small:/text|json|svg/.test(type) && data.length > 1024 ? await squeeze(data,{level:9}) : null};
+  assets.set(file,entry);
+  return entry;
+}
 async function serve(req, res) {
   if (!['GET','HEAD'].includes(req.method)) return res.writeHead(405).end();
   try {
@@ -29,11 +43,13 @@ async function serve(req, res) {
     if (!type || file.includes('\\') || file.includes(':') || file.split('/').some(part => !part || part.startsWith('.'))) {
       return res.writeHead(404).end();
     }
-    const data = await readFile(ROOT + file);
-    res.writeHead(200, {
-      'Content-Type':type, 'Content-Length': data.length,
-      'Cache-Control': 'no-cache', 'X-Content-Type-Options':'nosniff'
-    }).end(req.method === 'HEAD' ? undefined : data);
+    const found = await asset(file,type);
+    const packed = found.small && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    const data = packed ? found.small : found.data;
+    const headers = {'Cache-Control':'no-cache', 'X-Content-Type-Options':'nosniff', ETag:found.etag, Vary:'Accept-Encoding'};
+    if ((req.headers['if-none-match'] || '').includes(found.etag)) return res.writeHead(304,headers).end();
+    res.writeHead(200, {...headers, 'Content-Type':type, 'Content-Length':data.length, ...(packed && {'Content-Encoding':'gzip'})})
+      .end(req.method === 'HEAD' ? undefined : data);
   } catch { res.writeHead(404).end(); }
 }
 
@@ -97,8 +113,20 @@ function changeRoom(ws,room,p) {
 }
 
 export function createPartyServer() {
-  const server = createServer(serve);
-  const rooms = new Map();
+  const server = createServer((req,res) => req.url.startsWith('/api/room/') ? lookup(req,res) : serve(req,res));
+  const rooms = new Map(), lookups = new Map();
+  // The hub only knows a number. This says which page that room lives on. A whole
+  // party shares one public address, so the window is generous.
+  function lookup(req,res) {
+    const reply = (status,body) => res.writeHead(status,{'Content-Type':TYPES['.json'],'Cache-Control':'no-store'}).end(JSON.stringify(body));
+    if (req.method !== 'GET') return reply(405,{});
+    const from = req.socket.remoteAddress, count = (lookups.get(from) || 0) + 1;
+    lookups.set(from,count);
+    if (count > 120) return reply(429,{message:'问得太快了，喝口茶再试'});
+    const room = rooms.get(req.url.slice(10,16));
+    if (!room || req.url.length !== 16) return reply(404,{message:'没找到这个房间，再核对一下号码'});
+    reply(200,{path:roomPath(room.settings), playing:!!room.game, people:[...room.people.values()].filter(p => p.ws).length});
+  }
   const wss = new WebSocketServer({
     server, path:'/ws', maxPayload:4096,
     perMessageDeflate:{ threshold:1024, serverNoContextTakeover:true, zlibDeflateOptions:{level:3} }
@@ -239,6 +267,7 @@ export function createPartyServer() {
     while (accumulated >= DT) { advance(); accumulated -= DT; }
   }, 16);
   const heartbeat = setInterval(()=>{
+    lookups.clear();
     for (const ws of wss.clients) {
       if (!ws.alive) { ws.terminate(); continue; }
       ws.alive = false;

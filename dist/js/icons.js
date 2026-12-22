@@ -27,6 +27,7 @@ const paths={
   shield:'M12 2 3 6q0 13 9 16 9-3 9-16Z M8 12l3 3 5-6',
   random:'M3 6h3c6 0 6 12 12 12h3M3 18h3q2 0 4-3M14 9q2-3 4-3h3 M18 3l3 3-3 3m0 6 3 3-3 3',
   star:'M12 2l3 6.5 7 .7-5.2 5 .9 7.2-5.7-3.6-6.5 3.6 1.1-7.2-5-5L9 8.5Z',
+  home:'M3 11 12 3l9 8 M5.5 9.5V20h13V9.5 M10 20v-6h4v6',qr:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z M14 14h2v2h-2z M18 14h2 M14 18v2 M18 18h2v2h-2z',emote:'M21 11q0 7-9 7-2 0-3.500-.500L4 20l1.200-4Q3 14 3 11q0-7 9-7t9 7z M8.500 9.500v1 M15.500 9.500v1 M8.500 13q3.500 2.500 7 0',
   minus:'M5 12h14',add:'M5 12h14M12 5v14',back:'M20 12H4m7 7-7-7 7-7'
 }
 export const icon=(id,size=24)=>'<svg class="icon" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(paths[id]||paths.star)+'"/></svg>'
