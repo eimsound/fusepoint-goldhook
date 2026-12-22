@@ -79,7 +79,9 @@ export async function peerChannel(roomCode,isHost,id,signal) {
     const peer=new Peer(isHost ? address : address+'-'+id,{secure:true,debug:0});
     const guests=new Map();
     let upstream, hostId, closed=false, ready=false, retryTimer;
-    const timeout=setTimeout(()=>fail('直连超时，请检查网络或改用联机服务器'),15000);
+    // A slow phone still building its scene can sit on the network for seconds.
+    const late=()=>setTimeout(()=>fail('直连超时，请检查网络或改用联机服务器'),25000);
+    let timeout=late();
     const channel={postMessage,onmessage:null,onerror:null,close,shareUrl:invite(code),inviteFor:settings=>invite(code,settings)};
     function abort(){ fail(cancel()); }
     function close() {
@@ -142,7 +144,7 @@ export async function peerChannel(roomCode,isHost,id,signal) {
           link.metadata.code!==code || guests.has(other) || guests.size>=16) return link.close();
       const q={link,joined:false,window:Date.now(),left:180};
       guests.set(other,q);
-      const deadline=setTimeout(()=>{ if (!q.joined) disconnect(); },15000);
+      const deadline=setTimeout(()=>{ if (!q.joined) disconnect(); },30000);
       function disconnect() {
         clearTimeout(deadline);
         if (closed || guests.get(other)!==q) return;
@@ -172,6 +174,8 @@ export async function peerChannel(roomCode,isHost,id,signal) {
       if (closed || ready) return;
       if (isHost) return accept();
       if (upstream) return;
+      clearTimeout(timeout);
+      timeout=late();
       try {
         upstream=peer.connect(address,{metadata:{id,code},serialization:'binary',reliable:true});
         upstream.on('open',accept);
