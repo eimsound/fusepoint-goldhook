@@ -1,4 +1,4 @@
-// Front page: drawn posters at once, the live village on big screens a moment later,
+// Front page: gameplay stills at once, the live village on big screens a moment later,
 // and one box that takes any room number to the right game.
 import {scene,SCENE_CSS} from '../shell/scenes.js'
 import {doorOf,served} from '../doors.js'

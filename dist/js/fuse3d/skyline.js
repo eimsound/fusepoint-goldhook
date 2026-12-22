@@ -43,25 +43,14 @@ export function createSea(shared){
       }`}))
   m.name='sea';m.layers.set(1);return m
 }
-function tower(b,x,z,w,d,h,r,lit){
-  const hue=['#28323c','#313a42','#3a3f46','#2b2f3d'][Math.floor(r()*4)]
-  b.use(hue,'window',{wear:lit});b.at(x,0,z,0,Math.atan2(-(z-18),x-30))
-  b.box(0,h/2,0,d,h,w,0)
-  if(r()<.4)b.box(0,h+h*.06,0,d*.6,h*.12,w*.6,0)
-  if(r()<.3){b.use('#22282e','steel');b.box(0,h*1.2,0,.6,h*.2,.6,0);b.use('#ff3018','glow',{rough:.75}).box(0,h*1.31,0,1.1,1.1,1.1,0)}
-  b.end()
-}
-function city(b,r){
+function city(b,r,sites){
   for(let row=0;row<3;row++)for(let a=-1.06;a<1.1;a+=.034+r()*.022){
     const R=300+row*95+r()*40,h=(22+r()**2.2*105)*(1-row*.05)*(1.15-Math.abs(a)*.38),w=11+r()*15
-    tower(b,30+cos(a)*R,18+sin(a)*R,w,w*.8,h,r,.35+r()*.5)
+    sites.push(['stack',30+cos(a)*R,0,18+sin(a)*R,-a,[w,h,.8*w]])
   }
   // A stepped landmark that opens like stacked gift boxes.
   const T=[30+cos(.2)*330,18+sin(.2)*330]
-  b.at(T[0],0,T[1],0,-.2);b.use('#2d4a4c','window',{wear:.8}).box(0,20,0,24,40,24,0)
-  for(let i=0;i<8;i++){b.use('#2d4a4c','window',{wear:.95});b.loft([[40+i*13,9.5],[52.4+i*13,12.4]],4,2);b.use('#ffb35a','glow',{rough:.16}).loft([[52.4+i*13,12.6],[53+i*13,12.6]],4,2)}
-  b.use('#2d4a4c','window',{wear:.9}).loft([[144,7],[158,5],[170,2]],8);b.use('#8fa09c','steel').tube([0,170,0],[0,196,0],1,.2,6);b.use('#ff5a2a','glow',{rough:.8}).ball(0,196,0,1.6,1.6,1.6,8,6)
-  b.end()
+  sites.push(['stack',T[0],0,T[1],-.2,[24,154,24]],['stack',T[0],153,T[1],-.2,[13,23,13]])
   // Ferris wheel
   const F=[30+cos(-.42)*255,18+sin(-.42)*255];b.at(F[0],38,F[1],0,PI/2+.42)
   b.use('#ff6a8a','glow',{rough:.13}).torus(0,0,0,31,.42,44,4);b.use('#7fe0ff','glow',{rough:.1}).torus(0,0,0,28,.3,40,4)
@@ -71,22 +60,6 @@ function city(b,r){
   b.at(150,0,-150,0,.5);b.use('#4a545c','steel').box(60,17,0,420,2.2,11,0);b.use('#ffcf8a','glow',{rough:.12}).box(60,18.4,5.4,420,.3,.3,0)
   for(const t of [-40,110]){b.use('#6a747b','paint');for(const s of [-1,1])b.beam([t,0,s*8],[t,78,0],3.4,3.4)
     b.use('#8a949a','steel');for(let i=1;i<9;i++)for(const s of [-1,1])b.tube([t,74-i*3,0],[t+s*i*9,18,0],.17,.17,3,{cap:false});b.use('#ff3018','glow',{rough:.8}).ball(t,79,0,1,1,1,6,4)}
-  b.end()
-}
-function quayCrane(b,x,z,yaw,boom){
-  b.at(x,0,z,0,yaw);const paint=c=>b.use(c,'paint',{wear:.4})
-  for(const s of [-1,1]){
-    paint('#b03a24');for(const l of [0,14])b.beam([l,0,s*7],[l,31,s*7],1.1,1.1,.05);b.beam([0,15,s*7],[14,15,s*7],.8,.9);b.beam([0,16,s*7],[14,30,s*7],.55)
-    b.beam([14,31,s*4],[8,47,0],.8);b.beam([0,31,s*4],[8,47,0],.8)
-    b.box(boom/2-6,31.6,s*3,boom+26,1.5,.8,.04)
-    b.use('#8d9493','steel');for(let i=0;i<=12;i++)b.box(-18+i*(boom+22)/12,33.1,s*3.3,.07,1.6,.07,0);b.box(boom/2-6,33.9,s*3.3,boom+26,.07,.07,0)
-    b.tube([8,47,0],[boom*.55,32.4,s*3],.13,.13,4);b.tube([8,47,0],[boom,32.4,s*3],.13,.13,4);b.tube([8,47,0],[-17,32.4,s*3],.13,.13,4)
-  }
-  paint('#b03a24');for(const l of [0,14]){b.box(l,31,0,1.2,1.4,15,.05);b.box(l,.9,0,2,1.8,17,.1)}
-  paint('#d9d4c4').box(-9,34.8,0,9,4.6,7,.1);b.use('#ffd49a','glow',{rough:.1}).box(-9,35.4,3.52,7,1,.05,0)
-  paint('#d9d4c4').box(boom*.42,28.6,0,3,2.6,3,.1);b.use('#ffe0b0','glow',{rough:.14}).box(boom*.42+1.52,28.4,0,.05,1.3,2.4,0)
-  b.use('#ff2a14','glow',{rough:.95});for(const p of [[8,47.8,0],[boom+6,33,0],[-18,33,0]])b.ball(...p,.4,.4,.4,8,6)
-  b.use('#fff0d0','glow',{rough:.7});for(const p of [4,16,boom*.7])b.box(p,30.6,0,1.6,.2,2.4,0)
   b.end()
 }
 function ship(b,d,r){
@@ -107,22 +80,24 @@ function ship(b,d,r){
 const HULLS=['#a8261f','#1c5e6e','#b4691c','#24487a','#8c1d1a','#3f6146','#9a9587','#a3401d','#4b4f52']
 export function skyline(){
   const b=new Build(true),d=new Build(true),far=new Build(true),r=dice(991)
+  const sites=[]
   // Yard stacks behind the inland walls.
   const stack=(x,z,yaw,n)=>{for(let k=0;k<n;k++)container(b,d,{x,y:k*2.62,z,L:6.1,W:2.5,H:2.6,yaw,color:HULLS[Math.floor(r()*HULLS.length)],plain:true,pitch:.5,wear:.45})}
   for(let i=0;i<13;i++){const x=-9+i*6.5;stack(x,-3.6-r()*.5,0,2+Math.floor(r()*2.6));if(i%3)stack(x+1,-8.4,0,3+Math.floor(r()*3))}
   for(let i=0;i<8;i++){const z=-1+i*5.8;if(i===3||i===5)continue;stack(-3.7,z,PI/2,2+Math.floor(r()*2));stack(-8.6,z+1.5,PI/2,3+Math.floor(r()*3))}
   // Low sheds with warm clerestory windows close the western horizon.
   for(const [x,z,w,l,h] of [[-34,4,18,46,13],[-38,52,22,40,15],[14,-38,60,20,12],[74,-44,44,20,14]]){
-    b.use('#4d585c','paint',{wear:.5}).box(x,h/2,z,w,h,l,.05);b.use('#2f383b','steel').box(x,h+.3,z,w+1,.6,l+1,.05)
-    b.use('#ffbe72','glow',{rough:.07});const s=w>l?0:1,run=s?l:w;for(let i=0;i<run/3.2-1;i++)if(r()<.75)b.box(s?x+w/2+.03:x-run/2+3+i*3.2,h-2.2,s?z-run/2+3+i*3.2:z+l/2+.03,s?.06:2.2,1.3,s?2.2:.06,0)
+    sites.push(['warehouse',x,0,z,0,[w/9,h/5,l/6]])
   }
   // Quay apron and bollards on the two seaward sides.
   b.use('#66675f','concrete',{wear:.6}).box(26,-.95,38.7,102,1.86,5.2,.06);b.box(63.2,-.95,12,6,1.86,58,.06)
   b.use('#c98a16','paint',{wear:.6}).box(26,.09,41.1,102,.22,.3,.03);b.box(66,.09,12,.3,.22,58,.03)
   for(let i=0;i<12;i++){b.use('#2a2f31','steel',{wear:.6});b.at(-14+i*8,0,40.2);b.loft([[0,.24],[.1,.2],[.38,.2],[.44,.32],[.54,.3],[.58,.1]],12);b.end();b.at(65.2,0,-10+i*4.4);b.loft([[0,.24],[.1,.2],[.38,.2],[.44,.32],[.54,.3],[.58,.1]],12);b.end()}
-  quayCrane(b,70,-22,-.12,44);quayCrane(b,70,64,.1,46);quayCrane(b,-26,-26,2.2,34)
-  ship(b,d,r);city(far,r)
-  return {near:b,far}
+  for(const [x,z,yaw,size] of [[70,-22,-.12,44],[70,64,.1,46],[-26,-26,2.2,34]]){
+    sites.push(['crane',x,0,z,yaw,[size/12,size/12,size/9]])
+  }
+  ship(b,d,r);city(far,r,sites)
+  return {near:b,far,sites}
 }
 // Two hundred sparks per shell, moved entirely by the vertex shader.
 export function createFireworks(shared,n=9,k=70){

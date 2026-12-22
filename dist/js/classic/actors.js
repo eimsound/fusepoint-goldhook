@@ -3,7 +3,7 @@
 import * as THREE from '../../vendor/three.js'
 import {Hero} from '../kit/character.js'
 import {CAST} from '../cast.js'
-import {Sculpt,uber,place,commit,clock,TONE,ball,rod,cone,box,soft,ring,lathe} from './sculpt.js'
+import {geometry,batch,place,commit,clock,TONE} from './sculpt.js'
 import {Marks,TEAM} from './decals.js'
 export const S=1/40,mx=x=>(x-600)*S,mz=y=>(y-360)*S
 export const mix=(a,b,f)=>a+(b-a)*f,near=(k,dt)=>1-Math.exp(-dt*k),clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v))
@@ -34,23 +34,12 @@ export class Streaks{
   end(){this.g.instanceCount=this.n;this.mesh.visible=this.n>0;for(const k of ['a','d','c','w'])this[k].needsUpdate=true}
   free(){this.g.dispose();this.mesh.material.dispose();this.mesh.removeFromParent()}
 }
-function models(mat){
-  const rocket=new Sculpt()
-  rocket.add(rod(.085,.085,.42,10),'red',0,0,0,{rz:-Math.PI/2,tint:1,c:'#ffffff'}).add(cone(.13,.24,10),'gold',.32,0,0,{rz:-Math.PI/2}).add(rod(.09,.09,.05,10),'gold',.1,0,0,{rz:-Math.PI/2}).add(rod(.09,.09,.05,10),'gold',-.14,0,0,{rz:-Math.PI/2})
-  rocket.add(box(.16,.02,.3),'gold',-.2,0,0).add(box(.16,.3,.02),'gold',-.2,0,0).add(rod(.012,.012,.6,4),'bamboo',-.5,-.05,0,{rz:-Math.PI/2}).add(ball(.075,8),'light',-.26,0,0,{glow:4,c:'#ffb347'})
-  const nut=new Sculpt();nut.add(ball(.13,10),'light',0,0,0,{glow:1.6,c:'#ff9c3a'}).add(ball(.09,8),'light',-.09,0,0,{glow:4,c:'#fff0b0'})
-  // The rice-cake gun: a smug square of nian gao behind a pocket cannon.
-  const cake=new Sculpt();cake.add(soft(.62,.62,.66,.13),'dough',0,.46,0).add(soft(.64,.13,.68,.05),'paper',0,.62,0,{tint:1,c:'#ffffff'}).add(ball(.05,7),'dark',.31,.53,-.13).add(ball(.05,7),'dark',.31,.53,.13).add(box(.05,.05,.15),'dark',.31,.4,0)
-    .add(rod(.1,.14,.5,10),'iron',.42,.84,0,{rz:-1.35}).add(ring(.12,.03,12,6),'gold',.64,.89,0,{ry:Math.PI/2}).add(ball(.17,10),'gold',.16,.8,0)
-  for(const k of [-1,1])cake.add(rod(.2,.2,.08,12),'wood',.02,.2,k*.36,{rx:Math.PI/2}).add(ball(.06,6),'gold',.02,.2,k*.41)
-  return {rocket:rocket.instanced(mat,90,{receive:false}),nut:nut.instanced(mat,70,{receive:false}),cake:cake.instanced(mat,12)}
-}
 export class Actors{
   constructor(stage,fx,overlay){
     this.stage=stage;this.fx=fx;this.over=overlay;this.root=new THREE.Group();stage.scene.add(this.root)
-    this.heroes=new Map();this.mat=uber();this.m=models(this.mat);this.root.add(...Object.values(this.m))
+    this.heroes=new Map();this.m={rocket:batch('pao',90),nut:batch('nut',70),cake:batch('cake',12)};this.root.add(...Object.values(this.m))
     this.marks=new Marks(this.root);this.streaks=new Streaks(this.root);this.age=0;this.turrets=new Map()
-    const bell=lathe([[.98,0],[.93,.12],[.86,.5],[.84,1.2],[.72,1.7],[.4,1.98],[.001,2.06]],24)
+    const bell=geometry('ward')
     this.bell=new THREE.InstancedMesh(bell,new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,uniforms:{T:clock},
       vertexShader:'varying vec3 n,e;varying vec2 q;void main(){q=uv;vec4 m=modelViewMatrix*instanceMatrix*vec4(position,1.);n=normalMatrix*mat3(instanceMatrix)*normal;e=-m.xyz;gl_Position=projectionMatrix*m;}',
       fragmentShader:`varying vec3 n,e;varying vec2 q;uniform float T;void main(){float f=pow(1.-abs(dot(normalize(n),normalize(e))),2.2);float g=smoothstep(.93,1.,sin(q.y*34.))+smoothstep(.96,1.,sin(q.x*50.))*step(q.y,.6);

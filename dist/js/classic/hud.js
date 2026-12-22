@@ -1,5 +1,6 @@
 // Heads-up display, briefing, card draft and leaderboard of the party games.
 import {MODES,CARDS} from '../sim.js'
+import {heads} from '../art/heads.js'
 import {CAST} from '../cast.js'
 import {icon} from '../icons.js'
 import {TEAM,TEAM_NAME} from './decals.js'
@@ -7,7 +8,7 @@ const $=id=>document.getElementById(id)
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const set=(e,s)=>{if(e&&e.textContent!==String(s))e.textContent=s}
 const html=(e,s)=>{if(e&&e.raw!==s){e.raw=s;e.innerHTML=s}}
-const face=(p,cls='')=>{const c=CAST[p.skin]||CAST[0];return `<i class="pFace ${cls}" style="--c:${c.coat};--t:${c.trim}">${esc(c.name[0])}</i>`}
+const face=(p,cls='')=>{const c=CAST[p.skin]||CAST[0];return `<i class="pFace ${cls}" data-cast="${c.id}" role="img" aria-label="${esc(c.name)}" style="--c:${c.coat};--t:${c.trim}"></i>`}
 const svg=s=>`<svg viewBox="0 0 48 48" aria-hidden="true">${s}</svg>`
 const R='#e2392b',D='#8e1712',G='#ffc850',O='#ff8a2a',W='#fff3dc',K='#3a1210'
 const rocket=(x,y,a,s=1)=>`<g transform="translate(${x} ${y}) rotate(${a}) scale(${s})"><path d="M-1 12v13" stroke="#b98a4a" stroke-width="2"/><rect x="-4" y="-8" width="8" height="20" rx="2" fill="${R}"/><path d="M-6-7 0-18 6-7z" fill="${G}"/><path d="M-4-2h8M-4 6h8" stroke="${G}" stroke-width="2"/></g>`
@@ -32,9 +33,11 @@ const WHAT={
   boss:['一起揍年兽','看见红圈快跑，里面有内鬼'],zone:['站圈占塔，每秒来分','按 1 派护卫，按 2 派快攻'],race:['骑竹马，穿花灯','按号码跑，跑得远就赢'],rhythm:['光圈合上时站在鼓上','踩着点开火，分更多']
 }
 const CSS=`
+${CAST.map(c=>`.pFace[data-cast="${c.id}"]{--portrait:url("data:image/png;base64,${heads[c.id]}")}`).join('')}
+#pLens{font-size:12px;font-weight:800;letter-spacing:0;white-space:nowrap}
 #hud,#mobile,#phase{--gold:#ffcf6b;--lac:#3b0d11;--ink2:#1d0609;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
 #battle .kai{font-family:"STKaiti","KaiTi","Kaiti SC","FZKai-Z03","PingFang SC","Microsoft YaHei",serif;font-weight:900}
-.pFace{display:inline-grid;place-items:center;width:1.9em;height:1.9em;border-radius:50%;flex:none;font-style:normal;font-weight:800;font-size:13px;color:#fff;background:radial-gradient(circle at 34% 26%,#ffffff70,transparent 46%),var(--c);border:2px solid var(--t);text-shadow:0 1px 2px #000a}
+.pFace{display:inline-grid;place-items:center;width:1.9em;height:1.9em;border-radius:50%;flex:none;font-style:normal;font-weight:800;font-size:13px;color:#fff;background:var(--portrait) center/100% no-repeat,var(--c);image-rendering:pixelated;border:2px solid var(--t);text-shadow:0 1px 2px #000a}
 .pTop{position:absolute;left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:flex-start}
 .lac{background:linear-gradient(#5a1619f0,#320a0ef0);border:1.500px solid #e0a94a;box-shadow:inset 0 0 0 2px #2a070b,inset 0 0 0 3px #e0a94a55,0 4px 14px #0007;color:#fff3e0}
 .pMe{display:flex;align-items:center;gap:9px;padding:6px 15px 6px 8px;border-radius:26px;text-align:left}
@@ -129,7 +132,7 @@ export class Hud{
     const h=$('hud');h.classList.toggle('touch',touch)
     h.innerHTML=`<div class="pTop"><button class="pMe lac" data-act="scores" aria-label="排行榜">${face(p)}<span><b id="pScore"></b><small id="pPlace"></small></span></button>
       <div class="pMid"><div class="pClock lac kai" id="pClock">${s.teams?`<span id="pRed" class="${p.team?'':'mine'}" style="--k:#c3261a"></span>`:''}<b id="timer"></b>${s.teams?`<span id="pBlue" class="${p.team?'mine':''}" style="--k:#2a62bd"></span>`:''}</div><div class="pBar" id="pBar" hidden><i></i></div><div class="pLine" id="hint"></div></div>
-      <div class="pTools"><button class="lac" data-act="scores" aria-label="排行榜">${icon('medal')}</button><button class="lac" data-act="pause" aria-label="暂停">${icon('pause')}</button></div></div>
+      <div class="pTools"><button class="lac" id="pLens" data-act="lens" title="V 切换镜头">全景</button><button class="lac" data-act="pause" aria-label="暂停">${icon('pause')}</button></div></div>
       <div class="pCards">${p.cards.map(c=>`<i class="lac" title="${CARDS[c].name}：${CARDS[c].desc}">${cardPicture(c)}</i>`).join('')}</div>
       ${touch?'':`<div class="pKeys">${this.key('kFire',glyph('fire'),'开火','左键')}${this.key('kDash',glyph('dash'),'冲刺','右键')}${s.mode==='zone'?this.key('kGuard',GUARD,'护卫','1')+this.key('kRaid',RAID,'快攻','2'):''}</div>`}
       <div class="pVote lac" id="pVote" hidden></div><div id="pSay"></div><div class="pBoard lac" id="pBoard" hidden></div>`

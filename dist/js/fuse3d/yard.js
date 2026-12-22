@@ -1,7 +1,8 @@
 // The playable harbour. Every solid block fills exactly the collision box from
 // fuse-map.js; anything that sticks out is above head height or a few centimetres deep.
 import {W,H,WALLS,SITES} from '../fuse-map.js'
-import {Build,dice} from './build.js'
+import {model} from '../kit/town.js'
+import {Build,dice,norm} from './build.js'
 import {U} from './surface.js'
 import {sign} from './signs.js'
 
@@ -106,42 +107,20 @@ function fitting(b,l,face=0){
   b.use('#2b3134','steel',{wear:.5});for(const s of [-1,1])b.box(s*.3,.02,0,.02,.1,.34,.005)
   b.end()
 }
-function machineHouse(b,d,box,i){
-  // Foot of the travelling gantry: a heavy steel plinth with bogies and vents.
-  const x=(box.x+box.w/2)*U,z=(box.y+box.h/2)*U,w=box.w*U,h=box.h*U,t=box.height*U,yellow='#c98a16'
-  b.use('#3d4245','steel',{wear:.6}).box(x,.55,z,w,1.1,h,.05)
-  b.use(yellow,'paint',{wear:.5}).box(x,1.1+(t-1.1)/2,z,w,t-1.1,h,.07)
-  for(const s of [-1,1]){
-    b.at(x,0,z+s*h/2,0,s>0?0:PI);d.at(x,0,z+s*(h/2+.012),0,s>0?0:PI)
-    for(let k=-1;k<=1;k++){
-      b.use('#22272a','steel',{wear:.5}).box(k*1.55,.52,-.01,1.32,.84,.06,.03)
-      b.use('#5d6467','steel',{wear:.7});b.tube([k*1.55-.32,.46,-.02],[k*1.55-.32,.46,.06],.29,.27,18);b.tube([k*1.55+.32,.46,-.02],[k*1.55+.32,.46,.06],.29,.27,18)
-      b.use('#c98a16','paint',{wear:.6});for(const e of [-.32,.32])b.tube([k*1.55+e,.46,.02],[k*1.55+e,.46,.085],.1,.08,10)
-    }
-    b.use(yellow,'paint',{wear:.55});for(const e of [-1,0,1])b.box(e*(w/2-.1),2.6,.0,.16,2.9,.05,.012)
-    b.use('#20262a','steel',{wear:.35}).box(-1.25,2.75,.0,1.7,1.5,.05,.02)
-    b.use('#4b5356','steel',{wear:.4});for(let k=0;k<9;k++){b.at(-1.25,2.16+k*.148,.02,.6);b.box(0,0,0,1.56,.012,.11,.003);b.end()}
-    b.use('#8d9493','steel',{wear:.5}).box(1.2,2.55,.01,1.25,1.7,.05,.02);b.box(1.62,2.5,.05,.05,.26,.05,.01)
-    d.use('#ffffff','paint',{wear:.45});for(let k=0;k<3;k++)d.card(-w/2+.83+k*1.66,1.3,0,1.64,.26,sign('caution'))
-    d.card(1.2,2.85,.03,.66,.66,sign(s>0===!!i?'noFire':'hazard'));d.card(1.18,3.75,.03,1.2,.3,sign('fuse'))
-    b.end();d.end()
+// Merge the authored shell into the harbour shader and the ray-test mesh.
+// Normalized local dimensions are stretched to the exact simulation footprint.
+function building(b,box,key){
+  const g=model(key),{position:p,normal:n,color:c}=g.attributes
+  const sx=box.w*U,sy=box.height*U,sz=box.h*U,first=b.pos.length/3
+  b.at((box.x+box.w/2)*U,0,(box.y+box.h/2)*U)
+  for(let i=0;i<p.count;i++){
+    const rgb=[c.getX(i),c.getY(i),c.getZ(i)]
+    b.use('#fff',rgb[0]>.73&&rgb[1]>.26?'glow':'paint',{wear:.25})
+    b.color=rgb.map(a=>Math.round(Math.sqrt(a)*255))
+    b.vert([p.getX(i)*sx,p.getY(i)*sy,p.getZ(i)*sz],norm([n.getX(i)/sx,n.getY(i)/sy,n.getZ(i)/sz]))
   }
-  for(const s of [-1,1]){
-    b.at(x+s*w/2,0,z,0,s*PI/2);d.at(x+s*(w/2+.012),0,z,0,s*PI/2)
-    b.use('#22272a','steel',{wear:.5}).box(0,.55,-.01,h-.5,.8,.05,.03)
-    b.use(yellow,'paint',{wear:.55});for(const e of [-1,1])b.box(e*(h/2-.1),2.6,0,.16,2.9,.05,.012)
-    if(s>0===!!i){
-      // Cable drum
-      b.use('#7a2a1e','paint',{wear:.6});b.tube([0,2.55,-.04],[0,2.55,.03],1.05,1.05,28);b.use('#1b1d1e','rubber');for(let k=0;k<4;k++)b.torus(0,2.55,.03,.42+k*.13,.055,30,6)
-      b.use('#c98a16','paint',{wear:.5});b.tube([0,2.55,0],[0,2.55,.11],.24,.2,14);for(let k=0;k<6;k++){b.at(0,2.55,.06,0,0,k*PI/3);b.box(.6,0,0,.86,.07,.05,.01);b.end()}
-    }else{
-      b.use('#9aa09e','steel',{wear:.5});for(const e of [-.24,.24])b.tube([e,.5,.1],[e,4.1,.1],.022,.022,7);for(let k=0;k<11;k++)b.tube([-.24,.7+k*.32,.1],[.24,.7+k*.32,.1],.015,.015,6)
-      d.use('#ffffff','paint',{wear:.4}).card(1.05,2.7,0,.7,.7,sign('noFire'))
-    }
-    d.use('#ffffff','paint',{wear:.45});for(const k of [-1,1])d.card(k*.86,1.3,0,1.7,.26,sign('caution'))
-    b.end();d.end()
-  }
-  b.use('#373d40','steel',{wear:.5}).box(x,t+.05,z,w-.3,.1,h-.3,.02)
+  for(const i of g.index.array)b.idx.push(first+i)
+  b.end()
 }
 function gantry(b,d,boxes){
   const [p,q]=boxes.map(o=>[(o.x+o.w/2)*U,(o.y+o.h/2)*U]),y=4.2,top=13.4,yellow='#c98a16',x=p[0]
@@ -166,82 +145,6 @@ function gantry(b,d,boxes){
   // Festival banner under the main girder, facing both teams.
   for(const s of [-1,1]){d.use('#ffffff','cloth').at(x+s*1.42,0,12.6,0,s*PI/2);d.card(0,top-1.65,0,3.1,3.1,sign('banner'));d.end()}
   b.use('#6d1210','cloth').box(x,top-1.65,12.6,2.78,3.1,.05,0);b.use('#d9a441','gold').box(x,top-3.24,12.6,2.86,.08,.1,.02)
-}
-function pumpHall(b,d,box,r){
-  const x=(box.x+box.w/2)*U,z=(box.y+box.h/2)*U,w=box.w*U,h=box.h*U,t=box.height*U,clad='#2f5258'
-  b.use('#6f716c','concrete',{wear:.4}).box(x,.3,z,w,.6,h,.03)
-  for(const s of [-1,1]){
-    b.at(x+s*(w/2),0,z,0,s*PI/2);d.at(x+s*(w/2+.02),0,z,0,s*PI/2)
-    b.use(clad,'paint',{wear:.5});b.at(0,.6+(t-.6)/2,-.012);b.sheet(h-.1,t-.62,.21,.028);b.end()
-    // Roller shutter with guide rails and hazard threshold.
-    const sx=s*1.6
-    b.use('#8b918d','steel',{wear:.55});b.at(sx,1.62,.012,0,0,PI/2);b.sheet(2.74,2.5,.1,.018);b.end()
-    b.use('#c98a16','paint',{wear:.55});for(const e of [-1,1])b.box(sx+e*1.33,1.62,.02,.13,3.1,.09,.015);b.box(sx,3.1,.03,2.8,.3,.12,.02)
-    d.use('#ffffff','paint',{wear:.4});d.card(sx,3.1,.082,2.5,.24,sign('caution'));d.card(sx,1.9,.012,1.15,1.15,sign('fu'))
-    // Louvre bank and pipes.
-    const lx=-s*1.75
-    b.use('#1f2628','steel',{wear:.3}).box(lx,2.35,.0,2.5,1.7,.06,.02);b.use('#66706e','steel',{wear:.45})
-    for(let k=0;k<11;k++){b.at(lx,1.62+k*.146,.03,.62);b.box(0,0,0,2.38,.012,.12,.003);b.end()}
-    b.use('#8f3a22','paint',{wear:.55});for(let k=0;k<3;k++){const px=lx-.9+k*.32;b.tube([px,.1,.09],[px,1.3,.09],.06,.06,10);b.torus(px,1.3,.09,.001,.075,8,6)}
-    b.tube([lx-1.05,.62,.1],[lx+1.1,.62,.1],.075,.075,10)
-    d.card(lx+1.02,1.1,.03,.46,.46,sign('hazard'))
-    d.card(-s*.12,2.15,.012,.8,.8,sign('noFire'))
-    b.end();d.end()
-  }
-  for(const s of [-1,1]){
-    b.at(x,0,z+s*h/2,0,s>0?0:PI);d.at(x,0,z+s*(h/2+.02),0,s>0?0:PI)
-    b.use(clad,'paint',{wear:.5});b.at(0,.6+(t-.6)/2,-.012);b.sheet(w-.1,t-.62,.21,.028);b.end()
-    for(const e of [-1,1]){
-      b.use('#2a3134','steel',{wear:.45}).box(e*1.15,2.5,.0,1.6,1.6,.07,.03)
-      b.use('#0d1011','rubber');b.tube([e*1.15,2.5,.0],[e*1.15,2.5,.045],.68,.68,24);b.use('#767e7c','steel',{wear:.5});b.torus(e*1.15,2.5,.05,.7,.045,28,7)
-      for(let k=0;k<6;k++){b.at(e*1.15,2.5,.055,0,0,k*PI/3+.3);b.at(.36,0,0,.5);b.box(0,0,0,.6,.2,.012,.004);b.end();b.end()}
-      b.tube([e*1.15,2.5,.03],[e*1.15,2.5,.1],.11,.09,12);for(let k=0;k<3;k++)b.torus(e*1.15,2.5,.095,.2+k*.18,.008,24,4)
-    }
-    d.use('#ffffff','paint',{wear:.4}).card(0,1.12,0,2.5,.625,sign(s>0?'haiyun':'nianhuo'));b.end();d.end()
-  }
-  b.use('#4c5a5b','paint',{wear:.5});for(const [cx,cz] of [[-1,-1],[-1,1],[1,-1],[1,1]])b.box(x+cx*(w/2-.07),.6+(t-.6)/2,z+cz*(h/2-.07),.16,t-.6,.16,.02)
-  b.use('#5b6362','steel',{wear:.55}).box(x,t-.06,z,w+.12,.14,h+.12,.02)
-  b.use('#4a5153','steel',{wear:.4});for(const k of [-2.3,0,2.3]){b.box(x+(r()-.5),t+.42,z+k,1.5,.7,1.3,.05);b.tube([x+(r()-.5),t+.7,z+k],[x,t+1.25,z+k],.3,.38,16,{bore:.3})}
-}
-function office(b,d,box){
-  const x=(box.x+box.w/2)*U,z=(box.y+box.h/2)*U,w=box.w*U,h=box.h*U,t=box.height*U,low=2.72
-  b.use('#7d7b73','concrete',{wear:.5}).box(x,low/2,z,w,low,h,.04)
-  b.use('#8b2a20','paint',{wear:.42}).box(x,low+(t-low)/2,z,w-.06,t-low,h-.06,.04)
-  b.use('#3a4144','steel',{wear:.5});b.box(x,low,z,w+.1,.14,h+.1,.03);b.box(x,t-.06,z,w+.14,.16,h+.14,.03)
-  const side=(run,face)=>{
-    // Ribbon windows, lit from inside behind blinds.
-    b.use('#262c2f','steel',{wear:.3}).box(0,4.1,.0,run-.7,1.36,.06,.02)
-    const n=Math.round((run-.9)/1.05),p=(run-.9)/n
-    for(let k=0;k<n;k++){
-      const c=-(run-.9)/2+p*(k+.5),on=(k*7+face*3)%5
-      b.use(on===0?'#23333b':on===1?'#8fd0ff':'#ffbf70',on===0?'glass':'glow',{rough:on===1?.05:.1}).box(c,4.1,.012,p-.1,1.16,.05,0)
-      b.use('#30383b','steel',{wear:.3});if(on>1)for(let j=0;j<(on===2?5:9);j++)b.box(c,4.6-j*.105,.041,p-.12,.03,.008,0)
-      if(on===3){b.use('#1b1512','cloth');b.ball(c+.12,4.02,.036,.1,.12,.012,10,6);b.box(c+.12,3.75,.036,.34,.34,.012,.005)}
-      b.use('#3a4144','steel',{wear:.4}).box(c-p/2,4.1,.035,.06,1.3,.07,.01)
-    }
-    b.box(0,3.42,.05,run-.6,.06,.16,.012)
-  }
-  for(const s of [-1,1]){
-    b.at(x+s*(w/2),0,z,0,s*PI/2);d.at(x+s*(w/2+.012),0,z,0,s*PI/2);side(h,s+1)
-    // Door with couplets, side window, vents, conduit.
-    b.use('#33393c','steel',{wear:.4}).box(0,1.16,.0,1.24,2.32,.07,.02);b.use('#7a1f18','paint',{wear:.5}).box(0,1.14,.03,1.04,2.18,.05,.03)
-    b.use('#c9c4b4','steel',{wear:.3}).box(.38,1.06,.075,.05,.18,.05,.012);b.use('#ffcf8a','glow',{rough:.07}).box(0,1.66,.052,.5,.44,.02,0)
-    d.use('#ffffff','paint',{wear:.15});d.card(-.86,1.32,.004,.34,1.5,sign('right'));d.card(.86,1.32,.004,.34,1.5,sign('left'));d.card(0,1.18,.052,.56,.56,sign('fu'))
-    d.card(-2.4,1.5,.004,.95,.95,sign('wanted'));d.card(2.35,1.5,.004,1,1,sign('noFire'))
-    b.use('#50585a','steel',{wear:.5});b.tube([-3.2,0,.06],[-3.2,low,.06],.045,.045,8);b.tube([3.2,0,.06],[3.2,low,.06],.045,.045,8);b.box(-3.2,1.25,.09,.32,.5,.14,.02)
-    d.use('#ffffff','glow',{rough:.12}).card(0,3.06,.075,2.5,.62,sign('office'));b.use('#1d2225','steel',{wear:.3}).box(0,3.06,.03,2.62,.74,.1,.02)
-    b.end();d.end()
-    b.at(x,0,z+s*h/2,0,s>0?0:PI);d.at(x,0,z+s*(h/2+.012),0,s>0?0:PI);side(w,s*2)
-    d.use('#ffffff','paint',{wear:.5});for(let k=0;k<2;k++)d.card(-.92+k*1.84,.3,0,1.82,.28,sign('caution'));d.card(0,1.5,0,1.5,1.5,sign('fu'))
-    b.end();d.end()
-  }
-  // Roof: air units, mast, dish and a string of lanterns.
-  b.use('#a9aca6','paint',{wear:.45}).box(x-.6,t+.45,z-1.9,1.3,.8,1.2,.05);b.box(x+.5,t+.38,z+1.6,1.1,.66,1.5,.05)
-  b.use('#22282a','steel');b.tube([x-.6,t+.8,z-1.9],[x-.6,t+.9,z-1.9],.42,.42,18)
-  b.use('#7e8685','steel',{wear:.4});b.tube([x+1.1,t,z-2.6],[x+1.1,t+6.6,z-2.6],.055,.03,8);for(const k of [3.2,4.6,5.6])b.box(x+1.1,t+k,z-2.6,.04,.04,1.2,0)
-  b.at(x-.9,t+1.1,z+2.9,0,-.6,.7);b.use('#c9ccc6','paint',{wear:.3});b.loft([[0,.1],[.05,.42],[.16,.7],[.17,.7],[.07,.42],[.03,.1]],18,2,false);b.tube([0,0,0],[0,.55,0],.015,.015,5);b.end()
-  b.use('#ff2a14','glow',{rough:.7});b.ball(x+1.1,t+6.65,z-2.6,.07,.07,.07,8,6)
-  for(let k=-3;k<=3;k++)for(const s of [-1,1])lantern(b,x+s*(w/2+.16),t-.45,z+k*1.02,.62)
 }
 function perimeter(b,d,r){
   const [w,h]=SIZE,tone=['#75746d','#6c6d69','#7f7c72']
@@ -292,9 +195,7 @@ export function yard(lean=false){
       const [color,logo]=LIVERY[(k*5+3)%8];k++
       container(b,d,{x:x+s*sx/4,y:lv*t/2,z,L:sz,W:sx/2-.012,H:t/2-.012,yaw:(z<18)===(lv+s>0)?PI/2:-PI/2,color,logo,id:k,wear:.34+r()*.22})
     }
-    else if(w.kind==='wall')office(b,d,w)
-    else if(w.h>100)pumpHall(b,d,w,r)
-    else machineHouse(b,d,w,w.y<360?0:1)
+    else building(b,w,w.kind==='wall'?'office':w.h>100?'pump':'works')
   }
   gantry(b,d,WALLS.filter(w=>w.kind==='gate'&&w.h<100))
   perimeter(b,d,r)

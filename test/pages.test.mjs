@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url'
 import {build} from 'esbuild'
 
 const dir=fileURLToPath(new URL('../dist/js/',import.meta.url))
-const entries=['launch.js','fuse3d/backdrop.js','mine3d/backdrop.js',...readdirSync(dir+'pages').filter(f=>f.endsWith('.js')).map(f=>'pages/'+f)]
+const entries=['cabinet.js','launch.js','fuse3d/backdrop.js','mine3d/backdrop.js',...readdirSync(dir+'pages').filter(f=>f.endsWith('.js')).map(f=>'pages/'+f)]
 
 // Browser-only modules are never imported by the other tests, so a leftover merge
 // marker or a renamed export would otherwise reach players as a blank page.

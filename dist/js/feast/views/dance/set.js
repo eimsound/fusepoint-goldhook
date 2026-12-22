@@ -1,5 +1,6 @@
 // The village square: stage, banquet hall, speakers, lanterns, neighbours, cannon.
 // x runs right, z towards the camera. The stage top is y = 0.
+import {place} from '../../../kit/town.js'
 import {material} from '../../../kit/materials.js'
 import {Bin,FONT,NOISE,THREE,box,neon,orb,painted,pipe,ring,rod,setDetail,soft,turned} from './build.js'
 
@@ -140,38 +141,6 @@ function signs(){
   const g=THREE.BufferGeometryUtils.mergeGeometries(list.map(([q,x,y,z,r])=>q.rotateX(r).translate(x,y,z)))
   const map=banner();return new THREE.Mesh(g,new THREE.MeshStandardMaterial({map,roughness:.5,emissiveMap:map,emissive:'#ffffff',emissiveIntensity:.42,transparent:false,alphaTest:0}))
 }
-function roof(b,cx,z0,y0,width,depth,rise,curl,snowy){
-  const nx=Math.round(width/.085),nz=16,p=[],c=[],index=[],tile=new THREE.Color('#1d2c33'),lip=new THREE.Color('#40606a'),snow=new THREE.Color('#8ea6d4'),k=new THREE.Color()
-  for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
-    const u=i/nx*2-1,v=j/nz,x=u*width/2,ridge=Math.pow(Math.abs(Math.sin(i*Math.PI/6)),.7)
-    p.push(cx+x,y0+rise*(v*.55+v*v*.45)+curl*Math.pow(Math.abs(u),5)*(1-v)+ridge*.09,z0-depth*v)
-    const s=Math.min(1,Math.max(0,(smooth(x*.55+31,v*5+9)*.7+smooth(x*2.1,v*13)*.45-.5+snowy)*3.2));k.copy(tile).lerp(lip,ridge*.7).lerp(snow,s);c.push(k.r,k.g,k.b)
-  }
-  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const a=j*(nx+1)+i;index.push(a,a+1,a+nx+1,a+1,a+nx+2,a+nx+1)}
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));g.setIndex(index);g.computeVertexNormals()
-  return g
-}
-function hall(b){
-  const cols=[-10.4,-6.6,-2.72,2.72,6.6,10.4]
-  for(const x of cols){
-    b.put('paint',rod(.27,.29,4.3,20),'#7d1411',x,1.75,-8,{to:'#c42c22'});b.put('matte',turned([[0,0],[.46,0],[.47,.12],[.36,.24],[.3,.34],[0,.34]],20),'#8b8d92',x,-.42,-8)
-    b.put('gold',ring(.28,.03,20,6),GOLD,x,3.65,-8,{rx:Math.PI/2});b.put('gold',ring(.29,.025,20,6),GOLD,x,.12,-8,{rx:Math.PI/2})
-  }
-  b.put('matte',box(26,.5,7),'#4d4a4f',0,-.4,-11.2);b.put('paint',box(23,.34,.34),'#8f1a16',0,3.95,-8);b.put('paint',box(23,.22,.4),'#1f5d57',0,4.25,-8)
-  for(let i=0;i<46;i++){const x=-11.2+i*.5;b.put('paint',box(.3,.17,.05),i%2?'#2f7f8c':'#2f8f5a',x,4.25,-7.78);b.put('gold',orb(.045,8),GOLD,x,4.25,-7.75);b.put('paint',box(.13,.13,1.5),'#1f6b5c',x,4.62,-7.35,{rx:.18});b.put('gold',box(.1,.1,.02),GOLD,x,4.49,-6.6)}
-  // Interior: warm lattice wall, hanging lamps, round tables with guests' places.
-  b.put('matte',box(25,5,.2),'#5b1d14',0,2,-13.2)
-  for(let k=-3;k<=3;k++){
-    if(!k)continue;const x=k*3.1
-    b.put('neon',box(2.3,2.6,.05),'#ffb45a',x,2.1,-13.05,{to:'#ffe0a0',extra:[CHAN.hall,0,.95,0]})
-    for(let i=0;i<6;i++)b.put('paint',box(.055,2.7,.09),'#5a1410',x-1.15+i*.46,2.1,-12.98);for(let i=0;i<6;i++)b.put('paint',box(2.36,.055,.09),'#5a1410',x,.8+i*.52,-12.97)
-  }
-  for(const [x,z] of [[-4.7,-10.4],[4.7,-10.4],[-8.8,-11],[8.8,-11]]){
-    b.put('cloth',rod(1.05,1.12,.8,26),'#b81d1a',x,.24,z);b.put('china',rod(.62,.62,.03,24),'#f0ede4',x,.68,z)
-    for(let i=0;i<7;i++){const a=i*.9;b.put('china',orb(.14,9),['#d8552e','#6cb548','#f0c27a','#f2f0ea'][i%4],x+Math.cos(a)*.5,.74,z+Math.sin(a)*.5,{sy:.5})}
-  }
-}
-// Two walls of speakers. Cones and rings live in their own instanced mesh.
 function speakers(b){
   const cones=[]
   for(const s of [-1,1])for(let i=0;i<2;i++){
@@ -206,22 +175,9 @@ export function strings(b){
   for(const s of [-1,1])b.put('matte',rod(.07,.09,7,8),'#4a2f22',s*10.5,2.8,9)
   return spots
 }
-function village(b){
+function village(root){
   const list=[[-15.5,-7,5.2,3,.5],[-20,-13,6,3.4,.2],[-14,-19,6.5,3.6,.1],[15.5,-7,5.2,3,-.5],[20.5,-12,6,3.6,-.25],[14.5,-19,6.4,3.4,-.1],[-23,-3,5,3,1.1],[23,-3,5,3,-1.1],[0,-26,7,4.4,0],[-8,-25,5.4,3.6,.1],[8.5,-25,5.6,3.8,-.1]]
-  for(const [x,z,w,h,ry] of list){
-    b.put('matte',box(w,h,4.4),'#4c4550',x,h/2-.55,z,{ry,to:'#6a5a5c'});b.put('matte',new THREE.CylinderGeometry(.01,3.1,1.9,4,1),'#6f86b8',x,h+.36,z,{ry:ry+Math.PI/4,sx:w/4.2,sz:1.18,to:'#9fb4de'})
-    b.put('paint',new THREE.CylinderGeometry(.01,3.2,1.9,4,1),'#20282e',x,h+.27,z,{ry:ry+Math.PI/4,sx:w/4.2,sz:1.18})
-    const f=(dx,dy,sw,sh,k)=>b.put('neon',box(sw,sh,.06),k?'#ff9a4a':'#ffc978',x+Math.cos(ry)*dx+Math.sin(ry)*2.23,dy,z-Math.sin(ry)*dx+Math.cos(ry)*2.23,{ry,extra:[CHAN.far,0,.9,0]})
-    f(-w*.27,1.15,.85,.9,0);f(w*.27,1.15,.85,.9,1);f(0,.4,.8,1.8,noise(x,z)>.5)
-    const q=(key,dx,dy,sw,sh,color,out=2.27,to)=>b.put(key,box(sw,sh,.07),color,x+Math.cos(ry)*dx+Math.sin(ry)*out,dy,z-Math.sin(ry)*dx+Math.cos(ry)*out,{ry,to})
-    for(const s of [-1,1]){
-      for(const o of [-1,0,1]){q('paint',s*w*.27+o*.29,1.15,.045,.94,'#3b1512');q('paint',s*w*.27,1.15+o*.3,.9,.045,'#3b1512')}
-      for(const o of [-.47,.47])q('paint',s*w*.27+o,1.15,.09,1.08,'#6a1f18');for(const o of [-.5,.5])q('paint',s*w*.27,1.15+o,1.03,.09,'#6a1f18')
-      q('matte',s*w*.27,.63,1.16,.1,'#a9bce0',2.32);q('paint',s*.58,.55,.22,1.5,'#b8201b',2.25,'#d8352a');q('paint',s*w*.485,h/2-.55,.2,h,'#4a1c17');q('paint',s*.45,.42,.08,1.9,'#6a1f18')
-    }
-    q('paint',0,.4,.05,1.8,'#6a1f18');q('paint',0,1.4,1.45,.24,'#b8201b');q('paint',0,h-.72,w+.1,.2,'#5a201a');for(let i=0;i<9;i++)q('paint',(i/8-.5)*w,h-.52,.12,.13,'#274a48',2.42)
-    b.put('matte',box(.5,1.2,.5),'#4a3b3a',x+w*.22,h+1,z-.6,{ry});b.put('matte',soft(.6,.14,.6,.05),'#a9bce0',x+w*.22,h+1.65,z-.6,{ry})
-  }
+  for(const [x,z,w,h,ry] of list)place(root,'home',x,-.55,z,ry,[w/6.4,h/2.8,1.23])
 }
 function hills(){
   const p=[],c=[],index=[],n=90,a=new THREE.Color('#1b2750'),b=new THREE.Color('#6477ac')
@@ -307,12 +263,10 @@ export function cannon(at,s){
 export function buildSet({level,T,cannonAt,quality}){
   setDetail(quality)
   const root=new THREE.Group(),s=surfaces(),b=new Bin(),low=quality==='low',lamp=neon(),lampI=instanceNeon(lamp.uniforms)
-  const floor=stageFloor(level.tile),cones=speakers(b);podium(b);drum(b,cannonAt.x+1.02,cannonAt.z);table(b,T);hall(b);truss(b);village(b)
+  const floor=stageFloor(level.tile),cones=speakers(b);podium(b);drum(b,cannonAt.x+1.02,cannonAt.z);table(b,T);place(root,'theatre',0,-.35,-10.89);truss(b);village(root)
   const spots=strings(b)
   root.add(floor.mesh,square(),hills(),signs())
   root.add(b.mesh('paint',s.paint,{cast:!low}),b.mesh('matte',s.matte,{cast:!low}),b.mesh('gold',s.gold),b.mesh('metal',s.metal),b.mesh('cloth',material('cloth',{color:'#ffffff',wear:'#7a1512',rough:.7,vertexColors:true}),{cast:true}),b.mesh('china',material('porcelain',{color:'#ffffff',vertexColors:true})),b.mesh('neon',lamp,{receive:false}))
-  const tiles=THREE.BufferGeometryUtils.mergeGeometries([roof(b,0,-6.55,4.55,25,4.4,2.7,1.1,.02),roof(b,0,-10.6,7.55,19,3.6,2.2,1,.14)])
-  root.add(new THREE.Mesh(tiles,material('tile',{color:'#ffffff',vertexColors:true,rough:.55,amount:.25})))
   const lights=lanterns(spots,lampI),n=low?44:quality==='medium'?74:104,cu={beat:{value:0},power:{value:1},joy:{value:0},sky:{value:new THREE.Color('#5f78c8')}},people=crowd(n,cu)
   // Speaker cone: rubber surround, paper cone and a gold cap.
   const c=new Bin();c.put('cone',ring(.9,.1,30,8),'#151317');c.put('cone',turned([[.85,.02],[.3,-.3],[.28,-.3]],30),'#4a3b3a',0,0,0,{rx:Math.PI/2,to:'#8a6a58'});c.put('cone',orb(.3,16),GOLD,0,0,-.24,{sz:.55})

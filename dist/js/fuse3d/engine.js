@@ -1,6 +1,8 @@
 // Renderer for the harbour: baked surfaces, planar puddle reflections, one sun
 // shadow, a separate weapon pass and a small bloom chain. Steps down when slow.
 import * as THREE from '../../vendor/three.js'
+import {districts} from '../kit/town.js'
+import {pixelRatio} from '../kit/pixel.js'
 import {createShared,built,bake,Press} from './surface.js'
 import {signTexture} from './signs.js'
 import {SIZE,yard} from './yard.js'
@@ -11,7 +13,7 @@ const {min,max,round}=Math
 const FULL='varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}'
 const TIERS=['low','medium','high']
 const LOOKS={
-  high:{dpr:1.6,mirror:.5,shadow:2048,bloom:true,msaa:4,rain:1,lean:false,cast:true},
+  high:{dpr:1.6,mirror:.5,shadow:2048,bloom:true,msaa:0,rain:1,lean:false,cast:true},
   medium:{dpr:1.5,mirror:.36,shadow:1024,bloom:false,msaa:0,rain:.6,lean:true,cast:false},
   low:{dpr:1,mirror:0,shadow:0,bloom:false,msaa:0,rain:.35,lean:true}
 }
@@ -23,10 +25,10 @@ export function pickTier(){
 export class Harbour{
   constructor(canvas,{quality,alpha=false}={}){
     const pick=pickTier();this.canvas=canvas;this.tier=quality||pick.tier;this.fixed=pick.fixed||!!quality
-    // Antialiasing is chosen once per context, so the direct tiers get it here.
-    const gl=canvas.getContext('webgl2',{antialias:this.tier!=='high',alpha,powerPreference:'high-performance',stencil:false,depth:true})
+    // Preserve the same stepped silhouettes on every quality tier.
+    const gl=canvas.getContext('webgl2',{antialias:false,alpha,powerPreference:'high-performance',stencil:false,depth:true})
     if(!gl)throw new Error('WebGL 2 unavailable')
-    this.renderer=new THREE.WebGLRenderer({canvas,context:gl,antialias:this.tier!=='high',alpha})
+    this.renderer=new THREE.WebGLRenderer({canvas,context:gl,antialias:false,alpha})
     const r=this.renderer;r.autoClear=false;r.info.autoReset=false;r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.05;r.shadowMap.type=THREE.PCFShadowMap
     r.setClearColor(0x05080c,1);r.debug.checkShaderErrors=!!globalThis.location?.search?.includes('debug')
     this.shared=createShared();this.scene=new THREE.Scene();this.gun=new THREE.Scene()
@@ -40,6 +42,9 @@ export class Harbour{
     this.solid.shadowSide=THREE.FrontSide;this.junk.push(this.solid,this.paper)
     for(const g of place.shell.chunks([15,18,4,2]))this.add(new THREE.Mesh(g,this.solid),{receive:true})
     this.add(new THREE.Mesh(place.decals.geometry(),this.paper),{receive:true}).renderOrder=2
+    const district=new THREE.Group()
+    districts(district,around.sites);this.scene.add(district)
+    for(const o of district.children){o.castShadow=false;this.junk.push(o)}
     for(const g of around.near.chunks([30,18,2,2]))this.add(new THREE.Mesh(g,this.solid))
     this.farStuff=built(this.shared,{fog:.8});this.junk.push(this.farStuff);this.add(new THREE.Mesh(around.far.geometry(),this.farStuff))
     this.sky=createSky(this.shared);this.scene.add(this.sky);this.sea=createSea(this.shared);this.scene.add(this.sea)
@@ -64,7 +69,7 @@ export class Harbour{
   }
   size(w,h,force){
     if(!w||!h)return
-    const dpr=min(this.look.dpr,globalThis.devicePixelRatio||1);if(!force&&w===this.w&&h===this.h&&dpr===this.dpr)return
+    const dpr=pixelRatio(this.canvas,w,h,this.tier);if(!force&&w===this.w&&h===this.h&&dpr===this.dpr)return
     this.w=w;this.h=h;this.dpr=dpr;const W=round(w*dpr),H=round(h*dpr);this.renderer.setPixelRatio(1);this.renderer.setSize(W,H,false)
     this.mirror?.resize(W,H);this.post?.resize(W,H);this.fireworks.material.uniforms.uPx.value=max(1,H/420)
   }

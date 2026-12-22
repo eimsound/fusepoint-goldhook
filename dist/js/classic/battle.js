@@ -7,7 +7,7 @@ import {Hud} from './hud.js'
 import {PartyAudio} from './audio.js'
 const $=id=>document.getElementById(id)
 const query=new URLSearchParams(globalThis.location?.search||''),LEVEL=['low','medium','high']
-export const classicGuide=touch=>touch?'左手摇杆走路，右手开火和冲刺。按住开火拖动可以自己瞄准':'WASD 走路，鼠标瞄准，左键开火，右键或 Shift 冲刺。炮塔争夺按 1、2 派兵，按住 Tab 看排名'
+export const classicGuide=touch=>touch?'左手摇杆走路，右手开火和冲刺。按住开火拖动可以自己瞄准':'WASD 走路，鼠标瞄准，左键开火，右键或 Shift 冲刺。炮塔争夺按 1、2 派兵，按住 Tab 看排名，V 切换全景'
 export class ClassicBattle extends BaseBattle{
   constructor(svc){super(svc,{create:createGame,step,snapshot});this.freeLook=false;this.hud=new Hud();this.audio=new PartyAudio(svc.sound);if(query.has('debug'))globalThis.party=this}
   // ?mode=boss plays one game only, ?q=high pins the picture quality.
@@ -24,7 +24,7 @@ export class ClassicBattle extends BaseBattle{
     this.want=want
     this.scoresOpen=false;this.lastSec=null
     if(s.phase==='intro')this.hud.intro(s,p,this.touchMode)
-    if(s.phase==='play'){this.hud.play(s,p,this.touchMode);this.audio.play('dong')}
+    if(s.phase==='play'){this.hud.play(s,p,this.touchMode);this.updateLens();this.audio.play('dong')}
     if(s.phase==='draft'){this.hud.draft(s,p,this.touchMode);this.audio.play('cheer')}
   }
   incoming(){this.view?.fresh()}
@@ -73,8 +73,19 @@ export class ClassicBattle extends BaseBattle{
   }
   // Wood blocks count in, the big drum lands on the downbeat.
   pulse(s){const u=s.beat.time-Math.min(.12,this.view.actors.age),k=s.beat.n*8+Math.ceil(u/.5);if(k===this.tock)return;this.tock=k;if(u<=0)this.audio.play('don');else if(u<1.99)this.audio.play('tok',u<.51?1.35:1,.8)}
+  updateLens(toggle=false){
+    const b=$('pLens')
+    if(!this.view||!b)return
+    if(toggle)this.view.full=!this.view.full
+    b.textContent=this.view.full?'跟随':'全景'
+    b.setAttribute('aria-label','切换到'+b.textContent+'视角')
+  }
   bind(){
     super.bind();const el=$('battle')
+    el.addEventListener('click',e=>{if(e.target.closest('#pLens'))this.updateLens(true)})
+    addEventListener('keydown',e=>{
+      if(this.active&&!this.paused&&$('overlay').hidden&&this.phase==='play'&&e.code==='KeyV'&&!e.repeat)this.updateLens(true)
+    })
     el.addEventListener('pointermove',e=>{
       if(e.pointerType==='mouse'){this.pointer=[e.clientX,e.clientY];return}
       const h=this.holds.get(e.pointerId);if(h?.kind!=='fire')return

@@ -5,11 +5,11 @@ import * as THREE from '../../vendor/three.js'
 import {Stage,release} from '../kit/engine.js'
 import {Hero} from '../kit/character.js'
 import {material} from '../kit/materials.js'
-import {ball,box,cone,cyl,dome,ring,tube} from '../kit/build.js'
-import {build,compose,goods,lantern,rocket} from '../kit/props.js'
+import {goods,lantern} from '../kit/props.js'
 import {Fx} from '../kit/fx.js'
+import {place,model,facade} from '../kit/town.js'
 import {CAST} from '../cast.js'
-import {Booth} from './booth.js'
+
 const FRONT=Math.PI/2,GOODS=['fish','bun','orange','envelope'],calm=matchMedia('(prefers-reduced-motion:reduce)')
 const rand=(a,b)=>a+Math.random()*(b-a),any=list=>list[Math.random()*list.length|0]
 const mix=(a,b,k)=>a+(b-a)*k,turn=(a,b,k)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*k
@@ -22,15 +22,6 @@ const HOMES=[
   {kind:'house',w:5.3,h:2.7,d:3.4,s:.87,x:-7.6,y:.2,z:-6.2,a:.42,seed:2},
   {kind:'house',w:5.5,h:2.7,d:3.4,s:.88,x:6.6,y:.15,z:-6,a:-.38,seed:5}
 ]
-const FEAST=[{kind:'roundtable',x:2.35,z:-1.05,a:.3},...[[1.2,-.35,.4],[3.5,-.6,1.2],[2.7,-2.4,.1]].map(([x,z,a])=>({kind:'stool',x,z,a}))]
-function snowman(b){
-  b.add(ball(.62,24),'snow',{at:[0,.5,0]});b.add(ball(.42,22),'snow',{at:[0,1.32,0]})
-  b.add(cone(.06,.34,10),'skin',{color:'#ee7a24',wear:'#b8500e',at:[0,1.3,.52],rot:[Math.PI/2,0,0]})
-  for(const s of [-1,1]){b.add(ball(.05,10),'glossy',{at:[s*.15,1.45,.37]});b.add(cyl(.018,.03,.8,6),'wood',{at:[s*.8,1.02,0],rot:[0,0,-s*1.05]})}
-  // Somebody's wok. It was not asked for.
-  b.add(dome(.46,24,1.25),'steel',{color:'#4a4d50',at:[0,1.44,0]});b.add(cyl(.035,.035,.5,8),'wood',{at:[.58,1.62,0],rot:[0,0,-1.25]})
-  b.add(ring(.36,.075,24,10),'knit',{color:'#c4211c',wear:'#7e0f10',uv:[30,4],rep:1,at:[0,1.02,0]})
-}
 function snowfall(n){
   const g=new THREE.BufferGeometry(),p=new Float32Array(n*3),k=new Float32Array(n)
   for(let i=0;i<n;i++){p.set([rand(-13,13),rand(0,11),rand(-12,7)],i*3);k[i]=Math.random()}
@@ -84,7 +75,7 @@ class Village{
     this.drawn=drawn;this.failed=failed;this.picky=picky
     this.canvas=document.createElement('canvas');this.canvas.className='villageView';el.append(this.canvas)
     const q=new URLSearchParams(location.search).get('q')||undefined
-    this.stage=new Stage(this.canvas,{quality:q,mood:'night'});this.scene=this.stage.scene;this.fx=new Fx(this.scene);this.booth=new Booth(this.stage)
+    this.stage=new Stage(this.canvas,{quality:q,mood:'night'});this.scene=this.stage.scene;this.fx=new Fx(this.scene)
     this.view={eye:new THREE.Vector3(0,3,14),look:new THREE.Vector3(0,1,0),fov:40,shift:[0,0]};this.fresh=true
     this.extras=[];this.junk=[];this.guests=new Map();this.pose='home';this.next=2.2;this.t=0;this.pointer=0
     this.build()
@@ -93,23 +84,25 @@ class Village{
   }
   build(){
     const s=this.scene,set=this.set=new THREE.Group();s.add(set)
-    const ground=new THREE.PlaneGeometry(70,50,90,60);ground.rotateX(-Math.PI/2);const p=ground.attributes.position
-    for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),far=Math.max(0,Math.hypot(x*.8,z+1)-5.5);p.setY(i,far*.05+Math.min(1,far*.3)*(.16*Math.sin(x*.9+z*.4)+.12*Math.sin(z*1.3)))}
-    ground.computeVertexNormals();set.add(solid(ground,material('snow')))
-    const yard=solid(new THREE.CircleGeometry(3.4,40),material('snow',{color:'#c9cde0',wear:'#8f8fae'}),0,.012,.3);yard.rotation.x=-Math.PI/2;yard.castShadow=false;set.add(yard)
-    for(const home of HOMES)set.add(compose([home]))
-    set.add(compose(FEAST))
-    this.lamps=[];const wires=[]
+    set.add(solid(model('flurry'),material('snow')))
+    const yard=solid(model('yard'),material('snow',{color:'#c9cde0',wear:'#8f8fae'}),0,.012,.3)
+    yard.castShadow=false;set.add(yard)
+    this.rocketPaint=facade()
+    for(const [i,home] of HOMES.entries()){
+      const {x,y=0,z,a=0,s=1,w}=home
+      place(set,i===1?'inn':'home',x,y,z,a,[s*w/6.4,s,s])
+    }
+    place(set,'table',2.35,0,-1.05,.3)
+    for(const [x,z,ry] of [[1.2,-.35,.4],[3.5,-.6,1.2],[2.7,-2.4,.1]])place(set,'stool',x,0,z,ry)
+    for(const [x,z,key] of [[1.65,-.89,'bun'],[2.35,-1,'duck'],[3.06,-1.23,'wine']])place(set,key,x,.85,z,.28)
+    place(set,'snowman',-1.95,0,-2.3,.42,.86)
+    for(const x of [-7,3.9,9])place(set,'post',x,0,-2.9,0,[.74,1.23,.74])
+    this.lamps=[]
     for(const [x0,y0,x1,y1,z,n] of [[-7,4.3,3.9,4.1,-2.9,8],[3.9,4.1,9,4.5,-2.9,4]]){
-      const at=u=>[mix(x0,x1,u),mix(y0,y1,u)-Math.sin(u*Math.PI)*.75,z];wires.push(Array.from({length:17},(_,i)=>at(i/16)))
+      const at=u=>[mix(x0,x1,u),mix(y0,y1,u)-Math.sin(u*Math.PI)*.75,z]
       for(let i=0;i<n;i++){const [x,y]=at((i+.5)/n),l=lantern(.62);l.position.set(x,y-.34,z);this.lamps.push(l);set.add(l)}
     }
-    set.add(build(b=>{
-      b.group({at:[-1.95,0,-2.3],rot:[0,.42,0]},snowman)
-      for(const w of wires)b.add(tube(w,.014,24,5),'rubber')
-      for(const x of [-7,3.9,9])b.add(cyl(.06,.08,4.4,10),'wood',{at:[x,2.2,-2.9]})
-      b.add(box(.55,1.3,.55,.03),'bricks',{at:[1,4,-5.9]});b.add(ball([.36,.12,.36],14),'snow',{at:[1,4.68,-5.9]})
-    },{},{ao:.12}))
+    place(set,'wires')
     const warm=new THREE.PointLight('#ff9a4a',20,13,1.7);warm.position.set(1.2,3.1,-1.6);const door=new THREE.PointLight('#ffb765',7,9,1.8);door.position.set(-1.2,2.3,-2.6);set.add(warm,door)
     this.snow=snowfall(matchMedia('(pointer:coarse)').matches?320:620);s.add(this.snow)
     this.star=new Actor(s,this.skin=village.skin,0,0)
@@ -148,7 +141,7 @@ class Village{
     })
     this.lamps.forEach((l,i)=>{l.rotation.z=Math.sin(t*1.3+i*.9)*.09;l.rotation.x=Math.cos(t*1.1+i)*.06})
     this.snow.material.uniforms.t.value=t;const px=this.stage.renderer.domElement.height;this.snow.material.uniforms.h.value=px
-    this.aim(dt);this.fx.update(dt,px);if(t>.25)this.booth.shoot();this.stage.render(dt)
+    this.aim(dt);this.fx.update(dt,px);this.stage.render(dt)
     if(this.drawn)this.judge(now)
   }
   aim(dt){
@@ -159,7 +152,7 @@ class Village{
     v.fov=mix(v.fov,to.fov,k);v.shift=v.shift.map((n,i)=>mix(n,to.shift[i],k));this.fresh=false
     c.position.copy(v.eye);c.lookAt(v.look);c.fov=v.fov;c.setViewOffset(w,h,-v.shift[0]*w,-v.shift[1]*h,w,h);this.stage.focus.set(0,0,-1)
   }
-  toss(kind,at,v,life=2.6,end,g=16){const m=kind==='rocket'?rocket():goods(kind);m.position.copy(at);if(kind==='rocket')m.rotation.z=Math.PI/2;this.scene.add(m);this.junk.push({m,v,life,end,g});return m}
+  toss(kind,at,v,life=2.6,end,g=16){const m=kind==='rocket'?solid(model('skyrocket'),this.rocketPaint):goods(kind);m.position.copy(at);if(kind==='rocket')m.rotation.z=Math.PI/2;this.scene.add(m);this.junk.push({m,v,life,end,g});return m}
   topple(a,power=1){
     const {p}=a;p.stack.splice(0).forEach((kind,i)=>this.toss(kind,new THREE.Vector3(p.x,1.8+i*.3,p.z),new THREE.Vector3(rand(-3,3)*power,rand(2,5),rand(-1,3)*power)))
     p.sway=0;this.fx.burst('gold',p.x,2,p.z,1)
@@ -224,7 +217,7 @@ class Village{
   dispose(){
     cancelAnimationFrame(this.raf);removeEventListener('pointermove',this.move)
     for(const a of [this.star,...this.extras,...this.guests.values()])a.dispose()
-    this.fx.dispose();release(this.set);release(this.snow);for(const j of this.junk)release(j.m)
+    this.fx.dispose();this.rocketPaint.dispose();release(this.set);release(this.snow);for(const j of this.junk)release(j.m)
     const r=this.stage.renderer;this.stage.dispose();r.forceContextLoss?.();this.canvas.remove()
   }
 }

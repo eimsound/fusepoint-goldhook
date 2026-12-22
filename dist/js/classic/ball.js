@@ -1,10 +1,8 @@
 // 元宵足球: a swept snow pitch where the goals are two giant soup bowls.
 import * as THREE from '../../vendor/three.js'
 import {Arena,Signs,Banner,mood,mx,mz,near,mix,clamp} from './arena.js'
-import {Sculpt,clock,box,soft,ball,rod,cone,ring,pill} from './sculpt.js'
-import {house,wall,tree,pine,lanternLine,lantern,snowman,stall,outline,drum} from './pieces.js'
+import {prop,clock} from './sculpt.js'
 import {TEAM} from './decals.js'
-const RAISE=[a=>Math.max(0,-Math.cos(a)),a=>Math.max(0,Math.cos(a))]
 export default class Ball extends Arena{
   static mood=mood({top:'#0d1c44',mid:'#3c5690',low:'#9a7a9c',fog:'#3a5082',near:56,far:92,hills:'#33456f',sun:'#fff0da',sunPower:2.2,sky:'#a5c0ff',ground:'#6b6f92',fill:1.05,exposure:1.02,weather:{snow:.75}})
   static ground=`void surface(vec2 p,inout S s){
@@ -22,51 +20,8 @@ export default class Ball extends Arena{
     float q=0.;vec2 e=p;float r=c,t=atan(p.y,p.x);q=smoothstep(.05,0.,abs(r-1.9-.32*sin(t*8.))-.05);ink(s,vec3(.70,.42,.14),q*.75);
     litter(s,p,.035,vec3(.68,.06,.05));
     if(d>.25){float k=smoothstep(.25,1.2,d);snow(s,p,.95);s.h+=k*.1;}}`
-  scenery(b,s){
-    outline(.95,.8).forEach(([x,z,a],i)=>{if(Math.abs(x)>14.6&&Math.abs(z)<4.4)return;const k=.8+.4*this.rng();b.add(ball(.5*k,9,6),'snow',x+Math.sin(a)*this.rng()*.3,.02,z-Math.cos(a)*this.rng()*.3,{s:[1.3,z>7?.55:.85,1.1],ry:i})})
-    outline(.45,1.9).forEach(([x,z,a],i)=>{if(Math.abs(x)>14&&Math.abs(z)<4.4)return;b.add(rod(.07,.08,.62,7),'bamboo',x,.3,z,{c:i%2?'#c8362c':'#e8e2d6',snow:.5})})
-    s.zones.forEach((g,i)=>this.bowl(b,mx(g.x),mz(g.y),g.r/40,i))
-    b.at(0,0,-15.6,{},()=>house(b,14,5,3.1,{lit:1.1}))
-    for(const k of [-1,1]){
-      b.at(k*13,0,-16,{},()=>house(b,8,4.4,2.6,{lit:1,door:false}))
-      b.at(k*23.6,0,-5.6,{ry:-k*Math.PI/2},()=>house(b,9,4.4,2.7,{lit:1}))
-      b.at(k*22.6,0,5.4,{ry:-k*Math.PI/2},()=>wall(b,9,1.4))
-      lanternLine(b,[k*1.2,5.2,-11.9],[k*15.6,4.8,-11.6],9,{sag:1.2,s:.62,light:2.4,colors:['#ff3a22','#ffb02e','#ff6a9a']})
-      for(const x of [1.2,15.6])b.add(rod(.09,.12,5.2,8),'red',k*x,2.6,-11.7)
-      b.at(k*18.6,0,-9.4,{},()=>tree(b,k>0?21:5,5,{blossom:'#ff8fb0',lanterns:2}))
-      b.at(k*9.8,0,-12,{ry:0},()=>stall(b,k>0?'#2f6fb0':'#c8322a'))
-      b.at(k*17,0,8.2,{ry:-k*.5},()=>snowman(b,1.05,TEAM[k>0?1:0]))
-      b.at(k*5.6,.62,-11.2,{},()=>drum(b,.62,1,{c:k>0?'#2f62b8':'#c0241d'}))
-      for(let i=0;i<4;i++)b.at(k*(8+i*7),0,-23-(i%2)*3,{},()=>pine(b,5.5+i%3))
-      b.at(k*10,0,-27,{},()=>house(b,10,5,3,{lit:.7,ribs:.8,door:false}))
-    }
-    b.add(soft(2.3,1.02,.1,.04),'gold',0,4.35,-11.7).add(soft(2.14,.86,.14,.04),'red',0,4.35,-11.69,{c:'#7a1216'})
-    // Bleachers for the crowd.
-    for(let r=0;r<2;r++)b.add(box(15,.35+r*.35,.8),'plank',0,.18+r*.17,-10.9-r*.8,{snow:.35})
-  }
-  bowl(b,x,z,r,team){
-    const pos=[],idx=[],col=[],n=56,rows=6,raise=RAISE[team]
-    for(let i=0;i<=n;i++){
-      const a=i/n*Math.PI*2,h=.13+1.75*Math.pow(raise(a),.8)
-      for(let j=0;j<=rows*2;j++){const inner=j<=rows,t=inner?j/rows:2-j/rows,o=r+(inner?.02:.17)+t*t*h*.52;pos.push(Math.cos(a)*o,h*t,Math.sin(a)*o)}
-    }
-    const m=rows*2+1;for(let i=0;i<n;i++)for(let j=0;j<m-1;j++){const p=i*m+j,q=p+m;idx.push(p,p+1,q,q,p+1,q+1)}
-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals()
-    const tone=new THREE.Color(team?'#2c62c4':'#c22a22')
-    b.add(g,'china',x,0,z,{shade:(c,px,py,pz)=>{const a=Math.atan2(pz,px),h=.13+1.75*Math.pow(raise(a),.8),v=py/h;if(v>.93||(v>.62&&v<.68)||(Math.abs(v-.4)<.15&&Math.sin(a*14)*Math.cos(v*16)>.25))c.copy(tone)}})
-    const out=team?1:-1
-    // A porcelain spoon and chopsticks lean on the rim.
-    b.at(x+out*(r+1.0),0,z-1.2,{ry:out*.4,rz:-out*.62},()=>b.add(pill(.13,2.4,10),'china',0,1.9,0).add(ball(.55,14,9),'china',0,.55,0,{s:[1,1.25,.45]}).add(ring(.13,.03,12,5),'gold',0,3,0,{rx:Math.PI/2}))
-    for(const k of [0,.35])b.add(rod(.05,.085,4.6,7),'red',x+out*(r+.9),1.7,z+1.3+k,{rz:-out*.55,rx:.12+k*.2,c:'#8f1f1a'}).add(rod(.055,.055,.6,7),'gold',x+out*(r+1.98),3.45,z+1.55+k*1.4,{rz:-out*.55,rx:.12+k*.2})
-    for(const k of [-1,1]){const pz=z+k*(r*.93+.35),px=x+out*.4;b.add(rod(.11,.14,3.5,9),'red',px,1.75,pz,{c:team?'#2a56a8':'#b3211c'}).add(ball(.19,9),'gold',px,3.6,pz);lantern(b,px-out*.55,2.75,pz,.62,{light:2.4,c:team?'#4a8cff':'#ff3a22'});b.add(rod(.03,.03,.7,5),'gold',px-out*.3,3.25,pz,{rz:Math.PI/2})}
-  }
   build(s){
-    const m=new Sculpt()
-    m.add(ball(.85,34,24),'china',0,0,0,{c:'#fbf6ea',rough:.13,shade:(c,x,y,z)=>{const k=.5+.5*y/.85;c.multiplyScalar(.93+.07*k)}})
-    for(const k of [-1,1])m.add(ball(.115,12),'dark',.79,.16,k*.25,{rough:.1}).add(ball(.038,8),'china',.885,.2,k*.235,{glow:.6}).add(ball(.13,10),'skin',.735,-.1,k*.42,{c:'#ff9c9c',s:[.35,.75,1]})
-    m.add(ring(.1,.028,12,6,Math.PI),'dark',.835,-.02,0,{ry:Math.PI/2,rz:Math.PI,c:'#7a2018'}).add(ball(.2,10),'dark',-.7,.36,-.1,{s:[.5,1,1],c:'#2a1c1a'}).add(ball(.12,8),'dark',-.6,-.45,.36,{s:[.7,1,1],c:'#2a1c1a'})
-    for(let i=0;i<26;i++){const a=i*2.399,y=1-(i+.5)/13,r=Math.sqrt(1-y*y);if(Math.cos(a)*r>.45)continue;m.add(ball(.026,5),'dark',Math.cos(a)*r*.845,y*.845,Math.sin(a)*r*.845,{c:'#6a4a2e'})}
-    this.ball=m.mesh(this.paint);this.live.add(this.ball);this.q=new THREE.Quaternion();this.axis=new THREE.Vector3();this.dq=new THREE.Quaternion();this.at=null;this.squash=0;this.puff=0
+    this.ball=prop('tangyuan');this.live.add(this.ball);this.q=new THREE.Quaternion();this.axis=new THREE.Vector3();this.dq=new THREE.Quaternion();this.at=null;this.squash=0;this.puff=0
     this.soup=s.zones.map((g,i)=>this.decal(g.r/20+.4,`
       float w=vnoise(vec3(p*1.7,T*.45))+.5*vnoise(vec3(p*4.,T*.8));float in_=edge(d-R);
       put(o,paint(mix(C*.10,C*.34,w)*(.8+.4*smoothstep(R,0.,d)),in_*.95));
@@ -76,9 +31,6 @@ export default class Ball extends Arena{
     this.flash=[0,0]
     this.flags=[0,1].map(i=>new Banner(this.live,2.1,1.3,{color:TEAM[i],x:i?15.6:-15.6,y:4.5,z:-11.7,ry:i?Math.PI:0}))
     const sg=new Signs(['元宵杯','红','蓝']);sg.put('元宵杯',0,4.35,-11.58,2.3);this.root.add(sg.mesh(1.7))
-    const fans=[];for(let r=0;r<2;r++)for(let i=0;i<15;i++)fans.push([(i-7)*.98+(r%2)*.4,-10.95-r*.8,0,.35+r*.35])
-    for(const k of [-1,1])for(let i=0;i<4;i++)fans.push([k*(16.4+i*.2),-6.6+i*.9,-k*1.1])
-    this.crowd(fans)
   }
   focus(s,p,wide){return this.lean(p,this.at,wide)}
   update(s,p,dt){

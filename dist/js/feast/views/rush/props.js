@@ -82,15 +82,6 @@ export function pine(W,x,y,z,s=1){
   const f=frame(W,{x,y,z,s,ry:x*3+z});f(tube(.16,.24,1.3,6),{y:.5},S.wood)
   for(let i=0;i<4;i++)f(coneGeo(8),{y:1.45+i*.95,ry:i*.7,sx:1.55-i*.34,sy:1.6-i*.12,sz:1.55-i*.34},S.pine)
 }
-export function house(W,x,y,z,ry,k=0){
-  const f=frame(W,{x,y,z,ry}),w=5.4+k%3*1.2
-  f(box(w,3.2,4.4),{y:1.4},[S.plaster,tint(S.brick,'#8a5140'),tint(S.plaster,'#a9b1b8')][k%3])
-  for(const q of [-1,1])f(soft(w+1,.22,3.1,.06),{y:3.75,z:q*1.32,rx:q*.52},S.rooftile);f(soft(w+1.15,.24,.4,.08),{y:4.5},S.rooftile)
-  for(const q of [-1,1])f(soft(.36,.5,.3,.08),{x:q*(w/2+.5),y:4.72,rz:q*.5},S.rooftile)
-  for(let i=0;i<2;i++){f(soft(1.25,1.15,.1,.03),{x:(i?1:-1)*w*.27,y:1.8,z:2.2},S.wood);f(soft(1.02,.92,.12,.02),{x:(i?1:-1)*w*.27,y:1.8,z:2.21},S.lit);f(soft(.05,.92,.14,.01),{x:(i?1:-1)*w*.27,y:1.8,z:2.22},S.wood);f(soft(1.02,.05,.14,.01),{x:(i?1:-1)*w*.27,y:1.8,z:2.22},S.wood)}
-  f(soft(.95,1.9,.12,.03),{y:1,z:2.2},S.lacquer);for(const q of [-1,1])f(soft(.2,1.7,.08,.02),{x:q*.66,y:1.1,z:2.21},S.red);f(orb(.24,10,8),{x:.95*(k%2?1:-1),y:2.75,z:2.6,sy:.85},S.lantern)
-  f(soft(.6,1.5,.6,.05),{x:w*.28,y:4.6,z:-1},S.brick);W.lamp?.(x+Math.sin(ry)*3.4,y+1.8,z+Math.cos(ry)*3.4,'#ffad55',1.1,8)
-}
 export function snowman(W,x,y,z,ry=0,s=1){
   const f=frame(W,{x,y,z,ry,s});f(orb(.72,18,14),{y:.6,sy:.92},S.snow);f(orb(.5,16,12),{y:1.5},S.snow);f(orb(.36,16,12),{y:2.14},S.snow)
   f(coneGeo(8),{y:2.12,z:.5,rx:Math.PI/2,sx:.08,sy:.45,sz:.08},tint(S.plain,'#f0802a',{p:0,r:.6,m:0,g:0,snow:0}));for(const q of [-1,1]){f(orb(.05,8,6),{x:q*.13,y:2.24,z:.32},S.rubber);f(tube(.03,.02,.9,5),{x:q*.75,y:1.65,rz:-q*1},S.wood)}

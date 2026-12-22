@@ -7,7 +7,7 @@ import {BED,EXTRA,KINDS,RULE,aboard} from '../acts/market.js'
 import {clamp,flat} from '../core.js'
 import {village} from './market/village.js'
 import {CUT,hash} from './market/surface.js'
-import {benchGeometry,goodsGeometry,granny,lanternGeometry,merged,pigParts,tricycleParts} from './market/models.js'
+import {benchGeometry,goodsGeometry,granny,lanternGeometry,homeGeometry,pigParts,tricycleParts} from './market/models.js'
 import {Beacons,Marks,flames,frost,glow,halos,iceMaterial,smoke} from './market/air.js'
 import {MarketSound} from './market/sound.js'
 
@@ -21,7 +21,7 @@ class Goods{
   constructor(root,material,small){this.root=root;this.material=material;this.small=small;this.map=new Map()}
   slot(kind){
     let m=this.map.get(kind)
-    if(!m){m=this.make(goodsGeometry(kind,this.small),48);this.map.set(kind,m)}
+    if(!m){m=this.make(goodsGeometry(kind),48);this.map.set(kind,m)}
     return m
   }
   make(g,size){const m=new THREE.InstancedMesh(g,this.material,size);m.castShadow=!this.small;m.receiveShadow=true;m.frustumCulled=false;m.count=0;m.size=size;this.root.add(m);return m}
@@ -57,25 +57,13 @@ function plates(){
   }
   return {mesh,map,write}
 }
-// White shapes tinted with the owner's coat: table cloth, little flag and lamp.
-function homeGeometry(){
-  return merged(b=>{
-    b.soft('m',2.72,.06,1.32,'#fff',0,.82,0,{},.02);// Pleated skirt, gold hem, and a tall narrow flag on each side.
-    for(const [w,r,z] of [[2.72,0,.66],[2.72,Math.PI,.66],[1.32,HALF,1.36],[1.32,-HALF,1.36]])b.at(0,0,0,r,()=>{for(const [top,low,c] of [[.83,.28,'#f4f4f4'],[.28,.18,'#ffe08a']]){
-      const n=Math.round(w*9),p=[],index=[];for(let j=0;j<=n;j++)for(const y of [top,low])p.push((j/n-.5)*w,y,z+(j%2?.0:.045)*(y===.83?0:y===.28?.8:1))
-      for(let j=0;j<n;j++)index.push(j*2,j*2+1,j*2+2,j*2+2,j*2+1,j*2+3)
-      const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setIndex(index);const f=g.toNonIndexed();f.computeVertexNormals();b.add('m',f,c)
-    }})
-    for(const s of [-1,1])b.pole('m',.035,2.9,'#8b6a4a',s*1.62,1.45,-.62,{},6).box('m',.42,1.15,.025,'#fff',s*1.62-s*.22,2.2,-.62).box('m',.42,.07,.03,'#ffe08a',s*1.62-s*.22,1.63,-.62)
-  })
-}
 export default class MarketView{
   constructor({stage,level,quality,fx,view}){
     Object.assign(this,{stage,level,quality,fx,view});const low=quality==='low'
     this.root=new THREE.Group();stage.scene.add(this.root);stage.setMood(NIGHT)
     const land=this.land=village(level,quality),time=this.time=land.surf.shared.uTime,{make}=land.surf;this.root.add(land.root)
     this.sound=new MarketSound(view);this.marks=new Marks(time);this.beacons=new Beacons(time)
-    const wares=make('plaster',{vertexColors:true,color:'#fff',rough:.46,amount:.1,boost:.26,cut:false},'none');this.goodsSet=new Goods(this.root,wares);this.pileSet=new Goods(this.root,wares,true)
+    const wares=make('plaster',{vertexColors:true,color:'#fff',rough:.46,amount:.1,boost:.26,cut:false},'none');wares.side=THREE.DoubleSide;this.goodsSet=new Goods(this.root,wares);this.pileSet=new Goods(this.root,wares,true)
     this.root.add(this.marks.mesh,this.beacons.mesh)
     const lamps=new THREE.InstancedMesh(lanternGeometry(),lanternMaterial(time,land.surf.shared.uMe),land.lanterns.length);land.lanterns.forEach(([x,y,z,s],i)=>lamps.setMatrixAt(i,pose(x,y,z,i,s)));lamps.frustumCulled=false
     this.root.add(lamps,flames(level.fires,time),smoke(land.smokes,time),smoke(land.steam,time,'#ffe3c4',.3))
@@ -84,11 +72,12 @@ export default class MarketView{
     // Two fires, one lamp that stands in for whichever lantern is closest.
     this.lights=Array.from({length:low?1:3},(_,i)=>{const l=new THREE.PointLight(i<2&&!low?'#ff8a3c':'#ffb070',0,i<2?11:8,1.7);this.root.add(l);return l})
     const paint=make('plaster',{vertexColors:true,color:'#fff',rough:.6,amount:.15,boost:.12},'none')
+    paint.side=THREE.DoubleSide
     this.solid=(g,n=0)=>{const m=n?new THREE.InstancedMesh(g,paint,n):new THREE.Mesh(g,paint);m.castShadow=m.receiveShadow=true;if(n)m.frustumCulled=false;this.root.add(m);return m}
     this.homes=this.solid(homeGeometry(),level.homes.length);this.plates=plates();this.root.add(this.plates.mesh)
     this.benches=this.solid(benchGeometry(),6)
     this.ice=new THREE.InstancedMesh(new THREE.RoundedBoxGeometry(1.3,2.05,1.3,2,.14),iceMaterial(time),10);this.ice.frustumCulled=false;this.ice.renderOrder=5;this.root.add(this.ice)
-    const g=granny();this.granny=new THREE.Group();this.granny.add(this.solid(g.body),this.armL=this.solid(g.arm.clone()),this.armR=this.solid(g.arm))
+    const g=granny();this.granny=new THREE.Group();this.granny.add(this.solid(g.body),this.armL=this.solid(g.arm),this.armR=this.solid(g.arm))
     this.armL.position.set(0,.92,-.42);this.armR.position.set(0,.92,.42);this.granny.position.set(0,3.29,-17.35);this.granny.rotation.y=-HALF;this.granny.scale.setScalar(1.2);this.root.add(this.granny)
     this.buildTricycle();this.buildPig()
     this.piles=level.homes.map(()=>[]);this.flights=[];this.prints=[];this.steps=new Map();this.owner='';this.shout=0;this.lift=0;this.reach=1;this.away=0;this.dt=.016;this.crackle=0
@@ -147,8 +136,8 @@ export default class MarketView{
   // it climbs a little, then closes in.
   camera(p,{yaw,pitch}){
     const {view,stage,dt}=this,me=this.land.surf.shared.uMe.value;me.set(p.x,(p.y||0)+1.5,p.z,view.first||this.intro!=null?0:1);if(view.first)return null
-    const portrait=stage.w<stage.h,base=portrait?11:8.6,cx=Math.cos(yaw),cz=Math.sin(yaw),hx=p.x,hy=(p.y||0)+1.45,hz=p.z
-    const spot=(lift,k)=>{const a=Math.min(1.35,pitch+lift),d=base*k;return [p.x-cx*Math.cos(a)*d,Math.max(.5,(p.y||0)+1.6+Math.sin(a)*d),p.z-cz*Math.cos(a)*d]}
+    const portrait=stage.w<stage.h,base=(portrait?9.1:6.7)+Math.min(1.5,Math.max(0,(p.stack?.length||0)-4)*.31),cx=Math.cos(yaw),cz=Math.sin(yaw),hx=p.x,hy=(p.y||0)+1.45,hz=p.z
+    const spot=(lift,k)=>{const a=Math.min(1.35,pitch-.052+lift),d=base*k;return [p.x-cx*Math.cos(a)*d,Math.max(.5,(p.y||0)+1.6+Math.sin(a)*d),p.z-cz*Math.cos(a)*d]}
     const inside=(o,x,y,z,r)=>y>o.y-r&&y<o.y+o.h+r&&Math.abs(x-o.x)<o.w/2+r&&Math.abs(z-o.z)<o.d/2+r
     const clear=([x,y,z])=>{
       for(const o of this.blocks){
@@ -159,7 +148,7 @@ export default class MarketView{
     }
     let want=[.4,.55];for(const c of [[0,1],[.12,1],[.24,1],[.08,.78],[.36,.95],[.26,.75],[.48,.85],[.4,.65],[.65,.75]])if(clear(spot(...c))){want=c;break}
     const f=view.snap?1:1-Math.exp(-dt*5);this.lift+=(want[0]-this.lift)*f;this.reach+=(want[1]-this.reach)*f
-    const eye=new THREE.Vector3(...spot(this.lift,this.reach)),look=new THREE.Vector3(p.x+cx*1.6,(p.y||0)+1.35,p.z+cz*1.6)
+    const eye=new THREE.Vector3(...spot(this.lift,this.reach)),look=new THREE.Vector3(p.x+cx*2.2,(p.y||0)+1.49,p.z+cz*2.2)
     if(this.intro!=null){
       const k=smoothstep(this.intro,.6,4.7),a=.7-k*.5;eye.lerp(new THREE.Vector3(Math.sin(a)*27,15,Math.cos(a)*25),1-k);look.lerp(new THREE.Vector3(0,2,-4),1-k)
     }

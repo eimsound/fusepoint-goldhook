@@ -90,6 +90,14 @@ input::placeholder{color:#adafae;font-weight:500;letter-spacing:.01em}
 #code{text-align:center;font-weight:700;letter-spacing:.28em}
 #skinName,.won b{color:var(--brass)}
 .skinGrid,.roster{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+.skinGrid{grid-template-columns:repeat(6,minmax(0,1fr))}
+@media(max-width:520px){.skinGrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.portrait.kin{position:relative;background:var(--coat);border:1px solid var(--trim);overflow:hidden}
+.portrait.kin:before{content:"";position:absolute;inset:0;background:var(--face) center/cover;image-rendering:pixelated}
+body:is([data-game="mine"],[data-game="fuse"]) .skinGrid .skin{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 1px}
+body:is([data-game="mine"],[data-game="fuse"]) .skin .portrait{width:min(42px,10vw)}
+body:is([data-game="mine"],[data-game="fuse"]) .avatar .portrait{width:100%}
+.skinGrid .skin small{font-size:12px;overflow:hidden;max-width:100%;white-space:nowrap;text-overflow:ellipsis}
 .skinGrid .skin{min-height:54px;border:1px solid var(--edge);color:var(--muted)}
 .skin .portrait{color:inherit;font-size:1.08rem}.skin:before{opacity:0}
 .skinGrid .chosen,.me.place{border-color:var(--brass);color:var(--brass);background:#dfa66118}

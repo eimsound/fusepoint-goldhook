@@ -55,12 +55,12 @@ const PATTERN={
   snow:`{float a=mf(vWp.xz*2.3+vWp.y*1.7);diffuseColor.rgb=mix(vec3(.42,.52,.72),vec3(.70,.76,.86),smoothstep(.2,.65,a));mkH=a*1.2;mkS=1.;}`,
   ground:`{vec4 lm=texture2D(uLit,vWp.xz/${SPAN}.+.5);float a=mf(vWp.xz*.9),b=mf(vWp.xz*4.6);
     float walk=smoothstep(.12,.82,lm.g+((a-.5)*1.15+(b-.5)*.5)*smoothstep(.0,.25,lm.g));
-    vec2 q=vWp.xz*vec2(1.25,1.7);q.x+=mod(floor(q.y),2.)*.5;vec2 c=floor(q),f=fract(q)-.5;
+    vec2 q=floor(vWp.xz*24.)/24.*vec2(1.25,1.7);q.x+=mod(floor(q.y),2.)*.5;vec2 c=floor(q),f=fract(q)-.5;
     float aa=clamp(1.3-length(fwidth(q))*1.6,0.,1.);float stone=mix(.9,smoothstep(.5,.4,max(abs(f.x),abs(f.y))+(b-.5)*.1),aa);
-    vec3 slab=mix(vec3(.10,.095,.10),vec3(.27,.25,.25)*(.72+.6*mix(.5,mh(c),aa)),stone);
+    vec3 slab=mix(vec3(.095,.065,.125),vec3(.25,.205,.305)*(.72+.6*mix(.5,mh(c),aa)),stone);
     vec3 slush=mix(vec3(.26,.27,.32),vec3(.44,.48,.57),b);
     float bare=smoothstep(.5,.72,walk*(.5+a*.75+b*.3)*smoothstep(.45,.8,lm.g+.12));
-    vec3 snowC=mix(vec3(.40,.50,.72),vec3(.70,.76,.86),smoothstep(.15,.7,a*.6+b*.4));
+    vec3 snowC=mix(vec3(.34,.43,.82),vec3(.67,.73,.99),smoothstep(.15,.7,a*.6+b*.4));
     float prints=0.;
     for(int k=0;k<2;k++){vec2 g=vWp.xz*1.5+float(k)*7.3;vec2 id=floor(g);vec2 o=fract(g)-.5-.24*(vec2(mh(id),mh(id+7.))-.5);float an=mh(id+3.)*6.28;
       o=mat2(cos(an),-sin(an),sin(an),cos(an))*o;o.y=abs(o.y)-.1;prints=max(prints,smoothstep(.12,.07,length(o*vec2(.62,1.25)))*step(.38,mh(id+11.)));}
@@ -149,7 +149,7 @@ export class Builder{
   pole(key,r,h,color,x,y,z,o,n=8,r2=r){return this.add(key,new THREE.CylinderGeometry(r2,r,h,n),color,x,y,z,o)}
   merge(key){
     const list=this.map.get(key);if(!list)return null
-    const keep=['position','normal','color',...(key==='tile'?['slope']:[]),...(key==='sign'||key==='window'?['uv']:[])]
+    const keep=['position','normal','color',...(key==='tile'?['slope']:[]),...(key==='sign'||key==='window'||key==='festival'?['uv']:[])]
     for(const g of list)for(const k of Object.keys(g.attributes))if(!keep.includes(k))g.deleteAttribute(k)
     const out=THREE.BufferGeometryUtils.mergeGeometries(list);for(const g of list)g.dispose()
     return out

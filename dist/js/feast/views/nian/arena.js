@@ -1,6 +1,7 @@
 // The temple square at the village gate. Every solid from the rules has a model
 // of the same footprint; scenery outside the walls is backdrop only.
 import * as THREE from '../../../../vendor/three.js'
+import {model,place} from '../../../kit/town.js'
 import {NOISE,material} from '../../../kit/materials.js'
 import {Parts,sculpt} from './sculpt.js'
 
@@ -8,28 +9,6 @@ const TAU=Math.PI*2,box=(w,h,d,r=.05)=>new THREE.RoundedBoxGeometry(w,h,d,1,Math
 const RED='#a31b19',WOOD='#5e2c1b',DARK='#33191a',TILE='#2f4853',STONE='#8b8d96',PALE='#cbbfae',GOLD='#f0b340'
 const rand=seed=>()=>(seed=(seed*16807)%2147483647)/2147483647
 
-// Swept Chinese roof: concave slopes, lifted corners, corrugated tiles.
-function roof(w,d,h,lift=.5,top=.42){
-  const pos=[],idx=[],ridge=Math.max(.01,(w-d*(1-top*.2))/2),side=(a0,a1,b0,b1,len)=>{
-    const nx=Math.max(8,Math.round(len*5)),ny=5,base=pos.length/3
-    for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
-      const s=i/nx,t=j/ny,c=Math.pow(Math.abs(s*2-1),5)*lift*t*t,x=(a0[0]+(a1[0]-a0[0])*s)*(1-t)+(b0[0]+(b1[0]-b0[0])*s)*t,z=(a0[1]+(a1[1]-a0[1])*s)*(1-t)+(b0[1]+(b1[1]-b0[1])*s)*t
-      pos.push(x,h*Math.pow(1-t,1.55)+c+(i%2?.055:0),z)
-    }
-    for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const o=base+j*(nx+1)+i;idx.push(o,o+nx+1,o+1,o+1,o+nx+1,o+nx+2)}
-  }
-  const r=ridge,a=w/2,b=d/2
-  side([-r,0],[r,0],[-a,b],[a,b],w);side([r,0],[-r,0],[a,-b],[-a,-b],w);side([r,0],[r,0],[a,b],[a,-b],d);side([-r,0],[-r,0],[-a,-b],[-a,b],d)
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();return g
-}
-function addRoof(m,x,y,z,w,d,h,lift=.5){
-  m.add(roof(w,d,h,lift),TILE,{at:[x,y,z]}).add(box(w*.94,.16,d*.94),WOOD,{at:[x,y-.02,z]})
-  const r=Math.max(.2,(w-d*.92)/2);m.add(box(r*2+.3,.24,.2),'#22343c',{at:[x,y+h+.05,z]})
-  for(const s of [-1,1]){
-    m.add(new THREE.ConeGeometry(.14,.5,6),GOLD,{at:[x+s*(r+.12),y+h+.34,z],turn:[0,0,-s*.5]})
-    for(const q of [-1,1]){const from=new THREE.Vector3(x+s*r,y+h,z),pts=[0,.35,.7,1].map(t=>new THREE.Vector3(from.x+(s*w/2-s*r)*t,y+h*Math.pow(1-t,1.55)+lift*t*t*t+.09,z+q*d/2*t));m.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),8,.075,5),'#22343c')}
-  }
-}
 function lion(cell){
   const S=(a,o)=>({a,bone:'x',color:'#9a9ca6',k:.13,...o})
   return sculpt([S([-.28,.72,0],{s:[.52,.58,.5],r:1}),S([.12,1.12,0],{s:[.46,.62,.46],r:1}),S([.3,.78,.3],{b:[.52,.12,.34],r:.17,r2:.13,m:1,side:0}),S([.62,.08,.34],{s:[.2,.1,.17],r:1,m:1,side:0}),S([-.3,.3,.46],{s:[.42,.3,.2],r:1,m:1,side:0}),S([-.02,.08,.5],{s:[.26,.1,.14],r:1,m:1,side:0}),
@@ -53,12 +32,7 @@ function decal(list,w,h,x,y,z,turn,[u0,v0,u1,v1]){
 
 // Breakable props share one geometry per kind; colour lives in the vertices.
 const PROPS={
-  stall(){
-    const p=new Parts();p.add(box(3.1,.95,1.35),WOOD,{at:[0,.48,.2]}).add(box(3.2,.1,1.5),'#8a5530',{at:[0,.99,.2]});for(const x of [-1,1])for(const z of [-1,1])p.add(cyl(.06,.07,2.4,8),DARK,{at:[x*1.42,1.2,z*.86]})
-    for(let i=0;i<8;i++){const g=new THREE.PlaneGeometry(.4,2.35,1,5),a=g.attributes.position;for(let j=0;j<a.count;j++){const t=a.getY(j)/2.35+.5;a.setZ(j,-.16*Math.sin(t*Math.PI)-(t<.02?.0:0))}g.rotateX(-Math.PI/2+.2);const k=g.clone();k.index&&k.setIndex([...k.index.array].reverse());k.computeVertexNormals();for(const q of [g,k])p.add(q,i%2?'#f3e6cf':'#c3231f',{at:[-1.42+i*.405,2.42,.1]});p.add(new THREE.CircleGeometry(.2,8,Math.PI,Math.PI),i%2?'#f3e6cf':'#c3231f',{at:[-1.42+i*.405,2.17,1.27]})}
-    for(let i=0;i<7;i++)p.add(ball(.13,9),['#f08a24','#d8322a','#f6ead2'][i%3],{at:[-1.2+i*.4,1.15,.35+(i%2)*.3]});for(let i=0;i<3;i++)p.add(cyl(.28,.3,.2,14),'#a9743f',{at:[1,1.13+i*.21,0]});p.add(ball(.24,12),'#ff4a22',{at:[-1.42,1.95,1.05],scale:[1,.85,1],tone:()=>1.7})
-    return p.build()
-  },
+  stall(){return model('vermilion')},
   jars(){const p=new Parts(),pts=[[0,0],[.3,0],[.42,.3],[.44,.62],[.3,.92],[.25,.98],[.3,1.04]].map(q=>new THREE.Vector2(...q));for(const [x,z,s,c] of [[-.4,.25,1.05,'#5b2f24'],[.42,.2,.92,'#6d3a28'],[.02,-.38,1.12,'#4a2a2c']])p.add(new THREE.LatheGeometry(pts,14),c,{at:[x,0,z],scale:s}).add(ball(.29,12),'#c4201d',{at:[x,1.02*s,z],scale:[1,.5,1]}).add(box(.34*s,.34*s,.02),'#d42a20',{at:[x+.4*s,.5*s,z],turn:[0,Math.PI/2,Math.PI/4]});return p.build()},
   crates(){const p=new Parts();for(const [x,y,z,s,t] of [[-.42,0,.05,.98,.08],[.5,0,-.1,.86,-.14],[-.05,.98,0,.86,.3]]){p.add(box(s,s,s),'#93602f',{at:[x,y+s/2,z],turn:[0,t,0]});for(const k of [-1,1])p.add(box(s+.05,.1,s+.05),WOOD,{at:[x,y+s/2+k*s*.42,z],turn:[0,t,0]}).add(box(.1,s,s+.05),WOOD,{at:[x+Math.cos(t)*k*s*.42,y+s/2,z-Math.sin(t)*k*s*.42],turn:[0,t,0]})}for(let i=0;i<5;i++)p.add(cyl(.07,.07,.5,8),i%2?'#d8261f':'#e8a33a',{at:[-.25+i*.13,2.05,-.05+(i%2)*.12]});return p.build()},
   snowman(){const p=new Parts(),s='#e9f1fb';p.add(ball(.64,18),s,{at:[0,.54,0]}).add(ball(.46,16),s,{at:[0,1.24,0]}).add(ball(.33,16),s,{at:[0,1.76,0]}).add(new THREE.ConeGeometry(.06,.34,8),'#f0791f',{at:[.44,1.74,0],turn:[0,0,-Math.PI/2]}).add(new THREE.TorusGeometry(.34,.09,8,18),'#cf231f',{at:[0,1.5,0],turn:[Math.PI/2,0,0]}).add(box(.1,.5,.16),'#cf231f',{at:[.36,1.24,.2]}).add(cyl(.2,.24,.28,12),'#7b1c20',{at:[-.02,2.12,0]}).add(cyl(.34,.34,.05,14),'#7b1c20',{at:[-.02,1.99,0]});for(const k of [-1,1])p.add(ball(.05,8),'#17131a',{at:[.29,1.84,.12*k]}).add(cyl(.025,.035,.75,6),'#4a2c1e',{at:[0,1.42,.66*k],turn:[k*1.05,0,0]});return p.build()}
@@ -83,7 +57,7 @@ export class Arena{
     this.ground();this.breakables();this.lanterns();this.banners()
   }
   // A camera behind the gate looks straight through it.
-  cutaway(on){if(on===this.cut)return;this.cut=on;for(const [g,n] of this.gated)g.setDrawRange(0,on?n:Infinity)}
+  cutaway(on){if(on===this.cut)return;this.cut=on;this.arch.visible=!on;for(const [g,n] of this.gated)g.setDrawRange(0,on?n:Infinity)}
   // ── solids ──
   dais(o,m,g,au){
     m.add(box(o.w,.32,o.d,.06),'#8f9099',{at:[0,.14,0]}).add(box(o.w-.5,.08,o.d-.5,.03),'#a6a3a4',{at:[0,.27,0]});for(const [x,z] of [[1,1],[1,-1],[-1,1],[-1,-1]])m.add(box(.5,.06,.5,.02),'#6f727c',{at:[x*(o.w/2-.45),.31,z*(o.d/2-.45)]})
@@ -95,13 +69,9 @@ export class Arena{
     m.add(box(o.w-.3,.1,o.d-.3),'#1c1416',{at:[0,y+1.54,0]})
   }
   tower(o,m,g,au,light){
-    const {x,z,w,d}=o;m.add(box(w,1.5,d,.08),STONE,{at:[x,.75,z],tone:(p,i)=>.82+.18*Math.sin(p.getX(i)*9)}).add(box(w-.3,.2,d-.3),'#a4a3a6',{at:[x,1.56,z]})
-    for(const a of [-1,1])for(const b of [-1,1])g.add(cyl(.2,.22,3.6,12),RED,{at:[x+a*(w/2-.5),3.4,z+b*(d/2-.5)]}).add(cyl(.17,.17,1.6,10),RED,{at:[x+a*(w/2-1),6.4,z+b*(d/2-1)]})
-    m.add(box(w-1.2,2.6,d-1.2),'#7d2a1f',{at:[x,2.95,z]});for(let i=0;i<4;i++){const t=i*Math.PI/2,r=(w-1.2)/2+.02;light.add(box(.05,1.15,1.7,.01),'#ff9b3d',{at:[x+Math.cos(t)*r,3.05,z+Math.sin(t)*r],turn:[0,-t,0],tone:()=>1.25});for(let j=-2;j<=2;j++)m.add(box(.09,1.2,.07,.01),DARK,{at:[x+Math.cos(t)*(r+.03)-Math.sin(t)*j*.38,3.05,z+Math.sin(t)*(r+.03)+Math.cos(t)*j*.38],turn:[0,-t,0]});m.add(box(.09,.08,1.7,.01),DARK,{at:[x+Math.cos(t)*(r+.03),3.05,z+Math.sin(t)*(r+.03)],turn:[0,-t,0]})}
-    addRoof(m,x,4.85,z,w+1.5,d+1.5,.95,.5);m.add(box(w-1.4,.2,d-1.4),WOOD,{at:[x,5.7,z]});addRoof(m,x,7.15,z,w+.9,d+.9,1.7,.62)
-    if(x<0){g.add(cyl(.72,.72,.95,20),'#b3201b',{at:[x,6.45,z],turn:[0,0,Math.PI/2]});for(const k of [-1,1]){m.add(cyl(.66,.66,.04,20),'#ead9b4',{at:[x+k*.49,6.45,z],turn:[0,0,Math.PI/2]});au.add(new THREE.TorusGeometry(.7,.05,6,22),GOLD,{at:[x+k*.48,6.45,z],turn:[0,Math.PI/2,0]})}}
-    else au.add(new THREE.LatheGeometry([[.05,1.1],[.28,1.05],[.44,.75],[.5,.3],[.64,0],[.58,.02],[.4,.7]].map(q=>new THREE.Vector2(...q)),18),GOLD,{at:[x,5.88,z]})
-    this.lamps.push([x-Math.sign(x)*3.1,4.5,z+2.2,1.15],[x-Math.sign(x)*3.1,4.5,z-1.9,1.15]);for(let i=0;i<3;i++)m.add(box(1.8-i*.35,.3,.5),STONE,{at:[x-Math.sign(x)*(w/2+.02)*0,.15+i*.3,z+d/2-.2],scale:[1,1,.6]})
+    const {x,z,w,d}=o
+    place(this.root,'bell',x,0,z,x<0?.52:-.52,[w/5,.84,d/5])
+    this.lamps.push([x-Math.sign(x)*3.1,4.5,z+2.2,1.15],[x-Math.sign(x)*3.1,4.5,z-1.9,1.15])
   }
   lion(o,m,g,au){
     const base=this.lionGeo??=lion(this.quality==='high'?.092:.12),turn=o.z<0?-Math.PI/2:Math.PI/2;m.add(box(o.w,.62,o.d,.06),'#7c7f8a',{at:[o.x,.31,o.z]}).add(box(o.w-.22,.12,o.d-.22,.04),'#a5a6ad',{at:[o.x,.66,o.z]}).add(base,'#a3a5af',{at:[o.x,.7,o.z],turn:[0,turn,0],scale:.98,tone:(p,i)=>.62+.38*Math.min(1,p.getY(i)*.25+.35)})
@@ -116,27 +86,28 @@ export class Arena{
     for(const k of [-1,1])au.add(new THREE.TorusGeometry(.24,.06,8,16,Math.PI),b,{at:[x+k*.86,1.54,z]});light.add(new THREE.CircleGeometry(.8,18),'#ff5a1c',{at:[x,1.44,z],turn:[-Math.PI/2,0,0],tone:()=>1.5});for(let i=0;i<9;i++){const a=i*2.4,r=.12+.06*i;m.add(cyl(.02,.02,.62,5),'#a2392b',{at:[x+Math.cos(a)*r,1.72,z+Math.sin(a)*r]});light.add(ball(.032,6),'#ff7a30',{at:[x+Math.cos(a)*r,2.04,z+Math.sin(a)*r],tone:()=>2.4})}
   }
   gate(ps,m,g,au,light,signs){
-    const z=ps[0].z;for(const p of ps){const inner=Math.abs(p.x)<5,h=inner?7.2:6;m.add(box(p.w,.9,p.d,.06),STONE,{at:[p.x,.45,z]}).add(box(p.w+.02,.12,p.d+.02,.03),'#a9a8ac',{at:[p.x,.93,z]});g.add(cyl(.4,.44,h-.9,16),RED,{at:[p.x,(h+.9)/2,z]});au.add(new THREE.TorusGeometry(.44,.05,6,20),GOLD,{at:[p.x,1.08,z],turn:[Math.PI/2,0,0]}).add(new THREE.TorusGeometry(.42,.045,6,20),GOLD,{at:[p.x,h-1.2,z],turn:[Math.PI/2,0,0]})}
-    g.add(box(8.6,.55,.55),RED,{at:[0,5.4,z]}).add(box(8.4,.42,.5),'#1f5a63',{at:[0,6.75,z]}).add(box(19.4,.45,.5),RED,{at:[0,4.75,z]});au.add(box(8.6,.09,.62),GOLD,{at:[0,5.7,z]}).add(box(8.6,.09,.62),GOLD,{at:[0,5.12,z]})
-    for(let i=0;i<9;i++)m.add(box(.34,.42,.8),i%2?'#23636b':'#a02a20',{at:[-3.6+i*.9,7.12,z]});for(const s of [-1,1]){g.add(box(6,.4,.46),'#1f5a63',{at:[s*6.5,5.6,z]});for(let i=0;i<5;i++)m.add(box(.3,.36,.74),i%2?'#23636b':'#a02a20',{at:[s*6.5-2+i,5.95,z]});addRoof(m,s*6.6,6.2,z,6.6,2.5,1,.55)}
-    addRoof(m,0,7.45,z,9.6,3.2,1.5,.72);decal(signs,4.2,1.05,0,6.1,z+.34,0,[0,.75,1,1]);for(const [i,x] of [[0,-3.7],[1,3.7]])decal(signs,.62,2.9,x,3,z+.46,0,[i*.1875,0,(i+1)*.1875,.75])
+    const z=ps[0].z
+    this.arch=new THREE.Group()
+    this.root.add(this.arch)
+    for(const [x,s,h] of [[0,7.4,7.2],[-6.45,5.5,6],[6.45,5.5,6]])
+      place(this.arch,'gate',x,0,z,0,[s/6.6,h/4.4,1.6])
+    decal(signs,4.2,1.05,0,5.95,z+.486,0,[0,.75,1,1])
     for(const x of [-2.4,2.4,-6.5,6.5])this.lamps.push([x,Math.abs(x)<4?4.35:3.7,z+.1,1.35])
   }
   // ── backdrop beyond the walls ──
   village(m,g,light){
-    // Nobody gets close to these, so plain boxes are enough.
-    const r=rand(77),edge=26.6,box=(w,h,d)=>new THREE.BoxGeometry(w,h,d)
-    for(const s of [-1,1])for(const [w,d,x,z] of [[.7,54,s*edge,0],[21,.7,s*16.6,-edge+.1]]){m.add(box(w,1.9,d,.05),'#a8988c',{at:[x,.95,z]}).add(box(w+.4,.22,d+.4,.06),TILE,{at:[x,1.98,z]})}
-    m.add(box(54,1.9,.7,.05),'#a8988c',{at:[0,.95,edge]}).add(box(54.4,.22,1.1,.06),TILE,{at:[0,1.98,edge]})
-    for(let i=0;i<19;i++){
-      const a=i/19*TAU+.1,q=34+r()*7,x=Math.cos(a)*q,z=Math.sin(a)*q,w=6+r()*3.5,d=5+r()*2,h=2.8+r()*1.8;if(z<-24&&Math.abs(x)<7)continue
-      const p=new Parts()
-      p.add(box(d,h,w),i%3?PALE:'#a99384',{at:[0,h/2,0]});const top=roof(d+1.5,w+1.6,1.7+r()*.6,.4)
-      p.add(top,TILE,{at:[0,h,0],turn:[0,0,0]});const geo=p.build();geo.rotateY(-a);geo.translate(x,0,z);const col=geo.attributes.color.clone();m.list.push(geo);geo.setAttribute('color',col)
-      for(const k of [-1,0,1]){if(r()<.25)continue;const c=Math.cos(a),s=Math.sin(a),ix=x-c*(d/2+.03)-s*k*w*.3,iz=z-s*(d/2+.03)+c*k*w*.3;light.add(box(.05,.95,.95,.01),'#ffae4a',{at:[ix,h*.52,iz],turn:[0,-a,0],tone:()=>1.05+r()*.3});m.add(box(.09,1,.07,.01),DARK,{at:[ix,h*.52,iz],turn:[0,-a,0]}).add(box(.09,.07,1,.01),DARK,{at:[ix,h*.52,iz],turn:[0,-a,0]})}
+    const r=rand(77),edge=26.6
+    for(const s of [-1,1]){
+      place(this.root,'garden',s*edge,0,0,Math.PI/2,[13.5,2,1.8])
+      place(this.root,'garden',s*16.6,0,-edge,0,[5.25,2,1.8])
     }
-    // Pagoda on the hill.
-    for(let i=0;i<6;i++){const w=7.4-i*.95,y=5+i*3.05;m.add(box(w-1.5,2.4,w-1.5),'#7a2a20',{at:[-26,y+1.1,-58]});addRoof(m,-26,y+2.35,-58,w+.7,w+.7,1,.6);for(const k of [-1,0,1])light.add(box(.75,1,.05,.01),'#ffa53f',{at:[-26+k*(w-1.5)*.29,y+1.15,-58+(w-1.45)/2],tone:()=>1.2})}
+    place(this.root,'garden',0,0,edge,0,[13.5,2,1.8])
+    for(let i=0;i<19;i++){
+      const a=i/19*TAU+.1,q=34+r()*7,x=Math.cos(a)*q,z=Math.sin(a)*q
+      if(z<-24&&Math.abs(x)<7)continue
+      place(this.root,i%2?'home':'inn',x,0,z,Math.atan2(-x,-z),[1.14,1+r()*.5,1.25])
+    }
+    place(this.root,'bell',-26,2,-58,.41,[2.3,2.65,2.3])
     // Plum trees lean over the wall.
     for(const [x,z,k] of [[-22.8,20.5,1],[23.2,21,.9],[-23.4,-23,1.1],[23.6,-23.2,1],[-29,4,1.2],[29,6,1.1]]){
       const branch=(from,dir,len,rad,depth)=>{const to=from.clone().addScaledVector(dir,len),mid=from.clone().lerp(to,.5).add(new THREE.Vector3(r()-.5,r()*.3,r()-.5).multiplyScalar(len*.35));m.add(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(from,mid,to),4,rad,5),'#3a2523');if(depth<=0){for(let i=0;i<5;i++)m.add(new THREE.IcosahedronGeometry(.13+r()*.1,0),i%3?'#f0719c':'#ffc2d4',{at:[to.x+(r()-.5)*1.1,to.y+(r()-.5)*.7,to.z+(r()-.5)*1.1],tone:()=>1.15});return}for(let i=0;i<3;i++){const t=r()*TAU;branch(to,dir.clone().multiplyScalar(.7).add(new THREE.Vector3(Math.cos(t)*.75,.25+r()*.3,Math.sin(t)*.75)).normalize(),len*.68,rad*.6,depth-1)}}

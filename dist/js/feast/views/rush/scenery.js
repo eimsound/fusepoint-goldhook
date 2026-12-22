@@ -1,9 +1,10 @@
 // Lays the static world over the same solids the server collides with.
 import * as THREE from '../../../../vendor/three.js'
+import {place} from '../../../kit/town.js'
 import {PIT} from '../../acts/rush.js'
 import {S,Batch,World,box,soft,tube,orb,ring,tint} from './surface.js'
 import {Signs} from './signs.js'
-import {bowlGeo,cart,frame,gantry,goalBowl,house,lampPost,lanternString,lathed,locomotive,luggagePile,pine,pivot,platform,railing,signal,slope,snowman,ticketMachine} from './props.js'
+import {bowlGeo,cart,frame,gantry,goalBowl,lampPost,lanternString,lathed,locomotive,luggagePile,pine,pivot,platform,railing,signal,slope,snowman,ticketMachine} from './props.js'
 
 const hash=(a,b=0)=>{const v=Math.sin(a*127.1+b*311.7)*43758.5453;return v-Math.floor(v)}
 const smooth=(a,b,v)=>{const k=Math.max(0,Math.min(1,(v-a)/(b-a)));return k*k*(3-2*k)}
@@ -108,7 +109,8 @@ export function buildScenery(root,c,mat,quality){
   const island=(u0,u1,k,w=6.4,x=16.6)=>{
     x*=k;platform(W,x,u0,u1,w,-.35,PIT);const mid=(u0+u1)/2;luggagePile(W,x+k*1.4,-.35,-(mid+5),mid,k*-1.2);luggagePile(W,x-k*.6,-.35,-(mid-7),mid+3,.4);cart(W,x+k*.8,-.35,-mid);vents.push({x:x+k*.8-.55,y:1.9,z:-mid,n:6,w:.5,size:1.3})
     snowman(W,x+k*1.8,-.35,-(mid-3.4),-k*1.2,.85);people(x-k*1.6,-mid,2.4,u1-u0-4,low?6:11,-.35);lampPost(W,x+k*2.2,-.35,-(u0+3),k);lampPost(W,x+k*2.2,-.35,-(u1-3),k)
-    const roof=u1-u0-3;W.put(soft(w-.6,.2,roof,.06),{x,y:4.1,z:-mid,rz:k*.1},S.rooftile);W.put(soft(.12,.3,roof,.03),{x:x-k*(w/2-.4),y:3.72,z:-mid},S.lacquer);for(let u=u0+3;u<u1-1;u+=5)W.put(tube(.1,.13,4.3,8),{x:x+k*.4,y:1.8,z:-u},S.lacquer)
+    const spans=Math.max(1,Math.round((u1-u0)/8)),step=(u1-u0)/spans
+    for(let j=0;j<spans;j++)place(root,'arcade',x,-.35,-u0-(j+.5)*step,k*Math.PI/2,[step/8.6,1.02,w/5.7])
   }
   island(18,42,-1);island(20,43,1);island(54,81,1);island(94,113,-1,6,18);island(163,186,-1);island(166,184,1,6.4,18);island(218,243,1,6,21);island(219,242,-1,6,21);island(326,346,1);island(324,348,-1)
   luggagePile(W,-5.6*m,0,-119,2,.5);luggagePile(W,17.4*m,0,-120.4,5,-.6);luggagePile(W,-5.4*m,0,-154.6,8,.3);luggagePile(W,-5.4,0,2.6,4,.9);luggagePile(W,5.8,0,-8.8,11,-.6)
@@ -120,6 +122,7 @@ export function buildScenery(root,c,mat,quality){
   const trains=parked.splice(0);for(const [x,u] of trains)rails(W,x,x,-u+13,-u-13,PIT)
 
   // Village above the cutting.
+  const house=(_,x,y,z,angle,i)=>place(root,i%2?'home':'inn',x,y,z,angle,1.36)
   for(let i=0;i<46;i++){
     const k=i%2?1:-1,u=-14+i*8.4+hash(i)*5,x=k*(39+hash(i,3)*13+smooth(330,350,u)*24),z=-u;if(u>374)break
     if(i%3===0)house(W,x,groundHeight(x,z),z,k>0?-1.2-hash(i,5)*.5:1.2+hash(i,5)*.5,i)
@@ -132,14 +135,14 @@ export function buildScenery(root,c,mat,quality){
   }
   // Clock tower and hall frontage behind the grid.
   {
-    const f=frame(W,{x:0,y:0,z:18.5});f(box(27,8,5),{y:3},tint(S.plaster,'#a8564a',{snow:.3}));f(lathed(),{y:7.4,sx:15.6,sy:4.6,sz:6.4},S.rooftile);for(let i=-4;i<=4;i++){if(!i)continue;f(soft(1.7,3.2,.2,.05),{x:i*2.9,y:3.4,z:-2.52},S.wood);f(soft(1.4,2.9,.24,.03),{x:i*2.9,y:3.4,z:-2.54},S.lit)}
-    f(box(5,8,5),{y:11},tint(S.plaster,'#a8564a'));f(lathed(),{y:15,sx:3.8,sy:3,sz:6.4},S.rooftile);f(tube(1.7,1.7,.2,32),{y:12,z:-2.55,rx:Math.PI/2},tint(S.lit,'#fff0c4',{g:1.4}));f(soft(.14,1.2,.1,.02),{y:12.5,z:-2.7},S.dark);f(soft(.1,.9,.1,.02),{x:.35,y:11.8,z:-2.7,rz:1.2},S.dark)
+    place(root,'bell',0,0,18.5,Math.PI,[1.4,2,1.25])
+    for(const s of [-1,1])place(root,'inn',s*8.55,0,18.5,Math.PI,[1.58,2.07,1.37])
     platform(W,0,-23,-12,34,0,PIT);W.lamp(0,4,14,'#ffb765',2,16)
   }
   // Bed under the last train and the board above it.
   W.put(box(110,2.4,6.4),{x:0,y:PIT+1.2,z:-370.8},S.brick);rails(W,-54,54,-370.7,-370.7,-1.2)
-  {const f=frame(W,{x:0,y:0,z:-383});for(const k of [-1,1])f(tube(.3,.4,13,12),{x:k*9,y:4.4},S.lacquer);f(soft(19.6,3.7,.6,.12),{y:9.4},S.dark);f(soft(20.2,.3,.9,.08),{y:11.4},S.gold);f(lathed(),{y:11.4,sx:11.6,sy:2.6,sz:2.6},S.rooftile);W.lamp(0,8.4,-372,'#ffb63f',1.6,13)}
-  signs.put('train',12.4,1.55,{x:0,y:10.2,z:-382.66})
+  place(root,'gate',0,-1,-383,0,[2.7,2.92,2.1])
+  signs.put('train',12.4,1.55,{x:0,y:9.64,z:-382.34})
   const earth=ground().bake(W.lamps).mesh(mat,false);root.add(earth)
   W.build(root,mat);signs.build(root)
   return {vents,crowd,trains,world:W}

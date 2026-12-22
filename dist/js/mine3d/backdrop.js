@@ -24,7 +24,7 @@ class Show{
     const s=this.stage=new Stage(c,{quality:quality||'medium',mood:MOOD}),low=s.quality==='low';s.sky.visible=false;detail.k=low?.62:.8
     this.surfaces=new Surfaces(s.renderer,low);s.scene.environment=this.surfaces.env.texture;s.scene.environmentIntensity=.85;Object.assign(s.sun.shadow.camera,{left:-15,right:15,top:11,bottom:-12,near:1,far:60});s.sun.shadow.camera.updateProjectionMatrix()
     this.cave=new Cave(s.scene,this.surfaces,{low,lite:true,lights:low?2:4});this.ores=new Ores(s.scene,this.surfaces);this.ropes=new Ropes(s.scene);this.fx=new Fx(s.scene,this.surfaces,low)
-    const first=random()*10|0;this.crew=CARTS.map((x,i)=>{const skin=(first+i*(1+(random()*8|0)))%10,m=new Miner(this.surfaces,skin);s.scene.add(m.mesh);return {m,x,vx:0,home:x,tip:{x,y:RAIL+REST},line:CAST[skin].hat==='chef'?m.trim:m.color,p:{x,vx:0,angle:0,hauled:4+i*3}}})
+    const first=random()*CAST.length|0;this.crew=CARTS.map((x,i)=>{const skin=(first+i*(1+(random()*8|0)))%CAST.length,m=new Miner(this.surfaces,skin);s.scene.add(m.mesh);return {m,x,vx:0,home:x,tip:{x,y:RAIL+REST},line:CAST[skin].hat==='chef'?m.trim:m.color,p:{x,vx:0,angle:0,hauled:4+i*3}}})
     this.time=.2;this.turn=0;this.beat=-1;this.at=0;this.hand=new THREE.Vector3();this.still=globalThis.matchMedia?.('(prefers-reduced-motion:reduce)').matches
     this.frame=this.frame.bind(this);this.last=0;this.raf=requestAnimationFrame(this.frame)
   }

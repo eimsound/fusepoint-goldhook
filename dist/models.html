@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2a1730">
+<title>年味图鉴 · 开席！</title>
+<link rel="icon" href="data:,">
+<style>
+@view-transition{navigation:auto}
+*{box-sizing:border-box}
+:root{--ink:#371f37;--paper:#fff1d6;--red:#b73139;--gold:#ffc865;--plum:#2c1931}
+body{margin:0;color:var(--paper);font:600 16px/1.4 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;background-color:var(--plum);background-image:linear-gradient(#0000 98%,#ffc8750a 98%),linear-gradient(90deg,#0000 98%,#ffc8750a 98%);background-size:32px 32px}
+header,main,footer{width:min(1160px,92%);margin:auto}
+header,footer,.controls,.label,nav,.tabs{display:flex;align-items:center}
+header,footer,.label{justify-content:space-between}
+header{padding:clamp(16px,4vh,44px) 0 22px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(23px,3vw,32px);letter-spacing:.1em;display:flex;gap:.5em;align-items:center;font-weight:950}
+h1 b{display:block;letter-spacing:0;line-height:1;font-size:.51em;background:var(--red);border:2px solid var(--gold);color:var(--gold);padding:5px;transform:rotate(-7deg);box-shadow:3px 3px #150f23}
+a{text-decoration:none;color:inherit}
+nav{gap:19px;color:#ebc6bb;font-size:14px}
+nav a:hover{color:white;text-decoration:underline}
+nav a:first-child{color:var(--gold)}
+main{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(345px,1fr);gap:20px}
+article,aside{border:3px solid #170f1f;box-shadow:0 6px #170f1f;border-radius:13px;overflow:hidden}
+article{display:flex;flex-direction:column;background:#47283f}
+#stage{position:relative;flex:1;min-height:0;background:radial-gradient(ellipse 80% 80% at 50% 58%,#e7e5ff 0,#b8b6e0 80%,#aca8d7)}
+#stage:before{content:"";position:absolute;inset:0;background:radial-gradient(#62548939 .9px,transparent 1px) center / 16px 16px;mask-image:linear-gradient(140deg,black,transparent 42%,transparent 68%,black)}
+canvas{width:100%;height:100%;position:absolute;inset:0;cursor:grab;touch-action:none;image-rendering:pixelated}
+canvas:active{cursor:grabbing}
+.label{background:var(--paper);color:var(--ink);padding:13px 22px;border-bottom:2px solid var(--ink)}
+h2{font-weight:900;font-size:22px}
+.label span,#counter,small{font:700 13px/1.4 ui-monospace,monospace;letter-spacing:.04em}
+.label span{color:#66425b}
+#counter{position:absolute;top:18px;left:20px;color:#54486d;font-size:14px}
+#hint{position:absolute;bottom:13px;width:100%;text-align:center;color:#5e527b;font-size:12px;pointer-events:none}
+.controls{justify-content:center;gap:8px;padding:13px}
+button{font:inherit;color:inherit;cursor:pointer;border:0;transition:background .12s}
+button:focus-visible,a:focus-visible{outline:3px solid #42bfed;outline-offset:1px}
+.controls button{background:#654058;padding:7px clamp(12px,1.5vw,22px);border-radius:6px;box-shadow:0 3px #24132a;font-size:14px;white-space:nowrap}
+.controls button:hover,.tabs button:hover{background:#8c4c59}
+.controls button[aria-pressed=true]{background:var(--gold);color:var(--ink)}
+aside{background:var(--paper);min-height:540px;height:clamp(565px,74vh,755px);display:flex;flex-direction:column}
+.tabs{background:#672d42;border-bottom:2px solid var(--ink)}
+.tabs button{flex:1;padding:17px 0;background:none;color:#ffdbb2;font-size:15px}
+.tabs button[aria-pressed=true]{box-shadow:inset 0 -4px var(--gold);color:#fff7d9;background:var(--red)}
+#items{padding:15px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(52px,1fr);gap:10px;overflow:auto;flex:1;scrollbar-color:#bc7d75 #fceacb;scrollbar-width:thin}
+#items button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 2px;border:2px solid #e5c3a4;background:#fff9ea;border-radius:8px;color:var(--ink);box-shadow:0 3px #d8ac85;font-size:14px;font-weight:800}
+#items img{width:clamp(64px,10vh,94px);aspect-ratio:1;image-rendering:pixelated;max-width:100%}
+#items button:hover{border-color:var(--red)}
+#items button[aria-pressed=true]{color:#701828;background:#ffe1a7;border-color:var(--red);box-shadow:0 3px var(--red)}
+#items small{font-size:11px;font-weight:500;color:#9f756b}
+footer{padding:24px 0;color:#b898a4;font-size:13px;font-weight:500}
+footer a{font-weight:700;color:var(--gold)}
+#fail{position:absolute;inset:0;padding:12%;background:var(--paper);color:var(--ink)}
+@media(max-width:799px){
+  header{padding:12px 0;flex-wrap:wrap;gap:9px}
+  nav{font-size:12px;gap:12px}
+  main{display:flex;flex-direction:column;gap:14px}
+  article{height:clamp(350px,57svh,560px)}
+  aside{height:auto;min-height:0}
+  #items{padding:10px;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+  #items img{width:58px}
+  #items button{font-size:12px}
+  .tabs button,.controls button{font-size:13px;padding:9px 3px}
+  .controls{gap:6px;padding:10px 4px 12px}
+  .label{padding:8px 13px}
+  #counter{font-size:12px;left:10px;top:10px}
+  h2{font-size:18px}
+  #hint{bottom:5px;font-size:11px}
+  footer{padding:18px 0;font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){@view-transition{navigation:none}button{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1><b>开<br>席</b>年味图鉴</h1>
+  <nav aria-label="进入游戏"><a href="feast.html">开席！</a><a href="party.html">年味派对</a><a href="fuse.html">燃点行动</a><a href="mine.html">金钩夺宝</a></nav>
+</header>
+<main>
+  <article>
+    <div class="label"><h2 id="name" aria-live="polite"></h2><span id="tri"></span></div>
+    <div id="stage">
+      <span id="counter"></span>
+      <canvas aria-label="模型预览，拖动旋转，滚轮缩放"></canvas>
+      <div id="hint">拖动旋转　·　滚轮缩放　·　双击复位</div>
+      <div id="fail" hidden>浏览器没有启用 WebGL 2。请开启硬件加速后重新打开图鉴。</div>
+    </div>
+    <div class="controls">
+      <button data-angle="0">正面</button><button data-angle="90">侧面</button><button data-angle="180">背面</button>
+      <button id="wire" aria-pressed="false">线框</button><button id="spin" aria-pressed="false">自转</button>
+    </div>
+  </article>
+  <aside><div class="tabs" aria-label="分类"></div><div id="items" aria-label="模型"></div></aside>
+</main>
+<footer><span>BLENDER　/　低模 × 像素</span><a href="feast.html">进入《开席！》　→</a></footer>
+<script type="module" src="js/cabinet.js"></script>
+</body>
+</html>

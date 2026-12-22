@@ -10,6 +10,7 @@
 import * as THREE from '../../vendor/three.js'
 import {surface,glow,KIT} from './materials.js'
 import {Build,coarse,ball,box,capsule,cone,cyl,dome,flip,lathe,lumpy,plane,ring,sheet,slab,tube,warp} from './build.js'
+import {model as prefabricated,facade} from './town.js'
 import {halo,pool,shade} from './decals.js'
 export {halo,pool,shade}
 
@@ -355,6 +356,9 @@ export function compose(list,cover={}){
 // For one-off merged scenery: build(b=>b.add(box(1,1,1),'wood',{at:[0,1,0]})).
 export function build(fn,cover={},options){const b=new Build();fn(b);const g=b.geometry(options);g.userData.shared=false;return mesh(g,surface(cover))}
 
-export function goods(kind){const o=prop(MAKE[kind]?kind:ALIAS[kind]||'gift');o.userData.goods=kind;return o}
-export function lantern(scale=1){const o=prop('lantern');o.add(halo('#ff5a1e',1.4,.5));o.scale.setScalar(scale);return o}
+const inventory=new Set(['fish','gold','orange','bun','cabbage','sausage','duck','gift','wine','pig','envelope'])
+let lacquer
+function authored(key){return mesh(prefabricated(key),lacquer??=facade(),true)}
+export function goods(kind){const o=inventory.has(kind)?authored(kind):prop(MAKE[kind]?kind:ALIAS[kind]||'gift');o.userData.goods=kind;return o}
+export function lantern(scale=1){const o=authored('lantern');o.add(halo('#ff5a1e',1.4,.5));o.scale.setScalar(scale);return o}
 export function rocket(){const o=prop('rocket'),h=halo('#ffb050',.7,1.1);h.position.x=-.3;o.add(h);return o}

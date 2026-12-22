@@ -2,7 +2,7 @@
 // Colours are premultiplied, so one blend mode covers both paint and glow.
 import * as THREE from '../../vendor/three.js'
 import {NOISE} from '../kit/materials.js'
-import {clock,TONE} from './sculpt.js'
+import {clock,TONE,surface} from './sculpt.js'
 
 const TOOLS=`${NOISE}
 #define TAU 6.28318
@@ -16,7 +16,7 @@ vec4 glow(vec3 c,float a){return vec4(c*a,0.);}
 vec4 paint(vec3 c,float a){return vec4(c*a,a);}
 void put(inout vec4 o,vec4 v){o=o*(1.-v.a)+v;}
 `
-const flat=(w,d=w)=>new THREE.PlaneGeometry(w,d).rotateX(-Math.PI/2)
+const flat=(w,d=w)=>surface('board',w,1,d)
 const settings={transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,blendEquation:THREE.AddEquation,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}
 const tail='gl_FragColor=o;'+TONE
 // body reads p (metres from the centre), R (radius), T (time), k (progress), C, D, V and writes o.
@@ -80,7 +80,7 @@ export class Marks{
 export class Beam{
   constructor(parent,color='#ffd98a',h=7){
     this.u={T:clock,C:{value:new THREE.Color(color)},k:{value:1}}
-    this.mesh=new THREE.Mesh(new THREE.CylinderGeometry(1,1,h,40,1,true).translate(0,h/2,0),new THREE.ShaderMaterial({...settings,side:THREE.DoubleSide,polygonOffset:false,uniforms:this.u,
+    this.mesh=new THREE.Mesh(surface('ray',1,h,1),new THREE.ShaderMaterial({...settings,side:THREE.DoubleSide,polygonOffset:false,uniforms:this.u,
       vertexShader:'varying vec2 q;void main(){q=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader:`varying vec2 q;uniform float T,k;uniform vec3 C;${TOOLS}void main(){float a=pow(1.-q.y,2.6)*(.16+.3*pow(vnoise(vec3(q.x*26.,q.y*2.-T*.7,1.)),2.));vec4 o=glow(C,a*k);${tail}}`}))
     this.mesh.renderOrder=6;this.mesh.frustumCulled=false;parent.add(this.mesh)

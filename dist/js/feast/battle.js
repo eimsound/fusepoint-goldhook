@@ -6,7 +6,7 @@ import {CARDS,FAMILIES,families} from './cards.js'
 import {FeastView} from './view.js'
 import {PlayHud} from './hud/play.js'
 import {Banquet} from './hud/banquet.js'
-import {Booth} from '../shell/booth.js'
+
 import {dish,mark} from './hud/dishes.js'
 import {art,POSTER} from './hud/posters.js'
 import {icon} from '../icons.js'
@@ -128,15 +128,15 @@ export class FeastBattle extends BaseBattle{
   stagehand(){
     if(this.view)return
     const q=new URLSearchParams(location.search).get('q')||({low:'low',high:'high'})[this.prefs.quality]
-    this.view=new FeastView(this.glCanvas,q||undefined);this.view.sound=this.sound;this.booth=new Booth(this.view.stage)
+    this.view=new FeastView(this.glCanvas,q||undefined);this.view.sound=this.sound
   }
   draw(s,dt){
     this.glCanvas.hidden=false
     // The cards cover the canvas, a quiet moment to set up the stage and take portraits.
-    if(s.phase==='draft'){if(s.t>.8){this.stagehand();this.booth.shoot()}return}
+    if(s.phase==='draft'){if(s.t>.8)this.stagehand();return}
     this.stagehand()
     this.yaw=this.view.act?.yaw??this.yaw // an act seen from a fixed side keeps the pad aligned with the screen
-    if(s.phase==='intro')this.booth.shoot()
+
     this.view.sound=this.sound
     this.view.render(s,this.me,dt,{yaw:this.yaw,pitch:this.camPitch})
     const turn=this.view.act?.takeYaw?.();if(turn!=null)this.yaw=turn

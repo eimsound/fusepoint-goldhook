@@ -133,7 +133,7 @@ export class MineScene{
       else if(o.k!=='rock'&&Math.random()<dt*.22)fx.glint(wx(o.x)+(Math.random()-.5)*o.r*S,wy(o.y)+Math.random()*o.r*S*.6,o.k==='ruby'?'#ff9aae':o.k==='crown'?'#dff0ff':'#fff0b8')}
     for(const p of players){
       const m=this.miners.get(p.id),own=p===me,main=p.hooks.find(h=>h.ratio===1)||p.hooks[0],giant=p.augments?.includes(PERK),load=main?.cargo&&(p.hooks.find(h=>h.cargo)||main)
-      seat(m.mesh.position,p.x,RAIL,m.lane,cam);m.mesh.scale.setScalar((giant?1.12:1)*(own?1.06:1));m.line??=m.cast.hat==='chef'?m.trim:m.color
+      seat(m.mesh.position,p.x,RAIL,m.lane,cam);m.mesh.scale.setScalar((giant?1.12:1)*(own?1.06:1));m.line??=m.color
       const hp=main&&hookPoint(p,main),len=main?hypot(hp.x-p.x,hp.y-RAIL):REST
       m.update(p,{hook:hp,mode:main?.mode,cargo:!!load,weight:load?WEIGHT[load.cargo.k]:0,length:len},dt,t,m.lane,fx)
       const top=m.b.sheave.getWorldPosition(new THREE.Vector3());top.z=.95

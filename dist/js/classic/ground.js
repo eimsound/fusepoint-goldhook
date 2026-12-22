@@ -2,7 +2,7 @@
 // sampled as two textures. That allows rich detail at the cost of a plain floor.
 import * as THREE from '../../vendor/three.js'
 import {NOISE} from '../kit/materials.js'
-import {clock} from './sculpt.js'
+import {clock,surface} from './sculpt.js'
 
 const LIB=`${NOISE}
 struct S{vec3 c;float r,h,m,l;};
@@ -22,9 +22,9 @@ void snow(inout S s,vec2 p,float k){float n=f2(p*.8)*.75+f2(p*3.1)*.25,a=smooths
   float d=smoothstep(.45,.9,n+k-.5);s.c=mix(s.c,vec3(.80,.87,.97)*(.88+.2*n2(p*5.)),a);s.r=mix(s.r,.88,a);s.m*=1.-a;s.h=mix(s.h,.03+d*.12+f2(p*2.2)*.09+n2(p*14.)*.006,a);}
 void puddle(inout S s,vec2 p,float k){float a=smoothstep(.55,.63,f2(p*.42+9.)+k-.5);s.c*=mix(1.,.34,a);s.r=mix(s.r,.05,a);s.h=mix(s.h,-.004,a);}
 // Torn firecracker paper. k is density from 0 to 1.
-void litter(inout S s,vec2 p,float k,vec3 c){for(int i=0;i<3;i++){float z=.17+.06*float(i);vec2 q=p/z+float(i)*7.3,id=floor(q);float r=h2(id+float(i)*13.);
-  if(r<k){vec2 f=(fract(q)-.5-(vec2(h2(id+3.),h2(id+9.))-.5)*.5)*rot(r*40.);float d=max(abs(f.x)-.24,abs(f.y)-.1-.08*h2(id+4.));float a=smoothstep(.03,0.,d);
-  s.c=mix(s.c,c*(.55+.7*h2(id+6.)),a);s.r=mix(s.r,.75,a);s.h+=a*.006;s.m*=1.-a;}}}
+void litter(inout S s,vec2 p,float k,vec3 c){for(int i=0;i<3;i++){float z=.245+.08*float(i);vec2 q=p/z+float(i)*7.3,id=floor(q);float r=h2(id+float(i)*13.);
+  if(r<k*(.44+.48*smoothstep(-3.,.05,field(p)))){vec2 f=(fract(q)-.5-(vec2(h2(id+3.),h2(id+9.))-.5)*.5)*rot(r*40.);float d=max(abs(f.x)-.24,abs(f.y)-.1-.08*h2(id+4.));float a=smoothstep(.03,0.,d);
+  s.c=mix(s.c,c*(.55+.7*h2(id+6.)),a*.78);s.r=mix(s.r,.75,a);s.h+=a*.004;s.m*=1.-a;}}}
 void ink(inout S s,vec3 c,float a){s.c=mix(s.c,c,a);}
 void inlay(inout S s,vec3 c,float a){s.c=mix(s.c,c,a);s.r=mix(s.r,.34,a);s.m=mix(s.m,.85,a);s.h+=a*.006;}
 `
@@ -47,16 +47,16 @@ export class Ground{
     const near=[...lights].sort((a,b)=>Math.hypot(a[0],a[1])-Math.hypot(b[0],b[1])).slice(0,24),pack=near.map(l=>new THREE.Vector4(...l));while(pack.length<24)pack.push(new THREE.Vector4(0,0,1,0))
     const mat=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:VERT,fragmentShader:FRAG(glsl),depthTest:false,depthWrite:false,
       uniforms:{uSize:{value:new THREE.Vector2()},uLights:{value:pack},uCount:{value:near.length},uSeed:{value:seed},uTexel:{value:.02},uOff:{value:0}}})
-    const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),mat);quad.frustumCulled=false;scene.add(quad)
-    // Fog is worked out per corner, so large panes need plenty of corners.
-    for(const [w,d,px,y,z] of [[34,22,2048,0,0],[120,100,1280,-drop,-14]]){
+    const quad=new THREE.Mesh(surface('slate',2,2),mat);quad.frustumCulled=false;scene.add(quad)
+    // Bake at texel scale. The two flat surfaces have separate UVs and elevations.
+    for(const [w,d,px,y,z] of [[34,22,768,0,0],[120,100,576,-drop,-14]]){
       const W=Math.round(px*k),H=Math.round(W*d/w)
-      const rt=new THREE.WebGLRenderTarget(W,H,{count:2,depthBuffer:false,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter})
-      for(const t of rt.textures){t.anisotropy=Math.min(8,stage.renderer.capabilities.getMaxAnisotropy());t.generateMipmaps=true}
+      const rt=new THREE.WebGLRenderTarget(W,H,{count:2,depthBuffer:false,generateMipmaps:false,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter})
+      for(const t of rt.textures){t.anisotropy=1;t.generateMipmaps=false}
       mat.uniforms.uSize.value.set(w,d);mat.uniforms.uTexel.value=w/W;mat.uniforms.uOff.value=z
       const keep=stage.renderer.getRenderTarget(),tone=stage.renderer.toneMapping
       stage.renderer.toneMapping=THREE.NoToneMapping;stage.renderer.setRenderTarget(rt);stage.renderer.render(scene,cam);stage.renderer.setRenderTarget(keep);stage.renderer.toneMapping=tone
-      const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d,Math.ceil(w/3),Math.ceil(d/3)),this.material(rt.textures));m.rotation.x=-Math.PI/2;m.position.set(0,y,z);m.receiveShadow=true;m.renderOrder=-2
+      const m=new THREE.Mesh(surface('pitch',w,d),this.material(rt.textures));m.rotation.x=-Math.PI/2;m.position.set(0,y,z);m.receiveShadow=true;m.renderOrder=-2
       this.group.add(m);this.parts.push({rt,m})
     }
     quad.geometry.dispose();mat.dispose()

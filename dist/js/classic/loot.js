@@ -1,7 +1,6 @@
 // 年货夺金: a snowy courtyard, envelopes worn as a tower, a roaming treasure bowl.
 import {Arena,mood,mx,mz,near,mix,clamp} from './arena.js'
-import {Sculpt,place,commit,clock,box,soft,ball,rod,ring,lathe} from './sculpt.js'
-import {house,wall,tree,pine,lanternLine,lantern,gift,ingot,envelope,snowman,stoneLion,crackers,curb,outline,stall} from './pieces.js'
+import {batch,prop,clock,place,commit} from './sculpt.js'
 import {Signs} from './arena.js'
 const TOWER=14
 export default class Loot extends Arena{
@@ -18,36 +17,11 @@ export default class Loot extends Arena{
     float worn=smoothstep(1.6,-3.6,d);snow(s,p,mix(.86,.16,worn)+.1*sin(p.x*.7)*sin(p.y*.9));puddle(s,p,.36*worn);
     litter(s,p,.09*worn+.03,vec3(.62,.05,.03));
     if(d>1.2)snow(s,p+4.,.92);}`
-  scenery(b){
-    curb(b,'stone',[[.15,0],[.15,.26],[.3,.32],[.55,.32],[.7,.26],[.7,0]],.12,.8,{snow:.75})
-    b.at(0,0,-15.2,{},()=>house(b,12.5,5,3.5,{lit:1}))
-    b.add(soft(3.2,1,.16,.05),'red',0,3.35,-12.1,{c:'#7d1416',rx:.12}).add(soft(3.4,1.16,.1,.05),'gold',0,3.35,-12.2,{rx:.12})
-    for(const k of [-1,1]){
-      b.at(k*12.2,0,-15.4,{},()=>house(b,6.6,4,2.7,{lit:.9,door:false}))
-      b.at(k*21.2,0,-3.6,{ry:-k*Math.PI/2},()=>house(b,11,4.4,2.8,{lit:.9}))
-      b.at(k*18.2,0,8.6,{ry:-k*Math.PI/2},()=>wall(b,8,1.5))
-      b.at(k*4.7,0,-11.1,{ry:-k*.25},()=>stoneLion(b,1.1))
-      lantern(b,k*2.7,2.85,-12.4,1.15,{light:3.2});lantern(b,k*5.4,2.85,-12.4,.9,{light:2.6})
-      crackers(b,k*3.95,3.2,-12.35,11,{s:1.15})
-      lanternLine(b,[k*17,4.6,-10.4],[k*5.8,5,-12],5,{sag:1.1,s:.6,light:2,colors:['#ff3a22','#ffb02e']})
-      lanternLine(b,[k*18.4,3.6,7.5],[k*18.4,4.2,-9],7,{sag:1,s:.6,light:2.4})
-      b.at(k*16.8,0,-10,{},()=>tree(b,k>0?11:7,5.2,{lanterns:3}))
-      b.at(k*16.7,0,5.6,{ry:-k*.7},()=>snowman(b,.95,k>0?'#d42a24':'#2f6fb0'))
-      b.at(k*17.3,0,1.6,{ry:-k*Math.PI/2},()=>stall(b,k>0?'#c8322a':'#2f7a5c'))
-      for(let i=0;i<5;i++)gift(b,k*(8.2+i*.8),0,-10.6-(i%2)*.7,.95+(i%3)*.2,['#d42a24','#2f7a5c','#e0a02c','#8a3a86','#d42a24'][i],i)
-      gift(b,k*8.7,.5,-10.8,.8,'#e0a02c',.5);for(let i=0;i<3;i++)gift(b,k*17,0,3.7+i*.75,.8,['#e0a02c','#d42a24','#2f6fb0'][i],i*.6)
-      ingot(b,k*7,0,-10.4,1.3,{ry:k*.4});ingot(b,k*7.5,.36,-10.5,1,{ry:-.6})
-      for(let i=0;i<3;i++)b.at(k*(7+i*9),0,-22-i*2,{},()=>house(b,8,5,3,{lit:.7,ribs:.7,door:false}))
-      for(let i=0;i<3;i++)b.at(k*(20+i*3),0,-13-i*3,{},()=>pine(b,5+i))
-      for(const x of [6,12])b.at(k*x,0,10.7,{},()=>{b.add(soft(.36,.42,.36,.05),'stone',0,.2,0,{snow:.8});lantern(b,0,.72,0,.55,{light:2.6})})
-    }
-  }
   build(s){
     const signs=new Signs(['福','财','春','存','招财进宝']);signs.put('招财进宝',0,3.36,-11.99,2.9,{rx:.12})
     for(const k of [-1,1])signs.put('福',k*.33,2.12,-12.56,.34,{rz:Math.PI})
     this.root.add(signs.mesh(1.5))
-    const e=new Sculpt();envelope(e,0,0,0,1);this.envelopes=e.instanced(this.paint,220);this.live.add(this.envelopes)
-    const g=new Sculpt();ingot(g,0,0,0,1.25);this.ingots=g.instanced(this.paint,60);this.live.add(this.ingots)
+    this.envelopes=batch('lucky',220);this.ingots=batch('ingot',60);this.live.add(this.envelopes,this.ingots)
     this.disc=this.decal(9,`
       float r=d/R,a=ang(p*rot(T*.12));put(o,paint(vec3(.42,.19,.03),edge(d-R)*.82));
       o+=glow(vec3(1.,.62,.14)*(.35+.5*k),smoothstep(1.,.2,r)*edge(d-R)*(.6+.4*sin(a*TAU*12.)));
@@ -56,12 +30,7 @@ export default class Loot extends Arena{
       vec2 q=p*rot(T*.12);o+=glow(vec3(1.,.72,.26)*1.3,band(max(abs(q.x),abs(q.y))-R*.2,.035));
       o+=glow(vec3(1.,.66,.2)*(1.-fract(T*.7)),band(d-R*(1.+fract(T*.7)*.32),.035)*.8);`)
     this.ray=this.beam('#ffb84a',6)
-    const bowl=new Sculpt();bowl.add(lathe([[.001,.1],[.42,.1],[.5,0],[.56,.08],[.95,.55],[1.06,1],[1.16,1.08],[1.08,1.12],[.96,1.02],[.001,.86]],26),'gold')
-    for(let i=0;i<8;i++){const a=i*.785;bowl.add(ball(.09,8),'paper',Math.cos(a)*1.0,.72,Math.sin(a)*1.0,{c:'#d8261c',glow:.5})}
-    for(const k of [-1,1])bowl.add(ring(.22,.06,14,6),'gold',k*1.18,.82,0)
-    for(let i=0;i<9;i++)ingot(bowl,Math.cos(i*2.4)*.5*(i?1:0),.94+(i%3)*.14,Math.sin(i*2.4)*.5*(i?1:0),.95,{ry:i})
-    this.bowl=bowl.mesh(this.paint);this.live.add(this.bowl);this.z={x:0,z:0};this.fill=0
-    this.crowd([...[-13.6,-12.4,-10.8].map(x=>[x,-10.9]),...[10.9,12.1,13.4].map(x=>[x,-10.9]),...[-4,-2,0,2,4].flatMap(z=>[[-19.4,z-.5,1.4],[19.4,z-.5,-1.4]]),[-2.1,-11.6],[2.1,-11.6]])
+    this.bowl=prop('treasure');this.live.add(this.bowl);this.z={x:0,z:0};this.fill=0
   }
   stack(p){return p.bag>0?[1]:[]}
   sway(p){return clamp((p.bag-4)/TOWER,0,.9)}

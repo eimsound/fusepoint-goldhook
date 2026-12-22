@@ -19,8 +19,10 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const button=(act,t,style='',i='')=>`<button data-act="${act}" class="${style}">${i?icon(i):''}${t}</button>`
 const circ=(act,i,label)=>`<button data-act="${act}" class="round" title="${label}" aria-label="${label}">${icon(i)}</button>`
 const badge=k=>`<span class="badge ${k}">${icon(k)}</span>`
+import {portraits} from './shell/booth.js'
+portraits(document.documentElement)
 const SKINS=info.skins
-const portrait=index=>{const s=SKINS[index]||SKINS[0];return `<span aria-hidden="true" class="portrait ${s.coat?'kin':''}" ${s.coat?`style="--coat:${s.coat};--trim:${s.trim};--face:var(--face${+index||0},none)"`:''}>${s.coat?s.name[0]:s.code}</span>`}
+const portrait=index=>{const s=SKINS[index]||SKINS[0];return `<span aria-hidden="true" class="portrait ${s.coat?'kin':''}" ${s.coat?`style="--coat:${s.coat};--trim:${s.trim};--face:var(--face${+index||0},none)"`:''}>${s.coat?'':s.code}</span>`}
 const pick=arr=>arr[Math.random()*arr.length|0]
 const shuffled=arr=>{let a=[...arr];for(let i=a.length-1;i;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 const read=(k,def,scope=game)=>{try{return JSON.parse(localStorage.getItem(scope+':'+k))??def}catch{return def}}
@@ -29,7 +31,8 @@ const modes=info.modes,diff={easy:'手下留情',normal:'正常发挥',hard:'六
 const funnyName=()=>pick(['干饭','抢座','蹭饭','守岁','抢红包','包饺子','剥蒜','嗑瓜子','掌勺','劝酒','打麻将','放炮仗'])+pick(['冠军','大王','积极分子','小能手','钉子户','第一名','气氛组','传人'])
 // Name, face and preferences follow the player through all four games.
 const firstVisit=!read('profile',null,'club')&&!read('profile',null)
-const user=read('profile',null,'club')||read('profile',{name:funnyName(),skin:Math.random()*10|0})
+const user=read('profile',null,'club')||read('profile',{name:funnyName(),skin:Math.random()*SKINS.length|0})
+if(!SKINS[user.skin])user.skin=0
 const prefs={music:true,sfx:true,touch:false,buzz:true,look:1,invert:false,quality:'auto',...read('prefs',{}),...read('prefs',{},'club')}
 const saveUser=()=>write('profile',user,'club')
 if(firstVisit)saveUser()
@@ -55,7 +58,7 @@ let seat=null,invited=''
 let battle=null,backdrop=null,set=null,mounted=false,controls=()=>'',waiting=null
 const host=()=>!!room&&me===room.host
 const solo=()=>!room
-const botNames=info.festive?SKINS.map(s=>s.name):['沉舟','西岚','白昼','灰岩','猎风','月蚀','青铜','断崖','砾火','雾港']
+const botNames=info.festive?SKINS.map(s=>s.name):['沉舟','西岚','白昼','灰岩','猎风','月蚀','青铜','断崖','砾火','雾港','行云','山岚']
 const services={sound,esc,portrait,send:input=>net?.send({type:'input',input}),touch:()=>prefs.touch,prefs,buzz:p=>{if(prefs.buzz)buzz(p)},
   results:finish,onToast:toast,onCrash:crashed,onPhase:s=>{
     if(dialog==='pause'&&room)hide()
@@ -161,7 +164,7 @@ function profile(door=false){
   skin=user.skin
   const taken=new Map((room?.players||[]).filter(p=>p.id!==me&&!p.bot).map(p=>[p.skin,p.name]))
   modal(door?'door':'profile',door?'欢迎，先挑个人':info.festive?'你是哪位亲戚':'个人资料',`${door?`<p class="doorCode">${icon('join',18)}正要进 <b>${esc(joinCode)}</b> 号房间</p>`:''}
-    <div class="skinGrid">${SKINS.map((s,i)=>`<button class="skin ${i===skin?'chosen':''} ${taken.has(i)?'taken':''}" data-act="skin:${i}" aria-label="${s.name}">${portrait(i)}${info.festive?`<small>${taken.has(i)?esc(taken.get(i)):s.name}</small>`:''}</button>`).join('')}</div>
+    <div class="skinGrid">${SKINS.map((s,i)=>`<button class="skin ${i===skin?'chosen':''} ${taken.has(i)?'taken':''}" data-act="skin:${i}" aria-label="${s.name}">${portrait(i)}${s.coat?`<small>${taken.has(i)?esc(taken.get(i)):s.name}</small>`:''}</button>`).join('')}</div>
     <div class="nameRow"><input id="nickname" maxlength="10" autocomplete="off" enterkeyhint="done" value="${esc(user.name)}" aria-label="游戏昵称" placeholder="大家怎么叫你">${button('dice','','smallbtn','random')}</div>
     ${button(door?'enter':'saveProfile',door?'进门坐下':'就是我了','btn',door?'join':'check')}`)
 }

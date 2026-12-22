@@ -1,6 +1,7 @@
 // Renderer, lighting moods, sky, weather, batching, post-processing and
 // automatic quality steps.
 import * as THREE from '../../vendor/three.js'
+import {pixelRatio} from './pixel.js'
 import {KIT,NOISE,setKitQuality} from './materials.js'
 import {SHADE} from './decals.js'
 import {Snowfall,Fireworks} from './weather.js'
@@ -105,7 +106,7 @@ export class Stage{
   constructor(canvas,{quality,mood='night'}={}){
     const mobile=(globalThis.navigator?.maxTouchPoints||0)>0
     this.canvas=canvas;this.quality=quality||(mobile?'medium':'high');this.auto=!quality
-    this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
+    this.renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'})
     this.renderer.toneMapping=THREE.CustomToneMapping
     this.scene=new THREE.Scene()
     this.camera=new THREE.PerspectiveCamera(58,1,.1,400)
@@ -161,9 +162,9 @@ export class Stage{
     this.scene.traverse(o=>{if(o.material)for(const m of [].concat(o.material))m.needsUpdate=true})
     this.composer?.dispose();this.bloom?.dispose();this.composer=null
     if(t.post){
-      const c=this.composer=new THREE.EffectComposer(r,new THREE.WebGLRenderTarget(2,2,{type:THREE.HalfFloatType,samples:4}))
+      const c=this.composer=new THREE.EffectComposer(r,new THREE.WebGLRenderTarget(2,2,{type:THREE.HalfFloatType,samples:0}))
       c.addPass(new THREE.RenderPass(this.scene,this.camera))
-      this.bloom=new THREE.UnrealBloomPass(new THREE.Vector2(256,256),.36,.6,1.18);c.addPass(this.bloom)
+      this.bloom=new THREE.UnrealBloomPass(new THREE.Vector2(256,256),.17,.45,1.52);c.addPass(this.bloom)
       c.addPass(new THREE.OutputPass())
     }
     if(this.air)this.weather(this.air)
@@ -173,7 +174,7 @@ export class Stage{
     const w=Math.max(2,this.canvas.clientWidth||innerWidth),h=Math.max(2,this.canvas.clientHeight||innerHeight)
     if(w===this.w&&h===this.h&&!this.stale)return
     this.w=w;this.h=h;this.stale=false
-    const dpr=Math.max(.6,Math.min(this.tier.dpr,globalThis.devicePixelRatio||1,2200/Math.max(w,h))*this.scale)
+    const dpr=pixelRatio(this.canvas,w,h,this.quality,this.scale)
     this.renderer.setPixelRatio(dpr);this.renderer.setSize(w,h,false)
     this.composer?.setPixelRatio(dpr);this.composer?.setSize(w,h)
     this.camera.aspect=w/h;this.camera.updateProjectionMatrix()

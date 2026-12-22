@@ -68,11 +68,17 @@ label:focus-within .next{border-color:var(--red);animation:blink 1s steps(2) inf
  .digits{gap:4px}.digits i{width:min(9.400vw,46px);height:clamp(42px,11.500vw,56px)}
 }
 @media(max-height:480px) and (orientation:landscape){form{padding:6px 8px 6px 12px;margin-bottom:12px}.digits i{height:38px;width:30px;font-size:22px}form b{font-size:13px}.hero .words{translate:0 -15cqh}h1{font-size:min(17cqw,31cqh)}.tag{margin-bottom:.4em;font-size:11px}.play{margin-top:9px;font-size:15px}.hero p:not(.tag){font-size:12px}}
+.cabinet{grid-area:1/1;align-self:start;justify-self:end;z-index:1;display:flex;align-items:center;gap:7px;padding:8px 16px 8px 11px;margin:clamp(14px,2vw,28px);font-weight:850;color:#ffe6ad;border:2px solid #ffc366;background:#461935e6;box-shadow:0 4px #310e27;border-radius:12px}
+.cabinet:hover,.cabinet:focus-visible{background:#a32b32}
+.cabinet img{width:36px;height:36px;image-rendering:pixelated}
+@media(max-aspect-ratio:1/1){.cabinet{padding:5px 9px;gap:5px;font-size:13px}.cabinet img{width:26px;height:26px}}
+@media(max-width:360px),(max-height:450px){.cabinet img{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}@view-transition{navigation:none}}
 </style>
 </head>
 <body>
 <a class="card hero" href="feast.html"><div class="art" data-scene="feast"><div class="view"></div></div><div class="words"><p class="tag">全村就一张主桌</p><h1 aria-label="开席！"><i>开</i><i>席</i><i>！</i></h1><p>十个亲戚，抢完年货抢座位</p><span class="play">入席</span></div></a>
+<a class="cabinet" href="models.html"><img alt="" src="covers/whale.png">年味图鉴</a>
 <form id="door" autocomplete="off"><b><span id="say">有房间号？</span><small id="more">哪个游戏都能进</small></b><label><input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="6" enterkeyhint="go" aria-label="6 位房间号"><span class="digits" aria-hidden="true"></span></label></form>
 <a class="card" href="party.html"><div class="art" data-scene="party"></div><div class="words"><h2>年味派对</h2><p>七个小游戏，一局接一局</p></div></a>
 <a class="card" href="fuse.html"><div class="art" data-scene="fuse"></div><div class="words"><h2>燃点行动</h2><p>雨港攻防，第一人称射击</p></div></a>

@@ -4,17 +4,17 @@
 
 | 开席！ | 年味派对 |
 | --- | --- |
-| ![开席！末班春运](docs/feast.jpg) | ![年味派对抢红包](docs/party.jpg) |
+| ![开席！抢年货](docs/shots/market.png) | ![年味派对抢红包](docs/shots/loot.png) |
 | 五幕连着打，最后按总分入席 | 七个小游戏，一局接一局 |
 | [下载单文件版](https://github.com/jiayuqi7813/fusepoint-goldhook/raw/refs/heads/main/standalone/Feast-3D.html) | [下载单文件版](https://github.com/jiayuqi7813/fusepoint-goldhook/raw/refs/heads/main/standalone/NewYearParty-3D.html) |
 
 | 燃点行动 | 金钩夺宝 |
 | --- | --- |
-| ![燃点行动对局](docs/fusepoint.jpg) | ![金钩夺宝对局](docs/goldhook.jpg) |
+| ![燃点行动对局](docs/shots/fuse.png) | ![金钩夺宝对局](docs/shots/mine.png) |
 | 南港攻防，第一人称射击 | 深井采掘，多人抢矿 |
 | [下载单文件版](https://github.com/jiayuqi7813/fusepoint-goldhook/raw/refs/heads/main/standalone/Fusepoint-3D.html) | [下载单文件版](https://github.com/jiayuqi7813/fusepoint-goldhook/raw/refs/heads/main/standalone/GoldHook-3D.html) |
 
-截图来自软件渲染的浏览器。所有模型、贴图、音乐和音效都由代码生成，仓库里没有外部素材。
+截图来自浏览器中的 3D 对局。打开 [年味图鉴](standalone/Models-3D.html) 可以旋转查看 12 位角色、年兽、建筑和道具，切换正侧背面或检查网格。模型、贴图和导出方法见 [Blender 美术工程](art/README.md)。
 
 ## 开席！怎么玩
 
@@ -27,6 +27,12 @@
 5. **年兽来了**：一个人变成巨大的年兽，其他人凑零件、装大炮、把它轰走。
 
 电脑用 WASD 走，左键放炮，右键或 Shift 冲撞，空格跳。手机左边摇杆走，右边三个按钮。
+
+## 年味派对怎么玩
+
+[年味派对](standalone/NewYearParty-3D.html) 有 [年货夺金](docs/shots/loot.png)、[烫手鞭炮](docs/shots/bomb.png)、[元宵足球](docs/shots/ball.png)、[年兽疑云](docs/shots/boss.png)、[炮塔争夺](docs/shots/zone.png)、[花灯竞速](docs/shots/race.png) 和 [节拍擂台](docs/shots/rhythm.png) 七关。每局结束后，前三名登上花鼓，大家选卡进入下一局。
+
+电脑用 WASD 移动，鼠标瞄准，左键开火，右键或 Shift 冲刺。按 V 或点右上角「全景」切换镜头，按住 Tab 或点左上角头像看排名。炮塔关按 1 派虎卫，按 2 派玉兔。手机用左侧摇杆走路，按住开火键拖动瞄准。
 
 ## 一个人先玩
 

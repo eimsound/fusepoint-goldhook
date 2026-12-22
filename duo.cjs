@@ -1,4 +1,4 @@
-// Writes the four game pages into dist/ and one offline file per game into standalone/
+// Writes four game pages into dist/ and bundles games and model viewer in standalone/
 // (or the folder given as the first argument).
 const fs=require('node:fs'),path=require('node:path'),esbuild=require('esbuild')
 const root=path.resolve(__dirname,'dist')
@@ -12,7 +12,7 @@ const games=[
   ['fuse','Fusepoint-3D','燃点行动','FUSEPOINT','雨港攻防　·　第一人称射击','#0b0e10'],
   ['mine','GoldHook-3D','金钩夺宝','GOLD HOOK','深井采掘　·　多人夺矿','#120f0c'],
   ['party','NewYearParty-3D','年味派对','七个小游戏，一局接一局','输了也别掀桌子','#1b1030'],
-  ['feast','Feast-3D','开席！','全村就一张主桌','十个亲戚，抢完年货抢座位','#1b1030']
+  ['feast','Feast-3D','开席！','全村就一张主桌','抢完年货抢座位，十人争主桌','#1b1030']
 ]
 // The first script paints the menu, the second brings the 3D half. Fuse and mine
 // put their own live scene behind the menu with js/<game>3d/backdrop.js.
@@ -64,10 +64,23 @@ ${scripts}
 </body>
 </html>`
   fs.writeFileSync(path.join(root,id+'.html'),html)
-  const {outputFiles:[{text:js}]}=esbuild.buildSync({stdin:{contents:`import './js/pages/${id}.js'\n${extra}`,resolveDir:root},bundle:true,platform:'browser',format:'iife',write:false,target:'es2020',minify:true,legalComments:'inline',charset:'utf8'})
+  const cover=fs.readFileSync(path.join(root,'covers',id+'.webp')).toString('base64')
+  const {outputFiles:[{text:js}]}=esbuild.buildSync({define:{GAME_COVER:JSON.stringify('data:image/webp;base64,'+cover)},stdin:{contents:`import './js/pages/${id}.js'\n${extra}`,resolveDir:root},bundle:true,platform:'browser',format:'iife',write:false,target:'es2020',minify:true,legalComments:'inline',charset:'utf8'})
   const joined=html.replace('body data-game','body data-standalone="1" data-game')
     .replace(scripts,()=>'<script>'+js.replace(/<\/script/gi,'<\\/script')+'</script>')
   if(joined.includes('assets/'))throw Error('External assets remain')
   fs.writeFileSync(path.join(outDir,base+'.html'),joined)
   console.log(base+'.html',Buffer.byteLength(joined))
 }
+
+// The cabinet uses the same exported Blender data as the four games.
+const cabinetSource=read('models.html')
+const cabinetScript=esbuild.buildSync({
+  entryPoints:[path.join(root,'js/cabinet.js')],bundle:true,platform:'browser',
+  format:'iife',target:'es2020',write:false,minify:true,legalComments:'inline',charset:'utf8'
+}).outputFiles[0].text
+let cabinet=cabinetSource.replace('<script type="module" src="js/cabinet.js"></script>',
+  ()=>'<script>'+cabinetScript.replace(/<\/script/gi,'<\\/script')+'</script>')
+for(const [id,base] of games)cabinet=cabinet.replaceAll('href="'+id+'.html"','href="'+base+'.html"')
+fs.writeFileSync(path.join(outDir,'Models-3D.html'),cabinet)
+console.log('Models-3D.html',Buffer.byteLength(cabinet))

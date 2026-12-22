@@ -1,13 +1,11 @@
 // 节拍擂台: a lacquered opera stage where a giant drum pops up somewhere new each bar.
-import * as THREE from '../../vendor/three.js'
 import {Arena,Signs,mood,mx,mz,near,mix,clamp} from './arena.js'
-import {Sculpt,clock,place,commit,box,soft,ball,rod,cone,ring,lathe,tube} from './sculpt.js'
-import {house,roof,lanternLine,lantern,curb,drum,outline,crackers} from './pieces.js'
-const RISE=.46,LAMPS=['#ff3a22','#ff9a1f','#ffd83a','#5cff8a']
+import {prop,batch,place,commit,clock} from './sculpt.js'
+const RISE=.46
 export default class Rhythm extends Arena{
   static mood=mood({top:'#12082e',mid:'#5a1f6a',low:'#e0506a',fog:'#451a56',near:56,far:92,hills:'#3a1a50',sun:'#ffd9b8',sunPower:2.1,sunAt:[-12,28,12],sky:'#c38cf5',ground:'#8a2f3e',fill:1.1,exposure:1.14})
+  static drop=.82
   static warm='#ff8a4a'
-  static deck='#7a4630'
   static ground=`void surface(vec2 p,inout S s){
     float d=field(p);
     if(d<.05){
@@ -20,32 +18,9 @@ export default class Rhythm extends Arena{
       inlay(s,vec3(.86,.55,.2),g*(.55+.45*step(.3,n2(p*9.))));litter(s,p,.035,vec3(.7,.06,.05));litter(s,p+7.,.02,vec3(.85,.6,.15));s.c*=mix(.6,1.,smoothstep(0.,-1.4,d));
     }else{ // Dark river with warm reflections.
       float w=f2(vec2(p.x*.7,p.y*1.6))*.6+f2(p*vec2(2.,5.))*.4;s.c=mix(vec3(.015,.02,.06),vec3(.06,.05,.14),w);s.r=.09;s.h=w*.16;for(int i=0;i<9;i++){vec2 c=vec2(sin(float(i)*4.7)*24.,-9.+cos(float(i)*3.1)*18.);float k=exp(-pow(length((p-c)*vec2(1.,.35))*.6,2.));s.l+=k*.35;}s.l+=smoothstep(3.,.2,d)*.35;}}`
-  scenery(b){
-    curb(b,'red',[[0,-.9],[0,.12],[.12,.24],[.42,.24],[.55,.12],[.55,-1.3]],.05,.7,{c:'#8a1c18'});curb(b,'gold',[[.12,.245],[.12,.3],[.24,.3],[.24,.245]],.05,.7)
-    outline(.34,2.35).forEach(([x,z],i)=>{b.add(soft(.26,.62,.26,.05),'red',x,.5,z,{c:'#7a1412'}).add(ball(.17,9),'light',x,.94,z,{c:LAMPS[i%4],glow:1.7});if(i%2)b.light(x,z,2.1,.7)})
-    // Opera front: painted columns, layered eaves, moon gate.
-    b.add(box(17,1.2,6),'stone',0,.3,-14.4,{c:'#5b3b46'});for(const x of [-7.4,-3.9,3.9,7.4])b.add(rod(.26,.3,6,12),'red',x,3.6,-12,{shade:(c,px,y,pz)=>{const a=Math.atan2(pz,px);if(Math.abs(Math.sin(y*1.7+a))<.2)c.set('#efb445')}}).add(rod(.42,.5,.4,12),'stone',x,1.05,-12)
-    b.add(box(16.4,.5,.5),'beam',0,6.4,-12,{c:'#1f6f68'}).add(box(16.4,.16,.56),'gold',0,6.1,-12);b.at(0,6.7,-14.2,{},()=>roof(b,19,8,2.9,{look:'tile'}));b.at(0,9.3,-14.6,{},()=>roof(b,9,4.6,1.9))
-    b.add(box(15,5.4,.3),'plaster',0,3.6,-15.6,{c:'#5d1730'}).add(ring(2.55,.2,44,8),'gold',0,3.9,-15.3).add(rod(2.5,2.5,.1,40),'light',0,3.9,-15.38,{rx:Math.PI/2,c:'#ffd9a0',glow:1.25})
-    b.add(soft(5.4,1.15,.2,.05),'gold',0,5.35,-11.75).add(soft(5.1,.92,.24,.05),'red',0,5.35,-11.74,{c:'#65101a'})
-    for(let k=-1;k<2;k+=2){
-      for(let i=0;i<5;i++)b.add(rod(.32-.03*i,.42-.03*i,4.6,9),'cloth',k*(4.6+i*.55),3.7,-12.7-i*.05,{c:i%2?'#a51a2a':'#c9283a'});b.add(ring(.34,.09,12,6),'gold',k*5.6,2.5,-12.3,{rx:Math.PI/2,s:[2.4,1,1]})
-      // Drum and gong stands flank the stage.
-      b.at(k*11.4,0,-11.6,{},()=>{for(const x of [-1.25,1.25])b.add(rod(.1,.12,3.4,8),'red',x,1.7,0).add(ball(.16,8),'gold',x,3.45,0);b.add(rod(.09,.09,2.9,8),'red',0,3.1,0,{rz:Math.PI/2}).add(rod(.03,.03,.5,4),'cloth',-.45,2.8,0).add(rod(.03,.03,.5,4),'cloth',.45,2.8,0)
-        b.add(lathe([[.001,.05],[.18,.13],[.28,.05],[.86,.05],[.98,0],[.95,-.14],[.9,-.12]],30),'brass',0,1.75,0,{rx:Math.PI/2})})
-      b.at(k*19.4,-.9,-4.6,{ry:-k*Math.PI/2},()=>this.boat(b));b.at(k*20.4,-.9,4,{ry:-k*(Math.PI/2+.25)},()=>this.boat(b,.86))
-      b.at(k*15.8,-.6,-20,{},()=>house(b,9.4,4.6,3,{lit:1.4,door:false}));b.at(k*27,-.6,-18,{},()=>house(b,9,4.6,3,{lit:1.3,door:false}));lantern(b,k*7.4,4.7,-11.4,1.05,{light:3});lantern(b,k*3.9,4.7,-11.4,.8,{light:2.4});crackers(b,k*8.9,4.9,-11.7,13,{s:1.2})
-      lanternLine(b,[k*8.6,6.2,-11.8],[k*18.6,4.2,-6.4],8,{sag:.9,s:.6,colors:LAMPS});lanternLine(b,[k*18.6,4.2,-6.4],[k*18.8,3.6,7],8,{sag:.8,s:.6,colors:LAMPS});for(const [x,z] of [[18.6,-6.4],[18.8,7]])b.add(rod(.09,.13,6,7),'red',k*x,1.2,z)
-      for(let i=0;i<9;i++){const a=i*2.4+k;this.lily(b,k*(17+(i%3)*2.3),-.86,-8+i*2.1+(i%2),.5+(i%3)*.12)}
-    }
-  }
-  boat(b,s=1){b.at(0,0,0,{s},()=>{b.add(ball(1,20,10),'wood',0,.1,0,{s:[3.4,.62,1.15]}).add(box(5.4,.12,1.7),'plank',0,.42,0);for(const x of [-1.4,1.4])for(const z of [-.7,.7])b.add(rod(.06,.07,1.8,6),'red',x,1.3,z);b.at(0,2.15,0,{},()=>roof(b,3.8,2.3,.8,{snow:.7}));for(let i=0;i<4;i++)lantern(b,(i-1.5)*.95,1.72,1.02,.36,{c:LAMPS[i],glow:1.5});b.light(0,1.4,3.6,1)})}
-  lily(b,x,y,z,s){b.at(x,y,z,{s},()=>{for(let i=0;i<8;i++){const a=i*.785;b.add(cone(.17,.6,5),'paper',Math.cos(a)*.3,.12,Math.sin(a)*.3,{ry:-a,rz:-.85,order:'YXZ',c:'#ff8ab4',glow:.55,s:[1,1,.5]})}b.add(ball(.15,8),'light',0,.2,0,{c:'#ffe08a',glow:2.4})})}
   build(s){
-    const z=s.zones[0],r=this.r=z.r/40,b=new Sculpt()
-    b.add(lathe([[r*.95,-.62],[r*1.015,-.3],[r*.98,-.02],[r*.955,.0]],64),'red',0,0,0,{c:'#c4231c'}).add(rod(r*.955,r*.955,.05,64),'dough',0,-.02,0,{c:'#f1d9ac',shade:(c,x,y,q)=>{const d=Math.hypot(x,q)/r;c.multiplyScalar(d<.05?.86:1)}}).add(ring(r*.965,.055,72,6),'gold',0,0,0,{rx:Math.PI/2})
-    for(let i=0;i<36;i++){const a=i/36*Math.PI*2;b.add(ball(.075,7,5),'gold',Math.cos(a)*r*1.0,-.13,Math.sin(a)*r*1.0)}
-    this.pads=[0,1].map(()=>{const m=b.mesh(this.paint);m.visible=false;this.live.add(m);return m})
+    const z=s.zones[0],r=this.r=z.r/40
+    this.pads=[0,1].map(()=>{const m=prop('pad');m.visible=false;this.live.add(m);return m})
     const FACE=`float a=ang(p),u=V.x,win=V.y;float rr=d/R;
       o+=glow(vec3(.62,.09,.06),0.);put(o,paint(vec3(.50,.035,.03),(band(d-R*.8,.05)+band(d-R*.72,.02))*.85));
       vec2 q=p;float yy=max(edge(length(q)-R*.40)-edge(length(q)-R*.36),0.);put(o,paint(vec3(.5,.035,.03),yy*.85));
@@ -60,10 +35,8 @@ export default class Rhythm extends Arena{
       float t=fract(ang(p)*4.+.5);o+=glow(c*1.5,step(u,1.9)*edge(max(abs(t-.5)*TAU*d/4.-.09,abs(d-R-w-.28)-.17))*step(0.,u));`,{y:.05,order:2})
     this.boom=this.decal(r*2+9,`float f=V.x;o+=glow(C*2.2*(1.-f),band(d-R*(1.+f*.85),.12*(1.-f)+.02));o+=glow(C*(1.-f)*.8,band(d-R*(1.+f*.5),.05));`,{color:'#ffcf5a',y:.06,order:2});this.wave=1
     this.ray=this.beam('#ffb04a',5);this.pad=0;this.pose=[{x:mx(z.x),z:mz(z.y),y:-1},{x:0,z:0,y:-1}];this.skin=0;this.n=s.beat?.n
-    this.lamps=[];const sd=new Sculpt();drum(sd,1.05,1.25,{c:'#c0241d'});this.side=sd.instanced(this.paint,2);this.live.add(this.side)
-    const fl=new Sculpt();fl.add(cone(.2,.62,8),'light',0,.31,0,{c:'#ff7a1a',glow:1.7}).add(cone(.11,.38,8),'light',0,.24,.0,{c:'#fff0a0',glow:2.6});this.flames=fl.instanced(this.paint,40,{cast:false,receive:false});this.live.add(this.flames)
+    this.side=batch('drum',2);this.flames=batch('flame',40);this.live.add(this.side,this.flames)
     const sg=new Signs(['节拍擂台']);sg.put('节拍擂台',0,5.36,-11.6,4.4);this.root.add(sg.mesh(1.7))
-    const fans=[];for(let i=0;i<9;i++)fans.push([(i-4)*1.05,-12.6-(i%2)*.5,0,.9]);for(const k of [-1,1]){for(let i=0;i<4;i++)fans.push([k*(19.2-(i%2)*.4),-6.4+i*1.15,-k*1.4,-.4]);for(let i=0;i<3;i++)fans.push([k*20.2,2.9+i*1.1,-k*1.4,-.4])}this.crowd(fans)
   }
   // Seconds to the next downbeat, advanced locally between snapshots.
   left(s){return s.beat.time-Math.min(.12,this.actors.age)}
@@ -72,7 +45,7 @@ export default class Rhythm extends Arena{
     const z=s.zones[0],b=s.beat;if(!z||!b)return
     const x=mx(z.x),y=mz(z.y),u=s.phase==='play'?this.left(s):2,t=clock.value
     if(b.n!==this.n||Math.hypot(this.pose[this.pad].x-x,this.pose[this.pad].z-y)>.3){this.pad=1-this.pad;Object.assign(this.pose[this.pad],{x,z:y,y:-1,v:0});this.n=b.n;this.hit=false;this.fx.burst('dust',x,.2,y,2.2)}
-    this.pose.forEach((o,i)=>{const live=i===this.pad;o.v=((o.v||0)+((live?RISE:-1.1)-o.y)*(live?190:60)*dt)*Math.exp(-dt*(live?11:9));o.y=Math.max(-1.1,o.y+o.v*Math.min(dt,.05));this.pads[i].visible=o.y>-.75;const k=live?this.skin:0;this.pads[i].position.set(o.x,o.y-k*.1,o.z);this.pads[i].scale.set(1+k*.02,1-k*.12,1+k*.02)})
+    this.pose.forEach((o,i)=>{const live=i===this.pad;o.v=((o.v||0)+((live?RISE:-1.1)-o.y)*(live?190:60)*dt)*Math.exp(-dt*(live?11:9));o.y=Math.max(-1.1,o.y+o.v*Math.min(dt,.05));this.pads[i].visible=o.y>-.75;const k=live?this.skin:0;this.pads[i].position.set(o.x,o.y-k*.1,o.z);this.pads[i].scale.set(this.r*(1+k*.02),1-k*.12,this.r*(1+k*.02))})
     if(!this.hit&&u<=0&&s.phase==='play'){this.hit=true;this.skin=1;this.wave=0;this.cheer=1;this.stage.kick(.22);for(let i=0;i<6;i++)this.fx.burst('gold',x+Math.cos(i*1.047)*this.r,.6,y+Math.sin(i*1.047)*this.r,.8);this.onBeat?.()}
     this.skin=Math.max(0,this.skin-dt*3.4);this.wave=Math.min(1,this.wave+dt*1.9)
     const top=Math.max(0,this.pose[this.pad].y)+.03,win=Math.abs(u)<=b.perfect?1:0,count=clamp(Math.floor((b.duration-u)/.5)+1,0,4),inside=Math.hypot(p.x-z.x,p.y-z.y)<=z.r

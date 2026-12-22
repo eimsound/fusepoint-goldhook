@@ -122,7 +122,7 @@ input::placeholder{color:#a98a79}
  .roster{grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}.place{min-height:66px;gap:2px;padding:4px 1px}.place .portrait{width:30px;font-size:.9rem}.place b{font-size:10.500px;max-width:4em}.place small{font-size:10px}
  .lobbyRules{grid-template-columns:1.5fr 1fr;align-items:center}.games button{min-height:36px;font-size:12px}.lobbyRules .setting{min-height:0}.lobbyRules .note{font-size:11px;line-height:1.3}.lobbyRules .pill{min-height:34px;padding:4px 8px}
  .lobby .primary{min-height:44px;font-size:1.1rem}
- .panel{width:min(100%,640px)}.panel .skinGrid{grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}.skin .portrait{width:44px}.skin small{font-size:10.500px}
+ .panel{width:min(100%,640px)}.panel .skinGrid{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}.skin .portrait{width:44px}.skin small{font-size:10.500px}
  .panel .skinGrid .skin{min-height:0}
  #overlay[data-kind=door],#overlay[data-kind=profile]{justify-items:start}#overlay:is([data-kind=door],[data-kind=profile]) .panel{width:58vw;margin-left:0}
 }

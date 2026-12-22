@@ -5,13 +5,13 @@ import { CAST } from './cast.js';
 
 export const CAP = 10;
 export const PARTY_MODES = ['loot','bomb','ball','boss','zone','race','rhythm'];
-const BOT_NAMES = ['沉舟','西岚','白昼','灰岩','猎风','月蚀','青铜','断崖','砾火','雾港'];
+const BOT_NAMES = ['沉舟','西岚','白昼','灰岩','猎风','月蚀','青铜','断崖','砾火','雾港','行云','山岚'];
 const DEFAULTS = {modes:['loot','bomb','ball'], difficulty:'normal', bots:5};
 const limit = (n,lo,hi) => Math.max(lo, Math.min(hi, n));
 const axis = x => Number.isFinite(x) ? limit(x,-1,1) : 0;
 export const profile = (msg,p={}) => ({
   name: (typeof msg.name === 'string' && [...msg.name.replace(/[<>\x00-\x1F\x7F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/gu, '').trim()].slice(0,10).join('')) || p.name || '玩家',
-  skin: Number.isInteger(msg.skin) ? limit(msg.skin, 0, 9) : (p.skin ?? 0)
+  skin: Number.isInteger(msg.skin) ? limit(msg.skin, 0, CAST.length-1) : (p.skin ?? 0)
 });
 export function settings(raw, previous = DEFAULTS) {
   const modes = Array.isArray(raw?.modes)
@@ -29,8 +29,8 @@ export function roster(room) {
   // always take bot seats, even when the host's chosen bot count fills the table.
   if (room.game) return room.game.players.map(({id,name,skin,bot}) => ({id,name,skin,bot}));
   const list = [...room.people.values()].filter(p => p.ws).map(({id,name,skin}) => ({id,name,skin,bot:false}));
-  const available = Array.from({length:10}, (_,i) => i).filter(n => !list.some(p => p.skin===n));
   const kin = ['feast','party'].includes(edition(room.settings));
+  const available = Array.from({length:kin?CAST.length:BOT_NAMES.length}, (_,i) => i).filter(n => !list.some(p => p.skin===n));
   for (let i=0; i < room.settings.bots && list.length < CAP; i++) {
     const skin = available[i] ?? i;
     list.push({id:'b'+i, name:kin ? CAST[skin].name : BOT_NAMES[skin], skin, bot:true});

@@ -1,4 +1,4 @@
-// Ten relatives. Pose is derived from simulation state every frame, so animation
+// Festival cast. Pose is derived from simulation state every frame, so animation
 // needs no clips and stays in sync over the network.
 //
 //   hero.pose  = 'cheer'      any name in POSES, null returns to normal play
@@ -8,8 +8,7 @@
 //   hero.react('angry',1.2)   a face for a moment
 //   hero.hands[0|1], hero.head, hero.back     bones: add props to them
 import * as THREE from '../../vendor/three.js'
-import {heroSurface} from './materials.js'
-import {relative,rig,MOUTHS,MOOD_BONE} from './relatives.js'
+import {relative,rig,MOUTHS,costume} from './relatives.js'
 import {POSES,DANCES,DANCE_NAMES,RUNS,FIDGETS,slam,flail} from './poses.js'
 import {shade} from './decals.js'
 import {lantern} from './props.js'
@@ -28,7 +27,7 @@ export class Hero{
   constructor(skin=0,{ring}={}){
     const i=CAST[skin]?skin:0,r=rig(),B=this.bones=r.bone,g=relative(i)
     this.skin=i;this.cast=CAST[i];this.seed=(born++*.618+i*.37)%1;this.group=new THREE.Group()
-    this.mesh=new THREE.SkinnedMesh(g,heroSurface(MOOD_BONE));this.mesh.castShadow=this.mesh.receiveShadow=true;this.mesh.frustumCulled=true
+    this.mesh=new THREE.SkinnedMesh(g,costume(i));this.mesh.castShadow=this.mesh.receiveShadow=true;this.mesh.frustumCulled=true
     this.mesh.boundingSphere=g.boundingSphere.clone();this.group.add(this.mesh,B.body);this.mesh.bind(r.skeleton,new THREE.Matrix4())
     // The mood bone is data for the shader. It is never part of the scene graph.
     this.effect=B.mood;B.mood.matrixAutoUpdate=B.mood.matrixWorldAutoUpdate=false;this.fxData=B.mood.matrixWorld.elements
@@ -62,7 +61,7 @@ export class Hero{
     else if(p.down)POSES.flat(T,0,time)
     else{
       T.tz=-run*.2;T.nz=run*.12+Math.sin(time*1.9)*.025;T.axL=.2;T.axR=-.2;T.tz+=Math.sin(time*2.4)*.018*(1-run)
-      RUNS[this.skin](T,s,run,c)
+      RUNS[this.skin%RUNS.length](T,s,run,c)
       if(run<.12)T.mouth='smile'
       const k=T.stride*run;T.lzL=s*1.15*k;T.lzR=-s*1.15*k;T.kL=-Math.max(0,c)*1.35*k-.06;T.kR=-Math.max(0,-c)*1.35*k-.06;T.fL=s*.3*k;T.fR=-s*.3*k
       T.y+=Math.abs(c)*run*.1;T.hx+=c*.06*run
@@ -142,6 +141,8 @@ export class Hero{
     this.express(T,N,dt,time,jig)
     // ---- effects
     this.flash=Math.max(0,this.flash-dt*7);const ghost=Math.max(this.ghost,N.ghost);this.fxData[0]=Math.max(this.frost,N.frost);this.fxData[1]=this.flash*.7;this.fxData[2]=ghost;this.fxData[3]=this.heat
+    this.mesh.material.userData.state.fromArray(this.fxData)
+    this.mesh.material.userData.expression.set(Math.max(this.eye.joy,this.eye.spin,this.blink<0?1:0),this.eye.spin)
     this.mesh.castShadow=ghost<.4
     if(ghost>.5&&!this.lamp){this.lamp=lantern(.62);this.lamp.position.set(.05,-.36,0);B.handR.add(this.lamp)}
     if(this.lamp){this.lamp.visible=ghost>.5;this.lamp.rotation.set(-N.axR,0,-N.azR-N.eR-N.hR-N.tz-N.lean+lx*.3)}

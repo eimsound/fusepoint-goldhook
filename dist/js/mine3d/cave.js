@@ -1,5 +1,6 @@
 // The shaft: a lantern gallery on top, the ore face in the middle, a flooded
 // cavern below and side tunnels for wide screens. Static parts are two draw calls.
+import {districts} from '../kit/town.js'
 import * as THREE from '../../vendor/three.js'
 import {RAIL} from '../mine.js'
 import {S,wx,wy,clamp,mix,smooth,fbm,noise,slabs,rng} from './space.js'
@@ -70,10 +71,7 @@ function banner(b,x,y,z,h=1.25){
 function gallery(b){
   const floor=wy(172)
   for(let x=-900,i=0;x<=2100;x+=300,i++){
-    const X=wx(x),z=-3.1,h=5.1
-    for(const s of [-1,1]){b.add(cyl(.15,.19,h,9),{at:[X+s*.42,floor+h/2-.2,z+s*.12],rot:[0,b.r()*3,s*.03],color:TIMBER[(i+s+3)%3],kind:WOOD});for(const k of [.7,2.3])b.add(ring(.19,.028,14,5),{at:[X+s*.42,floor+k,z+s*.12],rot:[PI/2,0,0],color:RUST,kind:STEEL,metal:.7,rough:.6})}
-    b.add(box(6.2,.36,.4,.05),{at:[X+3,floor+4.6+(b.r()-.5)*.1,z],rot:[0,0,(b.r()-.5)*.03],color:TIMBER[i%3],kind:WOOD})
-    for(const s of [-1,1])b.add(box(.18,1.5,.2,.03),{at:[X+s*1,floor+3.95,z],rot:[0,0,s*.8],color:TIMBER[(i+1)%3],kind:WOOD})
+    const X=wx(x),z=-3.1
     banner(b,X-.42,floor+2.6,z+.13)
     b.add(boulder(60+i,18,{x:.5+b.r()*.5,y:.4+b.r()*.3,z:.5}),{at:[X+1.6+b.r()*2,floor+.1,z-.6],color:'#4d443f',kind:ROCK,rough:.9})
     if(i%2)crate(b,X+2.2,floor+.32,-3.2,.62)
@@ -134,7 +132,6 @@ function props(surfaces,low){
   teeth(b,-118,low?20:44,3,{size:1.5,z:-1});teeth(b,x=>724+noise(x*.017,8.5,6)*20,low?24:52,7,{z:-.75,size:.75});teeth(b,880,22,9,{up:true,z:-3.4,size:1.2})
   // Side tunnels, seen on wide screens only.
   const [L,R]=TUNNELS;mineCart(b,wx(L.x+22),wy(L.y+82),-1.7);for(const z of [-2.1,-1.3])b.add(box(5,.06,.06,0),{at:[wx(L.x)-.4,wy(L.y+84),z],color:'#8a8f92',kind:STEEL,metal:.9,rough:.35})
-  for(const s of [-1,1])b.add(box(.3,3.4,.34,.04),{at:[wx(L.x+s*100),wy(L.y+4),-.5],rot:[0,0,s*.05],color:TIMBER[1],kind:WOOD});b.add(box(4.6,.36,.38,.05),{at:[wx(L.x),wy(L.y-82),-.45],rot:[0,0,.03],color:TIMBER[2],kind:WOOD})
   gemCluster(gems,wx(R.x-20),wy(R.y+112),-2.4,1.9,'#2fb7c9');gemCluster(gems,wx(R.x+62),wy(R.y+104),-2.1,1.1,'#6a5cf0',-.2);gemCluster(gems,wx(R.x-84),wy(R.y+92),-1.9,1,'#2a8fd6',.3);gemCluster(gems,wx(R.x+20),wy(R.y-116),-2.4,1.3,'#38c7b2',PI)
   crate(b,wx(-70),wy(772),-2.4,.7,true);crate(b,wx(560),wy(850),-1.6,.62,true);crate(b,wx(598),wy(856),-1.3,.5);barrel(b,wx(515),wy(853),-1.6);barrel(b,wx(1010),wy(842),-2)
   mineCart(b,wx(785),wy(868),-1.5,1.05);skeleton(b,wx(330),wy(872),-1.3);mineCart(b,wx(-250),wy(864),-1.6,1);skeleton(b,wx(1290),wy(866),-1.4)
@@ -191,6 +188,9 @@ const MOTES={vertexShader:`attribute vec4 seed;uniform float uTime,uPx;varying f
 export class Cave{
   constructor(scene,surfaces,{low=false,lite=low,lights=4}={}){
     this.group=new THREE.Group();scene.add(this.group);this.lampColor=new THREE.Color('#ffc27a')
+    const sites=TUNNELS.map(o=>['shaft',wx(o.x),wy(o.y+84),-.8,0,[.9,.66,.73]])
+    for(let x=-900;x<=2100;x+=300)sites.push(['shaft',wx(x+150),wy(172)-.2,-3.1,0,[1.14,.96,1]])
+    districts(this.group,sites)
     const own={tSheet:{value:surfaces.sheet.texture},uTime:surfaces.time,uLamp:{value:this.lampColor},uPower:{value:1},uPx:{value:900}};this.uniforms=own
     const shader=(s,o)=>new THREE.ShaderMaterial({...s,uniforms:own,transparent:true,depthWrite:false,...o})
     this.wall=wall(surfaces,low?.28:lite?.22:.17);this.props=props(surfaces,low)
@@ -214,6 +214,6 @@ export class Cave{
     this.lights.forEach((l,i)=>{l.intensity=this.power*(.94+.06*sin(t*9.1+i*2)*sin(t*3.7+i)-this.gust*.25*(sin(t*31+i)>0?1:0))})
   }
   cheapen(){this.lights=this.lights.filter((l,i)=>{if(i%2)l.removeFromParent();else l.position.x=wx(240+i*360);return !(i%2)});this.power=78}
-  dispose(){this.group.traverse(o=>{o.geometry?.dispose();if(o.isInstancedMesh)o.dispose()});for(const m of [this.water,this.beams,this.motes])m.material.dispose();this.group.removeFromParent()}
+  dispose(){this.group.traverse(o=>{if(!o.geometry?.userData.shared)o.geometry?.dispose();if(o.isInstancedMesh)o.dispose()});for(const m of [this.water,this.beams,this.motes])m.material.dispose();this.group.removeFromParent()}
 }
 const DOWN=new THREE.Matrix4()
