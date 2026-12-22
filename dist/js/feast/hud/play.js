@@ -51,6 +51,7 @@ export class PlayHud{
       if(sec<=5&&sec>0){this.b.sound.play('count',{pitch:sec===1?1.4:1});this.b.buzz(12);const big=el('div','last',String(sec));this.layer.append(big);setTimeout(()=>big.remove(),900)}
     }
     this.text('hint',hint)
+    $('hud').classList.toggle('beast',!!p.down||this.act==='nian'&&s.act.beast===p.id)
     if(this.text('personal',p.score))this.bump(n.personal,'hop')
     const list=this.order(s),rank=list.findIndex(q=>q.score===p.score)+1
     if(rank!==this.rank){
