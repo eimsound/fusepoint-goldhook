@@ -61,7 +61,7 @@ const CSS=`
 .pVote h3{margin:0;font-size:15px;text-align:center;color:var(--gold)}.pVote>div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .pVote button{display:grid;justify-items:center;gap:1px;padding:5px 2px 4px;border-radius:10px;background:#1d060999;border:1.500px solid #e0a94a44;color:#ffeed6;font-size:12px;min-height:58px}.pVote button b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pVote button small{font-size:10.500px;color:#ffb49a;line-height:1.2}
 .pVote button.on{background:#c3261a;border-color:#ffe08a}.pVote button.on small{color:#fff}.pVote .pFace{font-size:12px}
-.pVote.done{width:max-content;max-width:94vw;padding:8px 20px;pointer-events:none}.pVote.done>div{display:flex;align-items:center;justify-content:center;gap:10px;font-size:20px;font-weight:800}.pVote.done .pFace{font-size:17px}.pVote.done small{font-size:14px;color:#ffcfae}
+.pVote.done{top:auto;bottom:124px;width:max-content;max-width:94vw;padding:8px 20px;pointer-events:none}.pVote.done>div{display:flex;align-items:center;justify-content:center;gap:10px;font-size:20px;font-weight:800}.pVote.done .pFace{font-size:17px}.pVote.done small{font-size:14px;color:#ffcfae}
 .pVote:not([hidden])~#pSay{display:none}
 .pBoard{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(94vw,520px);max-height:92%;overflow:auto;padding:14px 16px;border-radius:18px;pointer-events:auto;z-index:4}
 .pBoard h3{margin:0 0 8px;font-size:22px;text-align:center;color:var(--gold)}
@@ -93,7 +93,7 @@ const CSS=`
 @media(max-width:760px) and (orientation:portrait){
  .pMe{padding:4px 11px 4px 5px;gap:6px}.pMe b{font-size:16px}.pMe small{font-size:10.500px}.pMe .pFace{font-size:14px}.pTools button{width:38px;height:38px}
  .pMid{top:50px;max-width:94vw}.pClock{min-height:36px}.pClock>b{font-size:21px;min-width:54px;padding:1px 12px}.pClock span{font-size:18px;min-width:42px}.pLine{font-size:13.500px;padding:4px 12px}
- .touch .pCards{top:52px}.pVote{top:142px}.pSay{top:24%;font-size:17px;padding:7px 20px}
+ .touch .pCards{top:52px}.pVote{top:142px}.pVote.done{bottom:236px}.pSay{top:24%;font-size:17px;padding:7px 20px}
  .pBrief{grid-template-columns:auto minmax(0,1fr);padding:15px 17px;gap:7px 14px}#phase .pBrief .n{position:absolute;right:16px;top:-78px;font-size:84px}.pBrief p{font-size:15.500px}.pBrief .role{font-size:13.500px}
  .pDraft h1{font-size:25px}.pDraft .wait{width:50px;height:50px;font-size:24px}.pRank{width:186px}.pRank div{grid-template-columns:16px minmax(0,1fr) 26px;font-size:12px;gap:5px}.pRank .pFace,.pRank em{display:none}
  .pDeck{grid-template-columns:minmax(0,1fr);gap:9px;max-width:440px}.pCard{grid-template-columns:62px minmax(0,1fr);justify-items:start;text-align:left;align-items:center;padding:9px 14px 9px 12px;gap:0 12px;align-content:center;min-height:82px}.pCard svg{grid-row:1/3;width:58px;height:58px}.pCard b{align-self:end;font-size:19px}.pCard em{align-self:start;font-size:13px}.pCard kbd{display:none}.pCard.on{transform:scale(1.020)}.pCard:hover{transform:none}
@@ -102,7 +102,7 @@ const CSS=`
 @media(max-height:520px) and (orientation:landscape){
  .pTop{top:max(7px,env(safe-area-inset-top))}.pMe{padding:3px 11px 3px 5px;gap:6px}.pMe b{font-size:15px}.pMe small{font-size:10px;margin-top:0}.pMe .pFace{font-size:12px}.pTools button{width:36px;height:36px}
  .pMid{gap:3px;grid-auto-flow:row}.pClock{min-height:30px;border-radius:11px}.pClock>b{font-size:19px;min-width:48px;padding:0 10px}.pClock span{font-size:16px;min-width:38px}.pClock span small{display:none}.pLine{font-size:12px;padding:2px 11px 3px}.pBar{height:6px}
- .touch .pCards{top:47px}.pVote{top:66px;padding:6px 8px;gap:4px;width:min(66vw,590px)}.pVote h3{font-size:12.500px}.pVote button{min-height:44px;padding:3px 1px;font-size:11px}.pSay{top:24%;font-size:16px;padding:5px 20px}
+ .touch .pCards{top:47px}.pVote{top:66px;padding:6px 8px;gap:4px;width:min(66vw,590px)}.pVote.done{top:auto;bottom:12px;width:max-content;padding:5px 18px}.pVote h3{font-size:12.500px}.pVote button{min-height:44px;padding:3px 1px;font-size:11px}.pSay{top:24%;font-size:16px;padding:5px 20px}
  #phase.intro{padding-bottom:12px}.pBrief{padding:10px 20px;gap:4px 16px;width:min(80vw,640px)}.pBrief h1{font-size:26px}.pBrief p{font-size:14px;margin-top:2px}.pBrief p small{font-size:12px}.pBrief .no svg{width:34px;height:34px}#phase .pBrief .n{font-size:54px}.pBrief .role{font-size:12.500px;padding-top:5px}
  .pDraft{gap:4px 12px}.pDraft h1{font-size:20px}.pDraft h1 small{font-size:12px}.pDraft .wait{width:42px;height:42px;font-size:20px}.pRank{width:196px;padding:4px 7px;position:absolute;right:52px;top:0}.pRank div{font-size:11px;grid-template-columns:15px minmax(0,1fr) auto 26px}.pRank .pFace{display:none}.pRank div:nth-child(n+6):not(.me){display:none}
  .pPick{gap:4px}.pPick>p{font-size:12.500px}.pDeck{gap:9px;grid-template-columns:repeat(3,minmax(0,235px))}.pCard{grid-template-columns:44px minmax(0,1fr);justify-items:start;text-align:left;padding:8px 10px;gap:0 8px;align-items:center}.pCard svg{width:42px;height:42px;grid-row:1/3}.pCard b{font-size:15.500px}.pCard em{font-size:11.500px;line-height:1.35}.pCard kbd{display:none}.pCard.on{transform:translateY(-3px)}

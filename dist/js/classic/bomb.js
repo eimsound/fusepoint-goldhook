@@ -98,7 +98,7 @@ export default class Bomb extends Arena{
     const hot=this.fuse<1.6,q=o.at(this.actors.pos(p.id).x,3.95,this.actors.pos(p.id).z);o.text(this.fuse.toFixed(1),q.x,q.y-22*o.unit,{size:hot?27:21,color:hot?'#ff5a3a':'#ffe08a',line:'#3a0806',scale:hot?1.1+.12*Math.sin(clock.value*22):1,weight:900})
   }
   targets(s,p){
-    const out=[],h=this.actors.pos(s.holder);if(h&&s.holder!==p.id)out.push({x:h.x,z:h.z,label:'炮',color:'#ff4a2a',ink:'#fff',big:true,hot:this.fuse<1.5})
+    const out=[],h=this.actors.pos(s.holder);if(h&&s.holder!==p.id)out.push({x:h.x,y:2.2,z:h.z,label:'炮',color:'#ff4a2a',ink:'#fff',big:true,hot:this.fuse<1.5})
     if(Math.hypot(this.z.x-mx(p.x),this.z.z-mz(p.y))>this.z.r*.8)out.push({x:this.z.x,z:this.z.z,label:'圈',color:'#ffd05a'})
     return out
   }

@@ -46,7 +46,7 @@ export default class Boss extends Arena{
     this.beast=new Beast(this.live);this.b=null;this.clues=new Map();this.was=new Map();this.whisper=null;this.dim=1;this.show=0
     this.under=this.decal(6.4,`put(o,paint(vec3(.02,0.,.02),smoothstep(1.55,.5,d/R)*.72));float m=k;o+=glow(mix(vec3(1.,.6,.2),vec3(1.,.12,.04),m)*(1.+m*.6*sin(T*9.)),band(d-R,.045)*.9);`,{order:0})
     const cage=new Sculpt();for(let i=0;i<14;i++){const a=i/14*6.2832;cage.add(rod(.05,.05,2.5,7),'bamboo',Math.cos(a)*.95,1.25,Math.sin(a)*.95,{c:'#c9a04a'})}
-    for(const y of [.12,1.25,2.45])cage.add(ring(.95,.075,28,6),'bamboo',0,y,0,{rx:Math.PI/2,c:'#a87c34'});cage.add(cone(1.12,.6,14),'wood',0,2.8,0,{c:'#9c2a1e'}).add(ball(.14,8),'gold',0,3.15,0)
+    for(const y of [.12,1.25,2.45])cage.add(ring(.95,.075,28,6),'bamboo',0,y,0,{rx:Math.PI/2,c:'#a87c34'});for(let i=0;i<6;i++){const a=i/6*6.2832;cage.add(rod(.045,.045,1.08,6),'bamboo',Math.cos(a)*.48,2.67,Math.sin(a)*.48,{ry:-a,rz:1.12,order:'YXZ',c:'#c9a04a'})}cage.add(ring(.2,.05,16,6),'gold',0,3.12,0).add(ball(.13,8),'gold',0,2.9,0)
     this.cage=cage.mesh(this.paint);this.cage.visible=false;this.live.add(this.cage)
     this.spots=[];const sg=new Signs(['年兽庙']);sg.put('年兽庙',0,5.35,-12.95,2.9,{rx:.14});this.root.add(sg.mesh(1.6))
     const fans=[];for(const k of [-1,1]){for(let i=0;i<5;i++)fans.push([k*(17.9+(i%2)*.9),-3+i*1.75,-k*1.35]);for(let i=0;i<3;i++)fans.push([k*(12.7+i*1.1),-10.8,0])}
@@ -79,7 +79,7 @@ export default class Boss extends Arena{
     }
     if(s.reveal){
       const a=this.actors.pos(s.spy);this.show+=dt
-      if(a){this.cage.visible=!!s.caught;const y=Math.max(a.y,9-this.show*this.show*26);this.cage.position.set(a.x,y,a.z);this.cage.rotation.y+=dt*(y>a.y?4:.5);if(s.caught&&y<=a.y&&!this.slam){this.slam=true;this.stage.kick(1);this.fx.burst('dust',a.x,.2,a.z,2.4);this.over.pop('逮住你了！',a.x,5.6,a.z,{size:28,color:'#ffe27a',life:1.6})}
+      if(a){this.cage.visible=!!s.caught;const y=Math.max(a.y,9-this.show*this.show*26);this.cage.position.set(a.x,y,a.z);this.cage.rotation.y+=dt*(y>a.y?4:.5);if(s.caught&&y<=a.y&&!this.slam){this.slam=true;this.stage.kick(1);this.fx.burst('dust',a.x,.2,a.z,2.4);this.over.pop('逮住你了！',a.x,4.5,a.z,{size:28,color:'#ffe27a',life:1.6})}
         if(!s.caught&&!this.slam){this.slam=true;this.fx.burst('boom',a.x,1.5,a.z,1.8);this.over.pop('嘿嘿，没想到吧',a.x,3.6,a.z,{size:25,color:'#ffd0ff',line:'#4a1050',life:1.6})}}
     }
   }
@@ -91,7 +91,7 @@ export default class Boss extends Arena{
   // The traitor goes up in the air, clear of the crowd, caged or gloating.
   height(p){const s=this.s;return s?.reveal&&this.slam&&p.id===s.spy?1.9:0}
   focus(s,p,wide){return s.reveal?this.actors.pos(s.spy):s.boss?this.lean(p,this.b,wide):null}
-  zoom(s){return s.reveal?.5:1}
+  zoom(s){return 1}
   paintOver(s,p,o){
     if(!s.boss||!this.b)return
     const f=s.boss.hp/s.boss.maxHp,q=o.at(this.b.x,5.35,this.b.z),w=118*o.unit;if(q.out)return;q.y=Math.max(q.y,118)

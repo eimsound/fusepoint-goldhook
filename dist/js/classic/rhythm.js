@@ -50,7 +50,7 @@ export default class Rhythm extends Arena{
       o+=glow(vec3(.62,.09,.06),0.);put(o,paint(vec3(.50,.035,.03),(band(d-R*.8,.05)+band(d-R*.72,.02))*.85));
       vec2 q=p;float yy=max(edge(length(q)-R*.40)-edge(length(q)-R*.36),0.);put(o,paint(vec3(.5,.035,.03),yy*.85));
       for(int i=0;i<4;i++){float g=float(i)*1.5708+.785;vec2 c=vec2(cos(g),sin(g))*R*.56;float on=step(float(i)+.5,V.z);vec3 L=i==0?vec3(1.,.2,.1):i==1?vec3(1.,.55,.1):i==2?vec3(1.,.85,.2):vec3(.3,1.,.5);float e=length(p-c)-R*.075;put(o,paint(mix(vec3(.3,.12,.08),L,on),edge(e)));o+=glow(L*on*1.3,smoothstep(R*.12,0.,e)*.6);}
-      o+=glow(vec3(1.,.78,.3)*2.2*win,edge(d-R)*(.35+.3*sin(d*9.-T*30.)));o+=glow(vec3(.45,1.,.6)*2.*V.w,edge(d-R)*V.w);`
+      o+=glow(vec3(1.,.68,.22)*.95*win,edge(d-R)*(.35+.3*sin(d*9.-T*30.)));o+=glow(vec3(.45,1.,.6)*1.2*V.w,edge(d-R)*V.w);`
     this.face=this.decal(r*2+.2,FACE,{y:RISE+.02,order:1}).at(0,0,r)
     // The rim is the target. The bright ring reaches it exactly on the beat, and the
     // gold band is as wide as the perfect window at the ring's own speed.

@@ -15,9 +15,9 @@ import Race from './race.js'
 import Rhythm from './rhythm.js'
 const ARENAS={loot:Loot,bomb:Bomb,ball:Ball,boss:Boss,zone:Zone,race:Race,rhythm:Rhythm}
 const FRAMES={
-  desk:{wide:33.2,tilt:.9,fov:33,fx:.26,fz:.2,dz:.2,pad:{left:46,right:46,top:120,bottom:92}},
-  flat:{wide:24.5,tilt:.86,fov:31,fx:.72,fz:.62,dz:.3,pad:{left:40,right:40,top:62,bottom:40}},
-  tall:{wide:12.6,tilt:.95,fov:40,fx:1,fz:.42,dz:2.2,pad:{left:30,right:30,top:150,bottom:210}}
+  desk:{wide:33.2,close:16,tilt:.9,fov:33,fx:.26,fz:.2,dz:.2,pad:{left:46,right:46,top:120,bottom:92}},
+  flat:{wide:24.5,close:15.5,tilt:.86,fov:31,fx:.72,fz:.62,dz:-.8,pad:{left:40,right:40,top:98,bottom:40}},
+  tall:{wide:12.6,close:6.8,tilt:.95,fov:40,fx:1,fz:.42,dz:2.2,pad:{left:30,right:30,top:150,bottom:210}}
 }
 const PARTY=['yangge','hips','cheer','chicken','kick','squat','spin']
 const PLACES=[[0,1.15,-.6],[-2.1,.78,-.1],[2.1,.5,-.1]]
@@ -69,12 +69,12 @@ export class ClassicView{
   }
   camera(s,p,dt){
     const {stage}=this,f=this.frame(),asp=stage.w/stage.h,me=this.actors.pos(p.id)||{x:0,z:0},zoom=this.arena.zoom?.(s)||1
-    const wide=f.wide*zoom,dist=wide/2/(Math.tan(f.fov*Math.PI/360)*asp),half=Math.max(0,16.2-wide/2)
+    const show=s.reveal&&this.arena.focus?.(s,p,0),tilt=show?.6:f.tilt,wide=show?f.close:f.wide*zoom,dist=wide/2/(Math.tan(f.fov*Math.PI/360)*asp),half=Math.max(0,16.2-wide/2)
     // The wide view already shows everything, so it only leans in for a reveal.
-    const wideView=f===FRAMES.desk,to=!wideView||s.reveal?this.arena.focus?.(s,p,wide):null
+    const wideView=f===FRAMES.desk,to=!wideView&&!show?this.arena.focus?.(s,p,wide):null
     let x=me.x*f.fx,z=me.z*f.fz
-    if(to&&s.reveal){x=to.x;z=to.z-1.9}else{if(to){x=to.x;z=to.z*f.fz}if(!wideView)x=clamp(x,-half,half)}
-    const look=new THREE.Vector3(x,.6,z+f.dz),eye=new THREE.Vector3(x,Math.sin(f.tilt)*dist,z+f.dz+Math.cos(f.tilt)*dist)
+    if(show){x=show.x;z=show.z-f.dz}else{if(to){x=to.x;z=to.z*f.fz}if(!wideView)x=clamp(x,-half,half)}
+    const y=show?2.3:0,look=new THREE.Vector3(x,y||.6,z+f.dz),eye=new THREE.Vector3(x,y+Math.sin(tilt)*dist,z+f.dz+Math.cos(tilt)*dist)
     if(s.phase==='intro'){
       // Opening shot: glide from the scenery down to the playing view.
       const k=clamp(1-(s.left-.35)/3),e=k*k*(3-2*k),side=s.round%2?1:-1
