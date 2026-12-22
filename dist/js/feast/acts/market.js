@@ -1,2 +1,474 @@
-import {stub} from './stub.js'
-export default stub('market','抢年货','顶着年货跑回家，一次越多越值钱',85)
+// Act one, 抢年货. The nth thing on your head is worth n points, so one more is
+// always tempting. Cold, grandma, a pig and a tricycle keep everyone moving.
+import {NEUTRAL} from '../cards.js'
+import {TUNE,clamp,flat,groundAt,hidden,moveBody,shuffled,unit} from '../core.js'
+
+export const GOODS={
+  fish:'大鲤鱼',bun:'大馒头',orange:'砂糖橘',duck:'烤鸭',sausage:'腊肠',wine:'老白干',cabbage:'大白菜',gift:'点心匣',
+  envelope:'红包',gold:'金鲤鱼',pig:'活猪'
+}
+export const KINDS=['fish','bun','orange','duck','sausage','wine','cabbage','gift']
+export const EXTRA={envelope:5,gold:25,pig:15}
+export const RULE={cap:8,order:20,seat:5,pad:2.2,fire:3.7,freeze:24,ice:5,last:16,park:12.4,leave:2.3}
+export const BED={w:4.6,d:2.9,h:.88}
+const CRATE=1.1,AWNING=2.45
+const ORDERS=[9,31,52],PIGS=[21,49],GOLD=[38]
+const CALLS=['姥姥喊：谁给我弄点','姥姥敲锅：锅里就差','姥姥发话了，要']
+
+// What a tower pays at your own table.
+export const worth=stack=>stack.reduce((n,kind,i)=>n+Math.min(i+1,RULE.cap)+(EXTRA[kind]||0),0)
+export const aboard=(p,tri)=>!!tri&&Math.abs(p.x-tri.x)<BED.w/2+.2&&Math.abs(p.z)<BED.d/2+.2&&p.y>BED.h-.2
+
+function homesFor(n){
+  const row=(x,s)=>({x,z:s*13.7,tx:x,tz:s*15.9,a:s*-Math.PI/2}),side=(s,z)=>({x:s*18.2,z,tx:s*20.4,tz:z,a:s>0?Math.PI:0})
+  if(n<=4)return [row(-7,-1),row(7,1),row(7,-1),row(-7,1)].slice(0,Math.max(2,n))
+  const six=[row(-10,-1),row(10,1),row(10,-1),row(-10,1),row(0,-1),row(0,1)]
+  return [...six,side(-1,-6.5),side(1,6.5),side(1,-6.5),side(-1,6.5)].slice(0,n)
+}
+function build(rng,count){
+  const homes=homesFor(count),w=count<=4?31:count<=6?36:43,solids=[],stalls=[],houses=[],fires=[[0,-7.6],[0,7.6]]
+  const box=(kind,x,z,w,h,d,y=0)=>solids.push({x,y,z,w,h,d,kind}),kinds=shuffled(KINDS,rng)
+  // The map is identical after half a turn, so no table gets a better deal.
+  for(const s of [1,-1]){
+    houses.push([-9.6*s,-7.6*s])
+    box('house',-9.6*s,-7.6*s,5.2,2.5,4.2)
+    for(const [i,d] of [5,3.5,2.1,.8].entries())box('roof',-9.6*s,-7.6*s,6,.3+i*.35,d,2.5)
+    for(const [x,z] of [[-4.6,-4.2],[4.6,-4.2],[10,-4.2],[9.6,-9.3]]){
+      stalls.push([x*s,z*s,s,kinds[stalls.length]])
+      box('stall',x*s,z*s,3,.9,1.3);box('awning',x*s,z*s,3.5,.2,2.3,AWNING-.2)
+    }
+    for(const z of [-3.3,3.3])box('post',-7.2*s,z,.6,4,.6)
+    box('gate',-7.2*s,0,1.3,.5,8.4,4)
+    for(const [x,z] of [[-6.1,-7.6],[7.3,-4.3],[7.1,-9.3]])box('crate',x*s,z*s,CRATE,CRATE,CRATE)
+    if(count>4){
+      box('crate',-15*s,-10.6*s,1.2,1.2,1.2);box('crate',-15*s,-11.8*s,1.2,2.4,1.2)
+      if(count>6)fires.push([15.2*s,-11.4*s])
+    }
+  }
+  for(const o of homes){const long=Math.abs(o.tz)>15;box('table',o.tx,o.tz,long?2.6:1.2,.8,long?1.2:2.6)}
+  return {w,d:34,floor:0,grip:.8,solids,homes,stalls,houses,fires,gates:[-7.2,7.2],
+    spawns:homes.map(({x,z,a},home)=>({x,y:0,z,a,home}))}
+}
+// Every place goods can appear. `via` is the climb for bots.
+function spotsOf(level){
+  const out=[]
+  for(const [x,z,s,kind] of level.stalls){
+    for(const i of [-1,0,1])out.push({x:x+i,y:.9,z:z+s*.42,kind})
+    out.push({x:x+.4*s,y:AWNING,z,kind:'envelope',high:true})
+  }
+  for(const [i,o] of level.solids.entries())if(o.kind==='crate')out.push({x:o.x,y:o.h,z:o.z,high:o.h>2,kind:o.h>2?'envelope':KINDS[i%8]})
+  for(const [x,z] of level.houses)for(const i of [-1.8,1.8])out.push({x:x+i,y:3.85,z,kind:'envelope',high:true,via:[{x:Math.sign(-x)*-6.1,y:CRATE,z},{x:Math.sign(x)*7.4,y:3,z}]})
+  for(const x of [-3.4,3.4])for(const z of [-1.2,1.2])out.push({x,y:0,z,kind:KINDS[(x>0?4:0)+(z>0?2:0)]})
+  return out
+}
+
+// ---- walking around buildings -----------------------------------------------
+const solidNow=o=>o.y<1.2&&o.y+o.h>TUNE.step&&o.kind!=='bench'&&o.kind!=='tri'
+function grid(s){
+  const m=s._.act
+  if(m.grid)return m.grid
+  const {w,d,solids}=s._.level,cols=Math.floor(w),rows=Math.floor(d),wall=new Uint8Array(cols*rows)
+  const g=m.grid={cols,rows,wall,fields:new Map(),at:(x,z)=>clamp(Math.floor(x+cols/2),0,cols-1)+clamp(Math.floor(z+rows/2),0,rows-1)*cols,
+    x:i=>i%cols-cols/2+.5,z:i=>Math.floor(i/cols)-rows/2+.5}
+  for(let i=0;i<wall.length;i++)for(const o of solids)
+    if(solidNow(o)&&Math.abs(g.x(i)-o.x)<o.w/2+.42&&Math.abs(g.z(i)-o.z)<o.d/2+.42)wall[i]=1
+  for(let i=0;i<wall.length;i++)if(s._.level.fires.some(([x,z])=>Math.hypot(g.x(i)-x,g.z(i)-z)<1.15))wall[i]=1
+  return g
+}
+function open(g,a,b){
+  const n=Math.ceil(flat(a,b)/.4)
+  for(let i=0;i<=n;i++){const k=n?i/n:0;if(g.wall[g.at(a.x+(b.x-a.x)*k,a.z+(b.z-a.z)*k)])return false}
+  return true
+}
+function field(g,to){
+  const key=g.at(to.x,to.z);let f=g.fields.get(key)
+  if(f)return f
+  if(g.fields.size>160)g.fields.clear()
+  f=new Int16Array(g.wall.length).fill(-1);const q=[]
+  for(let i=0;i<f.length;i++)if(!g.wall[i]&&Math.hypot(g.x(i)-to.x,g.z(i)-to.z)<1.7){f[i]=0;q.push(i)}
+  for(let h=0;h<q.length;h++){
+    const i=q[h],c=i%g.cols
+    for(const [j,ok] of [[i-1,c>0],[i+1,c<g.cols-1],[i-g.cols,i>=g.cols],[i+g.cols,i+g.cols<f.length]])
+      if(ok&&f[j]<0&&!g.wall[j]){f[j]=f[i]+1;q.push(j)}
+  }
+  g.fields.set(key,f);return f
+}
+// The nearest street cell with nothing overhead: how to get off a roof.
+function ledge(s,g,p,to){
+  let best=Infinity,out=to
+  for(let i=0;i<g.wall.length;i++){
+    const at={x:g.x(i),z:g.z(i)},d=flat(p,at)+flat(at,to)*.3
+    if(g.wall[i]||d>=best||s._.level.solids.some(o=>o.y+o.h>1&&Math.abs(at.x-o.x)<o.w/2+.5&&Math.abs(at.z-o.z)<o.d/2+.5))continue
+    best=d;out=at
+  }
+  return out
+}
+function walk(s,api,p,to,extra){
+  const g=grid(s)
+  if(p.y>1.6&&(to.y||0)<p.y-1)return api.steer(p,ledge(s,g,p,to),extra)
+  if(flat(p,to)<1.7||p.y>1||open(g,p,to))return api.steer(p,to,extra)
+  const f=field(g,to);let i=g.at(p.x,p.z),way=to,best=f[i]
+  for(let n=0;n<7;n++){
+    let next=-1
+    for(const dz of [-1,0,1])for(const dx of [-1,0,1]){
+      const c=i%g.cols+dx,r=Math.floor(i/g.cols)+dz,j=c+r*g.cols
+      if(c<0||r<0||c>=g.cols||r>=g.rows||f[j]<0||best>=0&&f[j]>=best)continue
+      if(dx&&dz&&(g.wall[i+dx]||g.wall[i+dz*g.cols]))continue
+      best=f[j];next=j
+    }
+    if(next<0)break
+    i=next;const at={x:g.x(i),z:g.z(i)}
+    if(n&&!open(g,p,at))break
+    way=at
+  }
+  return api.steer(p,way,extra)
+}
+
+// ---- cold, ice and fire -------------------------------------------------------
+function freeze(s,api,p){
+  p.ice=RULE.ice;p.cold=1;p.dash=0;p.sway=0;p.vx*=.6;p.vz*=.6
+  api.stat(p,'frozen');api.fx('freeze',p,{pid:p.id});api.say(p.name+' 冻成冰块了，快去推',p)
+}
+function thaw(s,api,p,burst){
+  p.ice=0;p.cold=burst?.3:.45;p.tumble=burst?.5:0;p.inv=.9;p._.puck=null;p._.noPick=.3
+  api.fx('shatter',p,{pid:p.id})
+  if(burst){p.vy=6;p.ground=false;api.spill(p)}
+}
+function chill(s,api,p,dt){
+  const m=p._,home=s._.level.homes[m.home.home],fire=s._.level.fires.find(([x,z])=>Math.hypot(p.x-x,p.z-z)<RULE.fire)
+  if(p.ice>0){
+    const press=p.bot?api.rng()<dt*1.6:!!m.input?.jump&&!m.mash
+    m.mash=!!m.input?.jump
+    p.ice-=dt+(press?.45:0);p.tumble=.2;p.inv=0
+    if(press)api.fx('crack',p,{pid:p.id})
+    if(fire)p.ice-=dt*3
+    if(m.puck){puck(s,api,p,dt);if(!p.ice)return}
+    else for(const q of s.players){
+      if(q===p||q.ice>0||q.down||Math.abs(p.y-q.y)>1.2)continue
+      const [nx,nz]=unit(p.x-q.x,p.z-q.z),push=q.vx*nx+q.vz*nz
+      if(flat(p,q)<TUNE.radius*(p.size+q.size)+.12&&push>.5){p.vx=nx*push*1.35;p.vz=nz*push*1.35}
+    }
+    if(p.ice<=0)thaw(s,api,p,false)
+    return
+  }
+  if(fire){
+    p.cold=Math.max(0,p.cold-dt/1.3)
+    if(Math.hypot(p.x-fire[0],p.z-fire[1])<.75&&p.y<.5&&!(m.roast>s.t)){
+      m.roast=s.t+1.5;p.vy=10.5;p.ground=false;p.vx*=1.4;p.vz*=1.4;api.stat(p,'roasted')
+      api.fx('boom',p,{pid:p.id});api.say(p.name+' 屁股着火了',p)
+    }
+  }else if(!aboard(p,s.act.tri)&&!(home&&flat(p,home)<RULE.pad))p.cold+=dt/RULE.freeze
+  if(p.cold>=1&&p.tumble<=0)freeze(s,api,p)
+}
+// A slammed ice block becomes a curling stone and shatters on the first wall.
+function puck(s,api,p,dt){
+  const m=p._.puck,speed=Math.hypot(p.vx,p.vz),turn=Math.abs(Math.atan2(p.vz,p.vx)-m.a)
+  m.t-=dt;p.vx*=Math.exp(dt*2.5);p.vz*=Math.exp(dt*2.5)
+  const by=s.players.find(q=>q.id===m.by)
+  for(const q of s.players){
+    if(q===p||q===by&&m.t>.9||q.down||q.inv>0||Math.abs(p.y-q.y)>1.4||flat(p,q)>TUNE.radius*(p.size+q.size)+.35)continue
+    if(q.ice>0){if(!q._.puck)shove(s,api,q,by||p,q.x-p.x,q.z-p.z,.9)}
+    else if(api.hit(by||p,q,'slam',p.vx+(q.x-p.x)*4,p.vz+(q.z-p.z)*4,.9)){api.stat(by||p,'strikes');api.say('冰壶命中 '+q.name,q)}
+  }
+  if(m.t<=0||speed<3||m.t<1.2&&turn>.5&&turn<5.8)thaw(s,api,p,true)
+}
+function shove(s,api,v,a,dx,dz,power){
+  const [nx,nz]=unit(dx,dz,v.a),force=20*power
+  v.vx=nx*force;v.vz=nz*force;v._.puck={t:1.3,by:a?.id,a:Math.atan2(nz,nx)};v._.by=a?.id??null;v._.byT=3
+  if(a)api.stat(a,'slams')
+  api.fx('slam',{x:v.x,y:v.y+.9,z:v.z},{pid:v.id,by:a?.id})
+}
+
+// ---- benches --------------------------------------------------------------------
+const benchBox=b=>({x:b.x,y:b.y,z:b.z,w:b.o?.6:2,h:.62,d:b.o?2:.6,kind:'bench'})
+function inside(s,b){
+  const {w,d,solids}=s._.level
+  if(Math.abs(b.x)>w/2-.6||Math.abs(b.z)>d/2-.6)return true
+  return solids.some(o=>o.y<b.y+.6&&o.y+o.h>b.y+.1&&Math.abs(o.x-b.x)<(o.w+b.w)/2-.1&&Math.abs(o.z-b.z)<(o.d+b.d)/2-.1)
+}
+function lift(s,b){const list=s._.level.solids,i=list.indexOf(b._.solid);if(i>=0)list.splice(i,1);b._.solid=null;b.s=0}
+function benches(s,api,dt){
+  for(const b of s.act.benches){
+    const m=b._;m.t-=dt
+    if(b.s===2){if(m.t<=0){Object.assign(b,m.at,{s:0});api.fx('poof',b)}continue}
+    for(const p of s.players){
+      if(p.down||Math.abs(p.y-b.y)>1)continue
+      if(b.s===1){
+        const o=m.solid,gap=Math.hypot(p.x-clamp(p.x,o.x-o.w/2,o.x+o.w/2),p.z-clamp(p.z,o.z-o.d/2,o.z+o.d/2))
+        if(p.dash>0&&gap<TUNE.radius*p.size+.3||p._.puck&&gap<.8){lift(s,b);b.s=2;m.t=5;api.fx('smash',b,{pid:p.id});break}
+      }else if(!p.bench&&p.tumble<=0&&flat(p,b)<1){p.bench=1;b.s=3;m.by=p.id;api.fx('lift',b,{pid:p.id});break}
+    }
+    if(b.s===1&&m.t<=0)lift(s,b)
+    if(b.s===3&&!s.players.some(p=>p.id===m.by&&p.bench)){b.s=2;m.t=1}
+  }
+}
+function drop(s,p,solid,at){
+  const b=s.act.benches.find(o=>o.s===3&&o._.by===p.id)
+  p.bench=0
+  if(!b)return null
+  Object.assign(b,at,{s:solid?1:0});b._.t=solid?11:0
+  if(solid){b._.solid=benchBox(b);s._.level.solids.push(b._.solid)}
+  return b
+}
+
+// ---- pig, tricycle, grandma ----------------------------------------------------
+function pigAt(s,api,x,z){
+  const pig=s.act.pig={x,y:0,z,a:api.rng()*6.28}
+  // moveBody only needs these fields, so the pig shares walls and gravity with people.
+  s._.act.pig=hidden({x,y:.6,z,vx:0,vy:5,vz:0,a:pig.a,tumble:0,dash:0,size:.8,stack:[],sway:0,ground:false},
+    {mods:NEUTRAL,slow:.9,coyote:0,dx:1,dz:0,wait:.7})
+  api.fx('oink',pig)
+}
+function runPig(s,api,dt){
+  const at=s.items.find(o=>o.kind==='pig')
+  if(at){s.items=s.items.filter(o=>o!==at);pigAt(s,api,at.x,at.z)}
+  const b=s._.act.pig;if(!b||!s.act.pig)return
+  const m=b._;m.wait-=dt
+  let x=0,z=0,scared=0
+  for(const p of s.players){const d=flat(p,b);if(d<6.5&&!(p.ice>0)){const k=(6.5-d)/6.5;x+=(b.x-p.x)/d*k;z+=(b.z-p.z)/d*k;scared=Math.max(scared,k)}}
+  if(!(m.turn>s.t)){m.turn=s.t+.35+api.rng()*.7;m.bend=(api.rng()-.5)*2.4;m.tired=!m.tired&&api.rng()<.28}
+  const {w,d}=s._.level;x-=(b.x/(w/2))**5*1.4;z-=(b.z/(d/2))**5*1.4
+  const [ux,uz]=unit(x+Math.cos(b.a)*.25,z+Math.sin(b.a)*.25,b.a),c=Math.cos(m.bend),n=Math.sin(m.bend)
+  m.slow=scared?m.tired?.45:.88:.3
+  moveBody(s,b,{x:ux*c-uz*n,y:uz*c+ux*n},dt)
+  if(Math.hypot(b.vx,b.vz)>.4)b.a=Math.atan2(b.vz,b.vx)
+  if(b.ground&&scared&&api.rng()<dt*1.6)b.vy=6
+  Object.assign(s.act.pig,{x:b.x,y:b.y,z:b.z,a:b.a})
+  if(m.wait>0)return
+  for(const p of s.players){
+    if(p.tumble>0||p.down||p._.noPick>0||Math.abs(p.y-b.y)>1.2||flat(p,b)>1.05*Math.max(1,p.size))continue
+    p.stack.push('pig');s.act.pig=null;s._.act.pig=null
+    api.stat(p,'pigs');api.fx('oink',p,{pid:p.id});api.say(p.name+' 扛起了活猪，快撞他',p);return
+  }
+}
+function rideTri(s,api,dt){
+  const m=s._.act,edge=s._.level.w/2+15
+  if(s.left>RULE.last)return
+  if(!s.act.tri){
+    s.act.tri={x:-edge,v:0}
+    m.tri=[['tri',0,0,BED.w,BED.h,BED.d],['tri',-2.7,0,.8,BED.h/2,2.3],['tri',3.35,0,2.1,1.5,1.1]].map(([kind,dx,z,w,h,d])=>{
+      const o={x:-edge+dx,y:0,z,w,h,d,kind};s._.level.solids.push(o);return {o,dx}
+    })
+    api.fx('honk',{x:-edge,z:0});api.say('末班三轮车来了，带货上车翻倍')
+  }
+  const tri=s.act.tri,before=tri.x,k=clamp((RULE.last-s.left)/(RULE.last-RULE.park),0,1)
+  if(k<1)tri.x=-edge*(1-k)**1.7
+  else if(s.left<RULE.leave){m.go=Math.min(3.4,(m.go||0)+dt*3);tri.x+=m.go*dt}
+  tri.v=(tri.x-before)/dt
+  for(const {o,dx} of m.tri){o.x=tri.x+dx;o.vx=tri.v}
+  if(k>=1&&!m.parked){m.parked=true;api.fx('honk',{x:tri.x,z:0})}
+  if(s.left<RULE.leave&&!m.left){m.left=true;api.fx('honk',{x:tri.x,z:0});api.say('开车了，最后一跳')}
+  if(Math.abs(tri.v)>4)for(const p of s.players){
+    const dx=p.x-tri.x;if(p.y>1.2||Math.abs(p.z)>1.9||dx<2||dx>5.4)continue
+    if(api.hit(null,p,'trap',.7,Math.sign(p.z)||1,1.15))api.say(p.name+' 被三轮车撞飞了',p)
+  }
+}
+function shout(s,api){
+  const order=s.act.order
+  if(order){if(s.t>order._.end)s.act.order=null;return}
+  const m=s._.act;if(s.t<(ORDERS[m.orders]??Infinity))return
+  m.orders++
+  const k=api.pick(KINDS.filter(kind=>kind!==m.last&&s.items.some(o=>o.kind===kind)))||'fish'
+  m.last=k;s.act.order=hidden({k},{end:s.t+17})
+  api.fx('order',{x:0,z:-19},{k});api.say(api.pick(CALLS)+GOODS[k])
+}
+
+// ---- goods -----------------------------------------------------------------------
+function stock(s,api,fast){
+  const m=s._.act,want=Math.min(m.spots.length-4,Math.round(15+s.players.length*2.1))
+  if(s.items.length>=want||s.t<m.next)return
+  m.next=s.t+(fast?0:.28)
+  const free=m.spots.filter(o=>!s.items.some(i=>Math.abs(i.x-o.x)<.3&&Math.abs(i.z-o.z)<.3&&Math.abs(i.y-o.y)<.5))
+  const kinds=s.act.order&&api.rng()<.35?free.filter(o=>o.kind===s.act.order.k):[]
+  const o=api.pick(kinds.length?kinds:free.filter(o=>!o.high||api.rng()<.6))
+  if(o)api.item(o.kind,o.x,o.y,o.z)
+}
+function deliver(s,api,p){
+  const i=p._.home.home,home=s._.level.homes[i]
+  if(!home||!p.stack.length||p.y>1.2||flat(p,home)>RULE.pad||p.tumble>0&&!(p.ice>0))return
+  const n=p.stack.length,order=s.act.order,pts=worth(p.stack),kinds=p.stack
+  p.stack=[];p.sway=0;if(kinds.includes('gold'))api.stat(p,'golds');s.act.homes[i][1]+=n
+  api.fx('deliver',{x:p.x,y:p.y,z:p.z},{pid:p.id,home:i,kinds,v:pts})
+  api.score(p,pts,n>1?n+' 件连运':GOODS[kinds[0]])
+  api.stat(p,'delivered',n);p._.best=Math.max(p._.best||0,n)
+  if(n>=RULE.cap)api.say(p.name+' 一口气运了 '+n+' 件',p)
+  if(order&&kinds.includes(order.k)){
+    s.act.order=null;api.score(p,RULE.order,'姥姥有赏');api.fx('reward',p,{pid:p.id});api.say(p.name+' 抢先送到'+GOODS[order.k]+'，姥姥赏 '+RULE.order+' 分')
+  }
+}
+
+// ---- relatives run by the computer ------------------------------------------------
+function plan(s,api,p){
+  const b=p._.brain,home=s._.level.homes[p._.home.home],tri=s.act.tri,n=p.stack.length
+  const prize=n&&(p.stack.some(k=>k==='gold'||k==='pig'||k===s.act.order?.k))
+  if(p.cold>b.chilly&&!tri){
+    const f=s._.level.fires.map(([x,z])=>({x,z})).sort((a,c)=>flat(p,a)-flat(p,c))[0]
+    const out=unit(p.x-f.x,p.z-f.z,b.angle);return {x:f.x+out[0]*2.2,z:f.z+out[1]*2.2,do:'warm'}
+  }
+  if(tri){
+    const far=flat(p,home)
+    if(!n||s.left<far/5+2.5||s.left<9||b.greed>4&&far>9)return {x:tri.x+b.seat[0],z:b.seat[1],y:BED.h,do:'ride'}
+    return {...home,do:'home'}
+  }
+  if(n>=b.greed||prize||n>1&&flat(p,home)<4)return {...home,do:'home'}
+  if(s.act.pig&&flat(p,s.act.pig)<b.hunt)return {live:s.act.pig,x:s.act.pig.x,z:s.act.pig.z,do:'pig'}
+  let best=Infinity,to=null
+  for(const o of s.items){
+    if(o.y>1.3&&o.y>p.y+1.4||b.skip===o.id)continue
+    const others=s.players.filter(q=>q!==p&&flat(q,o)<flat(p,o)).length
+    const d=flat(p,o)+others*1.6+(o.kind===s.act.order?.k||o.kind==='gold'?-9:0)+((o.id*7+b.salt)%5)*.6
+    if(d<best){best=d;to=o}
+  }
+  // A few climbers go for the red envelopes on the roof ridge.
+  const gold=b.climb&&!b.route&&s.items.find(o=>o.kind==='gold'&&o.y>3)
+  if(gold&&flat(p,gold)<16){
+    const x=gold.x,k=Math.sign(-x);b.route={steps:[{x:k*-6.1,y:CRATE,z:k*-7.6},{x,y:2.8,z:k*-5.7},{x,y:4.5,z:k*-3.7},{x,y:4.5,z:0}],until:s.t+12}
+  }
+  if(b.climb&&n<4&&!b.route&&api.rng()<.25){
+    const roof=s._.act.spots.find(o=>o.via&&s.items.some(i=>i.x===o.x&&i.z===o.z)&&flat(p,o)<13)
+    if(roof)b.route={steps:[...roof.via,roof],until:s.t+9}
+  }
+  return to?{x:to.x,y:to.y,z:to.z,id:to.id,do:'grab'}:{x:b.seat[0]*3,z:b.seat[1]*3,do:'roam'}
+}
+function bot(s,api,p){
+  const b=p._.brain,{rng}=api,level={easy:.55,normal:1,hard:1.5}[s.difficulty]||1
+  if(!b.greed)Object.assign(b,{greed:2+Math.floor(rng()*6),chilly:rng()<.3?2:.55+rng()*.35,salt:Math.floor(rng()*90),angle:rng()*6.28,hunt:4+rng()*8,climb:rng()<.35,mean:.4+rng(),seat:[(rng()-.5)*3.4,(rng()-.5)*2],think:0})
+  if(p.ice>0||p.tumble>0)return {x:0,y:0}
+  const tri=s.act.tri,riding=aboard(p,tri)
+  if(s.t>=b.think||!b.goal){
+    const old=b.goal;b.goal=plan(s,api,p);b.think=s.t+.3+rng()*.45/level
+    if(old?.id!==b.goal.id)b.since=s.t
+    else if(b.goal.id&&s.t-b.since>5){b.skip=b.goal.id;b.since=s.t}
+  }
+  const foe=api.near(p,s.players,q=>!q.down&&!(q.inv>0)&&Math.abs(q.y-p.y)<1.2,riding?3.4:4.6),k={}
+  if(foe){
+    const juicy=riding||foe.ice>0?3:foe.stack.length>=5?2.4:foe.stack.length?1:.25,[x,z]=unit(foe.x+foe.vx*.12-p.x,foe.z+foe.vz*.12-p.z)
+    if(p.bench&&flat(p,foe)<2.4&&rng()<.09*level)return {x,y:z,ax:x,ay:z,fire:true}
+    if(p.dashCd<=0&&(riding||p.stack.length<4)&&rng()<.016*juicy*b.mean*level){
+      const e=(rng()-.5)*.5/level;return {x:x-z*e,y:z+x*e,ax:x,ay:z,dash:true}
+    }
+    if(!p.bench&&rng()<.012*b.mean*level){k.ax=x;k.ay=z;k.fire=true}
+  }
+  if(b.route&&!tri){
+    const [to]=b.route.steps,last=b.route.steps.length===1
+    if(s.t>b.route.until||p.cold>.9){b.route=null}
+    else{
+      const [x,z]=unit(to.x-p.x,to.z-p.z),d=flat(p,to)
+      if(d<(last?.7:.55)&&p.y>to.y-.5&&p.ground){b.route.steps.shift();if(last)b.route=null}
+      else if(to.y>p.y+.45&&d>2.6||!p.ground&&p.y<1&&d>2.6)return walk(s,api,p,to,k)
+      else return {x,y:z,ax:x,ay:z,jump:to.y>p.y+.45&&p.ground&&!p._.jump,...k}
+    }
+  }
+  const g=b.goal,to=g.live?{x:s.act.pig?.x??g.x,z:s.act.pig?.z??g.z}:g.do==='ride'?{x:tri.x+b.seat[0],z:b.seat[1],y:0}:g
+  if(g.do==='ride'){
+    if(riding){
+      const [x,z]=unit(to.x-p.x,to.z-p.z),far=flat(p,to)>.5?.7:0
+      if(foe&&rng()<.03)b.seat=[(rng()-.5)*3.4,(rng()-.5)*2]
+      return {x:x*far,y:z*far,ax:x,ay:z,...k}
+    }
+    const near=Math.abs(p.x-tri.x)<BED.w/2+1.3&&Math.abs(p.z)<BED.d/2+1.3
+    if(tri.v>4)return walk(s,api,p,{x:tri.x<-8?-2:p.x,z:(Math.sign(p.z)||1)*4},k)
+    if(near){const [x,z]=unit(to.x-p.x,to.z-p.z);return {x,y:z,ax:x,ay:z,jump:p.ground&&!p._.jump&&p.y<BED.h-.3,...k}}
+    if(tri.x<-2)return walk(s,api,p,{x:0,z:(Math.sign(p.z)||1)*3.2},k)
+  }
+  if(g.do==='warm'&&flat(p,g)<.6&&p.cold>.08){b.think=Math.max(b.think,s.t+.2);return {x:0,y:0,...k}}
+  if(g.do==='warm'&&p.cold<=.08)b.think=0
+  if((g.y||0)>.8&&flat(p,g)<1.8&&g.do==='grab'&&g.y>1)k.jump=p.ground&&!p._.jump
+  const out=walk(s,api,p,to,k)
+  // Tall towers make sensible people slow down. Not every relative is sensible.
+  const calm=p.sway>.75&&b.salt%3?.55:1
+  return {...out,x:out.x*calm,y:out.y*calm}
+}
+
+export default {
+  id:'market',name:'抢年货',line:'年货顶回自家桌，一次顶得越多，每件越值钱',seconds:85,
+  level:build,
+  start(s,api){
+    const m=s._.act,level=s._.level
+    Object.assign(m,{spots:spotsOf(level),next:0,orders:0,pigs:0,golds:0})
+    s.act={homes:level.homes.map(()=>[null,0]),order:null,pig:null,tri:null,benches:[]}
+    for(const p of s.players){
+      Object.assign(p,{cold:0,ice:0,bench:0})
+      const h=level.homes[p._.home.home];if(!h)continue
+      s.act.homes[p._.home.home][0]=p.id
+      // Two starters on the way in: the first pickup takes about a second.
+      const c=Math.cos(h.a),n=Math.sin(h.a)
+      for(const i of [-1,1])api.item(api.pick(KINDS),h.x+c*3.1-n*i*.8,0,h.z+n*3.1+c*i*.8)
+    }
+    const seats=[[2.6,-7.6,1],[-2.6,7.6,1],[0,-10.2,0],[0,10.2,0],[-11.5,0,1],[11.5,0,1]].slice(0,s.players.length>4?6:4)
+    s.act.benches=seats.map(([x,z,o])=>hidden({x,y:0,z,o,s:0},{t:0,at:{x,y:0,z,o}}))
+    for(let i=0;i<40;i++)stock(s,api,true)
+  },
+  tick(s,api,dt){
+    const m=s._.act
+    rideTri(s,api,dt)
+    for(const p of s.players){
+      chill(s,api,p,dt)
+      const heavy=p.stack.includes('gold');p._.slow=heavy?.74:1
+      if(p.stack.includes('pig')&&api.rng()<dt*.45){p.sway=Math.min(1.15,p.sway+.3);api.fx('oink',p,{pid:p.id})}
+      // Cloth roofs are trampolines.
+      if(p.ground&&!p.down&&p.y>AWNING-.05&&p.y<AWNING+.05&&!(p.ice>0)&&groundAt(s,p).base?.kind==='awning'){p.vy=10;p.ground=false;api.fx('boing',p,{pid:p.id})}
+      deliver(s,api,p)
+      if(p.stack.length>=RULE.cap&&!(m.brag>s.t)&&!p._.bragged){p._.bragged=true;m.brag=s.t+7;api.say(p.name+' 顶了 '+p.stack.length+' 件，快撞他',p)}
+      if(!p.stack.length)p._.bragged=false
+    }
+    benches(s,api,dt);runPig(s,api,dt);shout(s,api)
+    if(s.t>=(PIGS[m.pigs]??Infinity)&&!s.act.pig&&!s.players.some(p=>p.stack.includes('pig'))){
+      m.pigs++;pigAt(s,api,api.pick([-1,1])*3,api.pick([-1,1])*5.6);api.say('猪跑了，谁抓到归谁')
+    }
+    if(s.t>=(GOLD[m.golds]??Infinity)){
+      m.golds++;const x=api.pick(s._.level.gates);api.item('gold',x,4.5,0);api.fx('shine',{x,y:4.5,z:0});api.say('牌坊顶上有条金鲤鱼')
+    }
+    for(const o of s.items)if(o.kind==='gold'&&o._.rest&&o.y<3&&api.rng()<dt*1.2){const a=api.rng()*6.28;Object.assign(o._,{rest:false,vx:Math.cos(a)*2,vz:Math.sin(a)*2,vy:4.5})}
+    stock(s,api)
+  },
+  end(s,api){
+    for(const p of s.players){
+      const n=p.stack.length
+      if(aboard(p,s.act.tri)){
+        const pts=worth(p.stack)*2
+        api.score(p,pts+RULE.seat,n?'上车翻倍':'挤上车了');api.fx('reward',p,{pid:p.id})
+      }else if(n){api.stat(p,'late',n);api.fx('late',p,{pid:p.id,n})}
+      p.stack=[]
+    }
+  },
+  onHit(s,api,a,v,kind){
+    if(v.bench)drop(s,v,false,{x:v.x,y:0,z:v.z})
+    if(!(v.ice>0))return
+    if(kind==='shot'){thaw(s,api,v,false);api.stat(a||v,'shots');return false}
+    if(!v._.puck&&a)shove(s,api,v,a,a._.dx,a._.dz,a._.mods.knock)
+    return false
+  },
+  onFire(s,api,p,[x,z]){
+    if(!p.bench)return false
+    const o=Math.abs(x)>Math.abs(z)?1:0,at={x:p.x+x*1.35,y:0,z:p.z+z*1.35,o}
+    at.y=Math.max(0,groundAt(s,{x:at.x,y:p.y,z:at.z},.3).top)
+    if(inside(s,benchBox(at)))return false
+    const b=drop(s,p,true,at);if(!b)return false
+    for(const q of s.players)if(q!==p&&flat(q,b)<1.35&&Math.abs(q.y-b.y)<1.2)api.hit(p,q,'slam',x,z,.85)
+    api.fx('thud',b,{pid:p.id});api.stat(p,'benches')
+    return true
+  },
+  // Ten players leave little room for the level. Events live for .7 s, so the few
+  // ticks that carry it can skip them.
+  view(state,viewer,s){
+    if(state.level){state.level={...state.level,spawns:[]};if(s.phase==='play')state.events=[]}
+    return state
+  },
+  bot,
+  hint(s,p){
+    const {act}=s,n=p.stack.length,v=worth(p.stack)
+    if(p.ice>0)return '冻成冰块了，狂按跳！'
+    if(act.tri){
+      if(aboard(p,act.tri))return n?`站稳！开车得${v*2+RULE.seat}分`:'站稳！把别人撞下去'
+      return n?`快上三轮车，${v}分变${v*2}分`:`挤上三轮车，加${RULE.seat}分`
+    }
+    if(p.cold>.68)return '要冻僵了，快去火堆烤火'
+    if(act.order&&p.stack.includes(act.order.k))return `有${GOODS[act.order.k]}！快回家领赏`
+    if(n>3)return `顶了${n}件值${v}分，快回家`
+    if(n)return `${n}件值${v}分，再拿更值钱`
+    if(act.order)return `姥姥要${GOODS[act.order.k]}，先到加${RULE.order}`
+    if(p.bench)return '板凳在手，开火拍下去'
+    return '去摊位拿年货，走过去就行'
+  }
+}
