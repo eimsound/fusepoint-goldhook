@@ -8,7 +8,7 @@ const partyChannel = code => new BroadcastChannel('feast-v1-' + code);
 const playerId = () => 'p'+Math.random().toString(36).slice(2,13);
 const clone = obj => typeof structuredClone === 'function' ? structuredClone(obj) : JSON.parse(JSON.stringify(obj));
 const secret = () => [...crypto.getRandomValues(new Uint32Array(4))].map(n=>n.toString(36)).join('');
-const DT = 1000 / 30, REJOIN_MS = 39000;
+const DT = 1000 / 30, REJOIN_MS = 20000;
 
 // Optional factory (code, isHost, id, signal) returns a BroadcastChannel-like transport
 // or Promise thereof. On a code conflict reject with {code:'collision'}.
@@ -269,7 +269,10 @@ export class LocalNet {
         try{this.channel.postMessage({from:this.id,to:owner?'*':this.host,msg:{type:owner?'end':dropped?'lost':'leave'}})}catch{}
       }
       this.channel.onmessage=this.channel.onerror=null;
-      this.channel.close();
+      // Closing at once would throw the goodbye away and leave guests waiting for the host.
+      const channel=this.channel;
+      if(this.id===this.host)setTimeout(()=>channel.close(),250);
+      else channel.close();
       this.channel=null;
     }
     this.controller?.abort();this.controller=null;

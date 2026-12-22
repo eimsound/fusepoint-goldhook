@@ -139,9 +139,10 @@ test('Standalone direct room, ten players, host-only routing, network leave',asy
     clients.pop();
     host.net.close();
     await delay(15);
-    assert.ok(clients.slice(1).every(c=>c.errors.length===1));
+    assert.ok(clients.slice(1).every(c=>c.errors.length===1&&/房主已离开/.test(c.errors[0])));
   } finally {
     for(const c of clients)c.net.close();
+    await delay(300);
     assert.equal(broker.size,0);
   }
 });
@@ -170,7 +171,7 @@ test('Hosted direct invites open the right edition and reject the other one',asy
       assert.equal(joined.room.players.length,2);
       assert.equal(joined.room.shareUrl,room.shareUrl);
     }
-  }finally{for(const net of clients)net.close()}
+  }finally{for(const net of clients)net.close();await delay(300)}
 });
 
 test('Collision retry hint, missing host, cancellation and file URL handling',async()=>{

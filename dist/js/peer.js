@@ -101,6 +101,7 @@ export async function peerChannel(roomCode,isHost,id,signal) {
     function accept() {
       if (closed || ready) return;
       clearTimeout(timeout);
+      signal?.removeEventListener('abort',abort);
       ready=true;
       resolve(channel);
     }
