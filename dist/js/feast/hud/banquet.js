@@ -5,21 +5,33 @@ import {release} from '../../kit/engine.js'
 import {Hero} from '../../kit/character.js'
 import {material} from '../../kit/materials.js'
 import * as Props from '../../kit/props.js'
-import {box,house,banner,solid} from '../../shell/village.js'
+import {ball,box,cyl,ring} from '../../kit/build.js'
 import {icon} from '../../icons.js'
 const $=id=>document.getElementById(id)
 const put=(o,x,y,z,ry=0)=>{o.position.set(x,y,z);o.rotation.y=ry;return o}
-const cyl=(a,b,h,n=36)=>new THREE.CylinderGeometry(a,b,h,n)
 const RING=2.95,KIDS=[-2.55,3.35],SEAT=1.55,BOSS=3
 const FOOD=['fish','duck','bun','orange','ham','dumpling','chicken','sausage']
 const seatName=(rank,n,last)=>rank===1?'主位':last?'小孩那桌':'第 '+rank+' 席'
+
+// Brushed characters on red paper, painted into a canvas at start-up.
+function banner(text,w,h,{vertical=false,ink='#1a0b08',tilt=0}={}){
+  const c=document.createElement('canvas'),k=150;c.width=w*k;c.height=h*k
+  const g=c.getContext('2d'),n=[...text];g.fillStyle='#c81f1c';g.fillRect(0,0,c.width,c.height)
+  for(let i=0;i<260;i++){g.fillStyle=`rgba(255,${190+Math.random()*50|0},90,${Math.random()*.16})`;g.fillRect(Math.random()*c.width,Math.random()*c.height,2,2)}
+  g.fillStyle=ink;g.textAlign='center';g.textBaseline='middle'
+  const step=vertical?c.height/n.length:c.width/n.length,size=Math.min(step*.86,(vertical?c.width:c.height)*.84)
+  g.font=`900 ${size}px "STKaiti","KaiTi","Kaiti SC","Songti SC",serif`
+  n.forEach((t,i)=>{g.save();g.translate(vertical?c.width/2:step*(i+.5),vertical?step*(i+.5):c.height/2);g.rotate(tilt);g.fillText(t,0,size*.04);g.restore()})
+  const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4
+  return new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({map,roughness:.8}))
+}
 
 export class Banquet{
   constructor(battle,s,actions){
     this.b=battle;this.view=battle.view;this.stage=this.view.stage;this.actions=actions;this.t=0;this.step=-1;this.next=1.5
     this.list=[...s.players].sort((a,b)=>b.points-a.points||a.id.localeCompare(b.id));this.me=battle.me
     this.view.act?.dispose();this.view.act=null;this.view.levelId=-1;this.view.sweep();this.stage.setMood?.('night');this.stage.weather?.({snow:.5,fireworks:.15})
-    this.set=new THREE.Group();this.stage.scene.add(this.set);this.build();this.guests=this.list.map((p,i)=>this.seat(p,i))
+    this.set=new THREE.Group();this.stage.scene.add(this.set);this.fixed=[];this.guests=this.list.map((p,i)=>this.seat(p,i));this.build()
     this.eye=new THREE.Vector3(0,4.2,11);this.look=new THREE.Vector3(0,1,0);this.shift=[0,0]
     $('phase').innerHTML=`<div class="gala"><div class="galaTitle"><small>五幕打完，论功行赏</small><b>开席</b></div><div class="award" hidden></div><button class="skip" data-act="skip">直接看座次 ${icon('forward',18)}</button></div><section class="seating" hidden>${this.board()}</section>`
     if(s.total<5)$('phase').querySelector('.galaTitle small').textContent='打完收工，论功行赏'
@@ -32,19 +44,22 @@ export class Banquet{
     return `<header><h2>${head[0]}</h2><p>${head[1]}</p></header><div class="seats">${this.list.map((p,i)=>{const r=this.rank(p),[name,proof]=(p.title||'低调干饭人').split('·')
       return `<div class="seatRow ${p.id===this.me?'self':''} ${r===1?'boss':''} ${i===n-1&&n>1?'kid':''}" style="--i:${i}"><strong>${r===1?icon('medal',22):r}</strong>${portrait(p.skin)}<span><b>${esc(p.name)}</b><small>${esc(name)}${proof?'　'+esc(proof):''}</small></span><em>${p.points}<i>分</i></em></div>`}).join('')}</div>${this.actions}`
   }
+  // Everything that never moves ends up in a few baked meshes.
   build(){
-    const set=this.set,snow=material('snow'),wood=material('wood',{color:'#7a3f22'}),red=material('lacquer',{color:'#b3211f'})
-    const ground=solid(new THREE.PlaneGeometry(70,70,40,40),snow),g=ground.geometry.attributes.position;ground.castShadow=false
+    const set=this.set,ground=new THREE.Mesh(new THREE.PlaneGeometry(70,70,40,40),material('snow')),g=ground.geometry.attributes.position;ground.receiveShadow=true
     for(let i=0;i<g.count;i++){const x=g.getX(i),y=g.getY(i),far=Math.max(0,Math.hypot(x,y)-7);g.setZ(i,Math.min(1.2,far*.09)*(1+.5*Math.sin(x*.7+y*.4)))}
     ground.geometry.computeVertexNormals();ground.rotation.x=-Math.PI/2;set.add(ground)
-    const mat=solid(cyl(5.1,5.1,.06,64),material('cloth',{color:'#8c1512'}),0,.02);mat.castShadow=false;const rim=solid(new THREE.TorusGeometry(5.05,.07,6,64),material('gold'),0,.05);rim.rotation.x=Math.PI/2;set.add(mat,rim)
-    const main=put(house(8.6,3.1,3.4,'#ffb14d'),0,0,-8.2),top=put(banner('今晚谁坐主位',3.1,.6),0,2.62,1.86);main.add(top);set.add(main,put(house(5,2.5,3,'#ffc46b'),-8.4,.2,-6.6,.5),put(house(5,2.5,3,'#ff9f45'),8.4,.2,-6.6,-.5))
-    const table=new THREE.Group();table.add(solid(cyl(2.1,2.1,.08,56),red,0,.86),solid(new THREE.CylinderGeometry(2.08,2.2,.42,56,1,true),material('cloth',{color:'#c8242a'}),0,.64),solid(cyl(.5,.8,.8,20),wood,0,.4),solid(cyl(1.02,1.02,.06,44),material('steel',{color:'#d7dbe0'}),0,.95));set.add(table)
-    const pot=solid(cyl(.42,.32,.28,30),material('steel',{color:'#d8a24a'}),0,1.12),soup=solid(cyl(.38,.38,.02,30),material('lacquer',{color:'#c22a1b'}),0,1.265);table.add(pot,soup)
-    this.dishes=[]
-    for(let i=0;i<8;i++){const a=i*.785,p=solid(cyl(.3,.2,.06,26),material('porcelain'),Math.cos(a)*1.52,.94,Math.sin(a)*1.52),f=Props.goods(FOOD[i]);f.position.set(p.position.x,1.02,p.position.z);f.scale.setScalar(.85);f.rotation.y=i;table.add(p,f);this.dishes.push(f)}
-    const low=new THREE.Group();put(low,KIDS[0]+.1,0,KIDS[1]+.72);low.add(solid(cyl(.5,.5,.06,30),material('lacquer',{color:'#ffb52e'}),0,.42),solid(cyl(.07,.1,.42,10),wood,0,.2));const milk=solid(cyl(.07,.07,.2,14),material('porcelain'),.2,.55,.06),cake=Props.goods('bun');put(cake,-.16,.48,.02);low.add(milk,cake);set.add(low)
-    this.balloons=['#ff5a4a','#ffd34d','#4fb3ff'].map((c,i)=>{const g=new THREE.Group(),ball=solid(new THREE.SphereGeometry(.19,18,14),material('lacquer',{color:c}),0,.95+i*.1);ball.scale.y=1.2;g.add(ball,solid(cyl(.006,.006,.9,4),wood,0,.45));put(g,KIDS[0]-.62+i*.12,.35,KIDS[1]-.3-i*.1);g.rotation.z=(i-1)*.25;set.add(g);return g})
+    const carpet=Props.build(b=>{b.add(cyl(5.1,5.1,.06,64),'brocade',{color:'#8c1512',rep:1.4,at:[0,.02,0]});b.add(ring(5.05,.07,64,6),'gold',{at:[0,.05,0]})});carpet.castShadow=false;set.add(carpet)
+    const main=Props.compose([{kind:'house',w:8.6,h:3.1,d:3.4}]),top=banner('今晚谁坐主位',2.7,.56);put(main,0,0,-8.2);put(top,0,2.52,1.9);main.add(top)
+    set.add(main,Props.compose([{kind:'house',w:5.6,h:2.8,d:3.4,s:.9,x:-8.4,y:.2,z:-6.6,a:.5,seed:2}]),Props.compose([{kind:'house',w:5.6,h:2.8,d:3.4,s:.9,x:8.4,y:.2,z:-6.6,a:-.5,seed:5}]))
+    const ringOf=(n,r,f)=>Array.from({length:n},(_,i)=>{const a=i/n*Math.PI*2;return f(i,Math.cos(a)*r,Math.sin(a)*r,a)}),[kx,kz]=[KIDS[0]+.1,KIDS[1]+.72]
+    set.add(Props.compose([{kind:'roundtable',r:2.1,h:.86,food:false},{kind:'hotpot',y:.93,s:1.5},...ringOf(8,1.38,(i,x,z,a)=>({kind:FOOD[i],x,y:.96,z,a:-a,s:.95})),...ringOf(10,1.86,(i,x,z,a)=>({kind:'bowl',x,y:.88,z,a:-a,s:.9})),{kind:'bun',x:kx-.16,y:.46,z:kz}]))
+    set.add(Props.build(b=>{
+      ringOf(8,1.38,(i,x,z)=>b.add(cyl(.34,.22,.05,26),'porcelain',{at:[x,.93,z]}))
+      b.add(cyl(.5,.5,.06,30),'lacquer',{color:'#ffb52e',at:[kx,.42,kz]});b.add(cyl(.07,.1,.42,10),'wood',{at:[kx,.2,kz]});b.add(cyl(.07,.07,.2,14),'porcelain',{at:[kx+.2,.55,kz+.06]})
+      for(const f of this.fixed)f(b)
+    },{},{ao:.12}))
+    this.balloons=['#ff5a4a','#ffd34d','#4fb3ff'].map((color,i)=>{const o=Props.build(b=>{b.add(ball([.19,.23,.19],18),'glossy',{color,at:[0,.95+i*.1,0]});b.add(cyl(.006,.006,.9,4),'rope',{at:[0,.45,0]})});put(o,KIDS[0]-.62+i*.12,.35,KIDS[1]-.3-i*.1);o.rotation.z=(i-1)*.25;set.add(o);return o})
     this.lamps=[];for(let i=0;i<9;i++){const l=Props.lantern(.8),u=i/8;l.position.set((u-.5)*13,4.7-Math.sin(u*Math.PI)*.9,-3.6);this.lamps.push(l);set.add(l)}
     const warm=new THREE.PointLight('#ff9a3d',34,17,1.6);warm.position.set(0,4.4,.6);const front=new THREE.PointLight('#ffc27a',13,15,1.6);front.position.set(-1.5,4,6.5);set.add(warm,front)
   }
@@ -52,10 +67,11 @@ export class Banquet{
   seat(p,i){
     const n=this.list.length,kid=i===n-1&&n>1,m=Math.max(1,n-(n>1?1:0)-1),k=(i%2?1:-1)*Math.ceil(i/2),a=-Math.PI/2+k*Math.min(.6,2*Math.PI*.36/Math.max(1,m/2))
     const x=kid?KIDS[0]:Math.cos(a)*RING,z=kid?KIDS[1]:Math.sin(a)*RING,face=kid?Math.PI/2:Math.atan2(-z,-x),low=kid?.72:1
-    if(i===0&&!kid){
-      const throne=new THREE.Group(),gold=material('gold'),red=material('lacquer',{color:'#a3141a'});throne.add(solid(box(1.05,.12,.8),red,0,.42),solid(box(1.15,1.7,.12,.05),red,0,1.25,-.42),solid(box(.8,.8,.05,.04),gold,0,1.5,-.34),solid(new THREE.SphereGeometry(.12,16,12),gold,-.5,2.16,-.42),solid(new THREE.SphereGeometry(.12,16,12),gold,.5,2.16,-.42));for(const s of [-1,1])throne.add(solid(box(.1,.42,.7),red,s*.48,.2))
-      put(throne,x,0,z,Math.PI/2-face);this.set.add(throne)
-    }else this.set.add(put(solid(cyl(.25,.22,.42*low,20),material('wood',{color:kid?'#4fb3ff':'#8a4a28'})),x,.21*low,z))
+    if(i===0&&!kid)this.fixed.push(b=>b.group({at:[x,0,z],rot:[0,Math.PI/2-face,0]},b=>{
+      const red={color:'#a3141a'};b.add(box(1.05,.12,.8),'lacquer',{...red,at:[0,.42,0]});b.add(box(1.15,1.7,.12,.05),'lacquer',{...red,at:[0,1.25,-.42]});b.add(box(.8,.8,.05,.02),'gold',{at:[0,1.5,-.34]})
+      for(const k of [-1,1]){b.add(ball(.12,16),'gold',{at:[k*.5,2.16,-.42]});b.add(box(.1,.42,.7),'lacquer',{...red,at:[k*.48,.2,0]})}
+    }))
+    else this.fixed.push(b=>b.add(cyl(.25,.22,.42*low,20),'wood',{color:kid?'#4fb3ff':'#8a4a28',at:[x,.21*low,z]}))
     return {p,kid,x,z,face,rank:this.rank(p),hero:null,at:{x,y:6.5,z,a:face,vx:0,vy:0,vz:0,size:kid?.78:1,ground:false,stack:[],dash:0,tumble:0,inv:0,cards:[],skin:p.skin}}
   }
   drop(g){

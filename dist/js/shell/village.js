@@ -4,79 +4,32 @@
 import * as THREE from '../../vendor/three.js'
 import {Stage,release} from '../kit/engine.js'
 import {Hero} from '../kit/character.js'
-import {material,glow} from '../kit/materials.js'
-import {goods,lantern,rocket} from '../kit/props.js'
+import {material} from '../kit/materials.js'
+import {ball,box,cone,cyl,dome,ring,tube} from '../kit/build.js'
+import {build,compose,goods,lantern,rocket} from '../kit/props.js'
 import {Fx} from '../kit/fx.js'
 import {CAST} from '../cast.js'
 import {Booth} from './booth.js'
 const FRONT=Math.PI/2,GOODS=['fish','bun','orange','envelope'],calm=matchMedia('(prefers-reduced-motion:reduce)')
 const rand=(a,b)=>a+Math.random()*(b-a),any=list=>list[Math.random()*list.length|0]
 const mix=(a,b,k)=>a+(b-a)*k,turn=(a,b,k)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*k
-const put=(o,x,y,z,ry=0)=>{o.position.set(x,y,z);o.rotation.y=ry;return o}
-export const solid=(g,m,x=0,y=0,z=0)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;return o}
-export const box=(w,h,d,r=.05)=>new THREE.RoundedBoxGeometry(w,h,d,2,Math.min(r,w/2.1,h/2.1,d/2.1))
+const solid=(g,m,x=0,y=0,z=0)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;return o}
 
-// Brushed characters on red paper, painted into a canvas at start-up.
-export function banner(text,w,h,{vertical=false,ink='#1a0b08',tilt=0}={}){
-  const c=document.createElement('canvas'),k=150;c.width=w*k;c.height=h*k
-  const g=c.getContext('2d'),n=[...text];g.fillStyle='#c81f1c';g.fillRect(0,0,c.width,c.height)
-  for(let i=0;i<260;i++){g.fillStyle=`rgba(255,${190+Math.random()*50|0},90,${Math.random()*.16})`;g.fillRect(Math.random()*c.width,Math.random()*c.height,2,2)}
-  g.fillStyle=ink;g.textAlign='center';g.textBaseline='middle'
-  const step=vertical?c.height/n.length:c.width/n.length,size=Math.min(step*.86,(vertical?c.width:c.height)*.84)
-  g.font=`900 ${size}px "STKaiti","KaiTi","Kaiti SC","Songti SC",serif`
-  n.forEach((t,i)=>{g.save();g.translate(vertical?c.width/2:step*(i+.5),vertical?step*(i+.5):c.height/2);g.rotate(tilt);g.fillText(t,0,size*.04);g.restore()})
-  const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4
-  return new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({map,roughness:.8}))
-}
-function snowCap(w,d,h=.3){
-  const g=new THREE.BoxGeometry(w,h,d,14,2,6),p=g.attributes.position
-  for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),up=p.getY(i)>0;p.setY(i,p.getY(i)+(up?.05*Math.sin(x*2.3+z)+.04*Math.sin(z*3.1):-.09*Math.abs(Math.sin(x*3.4+z*.7))))}
-  g.computeVertexNormals();return g
-}
-export function house(w,h,d,warm){
-  const g=new THREE.Group(),wall=material('plaster',{color:'#a99683',wear:'#6d5647',snow:.1}),wood=material('wood'),red=material('lacquer')
-  g.add(solid(box(w,h,d,.06),wall,0,h/2),solid(box(w+.1,.5,d+.1,.04),material('brick'),0,.25))
-  const slope=Math.atan2(1.25,d/2+.5),len=Math.hypot(1.25,d/2+.5)+.12
-  for(const s of [-1,1]){
-    const roof=new THREE.Group();roof.add(solid(box(w+.9,.14,len,.03),material('tile'),0,0),solid(snowCap(w+.82,len-.08),material('snow'),0,.2))
-    roof.position.set(0,h+.62,s*(d/4+.24));roof.rotation.x=s*slope;g.add(roof)
-  }
-  for(const s of [-1,1]){const gable=new THREE.Shape([new THREE.Vector2(-d/2,0),new THREE.Vector2(d/2,0),new THREE.Vector2(0,1.2)]),m=solid(new THREE.ShapeGeometry(gable),wall,s*(w/2-.01),h);m.rotation.y=s*Math.PI/2;g.add(m)}
-  const z=d/2
-  g.add(solid(box(1.24,2,.12),red,0,1,z),solid(box(.05,1.9,.14,.01),material('wood',{color:'#4b1a16'}),0,1,z+.02))
-  for(const s of [-1,1])g.add(solid(new THREE.TorusGeometry(.07,.018,8,18),material('gold'),s*.16,1.02,z+.09),solid(box(.12,2.2,.16),wood,s*.7,1.1,z+.02))
-  g.add(solid(box(1.62,.14,.2),wood,0,2.14,z+.04))
-  for(const s of [-1,1]){
-    const x=s*(w/2-.95),pane=new THREE.Mesh(new THREE.PlaneGeometry(.95,.9),glow(warm,1.5));put(pane,x,1.45,z+.02);g.add(pane)
-    for(const [bw,bh,bx,by] of [[1.1,.08,0,.48],[1.1,.08,0,-.48],[.08,1,-.51,0],[.08,1,.51,0],[.045,.95,0,0],[.95,.045,0,.12]])g.add(solid(box(bw,bh,.08,.015),wood,x+bx,1.45+by,z+.05))
-    g.add(solid(snowCap(1.2,.2,.1),material('snow'),x,.99,z+.12))
-  }
-  return g
-}
-function table(){
-  const g=new THREE.Group(),dark=material('wood',{color:'#5a2b1b'})
-  g.add(solid(new THREE.CylinderGeometry(1.15,1.15,.09,40),material('lacquer'),0,.86),solid(new THREE.CylinderGeometry(1.1,1.02,.1,40),dark,0,.78),solid(new THREE.CylinderGeometry(.5,.5,.05,28),material('steel',{color:'#c9ccd0'}),0,.93))
-  for(let i=0;i<4;i++){const a=i*1.5708+.785,l=solid(new THREE.CylinderGeometry(.05,.07,.78,10),dark,Math.cos(a)*.75,.39,Math.sin(a)*.75);g.add(l)}
-  const food=[['#c9622a','skin'],['#e9e0c4','dough'],['#7da544','cloth'],['#c63a22','lacquer'],['#f0b04a','dough'],['#a8452a','skin']]
-  food.forEach(([color,look],i)=>{
-    const a=i*1.047,x=Math.cos(a)*.78,z=Math.sin(a)*.78,m=material(look,{color})
-    g.add(solid(new THREE.CylinderGeometry(.24,.15,.06,24),material('porcelain'),x,.935,z))
-    for(let k=0;k<7;k++){const b=k*.9,s=k?.075:.1;g.add(solid(new THREE.SphereGeometry(s,10,8),m,x+Math.cos(b)*(k?.1:0),.98+(k?0:.05),z+Math.sin(b)*(k?.1:0)))}
-  })
-  g.add(solid(new THREE.CylinderGeometry(.3,.22,.2,28),material('steel',{color:'#d8a24a'}),0,1.05),solid(new THREE.CylinderGeometry(.27,.27,.02,28),material('lacquer',{color:'#b3261a'}),0,1.15))
-  return g
-}
-function snowman(){
-  const g=new THREE.Group(),snow=material('snow'),dark=material('rubber')
-  g.add(solid(new THREE.SphereGeometry(.62,24,18),snow,0,.5),solid(new THREE.SphereGeometry(.42,24,18),snow,0,1.32))
-  const nose=solid(new THREE.ConeGeometry(.06,.34,10),material('skin',{color:'#ee7a24',wear:'#b8500e'}),0,1.3,.52);nose.rotation.x=Math.PI/2;g.add(nose)
-  for(const s of [-1,1])g.add(solid(new THREE.SphereGeometry(.05,10,8),dark,s*.15,1.45,.37))
+// Everything that never moves is baked into a handful of meshes: ten relatives already
+// cost a phone enough draw calls.
+const HOMES=[
+  {kind:'house',w:6.4,h:2.7,d:3.4,x:-.6,z:-5.4},
+  {kind:'house',w:5.3,h:2.7,d:3.4,s:.87,x:-7.6,y:.2,z:-6.2,a:.42,seed:2},
+  {kind:'house',w:5.5,h:2.7,d:3.4,s:.88,x:6.6,y:.15,z:-6,a:-.38,seed:5}
+]
+const FEAST=[{kind:'roundtable',x:2.35,z:-1.05,a:.3},...[[1.2,-.35,.4],[3.5,-.6,1.2],[2.7,-2.4,.1]].map(([x,z,a])=>({kind:'stool',x,z,a}))]
+function snowman(b){
+  b.add(ball(.62,24),'snow',{at:[0,.5,0]});b.add(ball(.42,22),'snow',{at:[0,1.32,0]})
+  b.add(cone(.06,.34,10),'skin',{color:'#ee7a24',wear:'#b8500e',at:[0,1.3,.52],rot:[Math.PI/2,0,0]})
+  for(const s of [-1,1]){b.add(ball(.05,10),'glossy',{at:[s*.15,1.45,.37]});b.add(cyl(.018,.03,.8,6),'wood',{at:[s*.8,1.02,0],rot:[0,0,-s*1.05]})}
   // Somebody's wok. It was not asked for.
-  const wok=solid(new THREE.SphereGeometry(.46,24,10,0,6.2832,0,1.25),material('steel',{color:'#4a4d50'}),0,1.44);g.add(wok)
-  const grip=solid(new THREE.CylinderGeometry(.035,.035,.5,8),material('wood'),.58,1.62);grip.rotation.z=-1.25;g.add(grip)
-  for(const s of [-1,1]){const arm=solid(new THREE.CylinderGeometry(.018,.03,.8,6),material('wood'),s*.8,1.02);arm.rotation.z=-s*1.05;g.add(arm)}
-  const scarf=solid(new THREE.TorusGeometry(.36,.075,10,24),material('cloth'),0,1.02);scarf.rotation.x=Math.PI/2;g.add(scarf)
-  return g
+  b.add(dome(.46,24,1.25),'steel',{color:'#4a4d50',at:[0,1.44,0]});b.add(cyl(.035,.035,.5,8),'wood',{at:[.58,1.62,0],rot:[0,0,-1.25]})
+  b.add(ring(.36,.075,24,10),'knit',{color:'#c4211c',wear:'#7e0f10',uv:[30,4],rep:1,at:[0,1.02,0]})
 }
 function snowfall(n){
   const g=new THREE.BufferGeometry(),p=new Float32Array(n*3),k=new Float32Array(n)
@@ -142,20 +95,19 @@ class Village{
     for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),far=Math.max(0,Math.hypot(x*.8,z+1)-5.5);p.setY(i,far*.05+Math.min(1,far*.3)*(.16*Math.sin(x*.9+z*.4)+.12*Math.sin(z*1.3)))}
     ground.computeVertexNormals();set.add(solid(ground,material('snow')))
     const yard=solid(new THREE.CircleGeometry(3.4,40),material('snow',{color:'#c9cde0',wear:'#8f8fae'}),0,.012,.3);yard.rotation.x=-Math.PI/2;yard.castShadow=false;set.add(yard)
-    const main=put(house(6.4,2.7,3.4,'#ffb14d'),-.6,0,-5.4)
-    const top=put(banner('开席大吉',1.5,.4),0,2.42,1.84),left=put(banner('饺子吃光吃汤圆',.28,1.75,{vertical:true}),-.7,1.16,1.86),right=put(banner('红包抢完抢主桌',.28,1.75,{vertical:true}),.7,1.16,1.86)
-    const luck=put(banner('福',.62,.62,{tilt:-Math.PI/4}),0,1.36,1.82);luck.rotation.z=Math.PI/4
-    main.add(top,left,right,luck);set.add(main,put(house(4.6,2.3,3,'#ffc46b'),-7.6,.25,-6.2,.42),put(house(4.8,2.4,3,'#ff9f45'),6.6,.2,-6,-.38))
-    const chimney=solid(box(.55,1.3,.55),material('brick',{snow:.5}),1.6,4,-.5);main.add(chimney)
-    set.add(put(table(),2.35,0,-1.05),put(snowman(),-1.95,0,-2.3,.42))
-    for(const [x,z,a] of [[1.2,-.35,.4],[3.5,-.6,1.2],[2.7,-2.4,.1]])set.add(put(solid(new THREE.CylinderGeometry(.24,.27,.46,20),material('wood',{color:'#8a5430'})),x,.23,z,a))
-    this.lamps=[]
+    for(const home of HOMES)set.add(compose([home]))
+    set.add(compose(FEAST))
+    this.lamps=[];const wires=[]
     for(const [x0,y0,x1,y1,z,n] of [[-7,4.3,3.9,4.1,-2.9,8],[3.9,4.1,9,4.5,-2.9,4]]){
-      const pts=[];for(let i=0;i<=16;i++){const u=i/16;pts.push(new THREE.Vector3(mix(x0,x1,u),mix(y0,y1,u)-Math.sin(u*Math.PI)*.75,z))}
-      set.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),24,.014,5),material('rubber')))
-      for(let i=0;i<n;i++){const u=(i+.5)/n,l=lantern(.62);l.position.set(mix(x0,x1,u),mix(y0,y1,u)-Math.sin(u*Math.PI)*.75-.34,z);this.lamps.push(l);set.add(l)}
+      const at=u=>[mix(x0,x1,u),mix(y0,y1,u)-Math.sin(u*Math.PI)*.75,z];wires.push(Array.from({length:17},(_,i)=>at(i/16)))
+      for(let i=0;i<n;i++){const [x,y]=at((i+.5)/n),l=lantern(.62);l.position.set(x,y-.34,z);this.lamps.push(l);set.add(l)}
     }
-    for(const x of [-7,3.9,9]){const pole=solid(new THREE.CylinderGeometry(.06,.08,4.4,10),material('wood'),x,2.2,-2.9);set.add(pole)}
+    set.add(build(b=>{
+      b.group({at:[-1.95,0,-2.3],rot:[0,.42,0]},snowman)
+      for(const w of wires)b.add(tube(w,.014,24,5),'rubber')
+      for(const x of [-7,3.9,9])b.add(cyl(.06,.08,4.4,10),'wood',{at:[x,2.2,-2.9]})
+      b.add(box(.55,1.3,.55,.03),'bricks',{at:[1,4,-5.9]});b.add(ball([.36,.12,.36],14),'snow',{at:[1,4.68,-5.9]})
+    },{},{ao:.12}))
     const warm=new THREE.PointLight('#ff9a4a',20,13,1.7);warm.position.set(1.2,3.1,-1.6);const door=new THREE.PointLight('#ffb765',7,9,1.8);door.position.set(-1.2,2.3,-2.6);set.add(warm,door)
     this.snow=snowfall(matchMedia('(pointer:coarse)').matches?320:620);s.add(this.snow)
     this.star=new Actor(s,this.skin=village.skin,0,0)
