@@ -18,7 +18,10 @@ export class ClassicBattle extends BaseBattle{
   board(open){if(this.state&&this.phase==='play')this.hud.board(open,this.state,this.person)}
   choose(i){if(this.phase==='draft'&&i<this.person.offers.length){this.choice=i;this.sinceSend=1;this.hud.picked(i)}}
   build(s,p){
-    if(!this.view){const q=query.get('q');this.view=new ClassicView(this.glCanvas,this.canvas,LEVEL.includes(q)?q:undefined)}
+    const want=[query.get('q'),this.prefs?.quality].find(q=>LEVEL.includes(q))
+    if(!this.view)this.view=new ClassicView(this.glCanvas,this.canvas,want)
+    else if(want!==this.want){const {stage}=this.view;stage.auto=!want;if(want)stage.setQuality(want)}
+    this.want=want
     this.scoresOpen=false;this.lastSec=null
     if(s.phase==='intro')this.hud.intro(s,p,this.touchMode)
     if(s.phase==='play'){this.hud.play(s,p,this.touchMode);this.audio.play('dong')}
@@ -28,7 +31,9 @@ export class ClassicBattle extends BaseBattle{
   update(s,p){
     const sec=Math.ceil(s.left);if(sec!==this.lastSec){this.lastSec=sec;const e=$('count');if(e)e.textContent=s.phase==='intro'?Math.min(3,sec):sec;if(s.phase==='intro'&&sec<=3||s.phase==='play'&&sec<=5&&sec>0)this.audio.play('tok',s.phase==='play'?1.2:1)}
     if(s.phase==='draft')this.hud.picked(p.choice>=0?p.choice:this.choice)
-    if(s.phase==='play')this.hud.tick(s,p)
+    if(s.phase==='play'){this.hud.tick(s,p);this.sound.urgent?.(s.left<10&&s.mode!=='rhythm')}
+    // The tune shares the drum's clock, one bar per downbeat.
+    if(s.phase==='play'&&s.beat)this.sound.sync?.(s.beat.n*s.beat.duration-s.beat.time,240/s.beat.duration)
   }
   event(e,s,p){
     this.view?.event(e,s,this.me)
@@ -56,7 +61,7 @@ export class ClassicBattle extends BaseBattle{
     if(this.touchMode){const m=this.manual&&this.drag;k.ax=m?m[0]:0;k.ay=m?m[1]:0;return k}
     // Mouse aim counts while acting or standing. On the run the body follows the feet.
     const act=(k.fire||k.dash)&&!this.keys.has('KeyJ');this.hold=act?.35:Math.max(0,this.hold-1/30)
-    const use=this.mouse&&!this.keys.has('KeyJ')&&(this.hold>0||!(k.x||k.y));k.ax=use?this.mouse[0]:0;k.ay=use?this.mouse[1]:0
+    const use=this.mouse&&!this.keys.has('KeyJ')&&!this.pad.fire&&!this.pad.dash&&(this.hold>0||!(k.x||k.y));k.ax=use?this.mouse[0]:0;k.ay=use?this.mouse[1]:0
     return k
   }
   draw(s,dt){
