@@ -124,7 +124,7 @@ export default class MarketView{
     }else if(e.type==='deliver'){
       const home=this.level.homes[e.home],n=e.kinds.length
       e.kinds.forEach((kind,i)=>this.flights.push({kind,home:e.home,t:-i*.075,x:e.x,y:e.y+1.7+(n-1-i)*.3,z:e.z,i,mine}))
-      if(mine||e.v>=10)fx.text('+'+e.v,home.x,2.9,home.z,{size:mine?.8+Math.min(1,n*.1):.7,life:1.7,color:n>=5?'#ffcf3a':'#ffeab0'})
+      if(mine||e.v>=10)fx.text('+'+e.v,home.x,3.7,home.z,{size:mine?.8+Math.min(1,n*.1):.7,life:1.7,color:n>=5?'#ffcf3a':'#ffeab0'})
       if(n>=5)fx.burst('confetti',home.tx,1.6,home.tz,.7+n*.07);if(n>1)h?.react('happy',1.4);if(mine)this.stage.kick(Math.min(.6,n*.06))
     }else if(e.type==='reward'){this.fx.burst('boom',e.x,e.y+2,e.z,1.3);o.play('reward',mine?null:e);if(hero)fx.text('姥姥有赏',e.x,e.y+3.4,e.z,{size:.8,life:1.6})}
     else if(e.type==='order'){this.shout=3;o.play('pot');this.fx.burst('gold',0,5,-17,1.6)}
@@ -224,9 +224,11 @@ export default class MarketView{
   trade(s,self,dt,t){
     const set=this.goodsSet,order=s.act.order?.k
     for(const [kind,x,y,z,a,k] of this.land.decor)this.pileSet.put(kind,pose(x,y,z,a,k,.2))
-    const rich=Object.keys(EXTRA)
+    const rich=Object.keys(EXTRA),eye=this.view.stage.camera.position
     for(const o of s.items){
       const m=this.view.items.get(o.id);if(!m?.goods)continue
+      // Goods on a roof that dissolves in front of the lens would fill the screen.
+      if(o.y>1.3&&Math.hypot(o.x-eye.x,o.y-eye.y,o.z-eye.z)<5.2&&flat(o,self)>1.8)continue
       const big=o.kind==='gold'?1.25:1.12;m.scale.setScalar(big);m.updateMatrixWorld(true);set.put(o.kind,m.matrixWorld)
       const hot=o.kind===order,fine=rich.includes(o.kind);this.marks.put(1,o.x,o.y+.035,o.z,hot||fine?1.7:1.15,0,hot?'#ff5a2a':fine?'#ffd23f':'#ffe9c4',hot||fine?1:.55)
       if(hot)this.beacons.put(o.x,o.y,o.z,.3,4.5,'#ff7a3a',.75);if(o.kind==='gold')this.beacons.put(o.x,o.y,o.z,.7,13,'#ffc02e',1.1)
