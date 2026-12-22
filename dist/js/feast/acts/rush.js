@@ -77,6 +77,7 @@ export function buildCourse(seed){
   slab(212,246,0,22);rail(212,246,10.85);rail(212,246,-10.85);cp(214.5,0,7);c.arena=[213,240];road(217,245,4.4)
   for(const x of [-6.6,-3.3,0,3.3,6.6])c.balls.push({x:x*m,z:-(x?223:226)})
   for(const x of [-7.4,7.4]){add('goal',x,241,5,3.2,.8);c.goals.push({x:x*m,z:-239,w:4.2,d:3});c.avoid.push({x:x*m,u:240.6,r:2.5})}
+  cp(243.4,0,4.6)
   // Tangyuan pour down the hill into the drain at the bottom.
   for(let i=0;i<20;i++)slab(248.6+i*1.3,249.9+i*1.3,0,12.8,{top:(i+1)*.15,kind:'hill'})
   slab(274.6,284,0,13,{top:3});road(249,281,4.2);cp(279,0,5.5,3)
