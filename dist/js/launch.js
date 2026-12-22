@@ -302,7 +302,8 @@ function receive(m,create,ticket){
       if(m.message?.includes('连接不上房间服务器'))transport='peer'
       join(create)
     }
-    else if(m.type==='close'){disconnect();home()}
+    // Someone who put the phone away too long lands at the door of the same room.
+    else if(m.type==='close'){const code=transport==='server'&&room?.code;disconnect();home();if(code){joinCode=code;profile(true)}}
     toast(errorText,4300)
   }
 }
