@@ -101,7 +101,7 @@ export class FeastBattle extends BaseBattle{
     const keys=this.touchMode?[['左边拖','走'],['冲撞','撞飞人'],['放炮','打远的'],['跳','躲开']]:[['WASD','走'],['右键','冲撞'],['左键','放炮'],['空格','跳']]
     this.beat=9
     return `<section class="premiere" style="--ink:${p.ink};--sheet:${p.paper}"><div class="sheet">${art(act.id)}<div class="tagline">${p.shout}</div><div class="title"><h1>${[...act.name].map((c,i)=>`<i style="--i:${i}">${c}</i>`).join('')}</h1><p>领衔主演　<b>你</b>　${cast}</p><small>${p.crew}</small></div></div>
-      <div class="rules"><small>第${NUM[s.round]}幕</small><p>${act.line.split('，').map(c=>`<span>${c}</span>`).join('，')}</p><div class="ways">${keys.map(([k,t])=>`<span><kbd>${k}</kbd>${t}</span>`).join('')}</div></div></section><div class="clap"><b id="count"></b></div>`
+      <div class="rules"><small>第${NUM[s.round]}幕</small><p>${act.line.split(/(?<=[，。])/).map(c=>`<span>${c}</span>`).join('')}</p><div class="ways">${keys.map(([k,t])=>`<span><kbd>${k}</kbd>${t}</span>`).join('')}</div></div></section><div class="clap"><b id="count"></b></div>`
   }
   // ---- after an act: scores first, then everybody slides to the new standing
   tally(s){

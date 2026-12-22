@@ -44,13 +44,13 @@
 #phase.intro{background:linear-gradient(90deg,#120c2cd9,#120c2c90 46%,#120c2c20 78%);pointer-events:none;backdrop-filter:none;place-items:center start;padding:0;overflow:hidden}
 .premiere{height:100%;display:flex;align-items:center;gap:clamp(20px,4vw,64px);padding:3.5vh 0 3.5vh max(6vw,env(safe-area-inset-left))}
 .premiere.leave{animation:leave .45s ease-in both}@keyframes leave{to{transform:translateX(-90vw) rotate(-9deg)}}
-.sheet{position:relative;height:min(92vh,720px);aspect-ratio:5/7;flex:none;overflow:hidden;border-radius:10px;border:clamp(6px,1.200vh,10px) solid #fff6e2;box-shadow:0 26px 60px #000b;background:var(--sheet);rotate:-2.500deg;animation:paste .5s cubic-bezier(.2,1.3,.4,1) both}
+.sheet{container-type:inline-size;position:relative;height:min(92vh,720px);aspect-ratio:5/7;flex:none;overflow:hidden;border-radius:10px;border:clamp(6px,1.200vh,10px) solid #fff6e2;box-shadow:0 26px 60px #000b;background:var(--sheet);rotate:-2.500deg;animation:paste .5s cubic-bezier(.2,1.3,.4,1) both}
 @keyframes paste{from{transform:translateY(-110%) rotate(-14deg)}}
 .posterArt{position:absolute;inset:0;width:100%;height:100%}
-.tagline{position:absolute;top:3.500%;left:0;right:0;text-align:center;font-weight:900;font-size:min(3vh,21px);letter-spacing:.08em;color:#fff;text-shadow:0 2px 0 #2a0d10,0 0 8px #2a0d10aa}
+.tagline{position:absolute;top:3.500%;left:0;right:0;text-align:center;font-weight:900;font-size:6.2cqw;letter-spacing:.06em;white-space:nowrap;color:#fff;text-shadow:0 2px 0 #2a0d10,0 0 8px #2a0d10aa}
 .title{position:absolute;inset:auto 0 0;padding:14% 4% 3.500%;text-align:center;color:#fff6e2;background:linear-gradient(transparent,var(--ink) 34%)}
-.title h1{display:flex;justify-content:center;font:900 min(12.200vh,92px)/1 "STXingkai","STKaiti","KaiTi","Kaiti SC",var(--round);text-shadow:0 .05em 0 #2a0d10,0 .1em .2em #000a}.title i{font-style:normal;animation:stamp .34s calc(.35s + var(--i)*.11s) cubic-bezier(.3,1.5,.5,1) both;rotate:calc((var(--i) - 1.5)*3deg)}
-.title p{margin-top:.7em;font-size:min(2.1vh,15px);white-space:nowrap;overflow:hidden}.title p b{color:var(--lamp)}.title small{display:block;margin-top:.3em;font-size:min(1.700vh,12px);opacity:.75;letter-spacing:.06em;white-space:nowrap}
+.title h1{display:flex;justify-content:center;font:900 20cqw/1 "STXingkai","STKaiti","KaiTi","Kaiti SC",var(--round);text-shadow:0 .05em 0 #2a0d10,0 .1em .2em #000a}.title i{font-style:normal;animation:stamp .34s calc(.35s + var(--i)*.11s) cubic-bezier(.3,1.5,.5,1) both;rotate:calc((var(--i) - 1.5)*3deg)}
+.title p{margin-top:.7em;font-size:4.1cqw;white-space:nowrap;overflow:hidden}.title p b{color:var(--lamp)}.title small{display:block;margin-top:.3em;font-size:3.4cqw;opacity:.75;letter-spacing:.06em;white-space:nowrap}
 .rules{max-width:min(39vw,520px);color:var(--cream);animation:slidein .5s .5s cubic-bezier(.2,1.2,.4,1) both}@keyframes slidein{from{opacity:0;transform:translateX(60px)}}
 .rules small{display:inline-block;padding:.25em .9em;border-radius:8px;background:var(--lamp);color:var(--inkred);font-weight:900;font-size:clamp(14px,2.2vh,20px);rotate:-2deg}
 .rules p{margin:.5em 0 .8em;font:900 clamp(20px,4.200vh,38px)/1.35 var(--round);text-wrap:balance;text-shadow:0 2px 0 #2a0d10}
@@ -151,7 +151,7 @@
  .recipe .pic{grid-row:1/3}.recipe .dish{width:clamp(78px,14vh,132px)}.recipe .tier{top:12px;left:auto;right:14px;font-size:12px}.what{align-self:end}.what b{padding-right:2.4em;font-size:clamp(18px,2.800vh,25px)}.what em{font-size:clamp(13px,1.900vh,16px)}.trait{align-self:start;justify-content:flex-start;margin-top:3px}.trait small{flex-basis:auto;min-height:0}.stamp{top:auto;bottom:8%;right:4%;font-size:26px;border-width:4px}
  .kitchen footer{flex-direction:column;gap:9px}.shelf{gap:5px}.shelf span{padding:4px 8px 4px 4px;font-size:13px;gap:4px}.shelf .pips{gap:2px}.folk .portrait{width:min(30px,7.600vw)}
  #phase.intro{background:linear-gradient(#120c2c80,#120c2cc0 66%,#120c2ce8);place-items:center}
- .premiere{flex-direction:column;justify-content:center;gap:2.6vh;padding:max(2vh,env(safe-area-inset-top)) 18px 15vh;width:100%}.sheet{height:min(56vh,118vw);rotate:-1.6deg}.rules{max-width:100%;text-align:center}.rules p{font-size:clamp(18px,2.800vh,27px);margin:.4em 0 .6em}.ways{justify-content:center;gap:8px 16px;font-size:14px}.title h1{font-size:min(8.200vh,16.500vw)}.title p{font-size:min(1.700vh,13px)}.title small{font-size:11px}
+ .premiere{flex-direction:column;justify-content:center;gap:2.6vh;padding:max(2vh,env(safe-area-inset-top)) 18px 15vh;width:100%}.sheet{height:min(56vh,118vw);rotate:-1.6deg}.rules{max-width:100%;text-align:center}.rules p{font-size:clamp(18px,2.800vh,27px);margin:.4em 0 .6em}.ways{justify-content:center;gap:8px 16px;font-size:14px}
  .clap{right:0;left:0;bottom:max(1.5vh,env(safe-area-inset-bottom));text-align:center}.clap #count{font-size:14vh}
  #phase.result{background:linear-gradient(transparent 40%,#120c2ca8)}
  .award{gap:12px;padding:10px 20px 11px 10px;bottom:14vh;width:92%}.award b{font-size:clamp(21px,6.400vw,32px)}
@@ -178,4 +178,9 @@
  .tallyCard header{display:flex;align-items:baseline;justify-content:center;gap:12px}.tallyCard h1{font-size:22px}.tallyCard header p{margin:0 0 5px;font-size:12px}.tallyCard header small{font-size:12px}.standings{--h:27px;height:calc(var(--n)*(var(--h) + 3px))}.stand{border-radius:9px;transform:translateY(calc(var(--y)*(var(--h) + 3px)))}.tallyCard footer{margin-top:3px;font-size:12px}
  .award{bottom:12px;padding:7px 22px 8px 9px;gap:12px}.award b{font-size:23px}.award p{font-size:13px}.award small{font-size:12px}.award .portrait{width:52px}
  .seating{width:48vw;padding:9px 11px;gap:6px;border-radius:15px}.seating header{display:flex;align-items:baseline;gap:9px}.seating h2{font-size:19px}.seating header p{font-size:12px;white-space:nowrap;overflow:hidden}.seats{grid-template-columns:1fr;gap:2px}.seatRow{grid-template-columns:18px 22px minmax(0,1fr) auto;padding:1px 9px 1px 5px;gap:7px;border-radius:8px}.seatRow .portrait{width:22px}.seatRow span{display:flex;gap:8px;align-items:baseline;min-width:0}.seatRow b{font-size:13px;flex:none}.seatRow small{font-size:11px}.seatRow em{font-size:16px}.seatRow strong{font-size:14px}.seating .btn{min-height:40px;font-size:15px}
+}
+
+@media(min-width:1400px) and (min-height:900px){
+ .kitchen,.tallyCard,.seating,.award{zoom:1.3}.seating{width:480px}.sheet{height:min(88vh,980px)}.rules{max-width:640px}.rules p{font-size:50px}.rules small{font-size:25px}.ways{font-size:24px;gap:16px 30px}
+ [data-game=feast] :is(.matchSide,.matchTools,#ladder,#feed,#keys,#talk,.coach){zoom:1.3}[data-game=feast] .matchCenter{zoom:1.12}.tag>span,.bubble{font-size:18px}.subtitle{font-size:30px;bottom:calc(var(--bottom) + 96px)}
 }

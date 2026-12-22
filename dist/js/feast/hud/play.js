@@ -19,7 +19,7 @@ export class PlayHud{
   constructor(battle){this.b=battle;this.v=new THREE.Vector3();this.tags=new Map();this.pops=[];this.marks=new Map();this.known=new Set()}
   open(s,p,act){
     this.close();const b=this.b,touch=b.touchMode
-    this.act=s.actId;this.rank=0;this.hits=[];this.said=0;this.passed=0;this.sec=null;this.w=innerWidth;this.h=innerHeight;this.edge=this.h>this.w?0:this.h<480?150:230;this.shelf=this.h<480?130:215
+    this.act=s.actId;this.rank=0;this.hits=[];this.said=0;this.passed=0;this.sec=null;this.w=innerWidth;this.h=innerHeight;this.edge=this.h>this.w?0:this.h<480?150:230;this.shelf=this.h<480?130:215;if(this.h>899&&this.w>1399){this.edge*=1.3;this.shelf*=1.3}
     $('hud').innerHTML=`<div class="matchBar"><button class="matchSide" data-act="scores" aria-label="排行榜"><span class="rankBig"><b id="rank">1</b><i>名</i></span><span class="mine"><b id="personal">0</b><small>分</small></span></button>
       <div class="matchCenter"><strong id="timer"></strong><b id="hint"></b></div>
       <div class="matchTools"><button data-act="emotes" aria-label="喊话">${icon('emote')}</button><button data-act="pause" aria-label="暂停">${icon('pause')}</button></div></div>
