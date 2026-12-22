@@ -120,6 +120,8 @@ export default class DanceView{
       if(dark&&h.unseen&&!hide){Object.assign(h.at,{x:p.x,y:p.y,z:p.z,a:p.a});h.group.position.set(p.x,p.y,p.z)}
       h.unseen=hide;if(hide)h.group.visible=false;h.group.rotation.set(0,0,0);this.heads.set(p.id,h.at)
       if(hide){rest(h);continue}
+      // The fixed camera makes first person meaningless here, so keep my own body.
+      if(p.id===me&&this.view.first)h.group.visible=true
       const d=a.d?.[p.id]||[],still=step==='ready'||step==='dance'||step==='cheer'||step==='tally'
       if(p.id===out&&(step==='load'||step==='fly')){this.victim(h,p,step,t);continue}
       if(p.tumble>0){rest(h);continue}

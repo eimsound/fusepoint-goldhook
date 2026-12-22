@@ -164,7 +164,7 @@ function perform(s,p,code){
   const late=s.t-m.lag-call[0]
   if(late<-WINDOW)return
   const own=code===call[1],common=code===s.act.moves[m.i][1],q=Math.abs(late)<=PERFECT?2:1
-  if(own||common)m.lag=clamp(m.lag+late*.2,-.03,p.bot?.03:.16)
+  if(own||common)m.lag=clamp(m.lag+late*.2,-.03,p.bot?.03:.24)
   mark(s,p,own||common?q:0,common?q:0)
 }
 function mark(s,p,own,shown){
