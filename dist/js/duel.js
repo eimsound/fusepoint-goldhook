@@ -29,7 +29,7 @@ export class Battle{
   stop(){
     cancelAnimationFrame(this.raf);this.reset()
     this.game=this.state=null;this.active=this.paused=false;this.phase='';this.lastEvent=0
-    this.glCanvas.hidden=true
+    this.glCanvas.hidden=true;this.mine?.show(false)
     for(const id of ['phase','hud','mobile']){$(id).hidden=true;$(id).innerHTML=''}
   }
   pause(on){
@@ -89,7 +89,7 @@ export class Battle{
     this.onPhase(s);this.n=100;this.dead=false;this.winner=-1;this.plantTime=-1;this.reloading=false
     if(s.phase==='result'){this.results(s);return}
     if(s.phase==='augment'){this.draft(s,p);return}
-    const fps=this.fps
+    const fps=this.fps;this.mine?.show(!fps)
     this.angle=p.angle;this.pitch=p.pitch||0
     this.glCanvas.hidden=!fps||this.noGL===true
     if(s.phase==='intro'){
@@ -188,14 +188,24 @@ export class Battle{
         this.send(this.input());this.reload=0;this.tap=this.boost=false;this.sinceSend=0
       }
     }
+    if(!this.fps&&this.drawMine(dt))return
     if(this.phase!=='intro'&&this.phase!=='play')return
-    if(!this.fps){this.mine??=new MineView(this.canvas);this.mine.render(this.state,this.me,dt);return}
     const args=[this.state,this.me,dt,this.angle,this.touchMode,this.pitch,this.ads]
     if(!this.noGL){
       try{this.port??=new PortView(this.glCanvas,this.canvas);this.port.render(...args);return}
       catch(error){console.warn('切换软件渲染',error);this.glCanvas.hidden=this.noGL=true;this.onToast('当前设备已启用软件渲染')}
     }
     this.fallback??=new SoftPort(this.canvas);this.fallback.render(...args)
+  }
+  // Builds the mine behind the cards once they are on screen, then draws it.
+  drawMine(dt){
+    if(this.phase==='augment'&&(this.warm=(this.warm||0)+1)<4||this.noMine)return true
+    try{
+      this.mine??=new MineView(this.canvas)
+      if(this.phase==='augment')this.mine.prepare(this.state,this.me)
+      else this.mine.render(this.state,this.me,dt)
+    }catch(error){console.error(error);this.noMine=true;this.onToast('这台设备画不出 3D 矿洞，请换个浏览器试试')}
+    return true
   }
   bind(){
     const enabled=()=>this.active&&!this.paused&&$('overlay').hidden
