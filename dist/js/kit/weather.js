@@ -60,9 +60,10 @@ export class Fireworks{
             c=mix(tone[i*2],tone[i*2+1],id.y)*f*f*3.4*tw+vec3(3.,2.8,2.4)*exp(-b*9.);}
           vec4 m=viewMatrix*vec4(p,1.),n=viewMatrix*vec4(v,0.);vec2 u=length(n.xy)>.001?normalize(n.xy):vec2(0.,1.);float L=min(length(n.xy)*.055,1.4);
           float z=max(1.,-m.z*.02);m.xy+=(u*position.y*(w*z+L)+vec2(u.y,-u.x)*position.x*w*z);gl_Position=projectionMatrix*m;}`,
-      fragmentShader:`varying vec2 q;varying vec3 c;void main(){float d=1.-smoothstep(0.,1.,length(q));gl_FragColor=vec4(c*d*d,1.);
+      fragmentShader:`varying vec2 q;varying vec3 c;void main(){float d=1.-smoothstep(0.,1.,length(q));gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        gl_FragColor.rgb*=d*d*min(1.,max(c.r,max(c.g,c.b))*6.);
       }`}))
     this.mesh.frustumCulled=false;this.mesh.renderOrder=21;scene.add(this.mesh)
     this.flash=0;this.flashColor=new THREE.Color()

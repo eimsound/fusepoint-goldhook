@@ -29,7 +29,7 @@ export const LOOK={
   tile:{color:'#34424a',wear:'#1c2529',rough:.5,scale:5,amount:.5,bump:.4},
   roof:{color:'#46525a',wear:'#1f272c',rough:.6,scale:5,amount:.4,bump:.9,pat:'roof',rep:4},
   plaster:{color:'#e2d6c0',wear:'#a28f77',rough:.93,scale:2.4,amount:.5,bump:.35},
-  snow:{color:'#eef4fb',wear:'#a9c0dc',rough:.82,scale:1.4,amount:.45,bump:.5,pat:'snow',sss:.5},
+  snow:{color:'#e2eaf5',wear:'#a9c0dc',rough:.82,scale:1.4,amount:.45,bump:.5,pat:'snow',sss:.5},
   stone:{color:'#77787a',wear:'#43474c',rough:.84,scale:2.2,amount:.65,bump:.8},
   cloth:{color:'#c93a32',wear:'#8c1f22',rough:.92,scale:5,amount:.25,bump:.35,pat:'weave',rep:26},
   quilt:{color:'#c93a32',wear:'#7e191b',rough:.86,scale:5,amount:.18,bump:1,pat:'quilt',rep:8},
@@ -57,7 +57,7 @@ export const LOOK={
   dough:{color:'#f6ead2',wear:'#dcc29a',rough:.6,scale:5,amount:.3,bump:.16,sss:.85},
   paper:{color:'#f0c27a',wear:'#d98f43',rough:.95,scale:9,amount:.3,bump:.1,sss:.8},
   silk:{color:'#d92f22',wear:'#7e0f10',rough:.8,scale:4,amount:.2,bump:.2,pat:'lantern',rep:1,sss:.6},
-  ice:{color:'#a9d8f2',wear:'#e9f8ff',rough:.08,scale:2.5,amount:.7,bump:.5,sss:.9},
+  ice:{color:'#7cc4ee',wear:'#e4f6ff',rough:.07,scale:2.5,amount:.6,bump:.5,sss:1,glow:.1},
   ink:{color:'#b8201c',wear:'#1a1210',rough:.85,scale:5,amount:0,bump:.1,pat:'ink'},
   teeth:{color:'#fbf6ea',wear:'#c9b9a0',rough:.2,scale:3,amount:0,bump:.3,pat:'teeth',rep:1},
   glossy:{color:'#141114',wear:'#141114',rough:.08,scale:3,amount:0,bump:0},
@@ -132,7 +132,7 @@ uniform vec3 uWear;uniform vec4 uMat;uniform vec3 uPar;uniform float uRep;unifor
 #ifdef KIT_HERO
 varying vec4 uHero;
 #endif
-float gH,gRough,gMetal,gGlow,gSss,gSnow,gFuzz;
+float gH,gRough,gMetal,gGlow,gSss,gSnow,gFuzz,gSheen;
 float h21(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float ln(float d,float w,float px){return 1.-smoothstep(w-px*.5,w+px,d);}
 const int KEY[8]=int[8](255,129,189,165,173,161,191,128);
@@ -199,7 +199,7 @@ void kitPattern(int id,vec2 u,float px,vec4 n,vec3 wear,inout vec3 c){
   }else if(id==13){
     float x=abs(fract(u.x)-.5),rb=ln(.5-x,.045,px*.6),y=u.y;
     float hot=exp(-pow((y-.47)*2.6,2.));
-    c=mix(c,wear,rb*.7);gGlow*=(.3+1.15*hot)*(1.-rb*.62)*(.82+.36*n.g);gH+=x*-2.;
+    c=mix(c,wear,rb*.7);c=mix(c,vec3(1.,.42,.1),hot*.3);gGlow*=(.3+1.15*hot)*(1.-rb*.62)*(.82+.36*n.g);gH+=x*-2.;
   }else if(id==14){
     float a=texture(uInk,u).r,dry=.72+.4*n.g;a*=smoothstep(.18,.5,a*dry);
     c=mix(c*(.88+.24*n.g),wear,a);gMetal*=a;gRough=mix(gRough,gMetal>.1?.3:.5,a);gGlow*=a;
@@ -256,7 +256,8 @@ const COLOR=`#include <color_fragment>
     kU*=uRep; }
   #endif
   int kId=int(kMat.x);gSss=max(0.,(fract(kMat.x)-.05)*1.25);
-  vec3 kq=vObj*kPar.x*.25;vec4 kn=texture(uNoise,kq);
+  // Tilted lookup: a slice at an odd angle through the volume never visibly repeats.
+  vec3 kq=mat3(.36,.48,-.8,-.8,.6,0.,.48,.64,.6)*vObj*kPar.x*.25;vec4 kn=texture(uNoise,kq);
   #ifndef KIT_LOW
   vec4 kd=texture(uNoise,kq*3.7+.37);kn=mix(kn,kd,vec4(.26,.4,.3,1.));
   #endif
@@ -270,6 +271,8 @@ const COLOR=`#include <color_fragment>
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.92,1.)*(.93+.12*kn.g),gSnow);gRough=mix(gRough,.8,gSnow);gMetal*=1.-gSnow;gH=mix(gH,kn.r*1.6+gSnow*1.4,gSnow);gGlow*=1.-gSnow*.8;gSss=max(gSss,gSnow*.4);
     float wt=uCover.y*(1.-gSnow)*smoothstep(.3,.62,kn.r+up*.22);
     diffuseColor.rgb*=1.-wt*.45;gRough=mix(gRough,.06,wt);gH*=1.-wt*.75; }
+  // Snow, fur and cloth scatter light instead of mirroring a low sun.
+  gSheen=1.-max(kId==22?.88:0.,max(gSnow*.88,min(1.,gFuzz)*.7));
   #ifdef KIT_HERO
   { float ic=uHero.x*smoothstep(.2,.65,kn.r+uHero.x*.5);
     diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.22,.55,.9),vec3(.8,.93,1.),smoothstep(.35,.7,kn.g))*(.55+.6*dot(diffuseColor.rgb,vec3(.33))),ic*.86);gRough=mix(gRough,.12,ic);gH+=ic*kn.b*3.;
@@ -337,6 +340,7 @@ function dress(m,k,mode){
       .replace('#include <metalnessmap_fragment>','float metalnessFactor=clamp(gMetal,0.,1.);')
       .replace('#include <normal_fragment_maps>',NORMAL)
       .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*gGlow;')
+      .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.directSpecular*=gSheen;')
       .replace('#include <opaque_fragment>',FINISH)
   }
   m.customProgramCacheKey=()=>'kit'+(mode||'')+(KIT.quality==='low'?'L':'')

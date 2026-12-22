@@ -9,7 +9,7 @@
 //   compose([{kind:'house',x,z,a},…])   a whole street in one mesh
 import * as THREE from '../../vendor/three.js'
 import {surface,glow,KIT} from './materials.js'
-import {Build,ball,box,capsule,cone,cyl,dome,flip,lathe,lumpy,plane,ring,sheet,slab,tube,warp} from './build.js'
+import {Build,coarse,ball,box,capsule,cone,cyl,dome,flip,lathe,lumpy,plane,ring,sheet,slab,tube,warp} from './build.js'
 import {halo,pool,shade} from './decals.js'
 export {halo,pool,shade}
 
@@ -109,7 +109,7 @@ const MAKE={
   sausage(b){
     times(5,i=>{const x=(i-2)*.075,y=.09+(i%2)*.075;b.add(tube([[x-.02,y+.02,-.18],[x,y-.022,-.09],[x+.006,y-.03,0],[x,y-.022,.09],[x-.02,y+.02,.18]],t=>.04*Math.pow(Math.sin(Math.min(.98,Math.max(.02,t))*Math.PI),.32),14,9),'skin',{color:i%2?'#8e2418':'#a5301c',wear:'#e8a890',amount:.55,freq:13,rough:.2,bump:.5})
       for(const k of [-1,1])b.add(ball([.013,.013,.02],6),'rope',{at:[x-.02,y+.02,k*.187]})})
-    b.add(ring(.1,.012,18,5),'rope',{color:RED,wear:'#700c0c',uv:[16,1],rot:[H,0,0],at:[0,.115,0],scale:[2,1,.95]});b.group({at:[0,.205,0]},b=>bow(b,0,.7,'silk',RED))
+    b.add(ring(.1,.012,18,5),'rope',{color:RED,wear:'#700c0c',uv:[16,1],rot:[H,0,0],at:[0,.115,0],scale:[1.8,1,.7]});b.group({at:[0,.205,0]},b=>bow(b,0,.7,'silk',RED))
   },
   ham(b){
     b.add(warp(ball([.2,.13,.13],20),v=>{const t=(v.x+.2)/.4;const k=1.15-t*.7;v.y*=k;v.z*=k;v.x*=1.1}),'skin',{color:'#a83e26',wear:'#5b1a10',amount:.6,freq:9,rough:.24,at:[-.05,.15,0]})
@@ -169,8 +169,8 @@ const MAKE={
     const r=rand(5);times(9,i=>{const a=i/9*TAU,q=.15+r()*.07;if(i%3===0)b.add(ball(.032,9),'skin',{color:'#d9825a',at:[Math.cos(a)*q,.232,Math.sin(a)*q]});else if(i%3===1)leaf(b,[Math.cos(a)*q,.234,Math.sin(a)*q],[0,a,0],.9);else b.add(box(.06,.03,.045,.008),'dough',{color:'#f6e6c0',rot:[.2,a,.1],at:[Math.cos(a)*q,.234,Math.sin(a)*q]})})
   },
   steamer(b,{layers=3}){
-    times(layers,i=>{const y=.09+i*.16;b.add(cyl(.33,.33,.15,28,true),'basket',{uv:[44,3],rep:1,at:[0,y,0]});b.add(cyl(.31,.31,.15,24,true).scale(-1,1,1),'basket',{uv:[44,3],rep:1,at:[0,y,0]});for(const k of [-1,1])b.add(ring(.332,.014,28,5),'straw',{at:[0,y+k*.068,0],color:'#a8743a'})})
-    const y=.09+layers*.16-.08;b.add(lathe([[.34,0],[.34,.035],[.3,.07],[.16,.13],[0,.145]],28),'basket',{uv:[36,7],rep:1,at:[0,y,0]});b.add(ring(.34,.015,28,5),'straw',{at:[0,y+.012,0],color:'#a8743a'})
+    times(layers,i=>{const y=.09+i*.16;b.add(cyl(.33,.33,.15,28,true),'basket',{uv:[64,5],rep:1,at:[0,y,0]});b.add(cyl(.31,.31,.15,24,true).scale(-1,1,1),'basket',{uv:[44,3],rep:1,at:[0,y,0]});for(const k of [-1,1])b.add(ring(.332,.014,28,5),'straw',{at:[0,y+k*.068,0],color:'#a8743a'})})
+    const y=.09+layers*.16-.08;b.add(lathe([[.34,0],[.34,.035],[.3,.07],[.16,.13],[0,.145]],28),'basket',{uv:[60,10],rep:1,at:[0,y,0]});b.add(ring(.34,.015,28,5),'straw',{at:[0,y+.012,0],color:'#a8743a'})
     b.add(tube([[-.06,y+.135,0],[-.035,y+.2,0],[.035,y+.2,0],[.06,y+.135,0]],.013,8,6),'wood',{color:'#7a4a2a'})
   },
   stove(b,{w=1.9,d=1.05}){
@@ -194,14 +194,14 @@ const MAKE={
   },
   roundtable(b,{r=1.15,h=.78,food=true,seats=0}){
     const n=48,g=sheet((u,v)=>{const a=u*TAU,k=Math.max(0,v-.12)/.88,R=v<.12?r*v/.12:r+.012+Math.sin(a*n/4)*.035*k+k*.03;return [Math.cos(-a)*R,h+.012-k*k*.02-k*h*.6,Math.sin(-a)*R]},n*2,10)
-    b.add(g,'brocade',{uv:[30,8],rep:1,color:'#b81a1e',tint:(v,c)=>{if(v.y<h*.47)c.lerp(new THREE.Color('#e8a63a'),.6)}})
+    b.add(g,'brocade',{uv:[20,5],rep:1,color:'#b81a1e',tint:(v,c)=>{if(v.y<h*.47)c.lerp(new THREE.Color('#e8a63a'),.6)}})
     b.add(cyl(.09,.12,h,14),'wood',{at:[0,h/2,0]});b.add(cyl(r*.42,r*.46,.05,18),'wood',{at:[0,.03,0]})
     b.add(cyl(r*.62,r*.62,.018,36),'ice',{color:'#cfe8dc',rough:.03,at:[0,h+.05,0]});b.add(cyl(.12,.12,.04,14),'steel',{at:[0,h+.028,0]})
-    if(food){
+    if(food)coarse(SMALL,()=>{
       b.group({at:[0,h+.06,0],scale:.8},b=>MAKE.hotpot(b,{}));const f=['fish','chicken','dumpling','ham','orange','bun','sausage']
       times(7,i=>{const a=i/7*TAU;b.group({at:[Math.cos(a)*r*.47,h+.06,Math.sin(a)*r*.47],rot:[0,-a+H,0],scale:.62},b=>{dish(b,.23,[0,0,0]);b.group({at:[0,.03,0],scale:f[i]==='chicken'?.8:.72},b=>MAKE[f[i]](b,{}))})})
       times(10,i=>{const a=(i+.5)/10*TAU,x=Math.cos(a)*r*.83,z=Math.sin(a)*r*.83;b.group({at:[x,h+.012,z],rot:[0,-a,0],scale:.72},b=>{MAKE.bowl(b,{});for(const k of [0,1])b.add(cyl(.005,.0035,.26,5),'wood',{color:'#5a1c14',rot:[0,0,H],at:[0,.006,.14+k*.018]})})})
-    }
+    })
     times(seats,i=>{const a=(i+.5)/seats*TAU;b.group({at:[Math.cos(a)*(r+.42),0,Math.sin(a)*(r+.42)]},b=>MAKE.stool(b))})
   },
   // ---- yard and market
@@ -261,7 +261,7 @@ const MAKE={
   },
   // ---- decorations
   lantern(b){
-    b.add(warp(ball([.4,.33,.4],36),v=>{const a=Math.atan2(v.z,v.x),k=1-Math.abs(Math.cos(a*8))*.055*(1-Math.abs(v.y)*1.8);v.x*=k;v.z*=k}),'silk',{uv:[16,1],rep:1,glow:1.35,color:'#e8301e',wear:'#6e0d0c'})
+    b.add(warp(new THREE.SphereGeometry(1,KIT.quality==='high'?32:16,KIT.quality==='low'?6:9).scale(.4,.33,.4),v=>{const a=Math.atan2(v.z,v.x),k=1-Math.abs(Math.cos(a*8))*(KIT.quality==='high'?.055:0)*(1-Math.abs(v.y)*1.8);v.x*=k;v.z*=k}),'silk',{uv:[16,1],rep:1,glow:1.35,color:'#e8301e',wear:'#6e0d0c'})
     for(const k of [-1,1]){b.add(cyl(.15,.17,.05,18),'gold',{at:[0,k*.325,0]});b.add(ring(.17,.014,18,5),'gold',{at:[0,k*.3,0]})}
     b.add(ring(.035,.009,10,5),'gold',{rot:[H,0,0],at:[0,.385,0]});b.add(ball(.032,8),'gold',{at:[0,-.375,0]});b.add(cyl(.028,.05,.26,10),'straw',{color:'#ffb52e',wear:'#c4601a',uv:[7,1],rep:1,at:[0,-.53,0]});b.add(ring(.034,.012,10,5),'silk',{pat:'plain',color:RED,at:[0,-.42,0]})
   },
@@ -285,7 +285,7 @@ const MAKE={
     b.add(cyl(.009,.007,.5,5),'wood',{color:'#c8a46a',rot:[0,0,H],at:[-.27,-.07,0]});b.add(ball(.026,8),'glossy',{color:'#fff',at:[.17,.05,.045]});b.add(ball(.026,8),'glossy',{color:'#fff',at:[.17,.05,-.045]});for(const k of [-1,1])b.add(ball(.014,6),'glossy',{at:[.192,.054,k*.05]})
     b.add(warp(cone(.055,.2,10),v=>{v.x+=0}),'paper',{color:'#ffb347',wear:'#fff2b0',glow:4,rot:[0,0,H],at:[-.27,0,0]})
   },
-  iceblock(b){b.add(warp(lumpy(box(.96,1.66,.92,.09,4),.035,2.1),v=>{v.x*=1.04-v.y*.09;v.z*=1.04-v.y*.09}),'ice',{at:[0,.84,0]})},
+  iceblock(b){b.add(warp(lumpy(box(.96,1.66,.92,.09,4),.035,2.1),v=>{v.x*=1.04-v.y*.09;v.z*=1.04-v.y*.09}),'ice',{at:[0,.84,0],amount:.22,pat:'crackle',rep:5,glow:.16,color:'#8fd0f4'})},
   // ---- village
   house(b,{w=6,d=4,h=2.7,door=true,roof='#43505a',wall='#8a817a',text='福',seed=1}){
     const over=.55,rise=d*.42,Y=h
@@ -320,12 +320,14 @@ const MAKE={
 }
 export const PROPS=Object.keys(MAKE)
 export const GOODS=['fish','bun','orange','envelope','gift','liquor','sausage','ham','chicken','cabbage','candy','firecracker','ingot','dumpling','rice']
+// Eight of these ride on every head, so they get a tighter triangle budget.
+const SMALL={high:.68,medium:.54,low:.42}
 const ALIAS={box:'gift',fruit:'orange',wine:'liquor',cracker:'firecracker',gold:'ingot',flour:'rice',jiaozi:'dumpling',redpacket:'envelope'}
 const cache=new Map()
 const split=({snow,wet,double,...rest}={})=>[rest,Object.fromEntries(Object.entries({snow,wet,double}).filter(e=>e[1]))]
 export function geometry(name,params={}){
   const key=KIT.quality+name+JSON.stringify(params)
-  if(!cache.has(key)){const b=new Build();(MAKE[name]||MAKE.gift)(b,params);cache.set(key,b.geometry())}
+  if(!cache.has(key)){const b=new Build();coarse(GOODS.includes(name)?SMALL:null,()=>(MAKE[name]||MAKE.gift)(b,params));cache.set(key,b.geometry())}
   return cache.get(key)
 }
 const mesh=(g,m,batch)=>{const o=new THREE.Mesh(g,m);o.castShadow=o.receiveShadow=true;if(batch)o.userData.batch=true;return o}

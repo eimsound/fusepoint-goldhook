@@ -14,7 +14,7 @@ const KIND={
   gold:{n:11,speed:2.6,up:4.4,gravity:9,life:.62,size:.13,colors:['#ffdf80','#ffb52e','#fff1b8'],hot:1.7,shape:'star',drag:1,spin:7,also:[['flash',.32]]},
   star:{n:11,speed:5.6,up:4.4,gravity:7,life:.72,size:.24,colors:['#fff6cf','#ffe27a','#ffc23a'],hot:1.5,shape:'star',drag:2,spin:8,also:[['ring',.8],['flash',1]]},
   flash:{n:1,speed:0,up:0,gravity:0,life:.16,size:1.3,colors:['#ffe9c0'],hot:1.6,shape:'glow',grow:1.5},
-  ring:{n:1,speed:0,up:0,gravity:0,life:.42,size:.35,colors:['#fff0cf'],hot:1.1,shape:'ring',grow:7,alpha:.8},
+  ring:{n:1,speed:0,up:0,gravity:0,life:.42,size:.35,colors:['#fff0cf'],hot:1.1,shape:'ring',grow:6,alpha:.55},
   puff:{n:14,speed:3,up:2.2,gravity:.8,life:.85,size:.26,colors:['#f4f8ff','#dbe6f7'],hot:1,shape:'puff',drag:3,grow:2.6,alpha:.8,from:.2,also:[['flakes',.8]]},
   flakes:{n:14,speed:3.4,up:4,gravity:9,life:.7,size:.055,colors:['#ffffff','#dfeaff'],hot:1.1,shape:'flake',drag:1},
   paper:{n:20,speed:5,up:5.5,gravity:5,life:1.5,size:.075,colors:['#e2301f','#c61d14','#ff5b38','#f7c04a'],hot:1,shape:'paper',drag:2.4,spin:10},
@@ -51,19 +51,23 @@ export class Fx{
         float h21(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
         float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
         void main(){float d=length(q),a=0.;vec3 t=c.rgb;float add=0.;
+          #ifdef TONE_MAPPING
+          t/=max(1.,max(t.r,max(t.g,t.b))*.62);
+          #endif
           if(shape<.5){a=pow(max(0.,1.-d),2.);add=1.;}
-          else if(shape<1.5){a=pow(max(0.,1.-d),1.4);t=mix(t,vec3(3.),a*a*.5);add=1.;}
-          else if(shape<2.5){float n=atan(q.x,q.y),r=.52+.36*cos(n*5.);a=smoothstep(r+.08,r-.02,d)*(1.-.0*n);t=mix(t*1.35,t*.75,smoothstep(.0,.8,d));}
-          else if(shape<3.5){float n=vn(q*1.9+seed*37.)*.65+vn(q*4.3+seed*11.)*.35;a=smoothstep(1.,.25,d+(n-.5)*.75);a*=a;t*=mix(.62,1.12,smoothstep(-.8,.7,q.y+(n-.5)*1.4));t+=light*.16*smoothstep(.2,.9,d);}
+          else if(shape<1.5){a=pow(max(0.,1.-d),1.4);t=t*(1.+a*.6)+a*a*.35;add=.9;}
+          else if(shape<2.5){float u=abs(fract(atan(q.x,q.y)*.79577+.5)-.5)*2.,r=mix(.97,.47,pow(u,.62));a=smoothstep(r+.03,r-.05,d);t=mix(t*1.35,t*.72,smoothstep(r-.3,r-.06,d));}
+          else if(shape<3.5){float n=vn(q*1.9+seed*37.)*.65+vn(q*4.3+seed*11.)*.35;a=smoothstep(1.,.25,d+(n-.5)*.75);a*=a*smoothstep(1.,.72,d);t*=mix(.62,1.12,smoothstep(-.8,.7,q.y+(n-.5)*1.4));t+=light*.16*smoothstep(.2,.9,d);}
           else if(shape<4.5){a=1.;t*=.75+.5*step(0.,q.x*q.y+.2);}
-          else if(shape<5.5){float n=vn(vec2(q.x*1.7,q.y*1.4-seed*20.));float w=(.62-q.y*.42)*(.7+.6*n);a=smoothstep(w,w*.25,abs(q.x))*smoothstep(1.,.35,abs(q.y));t=mix(t,vec3(3.,2.3,1.1),smoothstep(.45,.0,length(q-vec2(0.,-.35))));add=.85;}
+          else if(shape<5.5){float n=vn(vec2(q.x*1.7,q.y*1.4-seed*20.));float w=(.62-q.y*.42)*(.7+.6*n);a=smoothstep(w,w*.25,abs(q.x))*smoothstep(1.,.35,abs(q.y));t=mix(t*vec3(1.,.72,.5),t*vec3(1.1,1.15,1.2)+vec3(.3,.2,0.),smoothstep(.55,.0,length(q-vec2(0.,-.35))));add=.3;}
           else if(shape<6.5){a=smoothstep(1.,.93,d)*smoothstep(.62,.95,d);a*=a;add=.6;}
           else if(shape<7.5){a=smoothstep(1.,.35,d);}
           else if(shape<8.5){vec2 p=vec2(q.x*(1.25+q.y*.55),q.y);a=smoothstep(1.,.75,length(p));t+=smoothstep(.45,.1,length(q-vec2(-.25,-.25)))*.9;}
           else{vec2 p=vec2(q.x,q.y+.1)*1.25;p.y-=sqrt(abs(p.x))*.55;a=smoothstep(1.,.88,length(p*vec2(1.,1.1)));t*=1.+.3*smoothstep(.5,.0,length(q-vec2(-.3,.3)));}
-          a*=c.a;if(a<.004)discard;gl_FragColor=vec4(t*a,a*(1.-add));
+          a*=c.a;if(a<.004)discard;gl_FragColor=vec4(t,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
+          gl_FragColor=vec4(gl_FragColor.rgb*a,a*(1.-add));
         }`}))
     this.mesh.frustumCulled=false;this.mesh.renderOrder=15;scene.add(this.mesh);this.scene=scene;this.words=[]
   }
@@ -73,7 +77,7 @@ export class Fx{
     for(let j=0;j<k.n;j++){
       if(this.live.length>=MAX)this.live.shift()
       const a=k.n>6?(j+Math.random())/k.n*TAU:Math.random()*TAU,s=k.speed*(.35+Math.random()*.65)*scale,r=(k.from||0)*Math.sqrt(Math.random())*scale,c=tone(color||k.colors[Math.floor(Math.random()*k.colors.length)])
-      this.live.push({k,x:x+Math.cos(a)*r,y:y+(k.from?Math.random()*r:0),z:z+Math.sin(a)*r,vx:Math.cos(a)*s,vy:k.up*(k.n===1?0:.25+Math.random()*.9)*scale,vz:Math.sin(a)*s,age:0,life:k.life*(k.n===1?1:.65+Math.random()*.6),size:k.size*(k.n===1?1:.65+Math.random()*.7)*Math.sqrt(scale)*(k.n===1?Math.sqrt(scale):1),c,rot:Math.random()*TAU,spin:(k.spin||0)*(Math.random()-.5)*2,seed:Math.random()})
+      this.live.push({k,x:x+Math.cos(a)*r,y:y+(k.from?Math.random()*r:0),z:z+Math.sin(a)*r,vx:Math.cos(a)*s,vy:k.up*(k.n===1?0:.25+Math.random()*.9)*scale,vz:Math.sin(a)*s,age:0,life:k.life*(k.n===1?1:.65+Math.random()*.6),size:k.size*(k.n===1?1:.65+Math.random()*.7)*Math.sqrt(scale)*(k.n===1?Math.sqrt(scale):1),c,rot:k.shape==='heart'?Math.random()*.6-.3:Math.random()*TAU,spin:(k.spin||0)*(Math.random()-.5)*2,seed:Math.random()})
     }
     for(const [name,f] of k.also||[])this.burst(name,x,y,z,scale*f,name==='flash'||name==='ring'?color:undefined)
   }
