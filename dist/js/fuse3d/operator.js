@@ -148,10 +148,10 @@ const HATS={
   }
 }
 const cache=new Map()
-export function operatorGeometry(skin){
-  skin=((skin%10)+10)%10
-  if(!cache.has(skin)){const b=new Build(),c=ROSTER[skin];body(b,skin,c);HATS[c.hat](b,c);const g=b.geometry();g.userData.hat=c.hat;cache.set(skin,g)}
-  return cache.get(skin)
+export function operatorGeometry(skin,lean=false){
+  skin=((skin%10)+10)%10;const key=skin+(lean?10:0)
+  if(!cache.has(key)){const b=new Build(lean,lean),c=ROSTER[skin];body(b,skin,c);HATS[c.hat](b,c);const g=b.geometry();g.userData.hat=c.hat;cache.set(key,g)}
+  return cache.get(key)
 }
 export function freeOperators(){for(const g of cache.values())g.dispose();cache.clear()}
 
@@ -165,9 +165,9 @@ function joint(out,a,b,l1,l2,hint){
   Y.copy(hint).addScaledVector(T,-hint.dot(T)).normalize();out.copy(a).addScaledVector(T,k).addScaledVector(Y,h);b.copy(a).addScaledVector(T,d);return out}
 const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t),span=(t,a,b)=>smooth((t-a)/(b-a))
 export class Operator{
-  constructor(scene,shared,skin,team){
+  constructor(scene,shared,skin,team,lean=false){
     this.skin=skin;this.material=built(shared,{fog:.72,freq:1.7,team,rim:.55,clean:.7});this.material.envMap=scene.environment;this.material.envMapIntensity=1.35;this.bones=Array.from({length:BONES},()=>{const b=new THREE.Bone();b.matrixAutoUpdate=false;return b})
-    const m=this.mesh=new THREE.SkinnedMesh(operatorGeometry(skin),this.material);m.bindMode='detached';m.bind(new THREE.Skeleton(this.bones,this.bones.map(()=>mat())),mat());m.boundingSphere=new THREE.Sphere(v3(0,1,0),2.6);m.castShadow=true;m.layers.enable(2);m.name='operator'
+    const m=this.mesh=new THREE.SkinnedMesh(operatorGeometry(skin,lean),this.material);m.bindMode='detached';m.bind(new THREE.Skeleton(this.bones,this.bones.map(()=>mat())),mat());m.boundingSphere=new THREE.Sphere(v3(0,1,0),2.6);m.castShadow=true;m.layers.enable(2);m.name='operator'
     this.root=new THREE.Group();this.root.add(m);scene.add(this.root);this.m=this.bones.map(b=>b.matrixWorld)
     this.phase=Math.random();this.speed=0;this.lean=0;this.side=0;this.kick=0;this.low=0;this.dead=0;this.wave=0;this.turn=0;this.yaw=null;this.face=0;this.muzzle=v3();this.wind=v3();this.air=0;this.cheer=0;this.hit=0;this.crown=v3()
   }

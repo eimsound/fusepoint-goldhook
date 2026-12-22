@@ -6,7 +6,7 @@ import {Operator} from './fuse3d/operator.js'
 import {Arms} from './fuse3d/carbine.js'
 import {Effects} from './fuse3d/effects.js'
 import {Charge} from './fuse3d/charge.js'
-import {SITES,clear} from './fuse-map.js'
+import {W,H,SITES,clear} from './fuse-map.js'
 import {renderHUD} from './fuse-view.js'
 
 const {min,max,sin,cos,round,tan,atan,atan2,PI,hypot,exp}=Math
@@ -28,13 +28,13 @@ export function settle(prev,q,id,dt){
 export class Cast{
   constructor(scene,gun,shared,lamps,signs,options){
     this.scene=scene;this.shared=shared;this.crew=new Map();this.fx=new Effects(scene,shared,lamps,options);this.charge=new Charge(scene,shared,signs);this.arms=gun?new Arms(gun,shared):null
-    this.last=-1;this.now=0;this.won=-1;this.hurt=0;this.shadows=true
+    this.last=-1;this.now=0;this.won=-1;this.hurt=0;this.shadows=true;this.lean=!!options?.lean
   }
   reset(){this.last=-1;this.won=-1;this.hurt=0;this.fx.clear();for(const o of this.crew.values()){o.dead=0;o.gone=false}}
   member(q,me){
     let o=this.crew.get(q.id);const color=q.team===me.team?TEAM.ally:TEAM.enemy
     if(o&&o.skin!==q.skin){o.dispose();o=null}
-    if(!o){o=new Operator(this.scene,this.shared,q.skin,color);this.crew.set(q.id,o)}
+    if(!o){o=new Operator(this.scene,this.shared,q.skin,color,this.lean);this.crew.set(q.id,o)}
     if(o.color!==color){o.color=color;o.tint(color)}
     // Your own body exists only as a shadow and a puddle reflection.
     const own=q.id===me.id,key=(own?4:0)+(this.shadows?8:0);if(o.key!==key){o.key=key;o.mesh.layers.set(own?4:0);if(this.shadows)o.mesh.layers.enable(2)}
@@ -65,7 +65,7 @@ export class Cast{
     }
   }
   update(s,players,me,dt,{zoom=0,yaw=0,pitch=0,camera,muzzle,right,up,ground}){
-    this.now+=dt;const {fx,now}=this,r=s.raid,seen=new Set();this.eye=camera?.position
+    players=players.filter(q=>Number.isFinite(q.x));this.now+=dt;const {fx,now}=this,r=s.raid,seen=new Set();this.eye=camera?.position
     this.hurt*=exp(-dt*5);fx.sprites.begin()
     this.events(s,players,me,muzzle,right,up)
     for(const q of players){
@@ -96,11 +96,15 @@ export class PortView{
     cv.addEventListener('webglcontextrestored',()=>{try{this.build();this.lost=false}catch(error){this.failed=error}})
   }
   build(){
-    const w=this.world=new Harbour(this.canvas);this.cast=new Cast(w.scene,w.gun,w.shared,w.lamps,w.signs,{rain:w.look.rain});w.mirror?.cam.layers.enable(4)
+    const w=this.world=new Harbour(this.canvas);this.cast=new Cast(w.scene,w.gun,w.shared,w.lamps,w.signs,{rain:w.look.rain,lean:w.look.lean});w.mirror?.cam.layers.enable(4)
   }
   drop(){try{this.cast?.dispose();this.world?.dispose()}catch(error){console.warn('释放画面资源',error)}this.cast=this.world=null}
   // Compiles every shader while players are still choosing cards.
-  warm(s,id){this.render(s,id,1/60,0,false,0,false,true)}
+  // Snapshots hide everyone else's position until then, so stand them in front of the lens.
+  warm(s,id){
+    const p=s.players.find(q=>q.id===id),x=p.x??W/2,y=p.y??H/2;let n=0
+    this.render({...s,players:s.players.map(q=>q===p?{...q,x,y,angle:0}:{...q,x:x+90,y:y+ ++n*14-70,angle:PI})},id,1/60,0,false,0,false,true);this.prev.clear();this.cast?.reset()
+  }
   fit(w,h){
     const dpi=min(2,globalThis.devicePixelRatio||1,2280/max(w,h)),{field}=this
     if(field.width!==round(w*dpi)||field.height!==round(h*dpi)){field.width=round(w*dpi);field.height=round(h*dpi)}

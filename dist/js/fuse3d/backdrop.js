@@ -39,7 +39,7 @@ class Backdrop{
     this.boot=setTimeout(()=>{try{this.build(quality||pickTier().tier)}catch(error){console.warn('菜单背景改用静态画面',error)}},60)
   }
   build(quality){
-    const w=this.world=new Harbour(this.canvas,{quality});this.cast=new Cast(w.scene,null,w.shared,w.lamps,w.signs,{rain:w.look.rain*.8});w.scene.updateMatrixWorld(true)
+    const w=this.world=new Harbour(this.canvas,{quality});this.cast=new Cast(w.scene,null,w.shared,w.lamps,w.signs,{rain:w.look.rain*.8,lean:w.look.lean});w.scene.updateMatrixWorld(true)
     for(let i=0;i<20;i++)this.play(STEP);this.draw(0);this.canvas.style.opacity=1;if(!this.still)this.wake()
   }
   play(dt){

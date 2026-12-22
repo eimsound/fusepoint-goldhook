@@ -21,8 +21,9 @@ export const mix=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t)
 
 export class Build{
   // Lean drops the chamfers: a quarter of the triangles for distance and weak phones.
-  constructor(lean=false){
-    this.lean=lean
+  // Coarse also thins out rings, for crowds of operators on phones.
+  constructor(lean=false,coarse=false){
+    this.lean=lean;this.coarse=coarse
     this.pos=[];this.nor=[];this.col=[];this.sur=[];this.uv=[];this.bones=[];this.idx=[]
     this.m=new THREE.Matrix4();this.stack=[];this.bone=0;this.hasUv=false
     this.use('#888888','paint')
@@ -109,6 +110,7 @@ export class Build{
   }
   // Rings along +Y: [y, radiusX, radiusZ, offsetX, offsetZ]. Power above 2 squares the section.
   loft(rings,n=14,power=2,capped=true){
+    if(this.coarse)n=Math.max(5,Math.ceil(n*.6))
     const row=([y,a,b=a,x=0,z=0])=>Array.from({length:n},(_,i)=>{
       const t=-i/n*Math.PI*2,c=Math.cos(t),s=Math.sin(t),k=2/power
       return [x+a*Math.sign(c)*Math.abs(c)**k,y,z+b*Math.sign(s)*Math.abs(s)**k]
@@ -129,6 +131,7 @@ export class Build{
   }
   // Round bar from a to b with optional taper and a hollow end.
   tube(a,b,r,r2=r,n=10,{bore=0,cap=true}={}){
+    if(this.coarse)n=Math.max(5,Math.ceil(n*.6))
     const l=this.along(a,b),ring=(x,k)=>Array.from({length:n},(_,i)=>{const t=i/n*Math.PI*2;return [x,Math.cos(t)*k,Math.sin(t)*k]})
     this.at(0,0,0);this.grid([ring(0,r),ring(l,r2)],true,false)
     if(cap){
@@ -150,12 +153,14 @@ export class Build{
     return this.end().end()
   }
   ball(x,y,z,a,b=a,c=a,n=14,m=9){
+    if(this.coarse)m=Math.max(4,Math.ceil(m*.6))
     const rows=[]
     for(let i=0;i<=m;i++){const t=-Math.PI/2+i/m*Math.PI;rows.push([b*Math.sin(t),Math.max(0,a*Math.cos(t)),Math.max(0,c*Math.cos(t))])}
     rows[0][1]=rows[0][2]=rows[m][1]=rows[m][2]=0
     this.at(x,y,z);this.loft(rows,n,2,false);return this.end()
   }
   torus(x,y,z,R,r,n=20,m=7,arc=Math.PI*2){
+    if(this.coarse){n=Math.ceil(n*.6);m=Math.max(4,Math.ceil(m*.6))}
     const full=arc>6.28,rows=[]
     this.at(x,y,z)
     for(let i=0;i<=n;i++){const t=i/n*arc;rows.push(Array.from({length:m},(_,j)=>{const s=j/m*Math.PI*2,k=R+r*Math.cos(s);return [Math.cos(t)*k,Math.sin(t)*k,r*Math.sin(s)]}))}
