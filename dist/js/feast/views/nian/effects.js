@@ -122,7 +122,7 @@ export class Marks{
           else{float w=(vnoise(vec3(q*4.,2.))-.5)*2.4+(vnoise(vec3(q*13.,5.))-.5)*1.3,n=abs(sin(an*3.5+w))*d/3.5,rim=abs(d-.38-w*.07);
             float cr=smoothstep(.022*(1.-d)+.006,.0,n)*smoothstep(1.,.6,d+vnoise(vec3(an*3.,1.,1.))*.35);cr=max(cr,smoothstep(.016,.0,rim)*step(.45,vnoise(vec3(q*6.,9.))));
             float heat=max(0.,1.-k*1.6);gl_FragColor=vec4(vec3(1.,.32,.06)*cr*heat*2.2,(cr*.85+smoothstep(1.,.0,d)*.38)*(1.-k)*f.w);return;}
-          a*=f.w;gl_FragColor=vec4(c*a*1.15,min(.62,a*.5));}`}),MARKS)
+          a*=f.w;gl_FragColor=vec4(c*a*1.05,min(.82,a*.95));}`}),MARKS)
     this.mesh.frustumCulled=false;this.mesh.renderOrder=2;scene.add(this.mesh);this.m=new THREE.Object3D();this.n=0
   }
   begin(time,own){this.n=0;this.mesh.material.uniforms.time.value=time;this.mesh.material.uniforms.own.value=own?1:0}

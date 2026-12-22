@@ -509,7 +509,7 @@ function beastBot(s,api,b){
   const near=standing(s).filter(v=>flat(b,v)<5.5).length,r=Math.hypot(b.x,b.z)
   const k=r>a.ring-1?api.steer(b,{x:0,z:0}):d<2.6?{x:x*.2,y:z*.2}:api.steer(b,to)
   k.jump=false;k.ax=x;k.ay=z
-  if(facing>.8&&d<16&&rng()<.075*wit)k.fire=true
+  if(facing>.8&&d<18&&rng()<(d>7.5?.13:.07)*wit)k.fire=true
   if(facing>.9&&d>3.5&&d<12.5&&rng()<(m.raid?.16:.05)*wit)k.dash=true
   if((near>1||near&&rng()<.4||m.prey?._.hung&&d<8)&&rng()<.055*wit)k.jump=true
   return k

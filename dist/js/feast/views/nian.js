@@ -103,6 +103,8 @@ export default class NianView{
     if(a.move==='brace')M.add(MARK.lane,b.x+c*L/2,b.z+n*L/2,L,4.1,{turn:a.dir,k})
     if(a.move==='charge')M.add(MARK.lane,b.x+c*3.4,b.z+n*3.4,6.8,4.1,{turn:a.dir,k:1,alpha:.7})
     const R=NIAN.roarRange*(a.rage?1.2:1);if(a.move==='inhale')M.add(MARK.cone,b.x,b.z,R*2,R*2,{turn:b.a,k})
+    // The roar itself: three arcs of sound racing out of the mouth.
+    if(a.move==='roar'&&this.mt<.42)for(let i=0;i<3;i++){const q=this.mt/.3-i*.22;if(q>0&&q<1)M.add(MARK.cone,b.x,b.z,R*2*q,R*2*q,{turn:b.a,k:0,alpha:1.5*(1-q*.6)})}
     if(a.move==='crouch'||a.move==='leap'){const r=NIAN.wave*(a.rage?1.25:1),x=b.x+(b.vx||0)*.12,z=b.z+(b.vz||0)*.12;M.add(MARK.circle,x,z,NIAN.core*2,NIAN.core*2,{k:a.move==='leap'?clamp(this.mt/1,0,1):0});M.add(MARK.circle,x,z,r*2,r*2,{k:0,alpha:.42})}
     if(b.y>1)M.add(MARK.shade,b.x,b.z,5,4.4)
     for(const l of a.lobs)M.add(MARK.circle,l.x,l.z,NIAN.lobSize*2,NIAN.lobSize*2,{k:clamp((l.t+this.age)/l.T,0,1)})
@@ -174,6 +176,11 @@ export default class NianView{
     }
     if(this.pending){this.pending=false;this.yaw=own?Math.PI/2:Math.atan2(b.z-p.z,b.x-p.x);yaw=this.yaw;this.arrive=1}
     this.arrive=Math.max(0,(this.arrive||0)-.02)
+    // A dunk is the best moment of the night: everybody close by sees it side on.
+    if(a.move==='dunk'){this.star={id:a.dunker,t:this.t,side:this.star&&this.t-this.star.t<1?this.star.side:Math.atan2(this.stage.camera.position.z-b.z,this.stage.camera.position.x-b.x)}}
+    if(this.star&&this.t-this.star.t<.85&&(own||this.star.id===this.me||Math.hypot(b.x-p.x,b.z-p.z)<13)){
+      const d=portrait?17:12.5,w=this.star.side,look=V(b.x,Math.max(2.4,b.y+2.6),b.z);return {eye:this.clear(V(clamp(b.x+Math.cos(w)*d,-25,25),3.2,clamp(b.z+Math.sin(w)*d,-17,25)),look),look,fov}
+    }
     if(a.over||s.phase==='tally'){
       const w=this.t*.22,d=portrait?19:14.5,up=clamp(b.y*.55,0,9);return {eye:V(clamp(b.x*.75+Math.cos(w)*d,-28,28),6.4+up*.6,clamp(b.z*.75+Math.sin(w)*d,-17,28)),look:V(b.x,b.y*.8+2.2,b.z),fov}
     }

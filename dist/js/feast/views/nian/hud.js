@@ -9,7 +9,7 @@ const CSS=`
 .nian .bar{position:relative;width:100%;height:17px;border-radius:9px;background:#170a0ecc;border:2px solid #f0b85a;box-shadow:0 2px 10px #0008;overflow:hidden}
 .nian .bar i,.nian .bar u{position:absolute;inset:0;transform-origin:0 50%;border-radius:6px}
 .nian .bar u{background:#ffe9b8;transition:transform .7s .18s cubic-bezier(.3,0,.2,1)}.nian .bar i{background:linear-gradient(#ff7a4c,#d01f1a 55%,#8f1016)}
-.nian.rage .bar{border-color:#ff5b2e;animation:nianBeat .42s infinite alternate}.nian .bar b{position:absolute;inset:0;display:grid;place-items:center;font-size:11px;letter-spacing:2px}
+.nian.rage .bar{border-color:#ff5b2e;animation:nianBeat .42s infinite alternate}.nian .bar b{position:absolute;inset:0;display:grid;place-items:center;font-size:11px;letter-spacing:2px;text-shadow:0 0 3px #000,0 0 3px #000}
 .nian .row{display:flex;gap:10px;align-items:center;font-size:12px;white-space:nowrap}
 .nian .load{position:relative;width:min(27vw,190px);height:15px;border-radius:8px;background:#170f0acc;border:1.5px solid #c99343;overflow:hidden}
 .nian .load i{position:absolute;inset:0;transform-origin:0 50%;background:linear-gradient(#ffe08a,#e9962b)}.nian .load b{position:absolute;inset:0;display:grid;place-items:center;font-size:10.5px;color:#fff8e2}
@@ -21,6 +21,7 @@ const CSS=`
 .nian .call{position:absolute;left:50%;top:31%;transform:translate(-50%,-50%);font-size:clamp(34px,8.4vw,86px);font-weight:900;white-space:nowrap;color:#ffe48f;-webkit-text-stroke:clamp(1.5px,.35vw,4px) #7d1010;paint-order:stroke fill;text-shadow:0 .06em 0 #5b0a0c,0 .12em .3em #000b;opacity:0}
 .nian .call.go{animation:nianCall var(--t,1.3s) cubic-bezier(.2,1.5,.4,1) forwards}
 .nian .tip{position:absolute;left:0;top:0;padding:4px 9px;border-radius:14px;font-size:12.5px;background:#a31715e0;border:1.5px solid #ffd58a;white-space:nowrap;will-change:transform}.nian .tip.gold{background:#8f5b10e0}
+.nian.cine>:not(.call){opacity:0}
 .nian .edge{position:absolute;inset:0;opacity:0;transition:opacity .25s;box-shadow:inset 0 0 90px 26px #ff3a12b8}
 @keyframes nianBeat{to{filter:brightness(1.45)}}
 @keyframes nianCall{0%{opacity:0;transform:translate(-50%,-50%) scale(2.6) rotate(-7deg)}16%{opacity:1;transform:translate(-50%,-50%) scale(1) rotate(-3deg)}76%{opacity:1;transform:translate(-50%,-54%) scale(1.03) rotate(-3deg)}100%{opacity:0;transform:translate(-50%,-74%) scale(.94) rotate(-3deg)}}
@@ -30,16 +31,16 @@ const CSS=`
 const SKILL=[['吼 / 喷火','左键'],['蛮牛冲撞','Shift'],['泰山压顶','空格']]
 export class NianHud{
   constructor(canvas){
-    const host=canvas.parentElement;this.el=document.createElement('div');this.el.className='nian';this.el.hidden=true
+    this.el=document.createElement('div');this.el.className='nian';this.el.hidden=true
     this.el.innerHTML=`<style>${CSS}</style><div class="edge"></div><div class="top"><div class="bar"><u></u><i></i><b></b></div><div class="row"><div class="load"><i></i><b></b></div><div class="folk"></div><span class="lives"></span></div></div><div class="skills">${SKILL.map(([a,b])=>`<span>${a}<small>${b}</small><i></i></span>`).join('')}</div><div class="call"></div><div class="tip a"></div><div class="tip gold b"></div>`
-    canvas.after(this.el);this.q=Object.fromEntries(['edge','top','bar u','bar i','bar b','load','load i','load b','folk','lives','skills','call','tip.a','tip.b'].map(k=>[k,this.el.querySelector('.'+k)]));this.cool=[...this.el.querySelectorAll('.skills i')];this.v=new THREE.Vector3();void host
+    canvas.after(this.el);this.q=Object.fromEntries(['edge','top','bar u','bar i','bar b','load','load i','load b','folk','lives','skills','call','tip.a','tip.b'].map(k=>[k,this.el.querySelector('.'+k)]));this.cool=[...this.el.querySelectorAll('.skills i')];this.v=new THREE.Vector3()
   }
   set(k,text){const e=this.q[k];if(e.textContent!==text)e.textContent=text}
   call(text,t=1.3){const e=this.q.call;e.textContent=text;e.style.setProperty('--t',t+'s');e.classList.remove('go');void e.offsetWidth;e.classList.add('go')}
   update(s,me,camera,w,h,beast,danger){
     const a=s.act,on=s.phase==='play';this.el.hidden=!on;if(!on)return
     const own=me===a.beast,now=performance.now(),k=a.hp/a.max
-    this.el.classList.toggle('rage',a.rage&&!a.over);this.q['bar i'].style.transform=this.q['bar u'].style.transform=`scaleX(${k})`
+    this.el.classList.toggle('rage',a.rage&&!a.over);this.el.classList.toggle('cine',a.morph<1);this.q['bar i'].style.transform=this.q['bar u'].style.transform=`scaleX(${k})`
     this.set('bar b',own?'你的血':a.rage?'年兽 · 暴怒':'年兽');this.q['load i'].style.transform=`scaleX(${Math.min(1,a.load/a.need)})`;this.q.load.classList.toggle('hot',a.fuse>0)
     this.set('load b',a.fuse>0?'点火！':a.over?'':(a.super?'超级烟花 ':'大炮台 ')+a.load+' / '+a.need);this.set('lives',a.lives>0?'土地公 ×'+a.lives:'')
     const folk=s.players.filter(p=>p.id!==a.beast).map(p=>p.skin+(p.down?'x':'')).join();if(folk!==this.folk){this.folk=folk;this.q.folk.innerHTML=s.players.filter(p=>p.id!==a.beast).map(p=>`<s class="${p.down?'gone':''}" style="background:${(CAST[p.skin]||CAST[0]).coat}"></s>`).join('')}
