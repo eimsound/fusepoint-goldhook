@@ -100,8 +100,12 @@ export default class RushView{
       const o=this.spin.get(id)||{x,y,z,q:new THREE.Quaternion()};this.spin.set(id,o)
       const far=Math.abs(o.x-x)+Math.abs(o.z-z)>4,f=far?1:1-Math.exp(-dt*18),nx=mix(o.x,x,f),nz=mix(o.z,z,f),dx=nx-o.x,dz=nz-o.z,d=Math.hypot(dx,dz)
       if(d>1e-4&&!far){axis.set(dz/d,0,-dx/d);o.q.premultiply(q1.setFromAxisAngle(axis,d/r))}
-      o.x=nx;o.z=nz;o.y=far?y:mix(o.y,y,1-Math.exp(-dt*26));const wob=1+Math.sin(time*9+r*7)*Math.min(.05,d*.35)
-      this.balls.put(one.compose(pos.set(nx,o.y+r/wob,nz),o.q,scl.set(r*wob,r/wob,r*wob)),color)
+      o.x=nx;o.z=nz;o.y=far?y:mix(o.y,y,1-Math.exp(-dt*26))
+      // A ball rolling between the camera and the player shrinks out of the way; its shadow keeps the full size.
+      const eye=this.stage.focus,span=cam.z-eye.z,f0=(nz-eye.z)/span,hides=span>2&&nz>eye.z+1.6&&f0<1.3&&Math.abs(nx-mix(eye.x,cam.x,f0))<r+.9
+      o.k=mix(o.k??(hides?.2:1),hides?.2:1,1-Math.exp(-dt*14))
+      const wob=1+Math.sin(time*9+r*7)*Math.min(.05,d*.35),b=r*o.k
+      this.balls.put(one.compose(pos.set(nx,o.y+b/wob,nz),o.q,scl.set(b*wob,b/wob,b*wob)),color)
       const h=this.floor(nx,o.y,nz);if(o.y-h<5)this.shade.put({x:nx,y:h+.035,z:nz,s:r*2.7})
     }
     for(const q of this.rolls)if(q.y>PIT-1)ballAt('r'+q.id,q.x,q.y,q.z,ROLL.r,PINK)
