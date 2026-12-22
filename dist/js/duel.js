@@ -205,7 +205,7 @@ export class Battle{
     console.warn('无法显示三维画面',error);this.glCanvas.hidden=this.noGL=true
     if($('noGL'))return
     const box=document.createElement('div');box.id='noGL';box.setAttribute('role','alert')
-    box.style.cssText='position:absolute;inset:0;z-index:30;display:grid;place-content:center;gap:12px;padding:24px;text-align:center;background:#0b1014;color:#f0f0ea;font:16px/1.7 system-ui'
+    box.style.cssText='position:absolute;inset:0;z-index:6;display:grid;place-content:center;gap:12px;padding:24px;text-align:center;background:#0b1014;color:#f0f0ea;font:16px/1.7 system-ui'
     box.innerHTML='<b style="font-size:22px">这台设备打不开 3D 画面</b><span>浏览器没有开启 WebGL 2，所以看不到战场。</span><span>请更新浏览器，或在设置里打开硬件加速，然后刷新页面。<br>也可以换一台手机，用同一个房间号加入。</span><button data-act="pause" style="justify-self:center;padding:10px 26px;border:0;border-radius:8px;background:#ff8a4c;color:#15100c;font:inherit;font-weight:700">返回菜单</button>'
     $('battle').append(box)
   }
