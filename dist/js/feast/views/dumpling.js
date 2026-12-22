@@ -21,7 +21,7 @@ export default class DumplingView{
     this.bits=new Bits(root);this.marks=new Marks(time);this.bars=new Bars();root.add(this.marks.mesh,this.bars.mesh)
     this.pots=new Pots({root,k,time,bits:this.bits,fx,hero});this.soldiers=new Soldiers({root,quality,time,fx,marks:this.marks,bars:this.bars,bits:this.bits,hero})
     this.flags=new Flags(root,time,k,hero);this.flags.attach(this.table.turn,k);this.signs=new Signs(root,k);this.sticks=new Chopsticks(root,k);this.golden=new Golden(root,hero)
-    this.sound=new Kitchen();this.hud=new Hud();this.heat=STOVES.map(()=>0);this.capes=new Map();this.peas=new Map();this.time0=0;this.units=[]
+    this.sound=new Kitchen(view);this.hud=new Hud();this.heat=STOVES.map(()=>0);this.capes=new Map();this.peas=new Map();this.time0=0;this.units=[]
     const bag=sack(k).children[0].geometry;this.sacks=new THREE.InstancedMesh(bag,k.food,26);this.sacks.frustumCulled=false;this.sacks.castShadow=true;this.sacks.count=0;root.add(this.sacks);this.m=new THREE.Matrix4()
     const ring=[];STOVES.forEach(s=>{for(let i=0;i<14;i++){const a=i*TAU/14;ring.push([s.x+Math.cos(a)*.45,(s.x?0:TURN.h)+.6,s.z+Math.sin(a)*.45])}});this.fire=flames(time,ring);root.add(this.fire)
     const puff=[],low=quality==='low';for(const p of POTS)for(let i=0;i<(low?6:11);i++){const a=i*2.4;puff.push([p.x+Math.cos(a)*1.7,2.5,p.z+Math.sin(a)*1.7,2.6,6.5,.5])}

@@ -1,8 +1,7 @@
 // Kitchen percussion, all synthesised. The shared mixer has no gongs or suonas.
-const prefs=()=>{try{return JSON.parse(localStorage.getItem('feast:prefs'))||{}}catch{return {}}}
 const GAP={recruit:.05,smack:.05,plop:.06,whomp:.09,thud:.12,splash:.09,clang:.15,ping:.09,pea:.07,stove:.1,general:.25,erupt:.5,chop:.2,boing:.1,show:.5,ko:1,gold:.07,spit:.15,scald:.2}
 export class Kitchen{
-  constructor(){this.last={};this.asked=0;this.on=true}
+  constructor(view){this.view=view;this.last={}}
   open(){
     const Ctx=globalThis.AudioContext||globalThis.webkitAudioContext;if(!Ctx||navigator.userActivation&&!navigator.userActivation.hasBeenActive)return null
     if(!this.ctx){
@@ -24,8 +23,7 @@ export class Kitchen{
   suona(notes,at,gain){for(const [f,start,life] of notes){for(const [m,k,type] of [[1,1,'sawtooth'],[2,.35,'square'],[3.01,.18,'sawtooth']]){const o=this.tone(f*m*.94,f*m,at+start,life,gain*k,type,.02),l=this.ctx.createOscillator(),g=this.ctx.createGain();l.frequency.value=6.4;g.gain.value=f*m*.012;l.connect(g).connect(o.frequency);l.start(this.ctx.currentTime+at+start+.07);l.stop(this.ctx.currentTime+at+start+life)}}}
   play(name,distance=0,big=false){
     const now=performance.now()/1000;if(now-(this.last[name]||0)<(GAP[name]||.05)||distance>30)return
-    if(now-this.asked>1.5){this.asked=now;this.on=prefs().sfx!==false}
-    if(!this.on||!this.open())return
+    if(this.view.sound?.sfx===false||!this.open())return
     this.last[name]=now;this.vol=1/(1+distance*distance*.012);const r=.92+Math.random()*.16
     switch(name){
       case 'recruit':this.tone(320*r,760*r,0,.12,.4,'sine');this.tone(760*r,1050*r,.05,.09,.2,'triangle');break
