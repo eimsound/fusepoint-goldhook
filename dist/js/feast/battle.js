@@ -93,7 +93,7 @@ export class FeastBattle extends BaseBattle{
   }
   // ---- film poster
   poster(s){
-    const act=actOf(s.actId),p=POSTER[act.id]||POSTER.market,cast=s.players.filter(q=>q.id!==this.me).slice(0,4).map(q=>this.esc(q.name)).join('　')
+    const act=actOf(s.actId),p=POSTER[act.id]||POSTER.market,cast=s.players.filter(q=>q.id!==this.me).slice(0,innerWidth<innerHeight?3:4).map(q=>this.esc(q.name)).join('　')
     const keys=this.touchMode?[['左边拖','走'],['冲撞','撞飞人'],['放炮','打远的'],['跳','躲开']]:[['WASD','走'],['右键','冲撞'],['左键','放炮'],['空格','跳']]
     this.beat=9
     return `<section class="premiere" style="--ink:${p.ink};--sheet:${p.paper}"><div class="sheet">${art(act.id)}<div class="tagline">${p.shout}</div><div class="title"><h1>${[...act.name].map((c,i)=>`<i style="--i:${i}">${c}</i>`).join('')}</h1><p>领衔主演　<b>你</b>　${cast}</p><small>${p.crew}</small></div></div>
