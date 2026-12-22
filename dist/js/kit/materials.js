@@ -122,9 +122,9 @@ export function glyph(ch){
 }
 
 // Acts wrap these materials and add their own GLSL, so every global name here
-// carries `Kit` and every three.js include they might hook stays in place.
+// carries `Kit`, except `uTime` which acts may read without declaring it, and every three.js include they might hook stays in place.
 const PARS=`
-uniform highp sampler3D uKitNoise;uniform sampler2D uKitInk;uniform vec3 uKitRim;uniform vec2 uKitCover;uniform float uKitTime;
+uniform highp sampler3D uKitNoise;uniform sampler2D uKitInk;uniform vec3 uKitRim;uniform vec2 uKitCover;uniform float uTime;
 varying vec3 vKitObj;varying vec3 vKitUp;varying vec3 vKitObjN;
 #ifdef KIT_ATTR
 varying vec3 vKitWear;varying vec4 vKitMat;varying vec3 vKitPar;varying vec2 vKitRep;
@@ -215,7 +215,7 @@ void kitPattern(int id,vec2 u,float px,vec4 n,vec3 wear,inout vec3 c){
     float l=length(vec2(f.x,(f.y-1.)*.62+.02)),e=smoothstep(.62,.36,l);
     c=mix(c*.62,mix(c,wear,.42+.4*kitHash(floor(v))),e*fade+.4*(1.-fade));gKitH+=e*2.4*fade;gKitRough+=(1.-e)*.3;
   }else if(id==18){
-    vec2 g=floor(u),f=fract(u)-.5;float l=length(f),r=kitHash(g),tw=pow(max(0.,sin(r*40.+dot(vViewPosition,vec3(3.1,4.7,2.3))*2.+uKitTime*.6)),24.);
+    vec2 g=floor(u),f=fract(u)-.5;float l=length(f),r=kitHash(g),tw=pow(max(0.,sin(r*40.+dot(vViewPosition,vec3(3.1,4.7,2.3))*2.+uTime*.6)),24.);
     float d=kitLine(l,.42,px);c=mix(c*.45,c*(.7+.6*r),d);c+=wear*tw*d*1.6*max(fade,.35);gKitH+=(d-l)*1.1*fade;
   }else if(id==19){
     float f2=1.-smoothstep(.1,.26,px),w=sin(u.x*14.)*sin(u.y*14.);c*=(1.+w*.09*f2)*(.94+.12*n.g);gKitH+=w*.2*f2;gKitFuzz=.35;
@@ -333,7 +333,7 @@ function dress(m,k,mode){
   m.userData.cover=cover
   m.onBeforeCompile=sh=>{
     KIT.noise.value??=volume();inkPad()
-    Object.assign(sh.uniforms,{uKitNoise:KIT.noise,uKitInk:KIT.ink,uKitRim:KIT.rim,uKitTime:KIT.time,uKitCover:{value:cover},uKitWear:{value:wear},uKitMat:{value:mat},uKitPar:{value:par},uKitRep:{value:k.rep||1},uKitAxis:{value:{x:0,y:1,z:2}[k.axis]??1}})
+    Object.assign(sh.uniforms,{uKitNoise:KIT.noise,uKitInk:KIT.ink,uKitRim:KIT.rim,uTime:KIT.time,uKitCover:{value:cover},uKitWear:{value:wear},uKitMat:{value:mat},uKitPar:{value:par},uKitRep:{value:k.rep||1},uKitAxis:{value:{x:0,y:1,z:2}[k.axis]??1}})
     const defs=(mode?'':`#define KIT_ID ${ID[k.pat]||0}\n`)+(mode?'#define KIT_ATTR\n':'')+(mode==='hero'?`#define KIT_HERO ${moodBone}\n`:'')+(KIT.quality==='low'?'#define KIT_LOW\n':'')
     sh.vertexShader=defs+sh.vertexShader.replace('#include <common>','#include <common>\n'+VERT)
       .replace('#include <begin_vertex>',`#include <begin_vertex>

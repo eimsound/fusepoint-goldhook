@@ -23,7 +23,8 @@ export const MOODS={
 }
 
 // One look on every tier: a filmic curve that keeps festive reds saturated, a
-// cool lift in the shadows and warm highlights. Fog is applied in linear light
+// cool lift in the shadows and warm highlights. Pure black stays black, so the
+// empty corners of additive sprites never show. Fog is applied in linear light
 // before the curve, so scenes match with and without post-processing, and it
 // pools near the ground. Distance is measured per pixel: a ground made of two
 // huge triangles fogs correctly.
@@ -34,7 +35,7 @@ chunk.tonemapping_pars_fragment=chunk.tonemapping_pars_fragment.replace('vec3 Cu
   vec3 b=c*(m/l);float over=max(0.,max(b.r,max(b.g,b.b))-1.);b=mix(b,vec3(m),clamp(over*.26,0.,.8));
   c=mix(a,min(b,vec3(1.)),.45);float y=dot(c,W);
   c=max(mix(vec3(y),c,1.1),0.);
-  c+=vec3(-.002,.004,.018)*pow(1.-clamp(y,0.,1.),4.);c*=mix(vec3(1.),vec3(1.025,1.,.965),clamp(y*1.4,0.,1.));
+  c+=vec3(-.002,.004,.018)*pow(1.-clamp(y,0.,1.),4.)*smoothstep(0.,.05,y);c*=mix(vec3(1.),vec3(1.025,1.,.965),clamp(y*1.4,0.,1.));
   return clamp(c,0.,1.);}`)
 chunk.fog_pars_vertex=chunk.fog_pars_vertex.replace('varying float vFogDepth;','varying vec3 vFogEye;varying float vFogY;')
 chunk.fog_vertex=chunk.fog_vertex.replace('vFogDepth = - mvPosition.z;','vFogEye=mvPosition.xyz;vFogY=dot(viewMatrix[1].xyz,mvPosition.xyz)+cameraPosition.y;')
