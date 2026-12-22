@@ -51,7 +51,7 @@ body[data-game=party]{--night:#2a1048}
 #overlay input:not([type=range]){background:#fffaf0;border:2px solid #3d141238;border-radius:12px;color:var(--inkred);font-weight:750}
 input::placeholder{color:#a98a79}
 .soft{border:0;border-radius:14px;background:#3d14120d}
-.group{border:0;border-radius:14px;background:#3d141214;padding:4px}.group.wrap{flex-wrap:wrap}.group.wrap button{flex:1 0 24%}
+.group{border:0;border-radius:14px;background:#3d141214;padding:4px}.group.wrap{flex-wrap:wrap;gap:4px}.group.wrap button{flex:1 0 24%}
 .group button{border-radius:10px;min-height:40px}.group .selected{background:var(--red);color:#fff6e6;box-shadow:0 2px 0 var(--redDeep)}
 .switch{width:58px;height:34px;border:0;background:#3d14122e;border-radius:20px}.switch:after{width:26px;height:26px;left:4px;background:#fffaf0;box-shadow:0 2px 3px #0004}
 .switch.on{background:var(--red)}.switch.on:after{transform:translateX(24px);background:#fff}

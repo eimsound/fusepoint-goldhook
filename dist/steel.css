@@ -40,6 +40,7 @@ svg.icon{display:block;pointer-events:none;flex-shrink:0}
 .wordmark small{color:var(--brass);font:700 clamp(13px,1.18vw,18px) ui-monospace,monospace;letter-spacing:.31em;display:flex;align-items:center;gap:15px}
 .wordmark small:before{content:"";height:2px;width:2.4em;background:var(--brass)}
 .wordmark h1{font-size:min(7.55vw,12.75vh,111px);line-height:1.17;font-weight:900;letter-spacing:.06em;margin:.12em 0 .14em -.026em;white-space:nowrap;color:#f3f3ee;text-shadow:0 .04em .35em #0004;-webkit-text-stroke:.017em}
+.wordmark h1 i{font-style:normal}
 .wordmark p{font-weight:530;font-size:clamp(14px,1.36vw,20px);color:#c5c8c8;letter-spacing:.1em}
 #menu{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:min(5.6vh,53px);font-size:clamp(16px,1.24vw,21px)}
 .btn{background:var(--brass);font-size:1.06rem;min-height:50px;padding:.7em 1.3em;letter-spacing:.04em;color:#151617;font-weight:780;border:1px solid transparent}

@@ -121,10 +121,11 @@ class Actor{
 const POSES={
   home:[{eye:[.6,1.5,7.4],look:[0,1.25,0],fov:36,shift:[.19,.05]},{eye:[.35,1.5,9],look:[0,1.1,0],fov:36,shift:[0,-.235]}],
   mirror:[{eye:[.25,1.35,5.5],look:[0,1,0],fov:34,shift:[.22,.04]},{eye:[.2,1.4,9.4],look:[0,1,0],fov:36,shift:[0,-.285]}],
-  crowd:[{eye:[.3,2.6,11.2],look:[0,.95,-.6],fov:36,shift:[.235,.02]},{eye:[0,3.1,14],look:[0,.9,-.9],fov:36,shift:[0,-.285]}]
+  crowd:[{eye:[.3,2.9,13.4],look:[0,.95,-.6],fov:36,shift:[.262,.02]},{eye:[0,3.5,17],look:[0,.9,-.9],fov:36,shift:[0,-.3]}]
 }
 class Village{
-  constructor(el){
+  constructor(el,drawn){
+    this.drawn=drawn
     this.canvas=document.createElement('canvas');this.canvas.className='villageView';el.append(this.canvas)
     const q=new URLSearchParams(location.search).get('q')||undefined
     this.stage=new Stage(this.canvas,{quality:q,mood:'night'});this.scene=this.stage.scene;this.fx=new Fx(this.scene)
@@ -181,6 +182,8 @@ class Village{
     this.lamps.forEach((l,i)=>{l.rotation.z=Math.sin(t*1.3+i*.9)*.09;l.rotation.x=Math.cos(t*1.1+i)*.06})
     this.snow.material.uniforms.t.value=t;const px=this.stage.renderer.domElement.height;this.snow.material.uniforms.h.value=px
     this.aim(dt);this.fx.update(dt,px);this.portraits();this.stage.render(dt)
+    // The drawn poster stays up until a real picture has replaced it.
+    if(this.drawn&&this.t>.08){this.drawn();this.drawn=null}
   }
   aim(dt){
     const [w,h,tall]=this.size(),to=POSES[this.pose][+tall],v=this.view,k=this.fresh?1:1-Math.exp(-dt*3.6),c=this.stage.camera
@@ -279,7 +282,8 @@ class Village{
 let live=null
 export const village={
   skin:0,name:'home',people:null,
-  mount(el){live=new Village(el);live.setPose(this.name)},
+  // Resolves once the first picture is on screen.
+  mount(el){return new Promise(done=>{live=new Village(el,done);live.setPose(this.name)})},
   dispose(){live?.dispose();live=null},
   pose(name){this.name=name;live?.setPose(name)},
   wear(skin,loud){this.skin=skin;live?.wear(skin,loud)},

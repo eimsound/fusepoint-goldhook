@@ -82,7 +82,7 @@ function stage(on){
   if(!backdrop||on===mounted)return
   mounted=on
   try{
-    if(on){backdrop.mount($('stage').querySelector('.view'));document.body.classList.add('live');backdrop.wear?.(user.skin);poseStage()}
+    if(on){const live=()=>{if(mounted)document.body.classList.add('live')},wait=backdrop.mount($('stage').querySelector('.view'));if(wait?.then)wait.then(live);else live();backdrop.wear?.(user.skin);poseStage()}
     else{backdrop.dispose();document.body.classList.remove('live')}
   }catch(err){console.warn('背景已停用',err);backdrop=null;document.body.classList.remove('live')}
 }
