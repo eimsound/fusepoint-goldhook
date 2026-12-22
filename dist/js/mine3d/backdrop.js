@@ -15,7 +15,7 @@ import {Fx} from './fx.js'
 import {MOOD} from './mood.js'
 const {sin,cos,atan2,hypot,PI,random}=Math
 const LOOP=10.5,KINDS=['crown','gold','koi','ruby'],SPOT={x:905,y:372},CARTS=[815,1010],GOLDROPE=new THREE.Color('#e9a83a')
-const FIELD=[['gold',690,300],['ruby',742,425],['rock',1105,300],['gold',1120,440],['ruby',1030,470],['crown',640,480],['gold',800,540],['rock',905,555],['ruby',560,350],['gold',480,460],['rock',430,300],['gold',1010,590],['ruby',700,600],['crown',1135,570],['gold',330,390]]
+const FIELD=[['gold',690,300],['ruby',742,425],['rock',1105,300],['gold',1120,440],['ruby',1030,470],['crown',640,480],['gold',800,540],['rock',905,555],['ruby',560,350],['gold',480,460],['rock',430,300],['gold',1010,590],['ruby',700,600],['crown',1135,570],['gold',330,390],['ruby',806,412],['gold',1052,372]]
 class Show{
   constructor(element,{quality}={}){
     const c=this.canvas=element.ownerDocument.createElement('canvas');c.style.cssText='position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none';c.setAttribute('aria-hidden','true')
@@ -63,7 +63,7 @@ class Show{
   // Landscape keeps the actors right of the menu text, portrait puts them on top.
   camera(t){
     const {camera:c,w,h}=this.stage,tall=h>w,mid=(CARTS[0]+CARTS[1])/2,sway=this.still?0:sin(t*.16),D=13.5
-    c.fov=tall?46:34;const H=2*D*Math.tan(c.fov*PI/360),W=H*w/h,x=wx(mid)-(tall?0:W*clamp(.5-3.1/W,.06,.23)),y=wy(tall?262:248)-(tall?H*.2:0)
+    c.fov=tall?46:34;const H=2*D*Math.tan(c.fov*PI/360),W=H*w/h,x=wx(mid)-(tall?0:W*clamp(.5-3.1/W,.06,.23)),y=wy(tall?128:190)-(tall?H*.2:0)
     c.position.set(x-1.7+sway*.9,y-.9+(this.still?0:sin(t*.21)*.22),D);c.rotation.set(0,0,0);c.lookAt(x,y,0);c.updateProjectionMatrix();this.cam.x=wx(mid);this.cam.y=y;this.stage.focus.set(2,0,0)
   }
   frame(now){
