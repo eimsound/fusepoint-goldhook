@@ -1,5 +1,5 @@
 // Everything that exists in every mode: relatives, rockets, turrets, shields,
-// knock-out stars and floor marks. Field pixels become metres here.
+// and floor marks. Field pixels become metres here.
 import * as THREE from '../../vendor/three.js'
 import {Hero} from '../kit/character.js'
 import {CAST} from '../cast.js'
@@ -9,6 +9,7 @@ export const S=1/40,mx=x=>(x-600)*S,mz=y=>(y-360)*S
 export const mix=(a,b,f)=>a+(b-a)*f,near=(k,dt)=>1-Math.exp(-dt*k),clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v))
 export const swing=(a,b,f)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*f
 const OUCH=['哎哟！','duang～','啪！','嗷！','走你！','疼疼疼','我飞了','妈呀！'],SELF='#ffd23f'
+const SIZE=1.16
 const pick=a=>a[Math.random()*a.length|0]
 export const coat=p=>CAST[p.skin]?.coat||'#e24a34'
 
@@ -45,8 +46,7 @@ function models(mat){
   const cake=new Sculpt();cake.add(soft(.62,.62,.66,.13),'dough',0,.46,0).add(soft(.64,.13,.68,.05),'paper',0,.62,0,{tint:1,c:'#ffffff'}).add(ball(.05,7),'dark',.31,.53,-.13).add(ball(.05,7),'dark',.31,.53,.13).add(box(.05,.05,.15),'dark',.31,.4,0)
     .add(rod(.1,.14,.5,10),'iron',.42,.84,0,{rz:-1.35}).add(ring(.12,.03,12,6),'gold',.64,.89,0,{ry:Math.PI/2}).add(ball(.17,10),'gold',.16,.8,0)
   for(const k of [-1,1])cake.add(rod(.2,.2,.08,12),'wood',.02,.2,k*.36,{rx:Math.PI/2}).add(ball(.06,6),'gold',.02,.2,k*.41)
-  const star=new Sculpt();for(let i=0;i<5;i++)star.add(cone(.05,.16,4),'light',Math.sin(i*1.2566)*.07,Math.cos(i*1.2566)*.07,0,{rz:-i*1.2566,glow:1.5,c:'#ffd94a'});star.add(ball(.075,6),'light',0,0,0,{glow:1.5,c:'#ffd94a',s:[1,1,.6]})
-  return {rocket:rocket.instanced(mat,90,{receive:false}),nut:nut.instanced(mat,70,{receive:false}),cake:cake.instanced(mat,12),star:star.instanced(mat,48,{cast:false})}
+  return {rocket:rocket.instanced(mat,90,{receive:false}),nut:nut.instanced(mat,70,{receive:false}),cake:cake.instanced(mat,12)}
 }
 export class Actors{
   constructor(stage,fx,overlay){
@@ -74,12 +74,15 @@ export class Actors{
     }else if(e.type==='shield'){this.fx.burst('gold',x,1.1,z,1.5);this.over.pop('铛！',x,2.3,z,{color:'#ffe9a0',size:19})}
     else if(e.type==='burst'){this.fx.burst('boom',x,.5,z,1.35);this.fx.burst('dust',x,.3,z,2);const n=this.pos(me);if(n)this.stage.kick(clamp(.8-Math.hypot(n.x-x,n.z-z)*.05,.15,.8))}
     else if(e.type==='pickup')this.fx.burst('gold',x,.7,z,.55)
-    else if(e.type==='score'&&e.text){const own=e.pid===me||e.pid==null;this.over.pop(e.text,h?h.at.x:x,2.5,h?h.at.z:z,{color:own?'#ffe27a':'#fff6e6',size:own?20:15,life:own?1.15:.9})}
+    else if(e.type==='score'&&e.text){
+      // Other people's plain points stay small, or ten players bury the field in numbers.
+      const own=e.pid===me||e.pid==null,plain=/^[+-]\d+$/.test(e.text);this.over.pop(e.text,h?h.at.x:x,2.6,h?h.at.z:z,{color:own?'#ffe27a':'#fff6e6',size:own?21:plain?11:14,life:own?1.15:plain?.55:.8})
+    }
   }
   // `age` is the time since the last snapshot, so rockets stay smooth online.
   update(s,me,dt,arena){
     const t=clock.value,k=near(17,dt),seen=new Set(),{marks,streaks}=this;marks.begin();streaks.begin()
-    let bells=0,stars=0
+    let bells=0
     for(const p of s.players){
       seen.add(p.id);let h=this.heroes.get(p.id)
       const x=mx(p.x),z=mz(p.y),vx=p.vx*S,vz=p.vy*S,speed=Math.hypot(vx,vz)
@@ -91,27 +94,27 @@ export class Actors{
       }
       const was=h.tum;h.tum=Math.max(0,h.tum-dt);if(was>0&&!h.tum)this.fx.burst('dust',a.x,.1,a.z,1.2)
       h.flinch=Math.max(0,h.flinch-dt)
-      a.x=far?x:mix(a.x,x+vx*.03,k);a.z=far?z:mix(a.z,z+vz*.03,k);a.a=far?p.angle:swing(a.a,p.angle,near(15,dt))
+      a.x=far?x:mix(a.x,x+vx*.03,k);a.z=far?z:mix(a.z,z+vz*.03,k);a.a=far?p.angle:swing(a.a,arena?.turn?.(p)??p.angle,near(15,dt))
       const lift=arena?.height?.(p,a)||0;h.base=mix(h.base||0,lift,near(14,dt))
       a.y=h.base+(h.tum>0?Math.sin(Math.PI*(1-h.tum/h.tumFor))*1.25:0)
       const run=h.tum>0?6:Math.min(speed,p.dashing>0?9:7),d=speed>.2?1/speed:0
       a.vx=h.tum>0?Math.cos(h.throwA)*run:vx*d*run;a.vz=h.tum>0?Math.sin(h.throwA)*run:vz*d*run
-      h.update({...a,skin:p.skin,ground:true,dash:p.dashing,tumble:h.tum,inv:p.inv>0&&!(p.stun>0)?p.inv:0,stack:arena?.stack?.(p)||[],size:1+(h.flinch>0?Math.sin(h.flinch*30)*.12:0)},dt,t)
+      if(p.stun>0&&!h.tum)h.dazed=Math.max(h.dazed,.3)
+      arena?.act?.(p,h,t)
+      h.update({...a,ground:!h.tum,vy:0,dash:p.dashing,fireCd:p.fireCd,tumble:h.tum,sway:arena?.sway?.(p)||0,inv:p.inv>0&&!(p.stun>0)?p.inv:0,stack:arena?.stack?.(p)||[],size:SIZE*(1+(h.flinch>0?Math.sin(h.flinch*30)*.12:0))},dt,t)
       arena?.dress?.(p,h,dt,t)
       const own=p.id===me,by=h.base+.025
-      marks.put(0,a.x,a.z,.92,{y:by-.01,alpha:h.tum>0?.55:1})
       if(p.team!=null&&s.teams)marks.put(1,a.x,a.z,own?1.32:.94,{c:TEAM[p.team],y:by})
       if(own){
         marks.put(2,a.x,a.z,1.12,{c:p.team!=null&&s.teams?'#fff2c0':SELF,a:1-clamp(p.dashCd/(p.dashMax||2)),b:1-clamp(p.fireCd/(p.fireMax||.5)),y:by+.004})
         const g=this.aim??p.angle;marks.put(5,a.x,a.z,1.62,{c:SELF,turn:Math.atan2(-Math.cos(g),-Math.sin(g)),y:by+.006,alpha:.95})
         if(this.aimLine)streaks.put(a.x+Math.cos(g)*1.5,.25,a.z+Math.sin(g)*1.5,Math.cos(g)*9,0,Math.sin(g)*9,.09,SELF,1.3,{line:1})
       }
-      if(p.shield)place(this.bell,bells++,a.x,h.base,a.z,{ry:t*.5,s:.98+.02*Math.sin(t*4)})
-      if(p.stun>0||h.tum>0)for(let i=0;i<3;i++){const g=t*7+i*2.094;place(this.m.star,stars++,a.x+Math.cos(g)*.46,a.y+2.05+Math.sin(g*2)*.05,a.z+Math.sin(g)*.46,{ry:g,s:1.3})}
+      if(p.shield)place(this.bell,bells++,a.x,h.base,a.z,{ry:t*.5,s:1.08+.02*Math.sin(t*4)})
       if(p.dashing>0)for(const off of [-.3,0,.3])streaks.put(a.x-Math.sin(a.a)*off,.8+Math.abs(off),a.z+Math.cos(a.a)*off,-vx*.09,0,-vz*.09,.26,coat(p),2.2)
     }
     for(const [id,h] of this.heroes)if(!seen.has(id)){h.dispose();this.heroes.delete(id)}
-    commit(this.bell,bells);commit(this.m.star,stars)
+    commit(this.bell,bells)
     let r=0,n=0;const age=Math.min(this.age,.09)
     for(const o of s.shots){
       const x=mx(o.x+o.vx*age),z=mz(o.y+o.vy*age),v=Math.hypot(o.vx,o.vy)||1,cx=o.vx/v,cz=o.vy/v,q=s.players.find(p=>p.id===o.owner),pet=o.type==='pet'
@@ -141,7 +144,7 @@ export class Actors{
     const o=this.over,c=o.c
     for(const p of s.players){
       const h=this.heroes.get(p.id);if(!h)continue
-      const a=h.at,extra=arena?.crown?.(p)||0,q=o.at(a.x,a.y+2.12+extra,a.z);if(q.out||q.x<-40||q.x>o.w+40)continue
+      const a=h.at,extra=arena?.crown?.(p)||0,q=o.at(a.x,a.y+2.3+extra,a.z);if(q.out||q.x<-40||q.x>o.w+40)continue
       const own=p.id===me,team=p.team!=null&&s.teams
       if(own){
         const y=q.y-19*o.unit+Math.sin(clock.value*5)*3,r=8.5*o.unit;c.save();c.translate(q.x,y-9*o.unit);c.beginPath();c.moveTo(-r,-r*.7);c.lineTo(r,-r*.7);c.lineTo(0,r*.72);c.closePath();c.lineJoin='round';c.lineWidth=4;c.strokeStyle='#4a1508';c.stroke();c.fillStyle='#ffd23f';c.fill();c.restore()

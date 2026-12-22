@@ -6,7 +6,7 @@ import {house,wall,tree,pine,lanternLine,lantern,stoneLion,curb,drum,outline} fr
 import {Beast} from './beast.js'
 import {WARNING} from './decals.js'
 export default class Boss extends Arena{
-  static mood=mood({top:'#120a26',mid:'#43264f',low:'#b04a3a',fog:'#35234a',near:44,far:104,sun:'#ffc99a',sunPower:2.2,sky:'#a48fe0',ground:'#7e3a2c',fill:1})
+  static mood=mood({top:'#120a26',mid:'#43264f',low:'#b04a3a',fog:'#35234a',near:44,far:104,sun:'#ffc99a',sunPower:2.2,sky:'#a48fe0',ground:'#7e3a2c',fill:1,weather:{snow:.3}})
   static ground=`void surface(vec2 p,inout S s){
     float d=field(p),r=length(p),t=atan(p.y,p.x);vec3 a=slab(p,vec2(1.45,1.45),0.);float j=smoothstep(.012,.05,a.x);
     s.c=mix(vec3(.05,.045,.05),mix(vec3(.25,.215,.21),vec3(.36,.30,.28),a.y)*(.72+.5*f2(p*1.9+a.z*8.)),j);s.r=mix(.95,.55+.3*a.z,j);s.h=j*.035+a.z*.012;
@@ -42,6 +42,7 @@ export default class Boss extends Arena{
     b.at(0,0,-9.95,{},()=>{b.add(lathe([[.3,.55],[.62,.6],[.82,.9],[.78,1.25],[.92,1.34],[.86,1.4],[.7,1.3]],20),'brass');for(let i=0;i<3;i++){const a=i*2.094;b.add(rod(.09,.06,.7,7),'brass',Math.cos(a)*.5,.32,Math.sin(a)*.5)}for(const k of [-1,1])b.add(ring(.18,.05,12,5),'brass',k*.9,1.52,0);for(let i=0;i<7;i++)b.add(rod(.018,.018,.6,4),'red',(i-3)*.13,1.6,(i%2)*.14).add(ball(.03,5),'light',(i-3)*.13,1.92,(i%2)*.14,{glow:4,c:'#ff7a2a'})})
   }
   build(s){
+    this.s=s
     this.beast=new Beast(this.live);this.b=null;this.clues=new Map();this.was=new Map();this.whisper=null;this.dim=1;this.show=0
     this.under=this.decal(6.4,`put(o,paint(vec3(.02,0.,.02),smoothstep(1.55,.5,d/R)*.72));float m=k;o+=glow(mix(vec3(1.,.6,.2),vec3(1.,.12,.04),m)*(1.+m*.6*sin(T*9.)),band(d-R,.045)*.9);`,{order:0})
     const cage=new Sculpt();for(let i=0;i<14;i++){const a=i/14*6.2832;cage.add(rod(.05,.05,2.5,7),'bamboo',Math.cos(a)*.95,1.25,Math.sin(a)*.95,{c:'#c9a04a'})}
@@ -52,7 +53,7 @@ export default class Boss extends Arena{
     this.crowd(fans)
   }
   update(s,p,dt,me){
-    const t=clock.value,o=s.boss,k=near(9,dt);this.boss=o
+    this.s=s;const t=clock.value,o=s.boss,k=near(9,dt);this.boss=o
     if(o){
       const x=mx(o.x),z=mz(o.y);this.b??={x,z};const vx=(x-this.b.x)*k/dt,vz=(z-this.b.z)*k/dt;this.b.x=mix(this.b.x,x,k);this.b.z=mix(this.b.z,z,k)
       const foe=s.players.reduce((a,q)=>!a||Math.hypot(q.x-o.x,q.y-o.y)<Math.hypot(a.x-o.x,a.y-o.y)?q:a,null),angry=o.hp/o.maxHp<.45
@@ -82,6 +83,11 @@ export default class Boss extends Arena{
         if(!s.caught&&!this.slam){this.slam=true;this.fx.burst('boom',a.x,1.5,a.z,1.8);this.over.pop('嘿嘿，没想到吧',a.x,3.1,a.z,{size:25,color:'#ffd0ff',line:'#4a1050',life:1.6})}}
     }
   }
+  // Voters point at their suspect. At the reveal the traitor sulks or gloats.
+  act(p,h){
+    const s=this.s,spy=s.reveal&&p.id===s.spy;h.pose=s.reveal?spy?s.caught?'sad':'hips':s.caught?'cheer':'panic':s.voteTime&&p.vote&&Math.hypot(p.vx,p.vy)<30?'accuse':null;h.mood=s.boss&&this.angry&&Math.hypot(p.x-s.boss.x,p.y-s.boss.y)<200?'scared':null
+  }
+  turn(p){if(!(this.s?.voteTime&&p.vote))return this.s?.reveal?Math.PI/2:null;const a=this.actors.pos(p.id),b=this.actors.pos(p.vote);return a&&b?Math.atan2(b.z-a.z,b.x-a.x):null}
   focus(s){if(s.reveal){const a=this.actors.pos(s.spy);if(a)return {x:a.x,z:a.z,k:.75}}return null}
   zoom(s){return s.reveal?.62:1}
   paintOver(s,p,o){

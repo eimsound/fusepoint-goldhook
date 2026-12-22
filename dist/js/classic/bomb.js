@@ -4,7 +4,7 @@ import {Sculpt,clock,box,soft,ball,rod,cone,ring,tube} from './sculpt.js'
 import {house,roof,lanternLine,lantern,crackers,outline,gift,snowman} from './pieces.js'
 const PANIC=['快跑！','别过来！','要炸了！','救命！'],HOT=['烫烫烫！','谁要？','接着！','不是我的！']
 export default class Bomb extends Arena{
-  static mood=mood({top:'#0a0f2c',mid:'#33305f',low:'#a3504a',fog:'#2a2a55',near:44,far:100,sun:'#ffd3a8',sunPower:2.1,sky:'#8f9be6',ground:'#7a3f30'})
+  static mood=mood({top:'#0a0f2c',mid:'#33305f',low:'#a3504a',fog:'#2a2a55',near:44,far:100,sun:'#ffd3a8',sunPower:2.1,sky:'#8f9be6',ground:'#7a3f30',weather:{snow:.22}})
   static drop=6.5
   static ground=`void surface(vec2 p,inout S s){
     float d=field(p);
@@ -62,6 +62,10 @@ export default class Bomb extends Arena{
     this.crowd([[-13.5,-9.7],[-12,-9.9],[-5,-9.8],[-3.8,-9.6],[-2.2,-9.9],[2,-9.8],[3.4,-9.6],[4.9,-9.9],[12.2,-9.8],[13.7,-9.6],[-15.7,-6,1.3],[-15.6,-2,1.4],[-15.7,1,1.5],[15.7,-6,-1.3],[15.6,-2,-1.4],[15.7,1,-1.5]])
   }
   stack(p){return p.id===this.holder?[1]:[]}
+  act(p,h){
+    const hot=1-clamp(this.fuse/this.max),mine=p.id===this.holder,a=mine?null:this.actors.pos(this.holder)
+    h.heat=mix(h.heat,mine?hot*.8:0,.2);h.mood=mine&&hot>.35||a&&hot>.45&&Math.hypot(a.x-h.at.x,a.z-h.at.z)<4.6?'scared':null
+  }
   crown(p){return p.id===this.holder?1.35:0}
   update(s,p,dt){
     const z=s.zones[0],k=near(10,dt),t=clock.value;if(!z)return

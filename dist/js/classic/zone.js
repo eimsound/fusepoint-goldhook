@@ -8,7 +8,7 @@ import {TEAM} from './decals.js'
 const GREY='#d8cdb8',TOP=2.75
 const piece=(b,x,z,r=.95,ry=0,c='#e9cf9c')=>b.at(x,0,z,{ry},()=>b.add(lathe([[.001,0],[r*.86,0],[r,.16],[r,.38],[r*.88,.56],[.001,.56]],26),'dough',0,0,0,{c,rough:.38,shade:(k,px,y,pz)=>k.multiplyScalar(.82+.18*Math.sin(px*9+Math.sin(pz*5)))}).add(ring(r*.72,.028,30,5),'red',0,.565,0,{rx:Math.PI/2}))
 export default class Zone extends Arena{
-  static mood=mood({top:'#1a1742',mid:'#7a3f6e',low:'#f08a5a',fog:'#6a3f62',near:46,far:112,sun:'#ffcf9a',sunPower:2.7,sunAt:[-19,24,9],sky:'#b9a4ee',ground:'#8a4a34',fill:1})
+  static mood=mood({top:'#1a1742',mid:'#7a3f6e',low:'#f08a5a',fog:'#6a3f62',near:46,far:112,sun:'#ffcf9a',sunPower:2.7,sunAt:[-19,24,9],sky:'#b9a4ee',ground:'#8a4a34',fill:1,weather:{snow:.3}})
   static warm='#ffa050'
   static stars=.5
   static ground=`void surface(vec2 p,inout S s){

@@ -19,6 +19,7 @@ const FRAMES={
   flat:{wide:24.5,tilt:.86,fov:31,fx:.72,fz:.62,dz:.3,pad:{left:40,right:40,top:62,bottom:40}},
   tall:{wide:12.6,tilt:.95,fov:40,fx:1,fz:.42,dz:2.2,pad:{left:30,right:30,top:150,bottom:210}}
 }
+const PARTY=['yangge','hips','cheer','chicken','kick','squat','spin']
 const PLACES=[[0,1.15,-.6],[-2.1,.78,-.1],[2.1,.5,-.1]]
 export class ClassicView{
   constructor(canvas,flat,quality){
@@ -48,7 +49,8 @@ export class ClassicView{
     clock.value+=dt;this.actors.age+=dt
     const p=s.players.find(q=>q.id===me)||s.players[0]
     this.actors.aim=aim;this.actors.aimLine=aimLine
-    this.arena.live.visible=!podium;this.over.begin()
+    if(this.wasParty&&!podium)for(const h of this.actors.heroes.values())h.pose=null
+    this.wasParty=podium;this.arena.live.visible=!podium;this.over.begin()
     if(podium)this.party(s,me,dt)
     else{
       this.stand&&(this.stand.visible=false)
@@ -85,13 +87,12 @@ export class ClassicView{
     if(!this.stand){const b=new Sculpt();PLACES.forEach(([x,h,z],i)=>b.at(x,h/2,z,{},()=>drum(b,.92,h,{c:['#c8261e','#9c2a55','#8a4a1c'][i]})));this.stand=b.mesh(uber())}
     this.arena.root.add(this.stand);this.stand.visible=true
     const t=clock.value,order=(s.lastModeResult||[]).map(r=>s.players.find(p=>p.id===r.id)).filter(Boolean),{actors}=this
-    actors.marks.begin();actors.streaks.begin();for(const k of ['rocket','nut','star','cake'])actors.m[k].count=0;actors.bell.count=0
+    actors.marks.begin();actors.streaks.begin();for(const k of ['rocket','nut','cake'])actors.m[k].count=0;actors.bell.count=0
     order.forEach((p,i)=>{
       const h=actors.heroes.get(p.id);if(!h)return
       const back=i-3,row=order.length-3,[x,y,z]=PLACES[i]||[(back-(row-1)/2)*1.35,0,-3+Math.abs(back-(row-1)/2)*.3]
-      const beat=t*(i<3?6.5:4.5)+i*1.7,hop=i<3?Math.abs(Math.sin(beat))*(.42-.1*i):Math.max(0,Math.sin(beat))*.08
-      h.at={x,z,y:y+hop,a:Math.PI/2+Math.sin(beat*.5)*(i<3?.55:.25),vx:i<3?3.5:0,vz:0}
-      h.tum=0;h.update({...h.at,ground:true,dash:0,tumble:0,inv:0,stack:i<3?[1]:[]},dt,t);actors.marks.put(0,x,z,.8,{y:y+.03})
+      h.at={x,z,y,a:Math.PI/2,vx:0,vz:0}
+      h.tum=0;h.beat=t*2.1;h.heat=0;h.mood=null;h.pose=i<3?PARTY[(i+s.round)%PARTY.length]:i===order.length-1?'sad':'clap';h.update({...h.at,ground:true,dash:0,tumble:0,inv:0,stack:[]},dt,t)
     })
     actors.finish()
     this.confetti=(this.confetti||0)-dt;if(this.confetti<0){this.confetti=.34;this.fx.burst(Math.random()<.4?'boom':'gold',(Math.random()-.5)*7,2.5+Math.random()*2,-2,.8)}

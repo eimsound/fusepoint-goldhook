@@ -6,7 +6,7 @@ import {house,wall,tree,pine,lanternLine,lantern,snowman,stall,outline,drum} fro
 import {TEAM} from './decals.js'
 const RAISE=[a=>Math.max(0,-Math.cos(a)),a=>Math.max(0,Math.cos(a))]
 export default class Ball extends Arena{
-  static mood=mood({top:'#0d1c44',mid:'#3c5690',low:'#9a7a9c',fog:'#3a5082',near:46,far:112,sun:'#fff0da',sunPower:2.2,sky:'#a5c0ff',ground:'#6b6f92',fill:1.05,exposure:1.02})
+  static mood=mood({top:'#0d1c44',mid:'#3c5690',low:'#9a7a9c',fog:'#3a5082',near:46,far:112,sun:'#fff0da',sunPower:2.2,sky:'#a5c0ff',ground:'#6b6f92',fill:1.05,exposure:1.02,weather:{snow:.75}})
   static ground=`void surface(vec2 p,inout S s){
     float d=field(p),n=f2(p*1.1),fine=n2(p*17.);
     // Swept snow over packed ice, with broom arcs and boot tracks.
@@ -94,7 +94,8 @@ export default class Ball extends Arena{
     this.flags.forEach((f,i)=>f.tint(TEAM[i],dt))
   }
   event(e,s){
-    if(e.type==='burst'){const i=e.x<600?0:1;this.flash[i]=1;this.cheer=1.6;const x=mx(e.x),z=mz(e.y);for(const k of [1.5,2.2])this.fx.burst('boom',x,1.2,z,k);this.fx.burst('gold',x,2,z,2.6);this.over.pop('咕咚！',x,2.4,z,{size:32,color:'#fff',line:i?'#1d4fa8':'#a3201a',life:1.4,turn:.1})}
+    if(e.type==='burst'){const i=e.x<600?0:1;for(const p of s.players)this.actors.heroes.get(p.id)?.react(p.team===i?'sad':'happy',2)
+      this.flash[i]=1;this.cheer=1.6;const x=mx(e.x),z=mz(e.y);for(const k of [1.5,2.2])this.fx.burst('boom',x,1.2,z,k);this.fx.burst('gold',x,2,z,2.6);this.over.pop('咕咚！',x,2.4,z,{size:32,color:'#fff',line:i?'#1d4fa8':'#a3201a',life:1.4,turn:.1})}
   }
   targets(s,p){
     const out=[],g=s.zones[1-p.team];if(this.at)out.push({x:this.at.x,z:this.at.z,label:'球',color:'#fff',big:true,hot:true});if(g)out.push({x:mx(g.x),z:mz(g.y),label:'攻',color:TEAM[1-p.team],ink:'#fff'})

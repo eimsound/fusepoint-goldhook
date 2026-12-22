@@ -3,12 +3,19 @@ import * as THREE from '../../vendor/three.js'
 import {Arena,Signs,mood,mx,mz,near,mix,clamp} from './arena.js'
 import {Sculpt,clock,place,commit,box,soft,ball,rod,cone,ring,pill,tube} from './sculpt.js'
 import {house,tree,pine,lanternLine,lantern,stall,outline,snowman,gift} from './pieces.js'
+import {POSES} from '../kit/character.js'
 import {coat} from './actors.js'
 import {WARNING} from './decals.js'
+// Hands on the reins, both legs swinging together like a child on a broomstick.
+POSES.gallop=(T,b,t,h)=>{
+  const r=Math.min(1,Math.hypot(h.vx,h.vz)/6),s=Math.sin(h.phase),q=Math.sin(h.phase-.8),c=Math.abs(Math.cos(h.phase))
+  T.azL=T.azR=1.05+s*.12*r;T.axL=.05;T.axR=-.05;T.eL=T.eR=.45;T.lxL=.28;T.lxR=-.28;T.lzL=.15+s*1.05*r;T.lzR=.15+q*1.05*r;T.kL=-.25-Math.max(0,-s)*.9*r;T.kR=-.25-Math.max(0,-q)*.9*r
+  T.y=c*.2*r;T.tz=-.12-.16*r;T.nz=.12+s*.1*r;T.mouth=r>.5?'laugh':'smile';T.bum=1+.12*c*r
+}
 const HUES=['#ff3a5e','#ff9a1f','#ffd83a','#3fd07a','#35b6ff','#b06aff']
 const curve=s=>new THREE.CatmullRomCurve3(s.zones.filter(z=>z.type==='gate').sort((a,b)=>a.n-b.n).map(z=>new THREE.Vector3(mx(z.x),0,mz(z.y))),true,'centripetal')
 export default class Race extends Arena{
-  static mood=mood({top:'#080a2c',mid:'#2a2468',low:'#8a3f7c',fog:'#241c56',near:46,far:112,sun:'#c9b8ff',sunPower:1.75,sunAt:[-13,28,11],sky:'#8d8cf2',ground:'#6e3a5a',fill:1.15,exposure:1.16})
+  static mood=mood({top:'#080a2c',mid:'#2a2468',low:'#8a3f7c',fog:'#241c56',near:46,far:112,sun:'#c9b8ff',sunPower:1.75,sunAt:[-13,28,11],sky:'#8d8cf2',ground:'#6e3a5a',fill:1.15,exposure:1.16,weather:{snow:.45,fireworks:.2}})
   static warm='#ff9050'
   // A cobbled street is laid along this round's route, everything else is snow and ice.
   static ground=s=>{
@@ -82,6 +89,7 @@ export default class Race extends Arena{
     this.horses=m.instanced(this.paint,12);this.live.add(this.horses);this.h=0;this.passed=0
     const fans=[];for(const k of [-1,1]){for(let i=0;i<6;i++)fans.push([k*(16.35+(i%2)*.25),-5.4+i*2.1,-k*1.4]);for(let i=0;i<3;i++)fans.push([k*(6.3+i*1.1),-10.9,0])}for(let i=0;i<5;i++)fans.push([(i-2)*1.1,-11.1-(i%2)*.4,0]);this.crowd(fans)
   }
+  act(p,h){h.pose=p.dashing>0||h.tum>0?null:'gallop'}
   dress(p,h,dt,t){
     if(h.tum>0)return
     const a=h.at,v=Math.min(1,Math.hypot(p.vx,p.vy)/180);h.trot=(h.trot||0)+dt*(3+v*12)

@@ -5,7 +5,7 @@ import {house,wall,tree,pine,lanternLine,lantern,gift,ingot,envelope,snowman,sto
 import {Signs} from './arena.js'
 const TOWER=14
 export default class Loot extends Arena{
-  static mood=mood({top:'#0a1434',mid:'#2c3f72',low:'#80546a',fog:'#26375f',fill:1.1})
+  static mood=mood({top:'#0a1434',mid:'#2c3f72',low:'#80546a',fog:'#26375f',fill:1.1,weather:{snow:.5,fireworks:.12}})
   static ground=`void surface(vec2 p,inout S s){
     float d=field(p);vec3 a=slab(p+vec2(.0,.3),vec2(1.15,.72),.5);float j=smoothstep(.012,.05,a.x);
     s.c=mix(vec3(.05,.055,.065),mix(vec3(.17,.19,.23),vec3(.30,.31,.34),a.y)*(.78+.45*f2(p*2.4+a.z*9.)),j);s.r=mix(.95,.62+.25*a.z,j);
@@ -64,6 +64,7 @@ export default class Loot extends Arena{
     this.crowd([...[-13.6,-12.4,-10.8].map(x=>[x,-10.9]),...[10.9,12.1,13.4].map(x=>[x,-10.9]),...[-4,-2,0,2,4].flatMap(z=>[[-19.4,z-.5,1.4],[19.4,z-.5,-1.4]]),[-2.1,-11.6],[2.1,-11.6]])
   }
   stack(p){return p.bag>0?[1]:[]}
+  sway(p){return clamp((p.bag-4)/TOWER,0,.9)}
   crown(p){return p.bag>0?Math.min(TOWER,p.bag)*.15+.2:0}
   update(s,p,dt){
     const t=clock.value,z=s.zones[0],k=near(12,dt);if(!z)return
