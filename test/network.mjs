@@ -148,7 +148,7 @@ async function run() {
   const {code} = first.room;
   assert.match(code,/^\d{6}$/);
   assert.equal(new URL(first.room.shareUrl).searchParams.get('room'),code);
-  assert.equal(new URL(first.room.shareUrl).pathname,'/');
+  assert.equal(new URL(first.room.shareUrl).pathname,'/party.html');
   assert.equal(first.room.host,first.me);
   assert.equal(first.room.players.length,5);
   assert.equal(first.room.players.filter(p=>p.bot).length,4);

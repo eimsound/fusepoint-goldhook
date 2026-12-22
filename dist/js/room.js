@@ -1,8 +1,10 @@
 // Shared by the Node room server and browser-hosted matches.
 import { MODES } from './sim.js';
 import { sanitizeCourse } from './course.js';
+import { CAST } from './cast.js';
 
 export const CAP = 10;
+export const PARTY_MODES = ['loot','bomb','ball','boss','zone','race','rhythm'];
 const BOT_NAMES = ['沉舟','西岚','白昼','灰岩','猎风','月蚀','青铜','断崖','砾火','雾港'];
 const DEFAULTS = {modes:['loot','bomb','ball'], difficulty:'normal', bots:5};
 const limit = (n,lo,hi) => Math.max(lo, Math.min(hi, n));
@@ -13,7 +15,8 @@ export const profile = (msg,p={}) => ({
 });
 export function settings(raw, previous = DEFAULTS) {
   const modes = Array.isArray(raw?.modes)
-    ? raw.modes.filter(m => typeof m === 'string' && Object.hasOwn(MODES, m)).slice(0, 9) : [];
+    ? raw.modes[0] === 'feast' ? ['feast']
+      : raw.modes.filter(m => typeof m === 'string' && Object.hasOwn(MODES, m)).slice(0, 9) : [];
   return {
     modes: modes.length ? modes : previous.modes,
     course: sanitizeCourse(raw?.course === undefined ? previous.course : raw.course),
@@ -27,9 +30,10 @@ export function roster(room) {
   if (room.game) return room.game.players.map(({id,name,skin,bot}) => ({id,name,skin,bot}));
   const list = [...room.people.values()].filter(p => p.ws).map(({id,name,skin}) => ({id,name,skin,bot:false}));
   const available = Array.from({length:10}, (_,i) => i).filter(n => !list.some(p => p.skin===n));
+  const kin = ['feast','party'].includes(edition(room.settings));
   for (let i=0; i < room.settings.bots && list.length < CAP; i++) {
     const skin = available[i] ?? i;
-    list.push({id:'b'+i, name:BOT_NAMES[skin], skin, bot:true});
+    list.push({id:'b'+i, name:kin ? CAST[skin].name : BOT_NAMES[skin], skin, bot:true});
   }
   return list;
 }
@@ -43,11 +47,12 @@ export function receiveInput(room,id,v) {
     x:axis(v.x), y:axis(v.y), ax:axis(v.ax), ay:axis(v.ay),
     pitch:Number.isFinite(v.pitch)?limit(v.pitch,-1.15,1.15):0, ads:v.ads===true,
     fire:v.fire === true || !!(latch && prev.fire), dash:v.dash === true || !!(latch && prev.dash),
+    jump:v.jump === true || !!(latch && prev.jump),
     deploy:v.deploy === 1 || v.deploy === 2 ? v.deploy : latch ? prev.deploy : 0,
     deal:Number.isInteger(v.deal)?v.deal:0,
     reroll:Number.isInteger(v.reroll)&&v.reroll>=0&&v.reroll<=2?v.reroll:latch?prev.reroll:-1,
     choice:Number.isInteger(v.choice) && v.choice>=0 && v.choice<=2 ? v.choice : latch ? prev.choice : -1,
-    pending:true, heldFire:v.fire === true, heldDash:v.dash === true, at:room.tick
+    pending:true, heldFire:v.fire === true, heldDash:v.dash === true, heldJump:v.jump === true, at:room.tick
   };
 }
 
@@ -62,6 +67,7 @@ export function consumeInputs(room) {
     input.pending = false;
     input.fire = input.heldFire;
     input.dash = input.heldDash;
+    input.jump = input.heldJump;
     input.deploy = 0;
     input.choice = -1;
     input.reroll = -1;
@@ -70,12 +76,12 @@ export function consumeInputs(room) {
 
 export const trimFloats = (_,v) => typeof v === 'number' && !Number.isInteger(v) ? Math.round(v*100)/100 : v;
 
-// The two standalone front ends accept one game each. Other playlists still
-// use the party lobby and old clients can omit the mode when joining.
-function edition(config) {
+// Every playlist belongs to one page. Clients may omit the mode when joining.
+export function edition(config) {
   const modes = config?.modes;
-  if (!Array.isArray(modes) || modes.length !== 1) return null;
-  return modes[0] === 'fuse' || modes[0] === 'mine' ? modes[0] : null;
+  if (!Array.isArray(modes) || !modes.length) return null;
+  if (modes.every(m => PARTY_MODES.includes(m))) return 'party';
+  return modes.length === 1 && ['fuse','mine','feast'].includes(modes[0]) ? modes[0] : null;
 }
 export function roomPath(config, fallback='/') {
   const mode=edition(config);
@@ -84,5 +90,5 @@ export function roomPath(config, fallback='/') {
 export function editionError(hostConfig,guestConfig) {
   const mode=edition(hostConfig), requested=edition(guestConfig);
   if (!mode || !requested || mode===requested) return '';
-  return '这是《'+MODES[mode].name+'》的房间，请用对应的游戏加入';
+  return '这是《'+({party:'年味派对',feast:'开席！'}[mode] || MODES[mode].name)+'》的房间，请用对应的游戏加入';
 }

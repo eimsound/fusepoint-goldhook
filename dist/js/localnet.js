@@ -1,35 +1,46 @@
 // Same-room transport for standalone HTML. The owner tab runs the same game
 // engine as the Node server. A custom transport can be supplied for peer play.
-import {createGame, step, snapshot} from './sim.js';
-import {CAP, editionError, profile, settings, roster, receiveInput, consumeInputs, expireInputs} from './room.js';
+import {createGame, step, snapshot, isPrivate} from './sim.js';
+import {CAP, edition, editionError, profile, settings, roster, receiveInput, consumeInputs, expireInputs} from './room.js';
+import {numberFor} from './doors.js';
 
 const partyChannel = code => new BroadcastChannel('feast-v1-' + code);
-const sixDigits = () => String(100000 + Math.floor(Math.random()*900000));
 const playerId = () => 'p'+Math.random().toString(36).slice(2,13);
 const clone = obj => typeof structuredClone === 'function' ? structuredClone(obj) : JSON.parse(JSON.stringify(obj));
-const DT = 1000 / 30;
+const secret = () => [...crypto.getRandomValues(new Uint32Array(4))].map(n=>n.toString(36)).join('');
+const DT = 1000 / 30, REJOIN_MS = 20000;
 
 // Optional factory (code, isHost, id, signal) returns a BroadcastChannel-like transport
 // or Promise thereof. On a code conflict reject with {code:'collision'}.
 // Envelopes use {from, to, msg}. '*' targets all connected peers except sender.
 export class LocalNet {
-  constructor(onEvent, makeChannel=partyChannel) {
+  // A ticket from the same tab lets a reloaded page take its seat back.
+  constructor(onEvent, makeChannel=partyChannel, ticket=null) {
     this.emit=onEvent;
     this.factory=makeChannel;
     this.id=playerId();
     this.people=new Map();
+    this.seats=new Map(); // link id -> player id, they differ after a reconnect
+    this.gone=new Map();  // dropped players whose seat is still theirs
+    this.ticket=ticket;
+    this.retryAt=0;
     this.inputs=Object.create(null);
     this.epoch=0;
-    this.exit=()=>this.close();
+    this.exit=()=>this.close(true);
     globalThis.addEventListener?.('pagehide',this.exit);
-    queueMicrotask(()=>{if(!this.stopped)this.emit({type:'open'})});
+    queueMicrotask(()=>{
+      if(this.stopped)return;
+      if(this.ticket)this.comeBack();
+      else this.emit({type:'open'});
+    });
   }
 
   send(m) {
     if(this.stopped || !m?.type)return false;
-    if(m.type==='leave'){ this.reset();return true; }
+    if(m.type==='leave'){ this.ticket=null;this.retryAt=0;this.reset();return true; }
     if(m.type==='join'||m.type==='create'){
       if(this.host)return false;
+      this.ticket=null;this.retryAt=0;
       this.reset();
       this.connect(m,this.epoch);
       return true;
@@ -40,11 +51,19 @@ export class LocalNet {
     return true;
   }
 
+  // A new link id every time: the old one can stay taken for a while after a drop.
+  comeBack() {
+    const {code,id,resume}=this.ticket;
+    this.reset();
+    this.id=playerId();
+    this.connect({type:'join',code,seat:id,resume},this.epoch);
+  }
+
   async connect(m,epoch) {
     const owner=m.type==='create';
     const signal=(this.controller=new AbortController()).signal;
     for(let attempt=0;attempt<5;attempt++){
-      const code=owner?sixDigits():String(m.code).trim();
+      const code=owner?numberFor(edition(settings(m.settings))):String(m.code).trim();
       if(!/^\d{6}$/.test(code))return this.fail('请输入 6 位房间号');
       let channel;
       try {
@@ -70,6 +89,8 @@ export class LocalNet {
       } catch(error) {
         if(epoch!==this.epoch)return;
         if(owner && error?.code==='collision')continue;
+        // The first try often loses to a page that is still building its scene.
+        if(!owner && !this.ticket && error?.code==='slow' && !attempt){this.id=playerId();continue}
         return this.fail(this.factory===partyChannel?'此浏览器不支持本机多窗口联机':error?.message||'无法连接房间');
       }
       this.code=code;
@@ -100,26 +121,33 @@ export class LocalNet {
     if(this.host===this.id) {
       if(m.type==='probe')return this.post(from,{type:'occupied'});
       if(globalThis.document?.hidden && this.game)this.advance();
-      this.handle(from,m);
+      if(m.type==='join')return this.admit(from,m);
+      const id=this.seats.get(from);
+      if(id)this.handle(id,m);
       return;
     }
     if(!this.host) {
       if(to!==this.id)return;
-      if(m.type==='error')return this.fail(m.message);
-      if(m.type!=='room'||m.room?.host!==from||m.room.code!==this.code||m.me!==this.id)return;
+      if(m.type==='error')return this.fail(m.message,true);
+      if(m.type!=='room'||m.room?.host!==from||m.room.code!==this.code||m.me!==(this.ticket?.id??this.id))return;
       this.host=from;
       clearTimeout(this.waiting);
     }
     if(from!==this.host)return;
     this.last=Date.now();
-    if(m.type==='end')this.fail('房主已离开，房间已关闭');
+    if(m.type==='room'){
+      this.ticket={code:this.code,id:m.me,resume:m.resume};
+      this.retryAt=0;
+      delete m.resume;
+    }
+    if(m.type==='end')this.fail('房主已离开，房间已关闭',true);
     else if(['room','state','error','pong'].includes(m.type))this.emit(m);
   }
   pulse() {
     if(!this.host)return;
     if(this.host===this.id) {
       for(const p of this.people.values()){
-        if(p.id!==this.id&&Date.now()-p.last>22000)this.handle(p.id,{type:'leave'});
+        if(p.id!==this.id&&Date.now()-p.last>22000)this.handle(p.id,{type:'lost'});
       }
       this.post('*',{type:'alive'});
     }else if(Date.now()-this.last>22000)this.fail('与房主的连接已中断');
@@ -127,18 +155,39 @@ export class LocalNet {
   }
   deliver(id,m) {
     if(id===this.id)this.emit(clone(m));
-    else this.post(id,m);
+    else this.post(this.people.get(id)?.wire??id,m);
+  }
+  // Links are not players: a friend who dropped comes back over a new link.
+  admit(wire,m) {
+    const refuse=message=>this.post(wire,{type:'error',message});
+    if(!m.seat){
+      if(this.seats.get(wire)!==wire&&(this.people.has(wire)||this.gone.has(wire)))return refuse('座位已被占用，请重新加入');
+      this.seats.set(wire,wire);
+      this.handle(wire,m);
+      if(!this.people.has(wire))this.seats.delete(wire);
+      return;
+    }
+    const p=this.people.get(m.seat)??this.gone.get(m.seat);
+    if(!p||p.id===this.id||p.key!==m.resume)return refuse('座位已失效，请重新加入');
+    if(!this.game&&!this.people.has(p.id)&&this.people.size>=CAP)return refuse('房间已满，最多 10 人');
+    this.seats.delete(p.wire);this.gone.delete(p.id);
+    this.seats.set(wire,p.id);
+    this.people.set(p.id,{...p,wire,last:Date.now()});
+    const player=this.game?.players.find(q=>q.id===p.id);
+    if(player)player.bot=false;
+    this.announce();
+    if(this.game)this.deliver(p.id,{type:'state',state:snapshot(this.game,isPrivate(this.game)?p.id:undefined)});
   }
   announce() {
     const players=roster(this);
     const room={code:this.code,host:this.id,players,settings:{...this.settings,bots:players.filter(p=>p.bot).length},
       playing:!!this.game,shareUrl:this.channel?.inviteFor?.(this.settings)??this.channel?.shareUrl??''};
-    for(const me of this.people.keys())this.deliver(me,{type:'room',room,me});
+    for(const [me,{key}] of this.people)this.deliver(me,{type:'room',room,me,resume:key});
   }
   publish() {
     if(!this.game)return;
     // Private choices and hidden roles travel to individual peers.
-    if(this.game.phase==='augment'||this.game.mode==='boss' && !this.game.reveal) {
+    if(isPrivate(this.game)) {
       for(const id of this.people.keys())this.deliver(id,{type:'state',state:snapshot(this.game,id)});
     }else{
       const frame={type:'state',state:snapshot(this.game)};
@@ -155,15 +204,16 @@ export class LocalNet {
       if(mismatch)return reject(mismatch);
       if(this.game)return reject('这桌正在对战，等房主返回房间后再加入');
       if(!p&&this.people.size>=CAP)return reject('房间已满，最多 10 人');
-      this.people.set(id,{id,...profile(m),ws:true,last:Date.now()});
+      this.people.set(id,{id,wire:id,key:p?.key??secret(),...profile(m),ws:true,last:Date.now()});
       return this.announce();
     }
     if(!p)return;
     p.last=Date.now();
     if(m.type==='alive')return;
     if(m.type==='ping')return this.deliver(id,{type:'pong',t:m.t});
-    if(m.type==='leave'){
-      this.people.delete(id);delete this.inputs[id];
+    if(m.type==='leave'||m.type==='lost'){
+      if(m.type==='lost')this.gone.set(id,p);
+      this.seats.delete(p.wire);this.people.delete(id);delete this.inputs[id];
       const dropped=this.game?.players.find(q=>q.id===id);
       if(dropped)dropped.bot=true;
       return this.announce();
@@ -182,6 +232,7 @@ export class LocalNet {
       const players=roster({...this,game:null});
       if(players.length<2)return reject('至少需要两位玩家，也可以添加人机');
       this.stopGame();
+      this.gone.clear();
       this.game=createGame(players,this.settings);
       this.tick=0;this.next=performance.now()+DT;
       this.clock=setInterval(()=>this.advance(),16);
@@ -210,34 +261,50 @@ export class LocalNet {
     clearInterval(this.clock);
     this.game=null;this.inputs=Object.create(null);
   }
-  reset(){
+  reset(dropped=false){
     this.epoch++;
     this.stopGame();
-    clearTimeout(this.waiting);clearInterval(this.heartbeat);
+    clearTimeout(this.waiting);clearTimeout(this.retryTimer);clearInterval(this.heartbeat);
     if(this.channel){
       if(this.host){
         const owner=this.id===this.host;
-        try{this.channel.postMessage({from:this.id,to:owner?'*':this.host,msg:{type:owner?'end':'leave'}})}catch{}
+        try{this.channel.postMessage({from:this.id,to:owner?'*':this.host,msg:{type:owner?'end':dropped?'lost':'leave'}})}catch{}
       }
       this.channel.onmessage=this.channel.onerror=null;
-      this.channel.close();
+      // Closing at once would throw the goodbye away and leave guests waiting for the host.
+      const channel=this.channel;
+      if(this.id===this.host)setTimeout(()=>channel.close(),250);
+      else channel.close();
       this.channel=null;
     }
     this.controller?.abort();this.controller=null;
-    this.people.clear();
+    this.people.clear();this.seats.clear();this.gone.clear();
     this.host=null;
   }
-  fail(message) {
-    const connected=!!this.host;
+  // Guests with a seat try to get back to it. final: the host itself said no.
+  fail(message,final=false) {
+    if(this.stopped)return;
+    if(!final&&this.ticket&&this.host!==this.id){
+      const first=!this.retryAt;
+      this.retryAt||=Date.now();
+      if(Date.now()-this.retryAt<REJOIN_MS){
+        this.reset(true);
+        this.retryTimer=setTimeout(()=>this.comeBack(),first?300:2000);
+        if(first)this.emit({type:'reconnecting',message:'正在重连，暂由人机接管'});
+        return;
+      }
+    }
+    const connected=!!this.host||!!this.retryAt;
     if(connected)this.close();
     else this.reset();
     this.emit({type:'error',message});
     if(connected)this.emit({type:'close'});
   }
-  close(){
+  close(dropped=false){
     if(this.stopped)return;
     this.stopped=true;
-    this.reset();
+    this.ticket=null;
+    this.reset(dropped);
     globalThis.removeEventListener?.('pagehide',this.exit);
   }
 }

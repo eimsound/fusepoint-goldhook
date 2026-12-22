@@ -1,21 +1,82 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" translate="no">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b0e10"><title>燃点行动 · 金钩夺宝</title><link rel="icon" href="data:,">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#120f33">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<meta name="google" content="notranslate">
+<meta name="description" content="过年群友一起玩的联机小游戏，手机电脑打开就能进，最多 10 人。">
+<meta property="og:title" content="开席！">
+<meta property="og:description" content="过年群友一起玩的联机小游戏，手机电脑打开就能进，最多 10 人。">
+<meta property="og:image" content="/og.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<title>开席！ · 今晚玩哪个</title>
+<link rel="icon" href="data:,">
 <style>
-*{box-sizing:border-box}body{display:grid;grid-template-columns:1fr 1fr;margin:0;gap:1px;background:#474946;color:#eeede7;min-height:100vh;min-height:100dvh;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
-a{position:relative;display:flex;flex-direction:column;justify-content:flex-end;padding:9vh 4.5vw;color:inherit;overflow:hidden;background:#0b0e10;text-decoration:none;isolation:isolate}
-a:before,a:after{position:absolute;content:"";inset:0;z-index:-1}
-a:before{background:url(assets/fuse.jpg) 82% 20% /cover;transition:transform .55s ease-out}
-a+a:before{background-image:url(assets/mine.jpg)}a:hover:before{transform:scale(1.035)}a:focus-visible{outline:2px solid #e8b66e;outline-offset:-3px}
-a:after{background:linear-gradient(transparent 26%,#08090b63 54%,#07090be8 91%)}
-small{font:bold clamp(13px,1.1vw,19px) ui-monospace,monospace;letter-spacing:.26em;color:#e8b66e}h1{font-size:clamp(42px,6.4vw,112px);margin:.09em 0;letter-spacing:.055em;font-weight:900;line-height:1.25}
-span{font-size:clamp(14px,1.25vw,20px);letter-spacing:.075em;color:#d7d7d3;margin:.1em 0 1.7em}
-b{align-self:flex-start;padding:.85em 1.72em;border-radius:3px;background:#e5ac64;color:#121516;letter-spacing:.04em}
-@media(orientation:portrait){body{grid-template-columns:1fr;grid-template-rows:1fr 1fr}a{padding:4vh 6vw}a:before{background-position:78% 25%}a:after{background:linear-gradient(90deg,#070909c7,transparent 90%),linear-gradient(transparent,#090b0c70)}span{margin-bottom:1.2em}b{font-size:15px}}
-@media(prefers-reduced-motion:reduce){a:before{transition:none}}
-</style></head><body>
-<a href="fuse.html"><small>FUSEPOINT</small><h1>燃点行动</h1><span>雨港攻防 · 第一人称射击</span><b>进入战场　→</b></a>
-<a href="mine.html"><small>GOLD HOOK</small><h1>金钩夺宝</h1><span>深井采掘 · 多人夺矿</span><b>进入矿场　→</b></a>
-</body></html>
+@view-transition{navigation:auto}
+:root{color-scheme:dark;--cream:#fff2d8;--ink:#3d1412;--lamp:#ffb42e;--deep:#c05a12;--red:#d62a2b;--gap:clamp(8px,1vw,16px);font:16px/1.4 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:var(--cream);background:#120f2b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;height:100vh;height:100dvh;display:grid;grid-template:repeat(3,minmax(0,1fr))/minmax(0,1.72fr) minmax(0,1fr);gap:var(--gap);padding:max(var(--gap),env(safe-area-inset-top)) max(var(--gap),env(safe-area-inset-right)) max(var(--gap),env(safe-area-inset-bottom)) max(var(--gap),env(safe-area-inset-left));user-select:none;-webkit-user-select:none;overflow:hidden}
+a{color:inherit;text-decoration:none}
+.card{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;overflow:hidden;border-radius:clamp(16px,1.8vw,28px);isolation:isolate;background:#1a1336;transition:transform .3s cubic-bezier(.2,1.5,.4,1);container-type:size}
+.hero{grid-area:1/1/4/2}.card:not(.hero){grid-column:2}
+.art,.art>*,.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.art{z-index:-1;transition:transform .7s cubic-bezier(.2,.8,.2,1)}
+.art:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0c0820d0,#0c082050 46%,transparent 66%),linear-gradient(0deg,#0c0820a0,transparent 50%)}
+.view{opacity:0;transition:opacity .8s}.live .view{opacity:1}.live .hero .scene{visibility:hidden;transition:visibility 0s .8s}
+.words{padding:6cqh 5.500cqw;pointer-events:none}
+.hero .words{padding:0 5cqw;margin-bottom:auto;margin-top:auto;translate:0 -7cqh}
+h1,h2,p{margin:0}
+h1,h2{font-family:"Yuanti SC","STXinwei","YouYuan","PingFang SC","Microsoft YaHei",sans-serif;font-weight:900;line-height:1.1;white-space:nowrap}
+h1{display:flex;margin-bottom:.14em;font-size:min(21cqw,34cqh);color:#fff3d6}
+h1 i{font-style:normal;text-shadow:0 .018em 0 #ffb52e,0 .036em 0 #ff8a22,0 .06em 0 #a3161c,.005em .08em 0 #a3161c,.01em .1em 0 #7b0f16,0 .17em .16em #000a;transform-origin:50% 90%;animation:plop .7s cubic-bezier(.2,1.7,.35,1) both}
+h1 i:nth-child(1){rotate:-5deg}h1 i:nth-child(2){rotate:3deg;animation-delay:.09s}h1 i:nth-child(3){rotate:9deg;animation-delay:.18s;color:var(--lamp);width:.62em;margin-left:-.08em}
+@keyframes plop{from{transform:translateY(-.7em) scale(1.25,.7);opacity:0}60%{transform:scale(1.1,.9)}}
+h2{font-size:min(12cqw,27cqh);text-shadow:0 .06em 0 #0006,0 .16em .3em #0008}
+p{font-weight:650;font-size:clamp(13px,1.15vw,19px);text-shadow:0 1px 6px #000a;color:#f5e3d8}
+.tag{display:inline-block;margin-bottom:.8em;padding:.4em .9em;border-radius:8px;background:var(--lamp);color:#241247;font-weight:850;rotate:-2.500deg;text-shadow:none;box-shadow:0 3px 0 var(--deep)}
+.play{display:inline-flex;margin-top:clamp(12px,2.6vh,28px);padding:.62em 1.5em;border-radius:14px;background:linear-gradient(#ffd05a,var(--lamp) 55%,#ff9a22);color:var(--ink);font-weight:900;font-size:clamp(17px,1.7vw,27px);letter-spacing:.06em;box-shadow:0 5px 0 var(--deep),0 12px 22px #0006,inset 0 2px 0 #fff7;transition:transform .1s,box-shadow .1s}
+.card:active .play{transform:translateY(4px);box-shadow:0 1px 0 var(--deep)}
+.card:focus-visible{outline:4px solid var(--lamp);outline-offset:-4px}
+@media(hover:hover){.card:hover .art{transform:scale(1.045)}.card:hover h2{color:var(--lamp)}}
+form{position:relative;z-index:2;grid-area:3/1;align-self:end;justify-self:start;margin:0 0 clamp(14px,2.4vw,38px) clamp(14px,2.7vw,46px);display:flex;align-items:center;gap:clamp(10px,1.2vw,20px);padding:10px 12px 10px 18px;border-radius:18px;background:var(--cream);color:var(--ink);box-shadow:0 6px 0 #c9a77d,0 16px 34px #0007}
+form b{font-size:clamp(14px,1.1vw,18px);line-height:1.25;font-weight:900}
+form b{white-space:nowrap}form small{display:block;font-weight:600;color:#8b5a4b;font-size:.8em}
+label{position:relative;display:block}
+input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:text}
+.digits{display:flex;gap:5px}
+.digits i{display:grid;place-items:center;width:clamp(33px,2.9vw,48px);height:clamp(44px,3.700vw,60px);border:2px solid #3d141233;border-radius:10px;background:#fffaf0;color:var(--red);font:900 clamp(24px,2.2vw,36px)/1 "Arial Rounded MT Bold",ui-rounded,system-ui,sans-serif}
+.digits i:nth-child(4){margin-left:7px}
+label:focus-within .next{border-color:var(--red);animation:blink 1s steps(2) infinite}@keyframes blink{50%{background:#ffd98a}}
+.shake .digits{animation:shake .4s}@keyframes shake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+.busy .digits i{animation:hop .7s ease-in-out infinite alternate}.busy i:nth-child(2n){animation-delay:.12s!important}.busy i:nth-child(3n){animation-delay:.24s!important}@keyframes hop{to{transform:translateY(-6px)}}
+@media(max-aspect-ratio:1/1){
+ body{grid-template:minmax(0,1.9fr) auto repeat(3,minmax(0,.62fr))/minmax(0,1fr)}
+ .hero{grid-area:1/1}.card:not(.hero){grid-column:1}.hero .words{margin:0 0 auto;padding:6cqh 5cqw;translate:none}
+ .hero .art:after{background:linear-gradient(90deg,#0c0820c0,transparent 70%)}
+ h1{font-size:min(27cqw,35cqh)}h2{font-size:min(9.500cqw,42cqh)}p{font-size:clamp(12px,3.500vw,17px)}
+ .card:not(.hero){justify-content:center}.card:not(.hero) .words{padding:0 5.500cqw}
+ form{grid-area:2/1;justify-self:stretch;margin:-34px 10px 0;justify-content:space-between;padding:9px 10px 9px 14px}
+ form small{display:none}
+ .digits{gap:4px}.digits i{width:min(9.400vw,46px);height:clamp(42px,11.500vw,56px)}
+}
+@media(max-height:480px) and (orientation:landscape){form{padding:6px 8px 6px 12px;margin-bottom:12px}.digits i{height:38px;width:30px;font-size:22px}form b{font-size:13px}.hero .words{translate:0 -15cqh}h1{font-size:min(17cqw,31cqh)}.tag{margin-bottom:.4em;font-size:11px}.play{margin-top:9px;font-size:15px}.hero p:not(.tag){font-size:12px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}@view-transition{navigation:none}}
+</style>
+</head>
+<body>
+<a class="card hero" href="feast.html"><div class="art" data-scene="feast"><div class="view"></div></div><div class="words"><p class="tag">全村就一张主桌</p><h1 aria-label="开席！"><i>开</i><i>席</i><i>！</i></h1><p>十个亲戚，抢完年货抢座位</p><span class="play">入席</span></div></a>
+<form id="door" autocomplete="off"><b><span id="say">有房间号？</span><small id="more">哪个游戏都能进</small></b><label><input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="6" enterkeyhint="go" aria-label="6 位房间号"><span class="digits" aria-hidden="true"></span></label></form>
+<a class="card" href="party.html"><div class="art" data-scene="party"></div><div class="words"><h2>年味派对</h2><p>七个小游戏，一局接一局</p></div></a>
+<a class="card" href="fuse.html"><div class="art" data-scene="fuse"></div><div class="words"><h2>燃点行动</h2><p>雨港攻防，第一人称射击</p></div></a>
+<a class="card" href="mine.html"><div class="art" data-scene="mine"></div><div class="words"><h2>金钩夺宝</h2><p>深井采掘，多人抢矿</p></div></a>
+<script type="module" src="js/pages/hub.js"></script>
+</body>
+</html>

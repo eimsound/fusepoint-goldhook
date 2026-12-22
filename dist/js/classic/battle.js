@@ -1,0 +1,87 @@
+// The seven original party rules in 3D. Input rules live here, pictures in view.js,
+// words and buttons in hud.js.
+import {BaseBattle} from '../play/base.js'
+import {createGame,step,snapshot,MODES} from '../sim.js'
+import {ClassicView} from './view.js'
+import {Hud} from './hud.js'
+import {PartyAudio} from './audio.js'
+const $=id=>document.getElementById(id)
+const query=new URLSearchParams(globalThis.location?.search||''),LEVEL=['low','medium','high']
+export const classicGuide=touch=>touch?'左手摇杆走路，右手开火和冲刺。按住开火拖动可以自己瞄准':'WASD 走路，鼠标瞄准，左键开火，右键或 Shift 冲刺。炮塔争夺按 1、2 派兵，按住 Tab 看排名'
+export class ClassicBattle extends BaseBattle{
+  constructor(svc){super(svc,{create:createGame,step,snapshot});this.freeLook=false;this.hud=new Hud();this.audio=new PartyAudio(svc.sound);if(query.has('debug'))globalThis.party=this}
+  // ?mode=boss plays one game only, ?q=high pins the picture quality.
+  practice(me,roster,settings){const m=query.get('mode');super.practice(me,roster,MODES[m]?{...settings,modes:[m]}:settings)}
+  reset(){super.reset();this.drag=null;this.accuse=null;this.hold=0}
+  teardown(){this.view?.sweep()}
+  pads(){this.hud.pads(this.state)}
+  board(open){if(this.state&&this.phase==='play')this.hud.board(open,this.state,this.person)}
+  choose(i){if(this.phase==='draft'&&i<this.person.offers.length){this.choice=i;this.sinceSend=1;this.hud.picked(i)}}
+  build(s,p){
+    const want=[query.get('q'),this.prefs?.quality].find(q=>LEVEL.includes(q))
+    if(!this.view)this.view=new ClassicView(this.glCanvas,this.canvas,want)
+    else if(want!==this.want){const {stage}=this.view;stage.auto=!want;if(want)stage.setQuality(want)}
+    this.want=want
+    this.scoresOpen=false;this.lastSec=null
+    if(s.phase==='intro')this.hud.intro(s,p,this.touchMode)
+    if(s.phase==='play'){this.hud.play(s,p,this.touchMode);this.audio.play('dong')}
+    if(s.phase==='draft'){this.hud.draft(s,p,this.touchMode);this.audio.play('cheer')}
+  }
+  incoming(){this.view?.fresh()}
+  update(s,p){
+    const sec=Math.ceil(s.left);if(sec!==this.lastSec){this.lastSec=sec;const e=$('count');if(e)e.textContent=s.phase==='intro'?Math.min(3,sec):sec;if(s.phase==='intro'&&sec<=3||s.phase==='play'&&sec<=5&&sec>0)this.audio.play('tok',s.phase==='play'?1.2:1)}
+    if(s.phase==='draft')this.hud.picked(p.choice>=0?p.choice:this.choice)
+    if(s.phase==='play'){this.hud.tick(s,p);this.sound.urgent?.(s.left<10&&s.mode!=='rhythm')}
+    // The tune shares the drum's clock, one bar per downbeat.
+    if(s.phase==='play'&&s.beat)this.sound.sync?.(s.beat.n*s.beat.duration-s.beat.time,240/s.beat.duration)
+  }
+  event(e,s,p){
+    this.view?.event(e,s,this.me)
+    const own=e.pid===this.me,far=Math.hypot(e.x-p.x,e.y-p.y),near=own?1:Math.max(.16,.62-far/1500)
+    switch(e.type){
+      case 'fire':this.audio.play('fire',own?1:.85,near);break
+      case 'dash':this.audio.play('whoosh',1,near);break
+      case 'hit':this.audio.play('bonk',own?.85:1.1,near);break
+      case 'shield':this.audio.play('dong',1.8,near);break
+      case 'burst':this.audio.play('boom',1,Math.max(.4,near));break
+      case 'pickup':if(own)this.audio.play('ding',1.25);break
+      case 'score':if(own)this.audio.play('ding');break
+      case 'notice':this.hud.say(e.text);if(/进球|占领|揪出|存入/.test(e.text))this.audio.play('cheer');break
+    }
+  }
+  input(){
+    const k=super.input(),p=this.person,q=this.accuse&&this.state.players.find(o=>o.id===this.accuse.id);k.jump=false
+    if(q&&this.state.voteTime&&p.vote!==q.id&&this.accuse.left>0){
+      // A tapped name does the shooting for you, walking closer when it is out of range.
+      this.accuse.left-=1/30;const x=q.x-p.x,y=q.y-p.y,d=Math.hypot(x,y)||1
+      k.ax=x/d;k.ay=y/d;k.fire=true;if(d>380&&!k.x&&!k.y){k.x=x/d;k.y=y/d}
+      return k
+    }
+    this.accuse=null
+    if(this.touchMode){const m=this.manual&&this.drag;k.ax=m?m[0]:0;k.ay=m?m[1]:0;return k}
+    // Mouse aim counts while acting or standing. On the run the body follows the feet.
+    const act=(k.fire||k.dash)&&!this.keys.has('KeyJ');this.hold=act?.35:Math.max(0,this.hold-1/30)
+    const use=this.mouse&&!this.keys.has('KeyJ')&&!this.pad.fire&&!this.pad.dash&&(this.hold>0||!(k.x||k.y));k.ax=use?this.mouse[0]:0;k.ay=use?this.mouse[1]:0
+    return k
+  }
+  draw(s,dt){
+    const p=this.person;if(!this.view||!p)return
+    if(!this.touchMode&&this.pointer){const g=this.view.ground(...this.pointer);if(g){const x=g[0]-p.x,y=g[1]-p.y,n=Math.hypot(x,y);if(n>6)this.mouse=[x/n,y/n]}}
+    const m=this.touchMode?this.manual&&this.drag:this.mouse,aim=m?Math.atan2(m[1],m[0]):undefined
+    this.view.render(s,this.me,dt,{aim,aimLine:!!(this.touchMode?m:m&&this.fire),podium:s.phase==='draft'})
+    if(s.mode==='rhythm'&&s.phase==='play')this.pulse(s)
+  }
+  // Wood blocks count in, the big drum lands on the downbeat.
+  pulse(s){const u=s.beat.time-Math.min(.12,this.view.actors.age),k=s.beat.n*8+Math.ceil(u/.5);if(k===this.tock)return;this.tock=k;if(u<=0)this.audio.play('don');else if(u<1.99)this.audio.play('tok',u<.51?1.35:1,.8)}
+  bind(){
+    super.bind();const el=$('battle')
+    el.addEventListener('pointermove',e=>{
+      if(e.pointerType==='mouse'){this.pointer=[e.clientX,e.clientY];return}
+      const h=this.holds.get(e.pointerId);if(h?.kind!=='fire')return
+      const x=e.clientX-h.ox,y=e.clientY-h.oy,n=Math.hypot(x,y);if(n>16||this.manual){this.manual=true;if(n>4)this.drag=[x/n,y/n]}
+      $('fireKey')?.classList.toggle('aim',this.manual)
+    })
+    addEventListener('pointerup',()=>{if(!this.manual)$('fireKey')?.classList.remove('aim')})
+    el.addEventListener('click',e=>{const b=e.target.closest('[data-act^="vote:"]');if(b&&this.state?.voteTime)this.accuse={id:b.dataset.act.slice(5),left:4}})
+  }
+}

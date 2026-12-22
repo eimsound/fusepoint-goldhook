@@ -2,6 +2,7 @@
 import {SPECIAL,dealAugments,selectAugments} from './expansion.js'
 import * as modes from './modes.js';
 import { sanitizeCourse } from './course.js';
+import {createFeast,stepFeast,snapshotFeast,isPrivateFeast} from './feast/index.js';
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -197,6 +198,7 @@ function beginRound(s,roster) {
 
 export function createGame(roster, settings={}) {
   if (!Array.isArray(roster) || !roster.length || roster.length>10) throw new RangeError('每局支持 1 到 10 位玩家');
+  if (settings.modes?.[0]==='feast') return createFeast(roster,settings);
   let playlist = Array.isArray(settings.modes) ? settings.modes.filter(k=>Object.hasOwn(MODES,k)).slice(0,9) : [];
   if (!playlist.length) playlist=['loot','bomb','ball'];
   const difficulty=['easy','normal','hard'].includes(settings.difficulty)?settings.difficulty:'normal';
@@ -322,7 +324,10 @@ function draft(s,inputs) {
 
 // Match-private internals live on non-enumerable properties. The only viewer-
 // specific public fields are hidden roles and votes during the boss encounter.
+// Hidden choices and roles must reach only the player who owns them.
+export const isPrivate = s => s.mode==='feast' ? isPrivateFeast(s) : s.phase==='augment' || s.mode==='boss' && !s.reveal;
 export function snapshot(s,viewerId) {
+  if(s.mode==='feast') return snapshotFeast(s,viewerId);
   const state={...s};
   if(s.phase==='augment'){
     delete state.mine
@@ -619,6 +624,7 @@ function tick(s,inputs,dt) {
 }
 
 export function step(game,inputs={},dt=1/30) {
+  if(game.mode==='feast') return stepFeast(game,inputs,dt);
   if(!Number.isFinite(dt)||dt<=0||game.phase==='result') return game;
   // Fixed upper bound prevents fast dashes from tunneling through opponents.
   const n=Math.ceil(dt*30);

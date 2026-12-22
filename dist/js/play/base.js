@@ -1,0 +1,212 @@
+// Shared input, touch controls and frame loop for the 3D party games. It has the
+// same outer interface as Battle in duel.js, so launch.js can host either one.
+const $=id=>document.getElementById(id)
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
+const THROW=46,IDLE={x:0,y:0,fire:false}
+export const isTouch=()=>navigator.maxTouchPoints>0&&matchMedia('(pointer:coarse)').matches
+export class BaseBattle{
+  // Subclasses provide sim {create,step,snapshot}, build, update, draw and guide.
+  constructor(svc,sim){
+    Object.assign(this,svc);this.sim=sim
+    this.canvas=$('field');this.glCanvas=$('port')
+    this.yaw=-Math.PI/2;this.camPitch=.42;this.freeLook=true
+    this.reset();this.bind()
+  }
+  reset(){
+    this.keys=new Set();this.holds=new Map();this.move={x:0,y:0}
+    this.fire=this.dash=this.jump=false;this.tapFire=this.tapDash=this.tapJump=false
+    this.deploy=0;this.choice=this.reroll=-1;this.manual=false;this.pad=IDLE;this.restStick()
+    if(document.pointerLockElement===this.canvas)document.exitPointerLock?.()
+  }
+  restStick(){
+    const base=$('joystick'),stick=$('stick');if(base){base.style.transform='';base.classList.remove('held')}if(stick)stick.style.transform=''
+  }
+  stop(){
+    cancelAnimationFrame(this.raf);this.reset()
+    this.game=this.state=null;this.active=this.paused=false;this.phase='';this.lastEvent=0;this.scoresOpen=false
+    this.glCanvas.hidden=true;this.teardown?.()
+    for(const id of ['phase','hud','mobile']){$(id).hidden=true;$(id).innerHTML=''}
+  }
+  pause(on){if(this.game){this.paused=on;this.sound.scene(on?'silent':this.phase==='play'?'play':'lobby')}this.reset()}
+  online(me,settings){
+    this.stop();this.me=me;this.settings=settings;this.touchMode=this.touch()||isTouch()
+    this.active=true;this.elapsed=0;this.sinceSend=0;this.prev=performance.now()
+    this.raf=requestAnimationFrame(t=>this.frame(t))
+  }
+  practice(me,roster,settings){
+    this.online(me,settings);this.game=this.sim.create(roster,settings)
+    this.accept(structuredClone(this.sim.snapshot(this.game,me)))
+  }
+  get person(){return this.state?.players.find(p=>p.id===this.me)}
+  choose(i){if(this.phase==='draft'&&this.person.choice<0){this.choice=i;this.sinceSend=1}}
+  refresh(){}
+  leaderboard(open=true){this.scoresOpen=open;this.board?.(open)}
+  accept(s){
+    if(!this.active||!s)return
+    this.incoming?.(s);this.state=s
+    const p=this.person;if(!p)return
+    const key=s.phase+':'+s.round+':'+s.mode
+    if(key!==this.key||s.phase!==this.phase){
+      this.key=key;const before=this.phase;this.phase=s.phase
+      if(before!=='play'||s.phase!=='play')this.reset()
+      const playing=s.phase==='play'
+      $('phase').className=s.phase;$('phase').hidden=playing;$('hud').hidden=!playing;$('mobile').hidden=!playing||!this.touchMode
+      this.sound.scene(playing?'play':s.phase==='result'?'result':'lobby')
+      this.onPhase(s)
+      if(s.phase==='result'){this.results(s);return}
+      this.glCanvas.hidden=false
+      this.build(s,p)
+      if(playing&&this.touchMode)this.pads()
+    }
+    if(s.phase==='result')return
+    for(const e of s.events)if(e.id>this.lastEvent){this.lastEvent=e.id;this.event?.(e,s,p)}
+    this.update(s,p)
+  }
+  pads(){
+    $('mobile').innerHTML=`<div id="joystick" data-pad="move"><span id="stick"></span></div>
+      <button data-pad="fire" id="fireKey">开火</button><button data-pad="dash" id="dashKey">冲撞</button><button data-pad="jump" id="jumpKey">跳</button>`
+  }
+  input(){
+    const k=(...codes)=>Number(codes.some(c=>this.keys.has(c)))
+    const g=this.pad,sx=clamp(this.move.x+g.x+k('KeyD','ArrowRight')-k('KeyA','ArrowLeft'),-1,1),sy=clamp(this.move.y+g.y+k('KeyS','ArrowDown')-k('KeyW','ArrowUp'),-1,1)
+    const c=Math.cos(this.yaw),s=Math.sin(this.yaw)
+    const assisted=this.touchMode?!this.manual:!!k('KeyJ')
+    return {x:-s*sx-c*sy,y:c*sx-s*sy,ax:assisted?0:c,ay:assisted?0:s,pitch:0,ads:false,
+      fire:!!(this.fire||this.tapFire||g.fire||k('KeyJ')),dash:!!(this.dash||this.tapDash||g.dash||k('ShiftLeft','KeyK')),
+      jump:!!(this.jump||this.tapJump||g.jump||k('Space')),deploy:this.deploy,choice:this.choice,reroll:this.reroll,deal:this.state.deal}
+  }
+  // During a draft the choice stays, in play it is a phrase to shout once.
+  spent(){this.tapFire=this.tapDash=this.tapJump=false;this.deploy=0;if(this.phase==='play')this.choice=this.reroll=-1}
+  frame(now){
+    if(!this.active)return
+    this.raf=requestAnimationFrame(t=>this.frame(t))
+    const real=(now-this.prev)/1000,dt=clamp(real,.001,.18);this.prev=now
+    if(!this.state||this.paused)return
+    if(this.phase==='result')return this.guard(()=>this.finale?.(dt))
+    if(this.phase==='play'&&$('overlay').hidden)this.steer(dt)
+    if(this.game){
+      this.elapsed+=dt
+      let moved=false
+      while(this.elapsed>=1/30&&this.game.phase!=='result'){
+        this.sim.step(this.game,{[this.me]:this.input()},1/30);this.spent();this.elapsed-=1/30;moved=true
+      }
+      if(moved)this.accept(structuredClone(this.sim.snapshot(this.game,this.me)))
+    }else{
+      this.sinceSend+=dt
+      if(this.sinceSend>=.036||this.tapFire||this.tapDash||this.tapJump||this.deploy||this.phase==='play'&&this.choice>=0){this.send(this.input());this.spent();this.sinceSend=0}
+    }
+    if(this.active&&this.phase!=='result')this.guard(()=>this.draw(this.state,dt))
+  }
+  // A frame that cannot be drawn ends in a friendly reload prompt, not a frozen picture.
+  guard(paint){
+    try{paint()}catch(err){
+      console.warn(err);this.active=false;cancelAnimationFrame(this.raf)
+      this.onCrash?.(this.glCanvas.getContext('webgl2')?.isContextLost()?'lost':'draw')
+    }
+  }
+  steer(dt){
+    if(!this.freeLook)return this.poll(dt)
+    const turn=this.keys.has('KeyE')-this.keys.has('KeyQ');this.yaw+=turn*dt*2.6
+    // Thumbs are busy, so on phones the camera drifts to where the player walks.
+    // Looking around by hand switches that off for a moment.
+    this.looked=Math.max(0,(this.looked||0)-dt)
+    if(this.touchMode&&!this.looked&&this.follows?.())this.yaw+=this.move.x*Math.abs(this.move.x)*dt*1.5
+    this.poll(dt)
+  }
+  // A standard gamepad works without any setup: sticks, A jumps, X or RT fires, B or RB dashes.
+  poll(dt){
+    const g=this.padSeen&&[...navigator.getGamepads?.()||[]].find(p=>p?.mapping==='standard');if(!g){this.pad=IDLE;return}
+    const dead=v=>Math.abs(v)<.18?0:v,on=(...n)=>n.some(i=>g.buttons[i]?.pressed)
+    this.pad={x:dead(g.axes[0]),y:dead(g.axes[1]),fire:on(2,7),dash:on(1,5),jump:on(0)}
+    const x=dead(g.axes[2]),y=dead(g.axes[3]);if(this.freeLook&&(x||y))this.look(x*dt*900,y*dt*700,.0034)
+  }
+  bind(){
+    const enabled=()=>this.active&&!this.paused&&$('overlay').hidden
+    const playing=()=>enabled()&&this.phase==='play'
+    addEventListener('keydown',e=>{
+      if(!enabled()||e.target.tagName==='INPUT')return
+      if(this.phase==='draft'&&/^Digit[123]$/.test(e.code)&&!e.repeat)this.choose(+e.code[5]-1)
+      if(!playing())return
+      if(e.code==='Tab'){e.preventDefault();this.leaderboard(true);return}
+      if(!/^(Key[WASDJKVQE]|Digit[1-6]|Arrow(Up|Right|Down|Left)|Space|ShiftLeft)$/.test(e.code))return
+      e.preventDefault();if(e.repeat)return
+      this.keys.add(e.code)
+      if(e.code==='KeyJ')this.tapFire=true
+      if(e.code==='Space')this.tapJump=true
+      if(e.code==='ShiftLeft'||e.code==='KeyK')this.tapDash=true
+      if(e.code==='KeyV')this.toggleView?.()
+      if(/^Digit/.test(e.code)){if(this.emote)this.emote(+e.code[5]-1);else if(+e.code[5]<3)this.deploy=+e.code[5]}
+    })
+    addEventListener('keyup',e=>{this.keys.delete(e.code);if(e.code==='Tab'&&this.active)this.leaderboard(false)})
+    addEventListener('blur',()=>this.reset())
+    addEventListener('gamepadconnected',()=>{this.padSeen=true;if(this.active)this.onToast?.('手柄接上了')})
+    this.glCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(this.active){this.active=false;cancelAnimationFrame(this.raf);this.onCrash?.('lost')}})
+    // The first movement after a capture reports a jump, and a lost capture needs a hint.
+    document.addEventListener('pointerlockchange',()=>{
+      const on=document.pointerLockElement===this.canvas;this.skipMove=on
+      if(!on&&playing()&&!this.scoresOpen)this.onToast?.('点一下画面，继续用鼠标转视角',1500)
+    })
+    const el=$('battle')
+    el.addEventListener('contextmenu',e=>e.preventDefault())
+    el.addEventListener('pointerdown',e=>{
+      if(!playing()||e.target.closest('[data-act]'))return
+      if(e.pointerType==='mouse'){
+        if(this.freeLook&&!document.pointerLockElement)try{this.canvas.requestPointerLock()?.catch?.(()=>{})}catch{}
+        return
+      }
+      e.preventDefault()
+      const pad=e.target.closest('[data-pad]'),kind=pad?.dataset.pad||(e.clientX<innerWidth*.45?'move':'look')
+      if(kind==='move'&&[...this.holds.values()].some(h=>h.kind==='move'))return
+      const p={kind,x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY};this.holds.set(e.pointerId,p)
+      try{el.setPointerCapture(e.pointerId)}catch{}
+      if(kind==='move'){this.restStick();const base=$('joystick');if(base){const r=base.getBoundingClientRect();p.hx=r.left+r.width/2;p.hy=r.top+r.height/2;base.classList.add('held');this.tow(p,e)}}
+      if(kind==='fire'){this.fire=this.tapFire=true;this.manual=false}
+      if(kind==='dash')this.dash=this.tapDash=true
+      if(kind==='jump')this.jump=this.tapJump=true
+      if(kind.startsWith('deploy'))this.deploy=+kind.slice(6)
+    })
+    el.addEventListener('pointermove',e=>{
+      if(!playing())return
+      if(e.pointerType==='mouse'){
+        if(this.skipMove){this.skipMove=false;return}
+        if(this.freeLook&&(document.pointerLockElement||e.buttons))this.look(e.movementX||0,e.movementY||0,.0028)
+        return
+      }
+      const p=this.holds.get(e.pointerId);if(!p)return
+      if(p.kind==='move'){
+        this.tow(p,e)
+      }else if((p.kind==='look'||p.kind==='fire')&&this.freeLook){
+        if(p.kind==='fire'&&Math.hypot(e.clientX-p.ox,e.clientY-p.oy)>9)this.manual=true
+        this.looked=1.6
+        this.look(e.clientX-p.x,e.clientY-p.y,.0062);p.x=e.clientX;p.y=e.clientY
+      }
+    })
+    const release=e=>{
+      const p=this.holds.get(e.pointerId);if(!p)return
+      this.holds.delete(e.pointerId)
+      if(p.kind==='move'){this.move={x:0,y:0};this.restStick()}
+      if(p.kind==='fire'){this.fire=false;this.manual=false}
+      if(p.kind==='dash')this.dash=false
+      if(p.kind==='jump')this.jump=false
+    }
+    for(const t of ['pointerup','pointercancel','lostpointercapture'])addEventListener(t,release)
+    el.addEventListener('mousedown',e=>{
+      if(!playing()||e.target.closest('[data-act]'))return
+      if(e.button===0)this.fire=this.tapFire=true
+      if(e.button===2)this.dash=this.tapDash=true
+    })
+    addEventListener('mouseup',e=>{if(e.button===0)this.fire=false;if(e.button===2)this.dash=false})
+  }
+  // The stick appears under the thumb and is towed along when the thumb slides too far.
+  tow(p,e){
+    let x=e.clientX-p.ox,y=e.clientY-p.oy;const d=Math.hypot(x,y)
+    if(d>THROW*1.35){const k=(d-THROW*1.35)/d;p.ox+=x*k;p.oy+=y*k;x-=x*k;y-=y*k}
+    const n=Math.max(THROW,Math.hypot(x,y)),live=Math.hypot(x,y)>5;this.move=live?{x:x/n,y:y/n}:{x:0,y:0}
+    if($('joystick'))$('joystick').style.transform=`translate(${p.ox-p.hx}px,${p.oy-p.hy}px)`
+    if($('stick'))$('stick').style.transform=`translate(${x/n*30}px,${y/n*30}px)`
+  }
+  look(dx,dy,gain){
+    const k=gain*(this.prefs?.look||1),up=this.prefs?.invert?-1:1
+    this.yaw+=clamp(dx,-140,140)*k;this.camPitch=clamp(this.camPitch+clamp(dy,-100,100)*k*.7*up,-.35,1.15)
+  }
+}

@@ -6,15 +6,16 @@ const SOURCES = [
   'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js',
   'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js'
 ];
+const OWN = ['http:','https:'];
 const peerClass = () => globalThis.Peer ?? globalThis.peerjs?.Peer;
 const isPlayer = id => typeof id === 'string' && /^p[a-z0-9]{1,20}$/.test(id);
 const cancel = () => new Error('已取消联机');
 let loading;
 
-function loadSource(url) {
+function loadSource(url,wait=4500) {
   return new Promise(resolve=>{
     const script = document.createElement('script');
-    const timer = setTimeout(finish,4500);
+    const timer = setTimeout(finish,wait);
     function finish(){
       clearTimeout(timer);
       script.onload = script.onerror = null;
@@ -35,6 +36,12 @@ async function loadPeer(signal) {
     throw new Error('浏览器不支持直连，请使用新版浏览器或联机服务器');
   }
   loading ??= (async()=>{
+    // The copy next to the game first: public script hosts are slow or blocked in places.
+    const page=globalThis.location;
+    if (OWN.includes(page?.protocol)) {
+      const Peer = await loadSource(new URL('vendor/peerjs.js',page.href).href,12000);
+      if (Peer) return Peer;
+    }
     for (const url of SOURCES) {
       const Peer = await loadSource(url);
       if (Peer) return Peer;
@@ -72,7 +79,9 @@ export async function peerChannel(roomCode,isHost,id,signal) {
     const peer=new Peer(isHost ? address : address+'-'+id,{secure:true,debug:0});
     const guests=new Map();
     let upstream, hostId, closed=false, ready=false, retryTimer;
-    const timeout=setTimeout(()=>fail('直连超时，请检查网络或改用联机服务器'),15000);
+    // A slow phone still building its scene can sit on the network for seconds.
+    const late=()=>setTimeout(()=>fail(Object.assign(new Error('直连超时，请检查网络或改用联机服务器'),{code:'slow'})),25000);
+    let timeout=late();
     const channel={postMessage,onmessage:null,onerror:null,close,shareUrl:invite(code),inviteFor:settings=>invite(code,settings)};
     function abort(){ fail(cancel()); }
     function close() {
@@ -94,6 +103,7 @@ export async function peerChannel(roomCode,isHost,id,signal) {
     function accept() {
       if (closed || ready) return;
       clearTimeout(timeout);
+      signal?.removeEventListener('abort',abort);
       ready=true;
       resolve(channel);
     }
@@ -134,13 +144,13 @@ export async function peerChannel(roomCode,isHost,id,signal) {
           link.metadata.code!==code || guests.has(other) || guests.size>=16) return link.close();
       const q={link,joined:false,window:Date.now(),left:180};
       guests.set(other,q);
-      const deadline=setTimeout(()=>{ if (!q.joined) disconnect(); },15000);
+      const deadline=setTimeout(()=>{ if (!q.joined) disconnect(); },30000);
       function disconnect() {
         clearTimeout(deadline);
         if (closed || guests.get(other)!==q) return;
         guests.delete(other);
         if (link.open) link.close();
-        if (q.joined) channel.onmessage?.({data:{from:other,to:id,msg:{type:'leave'}}});
+        if (q.joined) channel.onmessage?.({data:{from:other,to:id,msg:{type:'lost'}}});
       }
       link.on('close',disconnect);
       link.on('error',disconnect);
@@ -154,8 +164,8 @@ export async function peerChannel(roomCode,isHost,id,signal) {
           if (String(data.msg.code).trim()!==code || q.joined) return;
           clearTimeout(deadline);
         } else {
-          if (!q.joined || data.to!==id || !['input','profile','alive','leave','ping'].includes(data.msg.type)) return;
-          if (data.msg.type==='leave') q.joined=false;
+          if (!q.joined || data.to!==id || !['input','profile','alive','leave','lost','ping'].includes(data.msg.type)) return;
+          if (['leave','lost'].includes(data.msg.type)) q.joined=false;
         }
         channel.onmessage?.({data});
       });
@@ -164,6 +174,8 @@ export async function peerChannel(roomCode,isHost,id,signal) {
       if (closed || ready) return;
       if (isHost) return accept();
       if (upstream) return;
+      clearTimeout(timeout);
+      timeout=late();
       try {
         upstream=peer.connect(address,{metadata:{id,code},serialization:'binary',reliable:true});
         upstream.on('open',accept);

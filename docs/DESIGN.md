@@ -1,0 +1,109 @@
+# 群友过年联机合集 · 设计与分工约定
+
+目标：过年时 8 到 10 个群友，打开网址就能一起玩。手机和电脑同房，三十秒内看懂，一局下来一直在笑。
+
+四个入口，一套服务器、房间和美术工具：
+
+| 页面 | 内容 | 代码 |
+| --- | --- | --- |
+| `feast.html` | 新游戏《开席！》 | `dist/js/feast/` |
+| `party.html` | 七个经典玩法「年味派对」 | 规则 `modes.js`、`sim.js`，画面 `dist/js/classic/` |
+| `fuse.html` | 燃点行动，规则不变 | 规则 `fuse.js`，画面 `dist/js/fuse3d/` |
+| `mine.html` | 金钩夺宝，规则不变 | 规则 `mine.js`，画面 `dist/js/mine3d/` |
+
+## 美术流程（参考 Saltline）
+
+1. 几何、材质、天气、动画、声音全部由代码生成。运行时不加载图片、模型、音频或网络字体。`dist/assets/*.jpg` 最终全部删除。
+2. 材质用 GLSL 噪声做磨损、污渍、釉面、积雪和潮湿，粗糙度随湿度变化。
+3. 声音用 Web Audio 合成，音乐分层，随局势加减。
+4. 每个场景都要走「运行 → 截图 → 挑毛病 → 修改」，至少三轮。截图必须来自真实对局，手机竖屏、手机横屏、电脑各看一遍。
+5. 单文件版仍可离线打开。
+
+画面标准：
+
+- 有主光、补光、轮廓光和环境反射，有阴影和接触阴影，有雾和层次。
+- 角色剪影在手机上一眼可辨，十个角色靠体型、帽子和配色区分，不只换颜色。
+- 动作有预备、挤压拉伸和跟随。被撞飞必须好笑。
+- 不出现裸露的方块、纯色塑料感和漂浮物体。
+- 三档画质：`high`、`medium`、`low`，自动降级。中端手机以 30 帧为底线，同屏绘制调用不超过 180 次。
+
+## 《开席！》
+
+**一句话**：全村就一张主桌，十个亲戚各显神通，抢完年货抢座位。
+
+**操作只有四个**：移动、开火（窜天猴）、冲撞（屁股撞人）、跳。捡东西是自动的。电脑为 WASD、鼠标、空格跳、Shift 或右键冲撞，V 切换第一人称。手机为左摇杆、右侧三个键、拖动转视角，不拖动时自动瞄准。
+
+**搞笑核心**：年货在头顶摞成一座塔，越高越晃，急转弯会自己倒。被屁股撞中的人会翻滚、撞墙反弹，年货撒一地，谁都能捡。没有人会被淘汰到干看着。
+
+一局约八分钟：每幕先三选一抽「祖传秘方」，再玩一幕，马上结算。落后的人抽到的牌更好。
+
+| 幕 | 玩法 | 融合的类型 |
+| --- | --- | --- |
+| 一 抢年货 `market` | 雪夜集市里搜货，顶在头上运回自家桌子，一次运得越多倍率越高。离火盆太久会冻僵。板凳可以放下来当路障。姥姥随机点菜，先送到的有大奖。最后 15 秒末班三轮车进村，带货上车翻倍，没上车的货全丢 | Extraction、Survival、Sandbox、TPS、FPS、MMORPG |
+| 二 饺子大战 `dumpling` | 红蓝两队。每人带一队自动作战的饺子兵，占灶台得面粉，用面粉招肉馅、虾仁、辣椒三种兵，三个同类自动合成大将。推掉对面的火锅获胜 | RTS、MOBA、Auto-Battler、SLG |
+| 三 末班春运 `rush` | 骑着行李箱冲过传送带、旋转筷子和塌陷月台。路上有大汤圆，撞进球门有加分，也能拿来砸人 | RAC、平台跳跃、SPG |
+| 四 谁偷吃了 `dance` | 全员跟节拍跳广场舞，其中有偷吃鬼。偷吃鬼收到的动作提示偶尔不同，还要趁关灯偷菜。最后用屁股撞向嫌疑人投票，得票最多的人被大炮发射出去 | MUG、Social Deduction、Party |
+| 五 年兽来了 `nian` | 总分最低的人变成巨型年兽，一打九。鞭炮圈不断缩小，村民合力放烟花，连中三下可以挑飞再空中下砸。倒下的人变成灯笼鬼，继续捣乱，也能被救起 | Asymmetric PvP、BR、Co-op、FTG |
+
+贯穿全局：抽牌与牌组羁绊对应 CCG 和自走棋，五幕对应 Party 和 Minigame。「PTG」没有通行定义，这里按平台跳跃实现。
+
+**收场**：按总分入席。第一名坐主位，最后一名坐小孩那桌，每人获得一个根据真实数据颁发的搞笑奖项。
+
+### 好玩的硬指标
+
+- 开局 10 秒内每个人都做过一件有反馈的事。
+- 任何时刻，手里没事做的时间不超过 3 秒。被打倒后 1.5 秒内恢复操作。
+- 每一幕都有一个「全场大喊」的时刻：末班车、大将登场、最后一跃、关灯、年兽变身。
+- 规则用一行字讲完，超过一行就砍规则。
+- 2 人、5 人、10 人都成立，空位由电脑补，电脑不能比新手强。
+
+## 规则代码约定 `dist/js/feast/`
+
+坐标单位为米。`x` 向右，`z` 向前后，`y` 向上，角度 `a` 满足方向为 `(cos a, sin a)` 对应 `(x, z)`。模拟固定 30 Hz，随机只能用 `api.rng()`，同一种子必须得到同一结果。规则代码不得引用 DOM 或 three。
+
+- `core.js`：移动、跳跃、碰撞、冲撞、翻滚、头顶堆叠、投射物、掉落物。所有幕共用。
+- `cards.js`：祖传秘方。
+- `index.js`：流程导演，阶段为 `draft → intro → play → tally`，五幕后 `result`。
+- `acts/<id>.js`：每幕一个文件，默认导出：
+
+```js
+export default {
+  id, name, line, seconds,         // line 是一行规则
+  level(rng, count),               // → {w, d, solids:[{x,y,z,w,h,d,kind,vx?,vz?}], floor:0|null, spawns:[{x,y,z,a}], ...公开布景数据}
+  start(s, api), tick(s, api, dt, inputs), end(s, api),
+  bot(s, api, p),                  // → 输入，每帧调用，记忆放 p._.brain
+  hint(s, p),                      // → 当前目标，十五字以内
+  onHit?(s, api, attacker, victim, kind), onPick?(s, api, p, item), onFire?(s, api, p, dir), // 返回 false 或 true 见 core.js
+  onFall?(s, api, p),
+  view?(state, viewerId, s),       // 改写发给某人的快照，隐藏身份
+}
+```
+
+公开状态放 `s.act`，会随快照发送，务必小。私有状态放 `s._.act`。有隐藏信息时设 `s.private = true`。十人局单份快照压缩前不超过 12 KB。
+
+## 画面代码约定
+
+- `dist/js/kit/`：共用美术工具。`engine.js` 场景与后期，`materials.js` 材质，`character.js` 角色，`props.js` 道具，`fx.js` 粒子，`sound.js` 声音。
+- `dist/js/play/base.js`：共用输入、触屏和主循环。
+- `dist/js/feast/view.js`：共用角色、掉落物、投射物和镜头。
+- `dist/js/feast/views/<id>.js`：每幕布景，默认导出类，`constructor({stage, level, quality, fx, view})`、`update(state, me, dt)`、`dispose()`。可选 `event(e, me)` 响应事件，可选 `camera(p, {yaw, pitch})` 返回 `{eye, look, fov?}` 接管镜头。`view.heroes` 是共用角色表。
+- three.js 只从 `dist/vendor/three.js` 引入，由 `npm run vendor` 生成。
+- 静态布景合并几何或用实例化。退出一幕必须释放几何、材质和贴图。
+
+## 文件归属
+
+每个文件只有一个负责人。需要改别人的文件时，只做最小的、向后兼容的改动，并在交接里写明。
+
+| 分工 | 文件 |
+| --- | --- |
+| A 美术工具与角色 | `kit/*`（`sound.js` 除外）、`cast.js`、`scripts/vendor.cjs` |
+| B 燃点行动画面 | `fuse-*.js`、`port*.js`、`fuse3d/`、`duel.js` 中 fuse 的绘制部分 |
+| C 金钩夺宝画面 | `mine-*.js`、`mine3d/`、`duel.js` 中 mine 的绘制部分 |
+| D 年味派对画面 | `classic/` |
+| E 至 I 五幕 | `feast/acts/<id>.js`、`feast/views/<id>.js`、`feast/views/<id>/`、`test/feast-<id>.test.mjs` |
+| J 外壳 | `launch.js`、`catalog.js`、`index.html`、`steel.css`、`festive.css`、`duo.cjs`、`play/base.js`、`feast/battle.js`、`kit/sound.js`、`industrial-audio.js` |
+| 主代理 | `feast/{core,cards,index,view}.js`、`sim.js`、`room.js`、`server.mjs`、`localnet.js`、整合 |
+
+`standalone/` 由主代理在最后统一生成，分支里不要提交它。
+
+调试：`feast.html?act=market&q=high` 只玩一幕并固定画质。

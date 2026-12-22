@@ -1,0 +1,285 @@
+// Renderer, lighting moods, sky, weather, batching, post-processing and
+// automatic quality steps.
+import * as THREE from '../../vendor/three.js'
+import {KIT,NOISE,setKitQuality} from './materials.js'
+import {SHADE} from './decals.js'
+import {Snowfall,Fireworks} from './weather.js'
+
+export const LEVELS=['low','medium','high']
+const TIER={
+  low:{dpr:1,shadow:0,post:false,far:90,snow:240,shade:.72},
+  medium:{dpr:1.35,shadow:1024,post:false,far:130,snow:480,shade:.5},
+  high:{dpr:2,shadow:2048,post:true,far:190,snow:1000,shade:.42}
+}
+// `weather` takes the options of Stage.weather. `rim` is the colour of the light
+// that outlines everything, `hills` the far silhouette on the horizon.
+export const MOODS={
+  night:{top:'#060d26',mid:'#1d2f63',low:'#8a5468',fog:'#2b3a66',near:26,far:120,sun:'#b4caff',sunPower:2.1,sunAt:[-16,30,-14],sky:'#8aa6ee',ground:'#7a4a3a',fill:1.05,exposure:1.12,
+    rim:'#7ea6ff',rimPower:.85,stars:1,cloud:.5,hills:'#16224a',env:.55,weather:{snow:.7,fireworks:.22}},
+  dusk:{top:'#27315f',mid:'#c9695a',low:'#ffc27a',fog:'#b47468',near:34,far:150,sun:'#ffc48a',sunPower:2.7,sunAt:[24,20,-16],sky:'#c4b2ea',ground:'#8a5440',fill:1,exposure:1.02,
+    rim:'#ffb98a',rimPower:.8,stars:.25,cloud:.8,hills:'#5c3a58',env:.55,weather:{fireworks:.12}},
+  indoor:{top:'#2a1512',mid:'#4a241b',low:'#7a3b22',fog:'#3a1f1a',near:30,far:110,sun:'#ffdcab',sunPower:2.7,sunAt:[9,26,12],sky:'#ffd9ae',ground:'#7a4030',fill:1.15,exposure:1.05,
+    rim:'#ffc890',rimPower:.6,stars:0,cloud:0,env:.6}
+}
+
+// One look on every tier: a filmic curve that keeps festive reds saturated, a
+// cool lift in the shadows and warm highlights. Pure black stays black, so the
+// empty corners of additive sprites never show. Fog is applied in linear light
+// before the curve, so scenes match with and without post-processing, and it
+// pools near the ground. Distance is measured per pixel: a ground made of two
+// huge triangles fogs correctly.
+const chunk=THREE.ShaderChunk
+chunk.tonemapping_pars_fragment=chunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',`vec3 CustomToneMapping(vec3 c){
+  c*=toneMappingExposure*.82;const vec3 W=vec3(.2126,.7152,.0722);
+  vec3 a=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);float l=max(dot(c,W),1e-4),m=(l*(2.51*l+.03))/(l*(2.43*l+.59)+.14);
+  vec3 b=c*(m/l);float over=max(0.,max(b.r,max(b.g,b.b))-1.);b=mix(b,vec3(m),clamp(over*.26,0.,.8));
+  c=mix(a,min(b,vec3(1.)),.45);float y=dot(c,W);
+  c=max(mix(vec3(y),c,1.1),0.);
+  c+=vec3(-.002,.004,.018)*pow(1.-clamp(y,0.,1.),4.)*smoothstep(0.,.05,y);c*=mix(vec3(1.),vec3(1.025,1.,.965),clamp(y*1.4,0.,1.));
+  return clamp(c,0.,1.);}`)
+chunk.fog_pars_vertex=chunk.fog_pars_vertex.replace('varying float vFogDepth;','varying vec3 vFogEye;varying float vFogY;')
+chunk.fog_vertex=chunk.fog_vertex.replace('vFogDepth = - mvPosition.z;','vFogEye=mvPosition.xyz;vFogY=dot(viewMatrix[1].xyz,mvPosition.xyz)+cameraPosition.y;')
+chunk.fog_pars_fragment=chunk.fog_pars_fragment.replace('varying float vFogDepth;','varying vec3 vFogEye;varying float vFogY;\n#define vFogDepth length(vFogEye)')
+const fogLine=/gl_FragColor\.rgb = mix\( gl_FragColor\.rgb, fogColor, fogFactor \);/
+const fogCode=chunk.fog_fragment.replace(fogLine,`
+  #ifndef FOG_EXP2
+  fogFactor=max(fogFactor,.62*smoothstep(fogNear*.35,fogFar*.75,vFogDepth)*exp(-max(0.,vFogY)*.42));
+  #endif
+  #ifdef TONE_MAPPING
+  vec3 fogTone=sRGBTransferEOTF(vec4(fogColor,1.)).rgb;
+  #else
+  vec3 fogTone=fogColor;
+  #endif
+  gl_FragColor.rgb=mix(gl_FragColor.rgb,fogTone,fogFactor);`)
+chunk.tonemapping_fragment=fogCode+'\n#define KIT_FOGGED\n'+chunk.tonemapping_fragment
+chunk.fog_fragment='#ifndef KIT_FOGGED\n'+chunk.fog_fragment+'\n#endif'
+
+function sky(){
+  const color=()=>({value:new THREE.Color()})
+  const m=new THREE.Mesh(new THREE.SphereGeometry(1,32,20),new THREE.ShaderMaterial({
+    side:THREE.BackSide,depthWrite:false,fog:false,
+    uniforms:{top:color(),mid:color(),low:color(),haze:color(),hill:color(),disc:color(),at:{value:new THREE.Vector3(0,1,0)},time:{value:0},stars:{value:1},cloud:{value:0},hills:{value:0},flash:color()},
+    vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w*.99999;}',
+    fragmentShader:`varying vec3 v;uniform vec3 top,mid,low,haze,hill,disc,at,flash;uniform float time,stars,cloud,hills;
+      ${NOISE}
+      float ridge(float a,float f,float s){return vnoise(vec3(cos(a)*f,sin(a)*f,s))*.62+vnoise(vec3(cos(a)*f*2.7,sin(a)*f*2.7,s+3.))*.27+vnoise(vec3(cos(a)*f*7.,sin(a)*f*7.,s+7.))*.11;}
+      void main(){vec3 d=normalize(v);float y=max(0.,d.y);
+        vec3 c=mix(low,mid,smoothstep(0.,.24,y));c=mix(c,top,smoothstep(.14,.72,y));
+        if(stars>0.){vec3 q=d*150.,g=floor(q);float r=h31(g);float s=step(.9955,r)*smoothstep(.5,.1,length(fract(q)-.5));
+          c+=stars*s*smoothstep(.1,.4,y)*(.5+.5*sin(time*(1.+r*3.)+r*900.))*vec3(1.5,1.6,1.9)*(.5+h31(g+9.));}
+        float m=dot(d,at);
+        c+=disc*(smoothstep(.99935,.99955,m)*(2.6-.7*fbm(d*42.))+pow(max(0.,m),260.)*.55+pow(max(0.,m),18.)*.1);
+        if(cloud>0.&&d.y>.02){vec3 p=vec3(d.xz/(d.y+.18)*1.15+time*.012,time*.01);float n=fbm(p)+.35*fbm(p*3.1+4.)-.18,k=smoothstep(.44,.86,n)*smoothstep(.02,.24,d.y)*cloud;
+          c=mix(c,mix(mid*.72+low*.12,low*.75+mid*.5,smoothstep(.5,.95,n))+disc*pow(max(0.,m),9.)*.5,k*.8);}
+        c+=flash*smoothstep(.75,.0,y)*.35;
+        if(hills>0.){float a=atan(d.z,d.x);
+          for(int i=0;i<3;i++){float k=float(i),h=(.2-k*.045)*ridge(a,2.4+k*1.5,k*11.)+.015-k*.008,e=smoothstep(h+.0022,h-.0022,d.y);
+            vec3 t=mix(hill*(1.15-k*.3),haze,.62-k*.2);float snow=smoothstep(.02,.0,h-d.y)*smoothstep(.07,.13,h);
+            t=mix(t,mix(t,vec3(.75,.85,1.)*dot(mid,vec3(.8)),.5),snow);t=mix(haze,t,smoothstep(-.02,.055,d.y));
+            if(i==2){vec2 g=vec2(a*90.,d.y*170.);vec2 w=floor(g);float l=step(.93,h31(vec3(w,3.)))*smoothstep(.42,.12,length(fract(g)-.5))*step(d.y,h*.62)*step(.004,d.y);t+=vec3(1.9,.85,.3)*l;}
+            c=mix(c,t,e);}
+        }
+        c=mix(c,haze,smoothstep(.03,-.02,d.y));
+        gl_FragColor=vec4(c,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  }))
+  // Drawn after everything solid, so covered sky costs nothing.
+  m.renderOrder=900;m.frustumCulled=false;return m
+}
+// Reflections come from a miniature of the mood itself: a sky gradient, the main
+// light as a soft card and a ring of warm lanterns.
+function surroundings(m){
+  const s=new THREE.Scene(),g=new THREE.SphereGeometry(20,24,16),p=g.attributes.position,c=new Float32Array(p.count*3)
+  const top=new THREE.Color(m.top).lerp(new THREE.Color(m.sky),.35),mid=new THREE.Color(m.mid),low=new THREE.Color(m.low),ground=new THREE.Color(m.ground).multiplyScalar(.45),t=new THREE.Color()
+  for(let i=0;i<p.count;i++){const y=p.getY(i)/20;if(y<0)t.copy(low).lerp(ground,Math.min(1,-y*5));else t.copy(low).lerp(mid,Math.min(1,y*3.5)).lerp(top,Math.max(0,y*1.3-.3));c.set([t.r*1.5,t.g*1.5,t.b*1.5],i*3)}
+  g.setAttribute('color',new THREE.BufferAttribute(c,3));s.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide})))
+  const card=(color,power,w,h,at)=>{const o=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(color).multiplyScalar(power),side:THREE.DoubleSide}));o.position.set(...at);o.lookAt(0,0,0);s.add(o)}
+  const n=new THREE.Vector3(...m.sunAt).normalize().multiplyScalar(14);card(m.sun,9,7,7,[n.x,n.y,n.z]);card(m.sun,2.4,12,3,[-n.x,8,-n.z])
+  for(let i=0;i<9;i++){const a=i/9*6.283+.3;card(i%3?'#ff9a4a':'#ff5a30',i%2?13:8,1.5,1.9,[Math.cos(a)*13,2.4+(i%3)*1.6,Math.sin(a)*13])}
+  return s
+}
+const HIDDEN=30,_v=new THREE.Vector3(),_f=new THREE.Frustum(),_m=new THREE.Matrix4(),_s=new THREE.Sphere(),WHITE=new THREE.Color(1,1,1)
+export class Stage{
+  constructor(canvas,{quality,mood='night'}={}){
+    const mobile=(globalThis.navigator?.maxTouchPoints||0)>0
+    this.canvas=canvas;this.quality=quality||(mobile?'medium':'high');this.auto=!quality
+    this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
+    this.renderer.toneMapping=THREE.CustomToneMapping
+    this.scene=new THREE.Scene()
+    this.camera=new THREE.PerspectiveCamera(58,1,.1,400)
+    this.sun=new THREE.DirectionalLight('#fff',2);this.hemi=new THREE.HemisphereLight('#fff','#444',1)
+    this.focus=new THREE.Vector3()
+    this.sky=sky();this.vignette=vignette();this.scene.add(this.sky,this.sun,this.sun.target,this.hemi,this.vignette)
+    this.envs=new Map();this.batches=new Map();this.frame=0
+    this.clock=0;this.slow=0;this.fast=0;this.scale=1;this.w=this.h=0;this.shake=0
+    this.lost=false;canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true})
+    this.setMood(mood);this.setQuality(this.quality)
+  }
+  setMood(name){
+    const m=typeof name==='string'?MOODS[name]:name,u=this.sky.material.uniforms
+    this.mood=m;this.scene.fog=new THREE.Fog(m.fog,m.near,m.far)
+    for(const k of ['top','mid','low'])u[k].value.set(m[k])
+    u.haze.value.set(m.fog);u.disc.value.set(m.sun).multiplyScalar(m.cloud==null&&m.stars==null?0:m.stars||m.cloud?1:0);u.at.value.set(...m.sunAt).normalize()
+    u.stars.value=m.stars??(name==='night'?1:0);u.cloud.value=m.cloud||0;u.hills.value=m.hills?1:0;if(m.hills)u.hill.value.set(m.hills)
+    this.sun.color.set(m.sun);this.sun.intensity=m.sunPower
+    this.hemi.color.set(m.sky);this.hemi.groundColor.set(m.ground);this.hemi.intensity=m.fill
+    KIT.rim.value.set(m.rim||m.sky).multiplyScalar(m.rimPower??.6)
+    this.renderer.toneMappingExposure=m.exposure
+    this.scene.environment=this.reflections(m);this.scene.environmentIntensity=m.env??.5
+    this.weather(m.weather||{});this.fresh=true
+  }
+  reflections(m){
+    if(!this.envs.has(m)){
+      if(this.envs.size>5){const [k,e]=this.envs.entries().next().value;e.dispose();this.envs.delete(k)}
+      const pmrem=new THREE.PMREMGenerator(this.renderer),room=surroundings(m);this.envs.set(m,pmrem.fromScene(room,.03));pmrem.dispose()
+      room.traverse(o=>{o.geometry?.dispose();o.material?.dispose()})
+    }
+    return this.envs.get(m).texture
+  }
+  // snow: 0 to 1, wind: metres per second, fireworks: shells per second behind
+  // the hills. Call after setMood. An empty object clears the sky.
+  weather({snow=0,wind=.9,fireworks=0}={}){
+    this.air={snow,wind,fireworks};this.snow?.dispose();this.rockets?.dispose();this.snow=this.rockets=null
+    if(snow){this.snow=new Snowfall(this.scene,{count:TIER[this.quality].snow,wind});this.snow.amount=snow}
+    if(fireworks)this.rockets=new Fireworks(this.scene,{rate:fireworks})
+    return this
+  }
+  setQuality(q){
+    this.quality=q;setKitQuality(q);const t=this.tier=TIER[q],r=this.renderer
+    r.shadowMap.enabled=t.shadow>0;r.shadowMap.type=THREE.PCFShadowMap
+    this.sun.castShadow=t.shadow>0;SHADE.value=t.shade
+    // Phones redraw shadows every second frame: half the cost, no visible lag.
+    r.shadowMap.autoUpdate=q==='high'
+    if(t.shadow){
+      const c=this.sun.shadow;c.mapSize.set(t.shadow,t.shadow);c.map?.dispose();c.map=null
+      const n=q==='high'?24:19;Object.assign(c.camera,{left:-n,right:n,top:n,bottom:-n,near:1,far:95});c.camera.updateProjectionMatrix()
+      c.bias=-.0004;c.normalBias=.035;c.radius=q==='high'?2.2:1.6;this.texel=n*2/t.shadow
+    }
+    this.camera.far=t.far*2;this.camera.updateProjectionMatrix();this.vignette.visible=q!=='low';this.vignette.material.uniforms.power.value=t.post?.42:.16
+    this.scene.traverse(o=>{if(o.material)for(const m of [].concat(o.material))m.needsUpdate=true})
+    this.composer?.dispose();this.bloom?.dispose();this.composer=null
+    if(t.post){
+      const c=this.composer=new THREE.EffectComposer(r,new THREE.WebGLRenderTarget(2,2,{type:THREE.HalfFloatType,samples:4}))
+      c.addPass(new THREE.RenderPass(this.scene,this.camera))
+      this.bloom=new THREE.UnrealBloomPass(new THREE.Vector2(256,256),.36,.6,1.18);c.addPass(this.bloom)
+      c.addPass(new THREE.OutputPass())
+    }
+    if(this.air)this.weather(this.air)
+    this.stale=this.fresh=true
+  }
+  resize(){
+    const w=Math.max(2,this.canvas.clientWidth||innerWidth),h=Math.max(2,this.canvas.clientHeight||innerHeight)
+    if(w===this.w&&h===this.h&&!this.stale)return
+    this.w=w;this.h=h;this.stale=false
+    const dpr=Math.max(.6,Math.min(this.tier.dpr,globalThis.devicePixelRatio||1,2200/Math.max(w,h))*this.scale)
+    this.renderer.setPixelRatio(dpr);this.renderer.setSize(w,h,false)
+    this.composer?.setPixelRatio(dpr);this.composer?.setSize(w,h)
+    this.camera.aspect=w/h;this.camera.updateProjectionMatrix()
+  }
+  kick(n){this.shake=Math.min(1,this.shake+n)}
+  // Two seconds of slow frames first lower the resolution, then the tier. The
+  // resolution may recover, the tier never climbs back mid-game.
+  pace(dt){
+    if(!this.auto)return
+    this.slow=Math.max(0,this.slow+(dt>.036?dt:-dt*.6));this.fast=dt<.019?this.fast+dt:0
+    if(this.slow>1.6){
+      this.slow=0;const i=LEVELS.indexOf(this.quality)
+      if(this.scale>.8){this.scale*=.86;this.w=0}else if(i>0){this.scale=1;this.setQuality(LEVELS[i-1])}else if(this.scale>.65){this.scale*=.86;this.w=0}
+      this.cap=this.scale
+    }else if(this.fast>12&&this.scale<(this.cap??1)){this.fast=0;this.scale=Math.min(1,this.scale*1.1);this.w=0}
+  }
+  // Meshes marked `userData.batch` with shared geometry and material are moved to
+  // a layer the camera skips and drawn together, one call per kind. Ten players
+  // carrying eight goods each cost as much as one good of every kind.
+  collect(){
+    const {scene,camera}=this;scene.updateMatrixWorld();camera.updateMatrixWorld()
+    _f.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    for(const b of this.batches.values())b.n=0
+    const reach=this.tier.shadow?26:0
+    const walk=o=>{
+      if(!o.visible)return
+      if(o.userData.batch&&o.isMesh&&!o.isInstancedMesh&&!o.isSkinnedMesh){
+        const g=o.geometry,m=o.material
+        if(g.userData.shared&&m.userData.shared){
+          o.layers.set(HIDDEN);_s.copy(g.boundingSphere||(g.computeBoundingSphere(),g.boundingSphere)).applyMatrix4(o.matrixWorld)
+          if(m.userData.decal||_f.intersectsSphere(_s)||o.castShadow&&_s.center.distanceToSquared(this.focus)<reach*reach){
+            const key=g.id+'/'+m.id;let b=this.batches.get(key)
+            if(!b||b.n>=b.room){b=this.grow(key,b,o);}
+            b.mesh.setMatrixAt(b.n,o.matrixWorld);b.mesh.setColorAt(b.n,o.userData.tint||WHITE);b.n++
+          }
+        }else o.layers.set(0)
+      }
+      for(const c of o.children)walk(c)
+    }
+    walk(scene)
+    for(const [key,b] of this.batches){
+      b.mesh.count=b.n;b.mesh.visible=b.n>0;b.idle=b.n?0:b.idle+1
+      if(b.n)for(const a of [b.mesh.instanceMatrix,b.mesh.instanceColor]){a.clearUpdateRanges();a.addUpdateRange(0,b.n*a.itemSize);a.needsUpdate=true}
+      else if(b.idle>900){b.mesh.removeFromParent();b.mesh.dispose();this.batches.delete(key)}
+    }
+  }
+  grow(key,old,o){
+    const room=old?old.room*2:32,mesh=new THREE.InstancedMesh(o.geometry,o.material,room)
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(room*3),3).setUsage(THREE.DynamicDrawUsage)
+    mesh.castShadow=o.castShadow;mesh.receiveShadow=o.receiveShadow;mesh.renderOrder=o.renderOrder;mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;mesh.userData.kit=true
+    if(old){mesh.instanceMatrix.array.set(old.mesh.instanceMatrix.array);mesh.instanceColor.array.set(old.mesh.instanceColor.array);old.mesh.removeFromParent();old.mesh.dispose()}
+    this.scene.add(mesh);const b={mesh,room,n:old?.n||0,idle:0};this.batches.set(key,b);return b
+  }
+  // Compiles every program the scene needs without blocking. Pass extra objects
+  // that will appear later. Rendering holds its last frame until this resolves.
+  async warm(...extra){
+    const token=this.token=(this.token||0)+1,r=this.renderer,box=new THREE.Group();for(const o of extra)if(o)box.add(o);this.scene.add(box)
+    this.hold=performance.now()+2500;this.collect()
+    r.setRenderTarget(this.composer?this.composer.readBuffer:null)
+    let job;try{job=r.compileAsync(this.scene,this.camera)}finally{r.setRenderTarget(null)}
+    this.scene.remove(box);await job.catch(()=>{});if(token===this.token)this.hold=0
+  }
+  render(dt){
+    if(this.lost)throw Error('图形上下文已中断')
+    if(!this.h)this.resize()
+    this.clock+=dt;this.frame++
+    if(this.fresh){this.fresh=false;this.warm()}
+    // Resizing wipes the canvas, so it waits until there is a new frame to put there.
+    if(this.hold>performance.now())return
+    this.resize()
+    this.pace(dt)
+    const c=this.camera,s=this.shake*this.shake*.35,m=this.mood
+    c.position.x+=(Math.random()-.5)*s;c.position.y+=(Math.random()-.5)*s;this.shake=Math.max(0,this.shake-dt*2.4)
+    this.sky.position.copy(c.position);this.sky.scale.setScalar(this.tier.far*1.8);this.sky.material.uniforms.time.value=KIT.time.value=this.clock
+    c.updateMatrixWorld();this.snow?.update(dt,c);this.rockets?.update(dt,c)
+    const boom=this.rockets?.flash||0;this.hemi.intensity=m.fill*(1+boom*.22);this.sky.material.uniforms.flash.value.copy(this.rockets?.flashColor||WHITE).multiplyScalar(boom*boom)
+    this.vignette.material.uniforms.ratio.value=this.w/this.h
+    // Whole-texel steps keep shadow edges from crawling while the camera moves.
+    const at=_v.set(...m.sunAt),f=this.sun.target.position.copy(this.focus)
+    if(this.texel){
+      const z=at.clone().normalize(),x=new THREE.Vector3(0,1,0).cross(z).normalize(),y=z.clone().cross(x),k=this.texel*4
+      const a=f.dot(x),b=f.dot(y);f.addScaledVector(x,Math.round(a/k)*k-a).addScaledVector(y,Math.round(b/k)*k-b)
+    }
+    this.sun.position.copy(f).add(at)
+    if(!this.renderer.shadowMap.autoUpdate&&this.frame%2)this.renderer.shadowMap.needsUpdate=true
+    this.collect();this.scene.matrixWorldAutoUpdate=false
+    if(this.composer)this.composer.render(dt);else this.renderer.render(this.scene,c)
+    this.scene.matrixWorldAutoUpdate=true;this.painted=(this.painted||0)+1
+  }
+  dispose(){
+    this.weather({});for(const b of this.batches.values())b.mesh.dispose();this.batches.clear()
+    this.composer?.dispose();this.bloom?.dispose();for(const e of this.envs.values())e.dispose();this.renderer.dispose()
+  }
+}
+function vignette(){
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,toneMapped:false,uniforms:{ratio:{value:1},power:{value:.42}},
+    vertexShader:'varying vec2 q;void main(){q=position.xy;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:'varying vec2 q;uniform float ratio,power;void main(){vec2 p=q*vec2(ratio>1.?1.:.72,ratio>1.?.82:1.);float d=dot(p,p);gl_FragColor=vec4(.015,.01,.04,power*smoothstep(.35,1.9,d));}'}))
+  m.frustumCulled=false;m.renderOrder=999;return m
+}
+// Frees everything below a node except shared kit materials and geometry.
+export function release(node){
+  node.traverse(o=>{
+    if(!o.geometry?.userData.shared)o.geometry?.dispose()
+    if(o.isInstancedMesh)o.dispose()
+    if(o.material)for(const m of [].concat(o.material))if(!m.userData.shared){m.map?.dispose();m.dispose()}
+  })
+  node.removeFromParent()
+}

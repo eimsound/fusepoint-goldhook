@@ -6,15 +6,17 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test",
-    "build": "node duo.cjs"
+    "build": "node duo.cjs",
+    "vendor": "node scripts/vendor.cjs"
   },
   "dependencies": {
-    "ws": "8.22.0"
+    "ws": "8.23.4"
   },
   "engines": {
     "node": ">=20.17"
   },
   "devDependencies": {
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "three": "0.188.0"
   }
 }
