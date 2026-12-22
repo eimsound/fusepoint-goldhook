@@ -6,6 +6,13 @@ import {Parts} from './sculpt.js'
 
 const TAU=Math.PI*2,rnd=(a=1,b)=>b===undefined?Math.random()*a:a+Math.random()*(b-a)
 const hues=new Map(),hue=c=>{if(!hues.has(c))hues.set(c,new THREE.Color(c));return hues.get(c)}
+// Light that is added must stay black where it is black. The shared film curve
+// lifts shadows, so without post-processing glow gets its own shoulder.
+export const GLOW=`
+#ifdef TONE_MAPPING
+gl_FragColor.rgb=1.-exp(-gl_FragColor.rgb*.75);
+#endif
+`
 export class Cloud{
   constructor(scene,max,soft){
     this.max=max;this.i=0;this.time=0;this.from=-1;this.count=0
@@ -29,7 +36,7 @@ export class Cloud{
         }`:`varying vec3 c;varying float k,seed;
         void main(){float d=length(gl_PointCoord-.5)*2.;float core=smoothstep(.5,0.,d),f=1.-k;
           float spark=smoothstep(1.,0.,d)*.55+core*1.3;gl_FragColor=vec4(mix(c,vec3(dot(c,vec3(.4))),core*.35*f)*spark*f*(.75+.25*sin(seed*90.+k*60.)),1.);
-          #include <tonemapping_fragment>
+          ${GLOW}
           #include <colorspace_fragment>
         }`}))
     this.mesh.frustumCulled=false;this.mesh.renderOrder=soft?4:5;scene.add(this.mesh)
@@ -72,24 +79,25 @@ export class Effects{
   skirt(x,z,r,speed,n,color='#c9d6ec',size=1.1){for(let i=this.n(n);i--;){const a=i/this.n(n)*TAU+rnd(.2);this.smoke.emit(x+Math.cos(a)*r,.25,z+Math.sin(a)*r,Math.cos(a)*speed,rnd(.6,2.2),Math.sin(a)*speed,color,1,rnd(.6,1.1),size*rnd(.7,1.3),{drag:2.6,grow:1.5})}}
   confetti(x,y,z,n,speed){for(let i=this.n(n);i--;){const a=rnd(TAU);this.fire.emit(x,y,z,Math.cos(a)*rnd(speed),rnd(2,speed),Math.sin(a)*rnd(speed),i%4?'#ff2a20':'#ffc64a',.75,rnd(1,2.2),.09,{gravity:3.5,drag:2.4})}}
   blast(x,y,z,s=1){
-    this.spark(x,y,z,70*s,13*s,['#ffe9a8','#ff9a3a','#ff4a24'],{up:3,life:.7,size:.28*s,power:3});this.spark(x,y,z,10,2*s,['#fff3cc'],{life:.22,size:2.1*s,power:2.2,gravity:0})
+    this.spark(x,y,z,110*s,14*s,['#ffe9a8','#ff9a3a','#ff4a24'],{up:3,life:.7,size:.12+.1*s,power:3.2});this.spark(x,y,z,8,2*s,['#fff3cc','#ff8a34'],{life:.3,size:1.8*s,power:1.9,gravity:0})
     this.puff(x,y,z,9*s,3.4*s,'#4a3a44',{up:2.6*s,life:1.4,size:1.3*s,grow:1.7});this.light('#ffb060',.5*s)
   }
   light(color,n){this.flash=Math.min(1.6,Math.max(this.flash,n));this.flashColor.copy(hue(color))}
   // Sky fireworks: a climbing tail, then a flower. kind picks the silhouette.
   firework(x,z,h,{kind=['ball','willow','ring','double'][Math.floor(rnd(4))],size=1,delay=0,from=[x,2,z],colors}={}){
     const pair=colors||FESTIVE[Math.floor(rnd(FESTIVE.length))],climb=rnd(.7,1)
-    for(let i=0;i<this.n(26);i++){const t=i/this.n(26),q=1-(1-t)*(1-t);this.fire.emit(from[0]+(x-from[0])*q+rnd(-.1,.1),from[1]+(h-from[1])*q,from[2]+(z-from[2])*q+rnd(-.1,.1),rnd(-.4,.4),rnd(-1,.2),rnd(-.4,.4),'#ffcf80',2,rnd(.4,.8),.42*size,{gravity:2,delay:delay+t*climb})}
+    for(let i=0;i<this.n(26);i++){const t=i/this.n(26),q=1-(1-t)*(1-t);this.fire.emit(from[0]+(x-from[0])*q+rnd(-.1,.1),from[1]+(h-from[1])*q,from[2]+(z-from[2])*q+rnd(-.1,.1),rnd(-.4,.4),rnd(-1,.2),rnd(-.4,.4),'#ffcf80',2,rnd(.4,.8),.24*size,{gravity:2,delay:delay+t*climb})}
     this.shells.push({t:delay+climb,x,z,h,kind,size,pair})
   }
   bloom({x,z,h,kind,size,pair}){
-    const n=this.n(kind==='willow'?170:kind==='ring'?90:210),tilt=rnd(-.5,.5)
+    const n=this.n(kind==='willow'?120:kind==='ring'?64:130),tilt=rnd(-.5,.5)
     for(let i=0;i<n;i++){
       const g=i*2.39996,e=Math.acos(1-2*(i+.5)/n),inner=kind==='double'&&i%3===0,s=(inner?6:12.5)*size*rnd(.93,1.05);let vx=Math.sin(e)*Math.cos(g)*s,vy=Math.cos(e)*s,vz=Math.sin(e)*Math.sin(g)*s
       if(kind==='ring'){const a=i/n*TAU;vx=Math.cos(a)*13*size;vz=Math.sin(a)*13*size;vy=Math.sin(a+tilt)*5*size}
-      this.fire.emit(x,h,z,vx,vy,vz,inner?pair[1]:kind==='willow'?'#ffc466':pair[i%5?0:1],kind==='willow'?2.1:2.8,(kind==='willow'?2.7:1.7)*rnd(.75,1.15),(kind==='willow'?.4:.58)*size,{gravity:kind==='willow'?5:2.6,drag:kind==='willow'?1.5:1.9})
+      // Every star drags two fainter ones along, which reads as a streak.
+      const life=(kind==='willow'?2.7:1.7)*rnd(.75,1.15);for(let j=0;j<3;j++){const q=1-j*.075;this.fire.emit(x,h,z,vx*q,vy*q,vz*q,inner?pair[1]:kind==='willow'?'#ffc466':pair[i%5?0:1],(kind==='willow'?2.4:3.2)*(1-j*.28),life*(1-j*.12),(kind==='willow'?.27:.34)*size*(1-j*.22),{gravity:kind==='willow'?5:2.6,drag:kind==='willow'?1.5:1.9})}
     }
-    this.fire.emit(x,h,z,0,0,0,pair[1],3,.3,9*size,{});this.light(pair[0],.75*size)
+    this.fire.emit(x,h,z,0,0,0,pair[1],2.4,.26,6*size,{});this.light(pair[0],.32*size)
   }
   update(dt,h){
     this.shells=this.shells.filter(s=>{if((s.t-=dt)>0)return true;this.bloom(s);this.onBloom?.(s);return false})

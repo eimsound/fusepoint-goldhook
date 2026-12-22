@@ -173,7 +173,7 @@ export default class NianView{
     // Everyone watches the transformation from the same low, close seat.
     if(s.phase==='intro'||a.morph<.93){
       const grow=s.phase==='intro'?0:ease(clamp((a.morph-.4)/.35,0,1)),w=this.t*.07+.62,d=(portrait?6.4:4.6)+grow*(portrait?9.5:7);this.pending=true
-      return {eye:V(b.x+Math.cos(w)*d,1.3+grow*.9,b.z+Math.sin(w)*d),look:V(b.x,b.y+1.5+grow*1.1,b.z),fov:portrait?64:52}
+      return {eye:V(b.x+Math.cos(w)*d,1.3+grow*.9,b.z+Math.sin(w)*d),look:V(b.x,b.y+(portrait&&s.phase==='intro'?.1:1.5)+grow*1.1,b.z),fov:portrait?64:52}
     }
     if(this.pending){this.pending=false;this.yaw=own?Math.PI/2:Math.atan2(b.z-p.z,b.x-p.x);yaw=this.yaw;this.arrive=1}
     this.arrive=Math.max(0,(this.arrive||0)-.02)

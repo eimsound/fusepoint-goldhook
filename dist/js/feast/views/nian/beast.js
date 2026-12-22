@@ -163,7 +163,7 @@ const EYE=`
 
 export class Beast{
   constructor(scene,quality){
-    const G=geometry(quality),shells={high:12,medium:8,low:5}[quality]
+    const G=geometry(quality),shells={high:12,medium:7,low:4}[quality]
     this.group=new THREE.Group();this.spin=new THREE.Group();this.rig=new THREE.Group()
     this.spin.position.y=1.7;this.rig.position.set(-.5,-1.7,0);this.group.add(this.spin);this.spin.add(this.rig);scene.add(this.group)
     this.bones=BONES.map(([name,parent,x,y,z])=>{const b=new THREE.Bone();b.name=name;const p=parent?REST[parent]:V();b.position.set(x-p.x,y-p.y,z-p.z);return b})

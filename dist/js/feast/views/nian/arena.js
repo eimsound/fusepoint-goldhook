@@ -30,12 +30,12 @@ function addRoof(m,x,y,z,w,d,h,lift=.5){
     for(const q of [-1,1]){const from=new THREE.Vector3(x+s*r,y+h,z),pts=[0,.35,.7,1].map(t=>new THREE.Vector3(from.x+(s*w/2-s*r)*t,y+h*Math.pow(1-t,1.55)+lift*t*t*t+.09,z+q*d/2*t));m.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),8,.075,5),'#22343c')}
   }
 }
-function lion(){
+function lion(cell){
   const S=(a,o)=>({a,bone:'x',color:'#9a9ca6',k:.13,...o})
   return sculpt([S([-.28,.72,0],{s:[.52,.58,.5],r:1}),S([.12,1.12,0],{s:[.46,.62,.46],r:1}),S([.3,.78,.3],{b:[.52,.12,.34],r:.17,r2:.13,m:1,side:0}),S([.62,.08,.34],{s:[.2,.1,.17],r:1,m:1,side:0}),S([-.3,.3,.46],{s:[.42,.3,.2],r:1,m:1,side:0}),S([-.02,.08,.5],{s:[.26,.1,.14],r:1,m:1,side:0}),
     S([.3,1.78,0],{s:[.44,.42,.46],r:1}),S([.68,1.66,0],{s:[.24,.17,.29],r:1}),S([.64,1.44,0],{s:[.22,.09,.24],r:1,k:.05}),S([.87,1.76,0],{s:[.07,.08,.12],r:1,k:.05}),S([.6,1.96,.19],{s:[.14,.08,.13],r:1,m:1,side:0,k:.05}),
     ...Array.from({length:13},(_,i)=>{const t=(i/12-.5)*4.6;return S([.08,1.76+Math.cos(t)*.44,Math.sin(t)*.5],{r:.15,k:.05})}),...Array.from({length:9},(_,i)=>{const t=(i/8-.5)*3.6;return S([-.14,1.66+Math.cos(t)*.36,Math.sin(t)*.46],{r:.15,k:.05})}),
-    S([-.72,.9,0],{b:[-.86,1.5,0],r:.15,r2:.1}),S([-.84,1.56,0],{r:.19,k:.06})],{min:[-1.2,-.05,-.75],max:[1.05,2.4,.75],cell:.075})
+    S([-.72,.9,0],{b:[-.86,1.5,0],r:.15,r2:.1}),S([-.84,1.56,0],{r:.19,k:.06})],{min:[-1.2,-.05,-.75],max:[1.05,2.4,.75],cell})
 }
 // Chinese lettering is drawn by code onto one small atlas.
 function lettering(){
@@ -67,16 +67,16 @@ const PROPS={
 export class Arena{
   constructor(stage,level,quality){
     this.root=new THREE.Group();stage.scene.add(this.root);this.quality=quality;this.level=level;this.props=new Map();this.o=new THREE.Object3D();this.time={value:0}
-    const matte=new Parts(),gloss=new Parts(),gold=new Parts(),light=new Parts(),signs=[];this.lamps=[]
+    const matte=new Parts(),far=new Parts(),gloss=new Parts(),gold=new Parts(),light=new Parts(),signs=[];this.lamps=[]
     for(const o of level.solids)this[o.kind]?.(o,matte,gloss,gold,light,signs)
-    this.village(matte,gloss,light)
+    this.village(far,gloss,light)
     // The gate comes last in every mesh, so it can be cut away without extra draws.
     const before=[matte,gloss,gold].map(p=>p.list.reduce((n,g)=>n+g.attributes.position.count,0)),signed=signs.reduce((n,g)=>n+g.index.count,0)
     this.gate(level.solids.filter(o=>o.kind==='pillar'),matte,gloss,gold,light,signs)
     const mat=(name,extra)=>material(name,{color:'#ffffff',wear:'#33211f',vertexColors:true,...extra})
     this.matte=mat('plaster',{rough:.82,amount:.34,snow:.95,bump:.55,scale:2.6});this.gloss=mat('lacquer',{rough:.34,amount:.3,snow:.35,scale:2.2,bump:.2})
     const add=(parts,m,shadow=true)=>{const q=new THREE.Mesh(parts.build(),m);q.castShadow=q.receiveShadow=shadow;q.matrixAutoUpdate=false;this.root.add(q);return q}
-    this.gated=[add(matte,this.matte),add(gloss,this.gloss),add(gold,material('gold',{snow:.3}))].map((m,i)=>[m.geometry,before[i]]);this.own=[]
+    add(far,this.matte,false);this.gated=[add(matte,this.matte),add(gloss,this.gloss),add(gold,material('gold',{snow:.3}))].map((m,i)=>[m.geometry,before[i]]);this.own=[]
     const lit=new THREE.MeshBasicMaterial({vertexColors:true});this.own.push(lit);add(light,lit,false)
     const text=new THREE.MeshStandardMaterial({map:lettering(),roughness:.55,emissive:'#ffffff',emissiveIntensity:.22});text.emissiveMap=text.map;this.own.push(text)
     const sign=new THREE.Mesh(THREE.BufferGeometryUtils.mergeGeometries(signs),text);signs.forEach(g=>g.dispose());this.root.add(sign);this.gated.push([sign.geometry,signed])
@@ -104,7 +104,7 @@ export class Arena{
     this.lamps.push([x-Math.sign(x)*3.1,4.5,z+2.2,1.15],[x-Math.sign(x)*3.1,4.5,z-1.9,1.15]);for(let i=0;i<3;i++)m.add(box(1.8-i*.35,.3,.5),STONE,{at:[x-Math.sign(x)*(w/2+.02)*0,.15+i*.3,z+d/2-.2],scale:[1,1,.6]})
   }
   lion(o,m,g,au){
-    const base=this.lionGeo??=lion(),turn=o.z<0?-Math.PI/2:Math.PI/2;m.add(box(o.w,.62,o.d,.06),'#7c7f8a',{at:[o.x,.31,o.z]}).add(box(o.w-.22,.12,o.d-.22,.04),'#a5a6ad',{at:[o.x,.66,o.z]}).add(base,'#a3a5af',{at:[o.x,.7,o.z],turn:[0,turn,0],scale:.98,tone:(p,i)=>.62+.38*Math.min(1,p.getY(i)*.25+.35)})
+    const base=this.lionGeo??=lion(this.quality==='high'?.092:.12),turn=o.z<0?-Math.PI/2:Math.PI/2;m.add(box(o.w,.62,o.d,.06),'#7c7f8a',{at:[o.x,.31,o.z]}).add(box(o.w-.22,.12,o.d-.22,.04),'#a5a6ad',{at:[o.x,.66,o.z]}).add(base,'#a3a5af',{at:[o.x,.7,o.z],turn:[0,turn,0],scale:.98,tone:(p,i)=>.62+.38*Math.min(1,p.getY(i)*.25+.35)})
     au.add(ball(.14,12),GOLD,{at:[o.x+Math.cos(-turn)*.62,1.52,o.z+Math.sin(-turn)*.62]});g.add(new THREE.TorusGeometry(.42,.07,7,20),'#c21f1b',{at:[o.x+Math.cos(-turn)*.16,1.98,o.z+Math.sin(-turn)*.16],turn:[Math.PI/2-.3*Math.sign(o.z),0,0]})
   }
   drum(o,m,g,au){
@@ -124,7 +124,8 @@ export class Arena{
   }
   // ── backdrop beyond the walls ──
   village(m,g,light){
-    const r=rand(77),edge=26.6
+    // Nobody gets close to these, so plain boxes are enough.
+    const r=rand(77),edge=26.6,box=(w,h,d)=>new THREE.BoxGeometry(w,h,d)
     for(const s of [-1,1])for(const [w,d,x,z] of [[.7,54,s*edge,0],[21,.7,s*16.6,-edge+.1]]){m.add(box(w,1.9,d,.05),'#a8988c',{at:[x,.95,z]}).add(box(w+.4,.22,d+.4,.06),TILE,{at:[x,1.98,z]})}
     m.add(box(54,1.9,.7,.05),'#a8988c',{at:[0,.95,edge]}).add(box(54.4,.22,1.1,.06),TILE,{at:[0,1.98,edge]})
     for(let i=0;i<19;i++){
