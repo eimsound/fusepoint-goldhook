@@ -71,7 +71,7 @@ const NEUTRAL=new THREE.Color('#cbb79a')
 // Big food signs turn slowly above the recruiting plates.
 export class Signs{
   constructor(root,k){
-    const meat=()=>{const l=[];const slice=(y,h,c)=>{const g=slab(1.15,h,.86,.09,4);l.push(tint(place(g,{at:[0,y,0]}),c))}
+    const meat=()=>{const l=[];const slice=(y,h,c)=>{const g=slab(1.15,h,.86,.09,2);l.push(tint(place(g,{at:[0,y,0]}),c))}
       slice(-.36,.17,'#8c2a1c');slice(-.2,.2,'#fbe6d4');slice(-.02,.2,'#d9595c');slice(.15,.16,'#fbe6d4');slice(.32,.2,'#c8464b');for(const a of [-.35,.35])l.push(tint(place(slab(.09,1.02,.93,.03,2),{at:[a,-.01,0]}),'#e9c47c'));return l}
     const shrimp=()=>{const l=[];for(let i=0;i<8;i++){const a=.3+i*.56,r=.46;l.push(tint(place(ball(.32-i*.026,18,12),{at:[Math.cos(a)*r,Math.sin(a)*r,0],turn:[0,0,a],size:[1,.82,.86]}),i%2?'#ffb58a':'#fa7440'))}
       for(const s of [-1,1])l.push(tint(place(ball(.26,14,8),{at:[.42+.02,-.62,s*.16],turn:[s*.5,0,.9],size:[1.35,.28,.62]}),'#e4491f'),tint(tube([[.42,.36,s*.1],[.9,.72,s*.24],[.7,1.12,s*.42]],.03,12,6),'#e4491f'),tint(place(ball(.065,8,6),{at:[.62,.27,s*.2]}),'#1c0f0c'));return l}
