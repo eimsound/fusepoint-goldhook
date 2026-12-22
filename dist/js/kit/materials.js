@@ -199,9 +199,9 @@ void kitPattern(int id,vec2 u,float px,vec4 n,vec3 wear,inout vec3 c){
     float r=kitHash(floor(u)+vec2(x<.62?0.:.5,0.));
     c=mix(wear,c*(.75+.5*r),smoothstep(-.35,.5,w)*smoothstep(0.,.14+px,y));gKitH+=w*5.+y*2.4;
   }else if(id==13){
-    float x=abs(fract(u.x)-.5),rb=kitLine(.5-x,.045,px*.6),y=u.y;
+    float x=abs(fract(u.x)-.5),rb=kitLine(.5-x,.045,px*.6)*(1.-.85*smoothstep(.06,.24,px)),y=u.y;
     float hot=exp(-pow((y-.47)*2.6,2.));
-    c=mix(c,wear,rb*.7);c=mix(c,vec3(1.,.42,.1),hot*.3);gKitGlow*=(.3+1.15*hot)*(1.-rb*.62)*(.82+.36*n.g);gKitH+=x*-2.;
+    c=mix(c,wear,rb*.7);c=mix(c,vec3(1.,.12,.02),hot*.22);gKitGlow*=(.35+.85*hot)*(1.-rb*.62)*(.82+.36*n.g);gKitH+=x*-2.;
   }else if(id==14){
     float a=texture(uKitInk,u).r,dry=.72+.4*n.g;a*=smoothstep(.18,.5,a*dry);
     c=mix(c*(.88+.24*n.g),wear,a);gKitMetal*=a;gKitRough=mix(gKitRough,gKitMetal>.1?.3:.5,a);gKitGlow*=a;
