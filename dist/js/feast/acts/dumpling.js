@@ -302,7 +302,7 @@ function kitchens(s,api,dt){
   if(help>=0&&s.act.help!==help)api.say('姥姥偏心：'+TEAMS[help]+'面粉多六成')
   s.act.help=help
   for(const t of [0,1]){
-    const rate=(.36+own[t]*.13)*A.size*(help===t?1.6:1)*(A.rush?2:1)
+    const rate=(.5+own[t]*.14)*A.size*(help===t?1.6:1)*(A.rush?2:1)
     A.flour[t]=Math.min(30,A.flour[t]+rate*dt)
     // The steamer only spends what nobody is saving for a recruiting plate.
     A.steam[t]-=dt

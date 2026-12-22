@@ -27,7 +27,7 @@ export function clothMaterial(maps,fine){
     uniforms:{tC:{value:maps.color},tD:{value:maps.data}},
     head:'uniform sampler2D tC,tD;float gCloth,gGold;',
     color:`vec2 w=vAt.xz,uv=w/vec2(32.,20.);vec3 C=texture2D(tC,uv).rgb,D=texture2D(tD,uv).rgb;
-      gCloth=smoothstep(.35,.65,D.b);gGold=D.g*gCloth;
+      float edge=clamp(fwidth(D.b)*.75,.15,.5);gCloth=smoothstep(.5-edge,.5+edge,D.b);gGold=D.g*gCloth;
       float px=max(fwidth(w.x),fwidth(w.y)),near=1.-smoothstep(.006,.03,px);
       float grain=fbm(vec3(w.x*.32,2.,w.y*3.6)),pore=vnoise(vec3(w.x*2.,5.,w.y*42.));
       vec3 wood=mix(vec3(.19,.052,.026),vec3(.36,.115,.05),smoothstep(.25,.75,grain))*(.86+.2*pore);
@@ -49,10 +49,10 @@ export function soupMaterial(time,{base,oil,deep,boil=.5,scale=1}){
     color:`vec2 w=vAt.xz*${scale.toFixed(2)};float swirl=fbm(vec3(w*.9+vec2(time*.05,-time*.04),time*.06));
       vec3 a=cell(w*1.35+swirl,1.),b=cell(w*3.1-swirl*.7,5.);
       float drop=smoothstep(.36,.3,a.x)*step(.35,a.y),rim=smoothstep(.06,.0,abs(a.x-.33))*step(.35,a.y);
-      float life=fract(time*(.5+uBoil)+b.y*9.),pop=smoothstep(.1+.3*life,.05+.3*life,b.x)*(1.-smoothstep(.75,1.,life))*step(1.-uBoil,b.y);
+      float tiny=1.-smoothstep(.12,.45,fwidth(w.x)*3.1+fwidth(w.y)*3.1);float life=fract(time*(.5+uBoil)+b.y*9.),pop=smoothstep(.1+.3*life,.05+.3*life,b.x)*(1.-smoothstep(.75,1.,life))*step(1.-uBoil,b.y);
       diffuseColor.rgb=mix(mix(uDeep,uBase,smoothstep(.25,.7,swirl)),uOil,drop*.55);diffuseColor.rgb*=1.-rim*.28;
-      diffuseColor.rgb=mix(diffuseColor.rgb,uOil*1.15+.12,pop*.7);
-      gH=pop*.3+drop*.03+swirl*.12*uBoil;`,
+      diffuseColor.rgb=mix(diffuseColor.rgb,uOil*1.15+.12,pop*.7*tiny);
+      gH=pop*.3*tiny+drop*.03+swirl*.12*uBoil;`,
     rough:'roughnessFactor=.1+swirl*.14;',glow:'totalEmissiveRadiance+=diffuseColor.rgb*.16;'})
   m.userData.u=u;return m
 }
