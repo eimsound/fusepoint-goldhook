@@ -15,13 +15,19 @@ export async function toggleFull(){
   if(isFull())await(document.exitFullscreen||document.webkitExitFullscreen).call(document)
   else await(root.requestFullscreen||root.webkitRequestFullscreen).call(root,{navigationUI:'hide'})
 }
-const typing=e=>e.target.closest?.('input')
 export function guard(){
-  const stop=e=>e.preventDefault()
-  for(const t of ['gesturestart','gesturechange','gestureend'])document.addEventListener(t,stop,{passive:false})
-  document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false})
-  document.addEventListener('dblclick',e=>{if(!typing(e))e.preventDefault()},{passive:false})
-  for(const t of ['selectstart','contextmenu','dragstart'])document.addEventListener(t,e=>{if(!typing(e))e.preventDefault()})
+  const battle=document.getElementById('battle'),phase=document.getElementById('phase'),overlay=document.getElementById('overlay')
+  // Keep pointerdown intact. Cancelling it suppresses the mouse events used for
+  // firing and dashing together. Only cancel the browser's own action.
+  const prevent=e=>{
+    if(e.cancelable&&!battle.hidden&&phase.hidden&&overlay.hidden&&!e.target.closest?.('input,textarea,[contenteditable]'))e.preventDefault()
+  }
+  const options={capture:true,passive:false}
+  for(const t of ['contextmenu','auxclick','dblclick','selectstart','dragstart','wheel','touchmove','gesturestart','gesturechange','gestureend'])
+    battle.addEventListener(t,prevent,options)
+  for(const t of ['mousedown','mouseup'])battle.addEventListener(t,e=>{if(e.button!==0)prevent(e)},options)
+  const dragButtons=2|4|8|16 // right, middle, back and forward
+  for(const t of ['pointermove','mousemove'])battle.addEventListener(t,e=>{if(e.buttons&dragButtons)prevent(e)},options)
   document.addEventListener('visibilitychange',hold)
   // The iOS keyboard leaves the page shifted after it closes.
   document.addEventListener('focusout',()=>setTimeout(()=>scrollTo(0,0),60))

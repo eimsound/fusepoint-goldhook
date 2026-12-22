@@ -58,7 +58,6 @@ export class Room{
     root.add(this.shell);stage.setMood(INDOOR);this.env=stage.scene.environmentIntensity;stage.scene.environmentIntensity=.2;stage.sky.visible=false;this.stage=stage
   }
   cheer(n){this.joy.value=Math.min(1,Math.max(this.joy.value,n))}
-  // White china fills half the picture here, so only real light sources may bloom.
   update(dt){
     for(const {x,z,h,a} of this.people){
       h.pose=this.joy.value>.38?'cheer':null
@@ -66,6 +65,7 @@ export class Room{
       h.head.rotation.z-=.21
       h.blob.visible=false
     }
-    this.joy.value=Math.max(0,this.joy.value-dt*.55);const b=this.stage.bloom;if(b){b.threshold=1.3;b.strength=.32}}
-  dispose(){for(const {h} of this.people){h.group.removeFromParent();h.dispose()}const b=this.stage.bloom;if(b){b.threshold=.92;b.strength=.42}this.stage.sky.visible=true;this.stage.scene.environmentIntensity=this.env}
+    this.joy.value=Math.max(0,this.joy.value-dt*.55)
+  }
+  dispose(){for(const {h} of this.people){h.group.removeFromParent();h.dispose()}this.stage.sky.visible=true;this.stage.scene.environmentIntensity=this.env}
 }

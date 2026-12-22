@@ -1,7 +1,7 @@
 // Screens for 《开席！》 on top of the shared input loop: recipe draft, film poster,
 // the running act (hud/play.js), the act tally and the banquet (hud/banquet.js).
 import {BaseBattle} from '../play/base.js'
-import {ACTS,createFeast,stepFeast,snapshotFeast,hintFor} from './index.js'
+import {ACTS,createFeast,stepFeast,snapshotLocalFeast,hintFor} from './index.js'
 import {CARDS,FAMILIES,families} from './cards.js'
 import {FeastView} from './view.js'
 import {PlayHud} from './hud/play.js'
@@ -26,23 +26,33 @@ const HUSH={crunch:.35,burp:.2}
 const actOf=id=>ACTS.find(a=>a.id===id)||ACTS[0]
 
 export class FeastBattle extends BaseBattle{
-  constructor(svc){super(svc,{create:createFeast,step:stepFeast,snapshot:snapshotFeast});this.play=new PlayHud(this)}
+  constructor(svc){super(svc,{create:createFeast,step:stepFeast,snapshot:snapshotLocalFeast});this.play=new PlayHud(this)}
   practice(me,roster,settings){
     const act=new URLSearchParams(location.search).get('act')
     super.practice(me,roster,act?{...settings,acts:act.split(',')}:settings)
   }
   // Level ids restart with every match, so the next one must not match the old map.
-  teardown(){this.play.close();this.endBanquet();if(this.view){this.view.sweep();this.view.levelId=-1}this.drawKey='';this.sound.urgent(false);this.play.taught=false;this.play.known.clear()}
+  teardown(){
+    this.facing=null;this.level=null;this.play.close();this.endBanquet();this.view?.clearLevel()
+    this.drawKey='';this.sound.urgent(false);this.play.taught=false;this.play.known.clear()
+  }
   endBanquet(){this.feast?.dispose();this.feast=null}
-  toggleView(){if(this.view)this.view.first=!this.view.first}
+  toggleView(){if(this.view&&this.freeLook){this.view.first=!this.view.first;this.view.snap=true}}
   follows(){return LOOK.has(this.state?.actId)&&!this.view?.first}
-  incoming(s){if(s.level)this.level=s.level;else if(s.levelId===this.state?.levelId)s.level=this.level}
+  incoming(s){
+    // A reconnect can miss the opening layout packet. Never attach the previous
+    // act's map to the new one while waiting for its periodic refresh.
+    if(s.levelId!==this.state?.levelId)this.level=null
+    if(s.level)this.level=s.level
+    else if(this.level&&s.phase!=='draft')s.level=this.level
+  }
   // ---- talking
   emote(i){if(this.phase!=='play'||i<0||i>5)return;this.choice=i%3;this.reroll=i>2?0:-1;this.play.talk(false)}
   emotes(){this.play.talk()}
   // ---- what just happened
   event(e,s,p){
-    this.view?.event(e,this.me);this.play.event(e,s,p)
+    if(this.view?.levelId===s.levelId&&this.view?.act)this.view.event(e,this.me)
+    this.play.event(e,s,p)
     const mine=e.pid===this.me,byMe=e.by===this.me,name=EXTRA[s.actId]?.[e.type]||!OWN[s.actId]?.includes(e.type)&&NOISE[e.type]
     if(name){
       const dx=e.x-p.x,dz=e.z-p.z,d=Math.hypot(dx,dz),near=mine||byMe||e.type==='notice',side=(-Math.sin(this.yaw)*dx+Math.cos(this.yaw)*dz)/(d||1)
@@ -58,7 +68,11 @@ export class FeastBattle extends BaseBattle{
     if(s.phase==='intro'||s.phase==='play')this.sound.theme(s.actId)
     this.sound.urgent(false);this.sound.part(this.part='')
     // Every act starts facing the way its spawn points look, so level.face needs no special case.
-    if(s.phase==='intro'){this.yaw=p.a;this.camPitch=.42;ph.innerHTML=this.poster(s);this.sound.play('start')}
+    if(s.phase==='intro'||s.phase==='play'){
+      this.freeLook=s.actId!=='dance'
+      if(this.facing!==s.levelId){this.facing=s.levelId;this.yaw=this.freeLook?p.a:-Math.PI/2;this.camPitch=.42}
+    }
+    if(s.phase==='intro'){ph.innerHTML=this.poster(s);this.sound.play('start')}
     else if(s.phase==='tally'){ph.innerHTML=this.tally(s);this.count(s);this.sound.play('gong')}
     else if(s.phase==='play')this.queue=true
   }
@@ -126,19 +140,21 @@ export class FeastBattle extends BaseBattle{
   finale(dt){this.feast?.update(dt)}
   skip(){this.feast?.skip()}
   stagehand(){
-    if(this.view)return
-    const q=new URLSearchParams(location.search).get('q')||({low:'low',high:'high'})[this.prefs.quality]
-    this.view=new FeastView(this.glCanvas,q||undefined);this.view.sound=this.sound
+    if(this.view&&this.want===this.prefs.quality)return
+    this.want=this.prefs.quality
+    const q=[new URLSearchParams(location.search).get('q'),this.want].find(t=>['high','medium','low'].includes(t))
+    if(!this.view)this.view=new FeastView(this.glCanvas,q)
+    else this.view.stage.configure(q)
+    this.view.sound=this.sound
   }
   draw(s,dt){
     this.glCanvas.hidden=false
     // The cards cover the canvas, a quiet moment to set up the stage and take portraits.
     if(s.phase==='draft'){if(s.t>.8)this.stagehand();return}
+    if(!s.level)return
     this.stagehand()
-    this.yaw=this.view.act?.yaw??this.yaw // an act seen from a fixed side keeps the pad aligned with the screen
-
-    this.view.sound=this.sound
-    this.view.render(s,this.me,dt,{yaw:this.yaw,pitch:this.camPitch})
+    this.view.stage.steady=this.prefs.steady!==false
+    this.view.render(s,this.me,dt,{yaw:this.yaw,pitch:this.camPitch,age:this.game?this.elapsed:undefined})
     const turn=this.view.act?.takeYaw?.();if(turn!=null)this.yaw=turn
     if(s.phase==='play')this.play.frame(s,dt,this.view)
   }

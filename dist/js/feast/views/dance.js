@@ -17,7 +17,6 @@ const V=(x,y,z)=>new THREE.Vector3(x,y,z)
 const white=new THREE.Color('#ffffff'),bad=new THREE.Color('#ff2a1a'),good=new THREE.Color('#ffd76a'),fair=new THREE.Color('#5dff9a')
 export default class DanceView{
   // The stage is always seen from the front, so left on the screen is left on the pad.
-  yaw=-Math.PI/2
   constructor({stage,level,quality,fx,view}){
     Object.assign(this,{stage,level,quality,fx,view});stage.resize();MOOD.fill=FILL;stage.setMood(MOOD);stage.sky.material.uniforms.stars.value=1
     this.env=stage.scene.environmentIntensity;this.rim=KIT.rim.value.clone()

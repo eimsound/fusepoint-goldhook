@@ -30,6 +30,7 @@ export class Bin{
     g.computeBoundingBox();const lo=g.boundingBox.min.y,span=g.boundingBox.max.y-lo||1
     if(to)tone2.set(to)
     for(let i=0;i<n;i++){
+      if(geo.attributes.color)tone.fromBufferAttribute(geo.attributes.color,i)
       const k=to?(p.getY(i)-lo)/span:0,f=shade?shade(p.getX(i),p.getY(i),p.getZ(i)):1
       c[i*3]=(tone.r+(to?(tone2.r-tone.r)*k:0))*f;c[i*3+1]=(tone.g+(to?(tone2.g-tone.g)*k:0))*f;c[i*3+2]=(tone.b+(to?(tone2.b-tone.b)*k:0))*f
     }

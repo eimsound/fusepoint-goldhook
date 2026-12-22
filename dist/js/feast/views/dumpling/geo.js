@@ -28,7 +28,14 @@ export class Parts{
   // Colours are chosen in the part's own space, then `frame` moves the prop into place.
   add(material,geometry,color,where,frame){
     if(!this.map.has(material))this.map.set(material,[])
-    const g=tint(where?place(geometry,where):geometry,color||'#fff');if(frame)place(g,frame)
+    let g=geometry
+    if(geometry.userData.shared){
+      g=geometry.clone()
+      g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(g.attributes.position.count*2).fill(.02),2))
+    }
+    if(where)place(g,where)
+    if(!geometry.userData.shared)tint(g,color||'#fff')
+    if(frame)place(g,frame)
     this.map.get(material).push(g);return g
   }
   build(root,{cast=true}={}){

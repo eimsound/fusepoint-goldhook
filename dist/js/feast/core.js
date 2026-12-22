@@ -1,8 +1,8 @@
 // Shared body physics for every act. Metres and seconds, deterministic at 30 Hz.
 // No DOM or renderer imports: the room server runs this file.
 export const TUNE={
-  speed:7.2,accel:13,airAccel:4.5,gravity:27,jump:10,step:.45,radius:.45,height:1.6,
-  dashSpeed:18,dashTime:.24,dashCd:1.7,fireCd:.45,shotSpeed:27,shotLife:1.1,
+  speed:7.2,accel:18,brake:22,airAccel:4.5,gravity:27,jump:10,step:.45,radius:.45,height:1.6,
+  dashSpeed:18,dashTime:.24,dashCd:1.7,dashBuffer:.08,fireCd:.45,shotSpeed:27,shotLife:1.1,
   slam:15,poke:6.5,tumble:.95,grace:.8,stack:8,reach:1.15
 }
 const TAU=Math.PI*2
@@ -33,16 +33,22 @@ export function spawn(identity,at,mods){
   }
   return hidden(p,{
     mods,stats:identity._?.stats||{},home:{...at},brain:{},met:new Set(),
-    fire:false,dash:false,jump:false,coyote:0,buffer:0,dx:1,dz:0,noPick:0,by:null,byT:0,slow:1
+    fire:false,dash:false,jump:false,coyote:.1,buffer:0,dashBuffer:0,dx:1,dz:0,noPick:0,by:null,byT:0,slow:1
   })
 }
 
 // A solid with `r` is round, such as a bowl. Its w and d still give the outer box.
+// Reject far solids before finding the exact point on their edge. Read the
+// current bounds each time, since platforms move and benches can be dropped.
+function nearby(p,o,r){
+  return Math.abs(p.x-o.x)<=(o.r||o.w/2)+r&&Math.abs(p.z-o.z)<=(o.r||o.d/2)+r
+}
 function nearest(p,o){
   if(!o.r)return [clamp(p.x,o.x-o.w/2,o.x+o.w/2),clamp(p.z,o.z-o.d/2,o.z+o.d/2)]
   const k=Math.min(1,o.r/(flat(p,o)||1));return [o.x+(p.x-o.x)*k,o.z+(p.z-o.z)*k]
 }
 function overlap(p,o,r){
+  if(!nearby(p,o,r))return false
   const [nx,nz]=nearest(p,o)
   return (p.x-nx)**2+(p.z-nz)**2<r*r
 }
@@ -60,7 +66,7 @@ function blocked(s,p,r){
   const level=s._.level
   let hit=null
   for(const o of level.solids){
-    if(p.y>=o.y+o.h-TUNE.step||p.y+TUNE.height*.9<=o.y)continue
+    if(p.y>=o.y+o.h-TUNE.step||p.y+TUNE.height*.9<=o.y||!nearby(p,o,r))continue
     const [nx,nz]=nearest(p,o)
     let dx=p.x-nx,dz=p.z-nz,d=Math.hypot(dx,dz)
     if(d>=r)continue
@@ -183,7 +189,10 @@ export function moveBody(s,p,k,dt){
   const ox=p.vx,oz=p.vz
   if(p.dash>0){p.vx=m.dx*TUNE.dashSpeed*mods.dash;p.vz=m.dz*TUNE.dashSpeed*mods.dash}
   else if(control){
-    const f=1-Math.exp(-dt*(p.ground?TUNE.accel*(s._.level.grip??1):TUNE.airAccel))
+    // Scripted dance steps and roof movement set their own velocity and rely
+    // on the original friction. Only speed up player-controlled footwork.
+    const rate=!m.slow?13:x||z?TUNE.accel:TUNE.brake
+    const f=1-Math.exp(-dt*(p.ground?rate*(s._.level.grip??1):TUNE.airAccel))
     p.vx+=(x/n*speed-p.vx)*f;p.vz+=(z/n*speed-p.vz)*f
   }else{
     const f=Math.exp(-dt*(p.ground?3.2:.5));p.vx*=f;p.vz*=f
@@ -221,19 +230,32 @@ export function updateBody(s,api,p,k,dt){
   if(!m.byT)m.by=null
   const control=p.tumble<=0&&!p.down
   const fire=!!k.fire,dash=!!k.dash,jump=!!k.jump
-  if(jump&&!m.jump)m.buffer=.13
-  m.buffer=Math.max(0,m.buffer-dt)
-  const aim=aimFor(s,p,k)
+  // Bots can steer slightly beyond the unit circle. Preserve their heading
+  // until the two components are normalized together.
+  const x=Number.isFinite(k.x)?k.x:0,z=Number.isFinite(k.y)?k.y:0
+  const moving=Math.hypot(x,z)>.08,aim=aimFor(s,p,k)
+  // These presses belong to the ice escape and beast attacks while control
+  // is locked. Never replay them on the first frame back on foot.
+  if(!control||p.ice>0||s.act?.beast===p.id)m.buffer=m.dashBuffer=0
+  else{
+    m.buffer=jump&&!m.jump ? .13 : Math.max(0,m.buffer-dt)
+    m.dashBuffer=Math.max(0,m.dashBuffer-dt)
+    // Save the direction at the press, even if both keys are up when the
+    // cooldown ends. Choreography also uses the dash button while stationary.
+    if(dash&&!m.dash&&p.dashCd<=TUNE.dashBuffer&&(m.slow||!p.dashCd)){
+      m.dashBuffer=TUNE.dashBuffer
+      ;[m.dx,m.dz]=moving?unit(x,z):aim
+    }
+  }
   if(control){
-    const moving=Math.hypot(axis(k.x),axis(k.y))>.08
-    const want=fire||Math.hypot(axis(k.ax),axis(k.ay))>.05&&!moving?Math.atan2(aim[1],aim[0]):moving?Math.atan2(k.y,k.x):p.a
+    const want=fire||Math.hypot(axis(k.ax),axis(k.ay))>.05&&!moving?Math.atan2(aim[1],aim[0]):moving?Math.atan2(z,x):p.a
     const turn=Math.atan2(Math.sin(want-p.a),Math.cos(want-p.a))
     p.a+=turn*(1-Math.exp(-dt*18))
     if(m.buffer>0&&m.coyote>0){
       p.vy=TUNE.jump*mods.jump;p.ground=false;m.buffer=m.coyote=0;api.fx('jump',p,{pid:p.id})
     }
-    if(dash&&!m.dash&&p.dashCd<=0){
-      ;[m.dx,m.dz]=moving?unit(k.x,k.y):aim
+    if(m.dashBuffer>0&&p.dashCd<=1e-9){
+      m.dashBuffer=0
       p.dash=TUNE.dashTime;p.dashCd=p.dashMax;m.met.clear();p.a=Math.atan2(m.dz,m.dx)
       api.fx('dash',p,{pid:p.id});api.stat(p,'dashes')
     }
@@ -331,7 +353,9 @@ export function updateItems(s,api,dt){
     let taker=null,best=TUNE.reach
     for(const p of s.players){
       if(p.down||p.tumble>0||p._.noPick>0||Math.abs(p.y-o.y)>1.4)continue
-      const d=flat(p,o);if(d<best*p._.mods.reach){best=d;taker=p}
+      const limit=best*p._.mods.reach
+      if(Math.abs(p.x-o.x)>=limit||Math.abs(p.z-o.z)>=limit)continue
+      const d=flat(p,o);if(d<limit){best=d;taker=p}
     }
     if(!taker)return true
     const verdict=act.onPick?.(s,api,taker,o)

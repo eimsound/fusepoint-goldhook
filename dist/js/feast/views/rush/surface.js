@@ -117,13 +117,19 @@ export class Batch{
   put(geo,at,st,o={}){
     const m=at?.isMatrix4?at:place(at),p=geo.attributes.position,n=geo.attributes.normal,base=this.pos.length/3
     NM.getNormalMatrix(m);col.set(st.c)
+    const dye=geo.attributes.color?col.clone():null
     const flip=m.determinant()<0
     for(let i=0;i<p.count;i++){
       V.fromBufferAttribute(p,i);const lx=V.x,lz=V.z;V.applyMatrix4(m)
       const k=o.shade?o.shade(V.x,V.y,V.z):1;this.pos.push(V.x,V.y,V.z)
       if(o.move){const e=this.pos.length;[this.pos[e-3],this.pos[e-2],this.pos[e-1]]=o.move(V.x,V.y,V.z)}
       C.fromBufferAttribute(n,i).applyMatrix3(NM).normalize();this.nor.push(C.x,C.y,C.z)
-      this.col.push(col.r*k,col.g*k,col.b*k,st.snow);this.surf.push(st.r,st.m,st.g,st.p+(o.tint?.5:0))
+      const dyed=!geo.attributes.aTag||geo.attributes.aTag.getX(i)===1
+      if(geo.attributes.color){
+        col.fromBufferAttribute(geo.attributes.color,i)
+        if(dyed&&!o.tint)col.multiply(dye)
+      }
+      this.col.push(col.r*k,col.g*k,col.b*k,st.snow);this.surf.push(st.r,st.m,st.g,st.p+(o.tint&&dyed?.5:0))
       if(st.p===PAT.boost)this.light.push(lx,0,lz);else this.light.push(0,0,0)
     }
     const g=geo.index

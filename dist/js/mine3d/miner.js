@@ -13,7 +13,7 @@ export const WEIGHT={ruby:.3,gold:.5,koi:.55,crown:.85,rock:1}
 export class Miner{
   constructor(surfaces,skin){
     const i=CAST[skin]?skin:0,c=this.cast=CAST[i]
-    this.hero=new Hero(i);this.mesh=new THREE.Group()
+    this.hero=new Hero(i,{idle:false});this.mesh=new THREE.Group()
     this.color=new THREE.Color(c.coat);this.trim=new THREE.Color(c.trim)
     this.paint=facade();this.bodyPaint=facade();this.bodyPaint.color.copy(this.color).lerp(new THREE.Color(0xffffff),.38)
     const group=this.mesh,parts=this.b={}

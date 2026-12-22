@@ -1,3 +1,4 @@
+import {prop} from '../../../kit/lantern.js'
 // Station furniture. Every maker writes into a Batch or World through a local frame.
 import * as THREE from '../../../../vendor/three.js'
 import {S,Batch,box,soft,tube,orb,ring,lathe,place,tint} from './surface.js'
@@ -8,27 +9,19 @@ export const frame=(target,at={})=>{
 }
 const memo=new Map(),once=(key,make)=>{if(!memo.has(key))memo.set(key,make());return memo.get(key)}
 export const bowlGeo=()=>once('bowl',()=>lathe([[.36,0],[.4,.07],[.52,.1],[.78,.3],[.94,.62],[1,.95],[1.03,.98],[.97,.98],[.88,.62],[.7,.34],[.4,.2],[0,.18]],36))
-export const bunGeo=()=>once('bun',()=>{
-  const g=new THREE.SphereGeometry(1,40,24),p=g.attributes.position
-  for(let i=0;i<p.count;i++){
-    const x=p.getX(i),y=p.getY(i),z=p.getZ(i),a=Math.atan2(z,x),top=Math.max(0,y),fold=1+Math.sin(a*14+top*5)*.075*top**.7*Math.hypot(x,z)
-    p.setXYZ(i,x*fold*1.06,y*.8+(top>.92?(top-.92)*2.2:0)-Math.max(0,-y-.55)*-.4,z*fold*1.06)
-  }
-  g.computeVertexNormals();return g
-})
+
 export const coneGeo=n=>once('cone'+n,()=>new THREE.ConeGeometry(1,1,n))
 
 export function lampPost(W,x,y,z,side=1){
   const f=frame(W,{x,y,z,ry:side>0?Math.PI:0})
-  f(tube(.17,.22,.5,10),{y:.25},S.dark);f(tube(.06,.09,4.7,8),{y:2.6},S.dark);f(tube(.035,.035,1.5,6),{x:.55,y:4.7,rz:Math.PI/2},S.dark);f(ring(.3,.03,6,14),{x:.35,y:4.4},S.dark)
-  f(tube(.3,.12,.18,12),{x:1.15,y:4.62},S.dark);f(orb(.22,14,10),{x:1.15,y:4.42},S.bulb)
-  f(soft(.05,1.5,.62,.02),{x:.36,y:3.2},S.red);f(soft(.055,1.3,.46,.02),{x:.362,y:3.2},tint(S.gold,'#e8b04a',{m:.3}))
+  f(prop('lampPost'),{},S.white)
   W.lamp(x+(side>0?-1.15:1.15),y+4.3,z,'#ffb45e',1.25,11.5)
 }
 export function lanternString(W,z,x0,x1,y,n=7){
   for(let i=0;i<n;i++){
     const k=(i+.5)/n,x=x0+(x1-x0)*k,drop=Math.sin(k*Math.PI)*1.7,f=frame(W,{x,y:y-drop,z,s:i%2?1:.86})
-    f(orb(.46,14,10),{sy:.82},S.lantern);f(tube(.2,.2,.1,10),{y:.38},S.gold);f(tube(.2,.2,.1,10),{y:-.38},S.gold);f(tube(.05,.02,.5,6),{y:-.7},S.gold)
+    f(prop('silkLamp'),{},S.white)
+
   }
   for(let i=0;i<n*2;i++){
     const a=i/(n*2),b=(i+1)/(n*2),at=k=>[x0+(x1-x0)*k,y+.45-Math.sin(k*Math.PI)*1.7],[ax,ay]=at(a),[bx,by]=at(b)
@@ -37,15 +30,13 @@ export function lanternString(W,z,x0,x1,y,n=7){
   W.lamp((x0+x1)/2,y-1.5,z,'#ff5a35',.5,11)
 }
 export function suitcase(f,color,o){
-  f(soft(1,.4,.66,.09,3),{y:.33},tint(S.white,color,{r:.38}),o)
-  for(const x of [-.3,0,.3])f(soft(.05,.43,.68,.02),{x,y:.33},tint(S.white,color,{r:.55}),{...o,shade:()=>.68})
-  f(soft(1.02,.045,.68,.02),{y:.33},S.steel)
-  for(const [x,z] of [[-.4,.25],[-.4,-.25],[.4,.25],[.4,-.25]]){f(soft(.12,.1,.09,.03),{x,y:.13,z},S.dark);f(tube(.075,.075,.06,12),{x,y:.075,z,rx:Math.PI/2},S.rubber)}
+  f(prop('valise'),{},tint(S.white,color),o)
 }
 export function luggagePile(W,x,y,z,seed=0,ry=0){
   const f=frame(W,{x,y,z,ry}),rnd=k=>{const v=Math.sin((seed+k)*91.7)*4375.5;return v-Math.floor(v)}
   const hues=['#c5362b','#2f6fb0','#e6a233','#3b8c65','#7a4aa8','#c9517f','#d9d2c4','#4a4f5c']
-  const hard=(a,b,c,w,h,d,k)=>{const col=hues[Math.floor(rnd(k)*hues.length)];f(soft(w,h,d,.1,2),{x:a,y:b+h/2,z:c,ry:(rnd(k+9)-.5)*.5},tint(S.white,col,{r:.4,snow:.45}));f(soft(w+.02,.05,d+.02,.02),{x:a,y:b+h/2,z:c,ry:(rnd(k+9)-.5)*.5},S.steel)}
+  const hard=(a,b,c,w,h,d,k)=>f(prop('valise'),{x:a,y:b,z:c,ry:(rnd(k+9)-.5)*.5,sx:w,sy:h/.54,sz:d/.68},tint(S.white,hues[Math.floor(rnd(k)*hues.length)]))
+
   const sack=(a,b,c,w,h,d,k)=>f(soft(w,h,d,.2,3),{x:a,y:b+h/2,z:c,ry:(rnd(k+4)-.5)*.6},S.plaid)
   sack(-.9,0,0,1.3,.9,1,1);hard(.45,0,.1,1.2,.7,.9,2);sack(1.6,0,-.2,1.1,.75,.9,3);hard(-.5,.9,0,1,.5,.75,4);sack(.6,.7,0,1.2,.7,.85,5);hard(.1,1.4,0,.9,.45,.65,6);hard(1.5,.75,-.1,.8,.6,.7,7)
   f(orb(.26,14,10),{x:.1,y:2.08},tint(S.lacquer,'#d8552e'));f(tube(.12,.03,.18,8),{x:.1,y:2.36},S.gold)
@@ -83,9 +74,7 @@ export function pine(W,x,y,z,s=1){
   for(let i=0;i<4;i++)f(coneGeo(8),{y:1.45+i*.95,ry:i*.7,sx:1.55-i*.34,sy:1.6-i*.12,sz:1.55-i*.34},S.pine)
 }
 export function snowman(W,x,y,z,ry=0,s=1){
-  const f=frame(W,{x,y,z,ry,s});f(orb(.72,18,14),{y:.6,sy:.92},S.snow);f(orb(.5,16,12),{y:1.5},S.snow);f(orb(.36,16,12),{y:2.14},S.snow)
-  f(coneGeo(8),{y:2.12,z:.5,rx:Math.PI/2,sx:.08,sy:.45,sz:.08},tint(S.plain,'#f0802a',{p:0,r:.6,m:0,g:0,snow:0}));for(const q of [-1,1]){f(orb(.05,8,6),{x:q*.13,y:2.24,z:.32},S.rubber);f(tube(.03,.02,.9,5),{x:q*.75,y:1.65,rz:-q*1},S.wood)}
-  f(ring(.36,.09,8,18),{y:1.86,rx:Math.PI/2},S.red);f(soft(.16,.55,.08,.03),{x:.2,y:1.55,z:.46},S.red);f(tube(.3,.34,.32,14),{y:2.55},S.dark);f(tube(.5,.5,.05,16),{y:2.4},S.dark)
+  frame(W,{x,y,z,ry,s})(prop('scarfman'),{},S.white)
 }
 export function signal(W,x,y,z,red){
   const f=frame(W,{x,y,z});f(tube(.08,.1,4.4,8),{y:2.2},S.dark);f(soft(.6,1.5,.3,.12),{y:4.4},S.dark)
@@ -136,27 +125,10 @@ export function gantry(W,z,x0,x1,y,w,o={}){
 export function lathed(){return once('gate roof',()=>{const s=new THREE.Shape();s.moveTo(-1,0);s.quadraticCurveTo(-.55,.12,0,.62);s.quadraticCurveTo(.55,.12,1,0);s.quadraticCurveTo(.5,-.02,0,.42);s.quadraticCurveTo(-.5,-.02,-1,0);return new THREE.ExtrudeGeometry(s,{depth:1,bevelEnabled:false,curveSegments:8}).translate(0,0,-.5)})}
 
 // Vintage green coach, roof exactly at y = 0, one unit deep so lanes can scale it.
-export function coach(target,at,L=11,H=3.3){
-  const f=frame(target,at),D=1,body=H-1.05
-  f(soft(L,body,D*.96,.12,2),{y:-.18-body/2},S.green);f(soft(L-.1,.2,D,.08,2),{y:-.1},tint(S.steel,'#59636a',{m:.4,r:.6,snow:.8}))
-  for(let i=0;i<Math.round(L/1.1);i++)f(soft(.07,.03,D*.94,.01),{x:-L/2+.6+i*1.1,y:-.005},tint(S.steel,'#434b52',{m:.4,r:.7}))
-  for(const k of [-1,1]){
-    f(soft(L+.01,.13,.012,.004),{y:-.18-body*.58,z:k*D*.482},S.yellow);f(soft(L+.01,.05,.012,.004),{y:-.18-body*.68,z:k*D*.482},S.yellow)
-    for(let i=0;i<6;i++){const x=-L/2+1.95+i*(L-3.9)/5;f(soft(1.12,.86,.012,.004),{x,y:-.98,z:k*D*.481},S.yellow);f(soft(.98,.72,.014,.004),{x,y:-.98,z:k*D*.483},S.lit);f(soft(.04,.72,.018,.004),{x,y:-.98,z:k*D*.484},S.dark)}
-    for(const q of [-1,1]){f(soft(.78,1.75,.012,.004),{x:q*(L/2-.62),y:-1.32,z:k*D*.482},tint(S.green,'#17452e'));f(soft(.4,.5,.014,.004),{x:q*(L/2-.62),y:-.95,z:k*D*.484},S.lit)}
-  }
-  for(const q of [-1,1])f(soft(.06,1.3,D*.4,.02),{x:q*(L/2+.02),y:-1.3},S.dark)
-  f(soft(L-.4,.4,D*.7,.05),{y:-H+.86},S.dark);f(soft(1.05,.16,D*.2,.04),{x:L/2+.4,y:-H+.95},S.steel)
-  for(const x of [-L/2+1.3,-L/2+2.6,L/2-2.6,L/2-1.3])for(const k of [-1,1]){f(tube(.42,.42,.05,18),{x,y:-H+.42,z:k*D*.36,rx:Math.PI/2},S.steel);f(tube(.16,.16,.07,10),{x,y:-H+.42,z:k*D*.37,rx:Math.PI/2},S.red)}
+export function coach(target,at){
+  frame(target,at)(prop('jadeCoach'),{},S.white)
 }
 export function locomotive(target,at){
-  const f=frame(target,at),X=Math.PI/2
-  f(tube(1.35,1.35,7.4,28),{x:-.6,y:.95,rz:X},tint(S.dark,'#1c2026',{r:.35,snow:.5}));for(let i=0;i<5;i++)f(ring(1.37,.05,8,28),{x:-3.6+i*1.5,y:.95,ry:X},S.gold)
-  f(tube(1.2,1.2,.3,28),{x:-4.4,y:.95,rz:X},S.dark);f(tube(.62,.62,.12,24),{x:-4.6,y:.95,rz:X},S.red);f(orb(.36,16,12),{x:-4.7,y:2.15},S.bulb);f(tube(.42,.42,.35,18),{x:-4.5,y:2.15,rz:X},S.gold)
-  f(tube(.55,.36,1.5,18),{x:-3.4,y:2.9},S.dark);f(tube(.62,.62,.16,18),{x:-3.4,y:3.65},S.gold);f(orb(.5,14,10),{x:-1.4,y:2.3},S.gold);f(orb(.42,14,10),{x:.5,y:2.25},S.dark)
-  f(soft(2.7,3.5,3.5,.14),{x:4,y:1.5},S.green);f(soft(3.3,.22,4,.09),{x:4,y:3.35},tint(S.dark,'#2b3138',{snow:.9}));for(const k of [-1,1]){f(soft(1.2,1,.08,.03),{x:4,y:2.1,z:k*1.74},S.lit);f(soft(8.4,.3,.2,.05),{x:-.2,y:-.55,z:k*1.5},S.red)}
-  f(soft(10,.34,3.1,.06),{y:-.5},S.dark);f(soft(.3,1,3.3,.08),{x:-5.1,y:-1.1},S.red);for(const k of [-1,1])f(soft(.5,.4,.4,.1),{x:-5.3,y:-.55,z:k*.95},S.gold)
-  for(const [x,r] of [[-3.8,.5],[-2,.86],[-.1,.86],[1.8,.86],[4,.6]])for(const k of [-1,1]){f(tube(r,r,.16,24),{x,y:-1.95+r,z:k*1.4,rx:X},S.red);f(ring(r,.06,6,26),{x,y:-1.95+r,z:k*1.46},S.steel);for(let i=0;i<4;i++)f(soft(r*1.8,.08,.05,.01),{x,y:-1.95+r,z:k*1.49,rz:i*.785},S.steel)}
-  for(const k of [-1,1])f(soft(4.6,.14,.1,.03),{x:-.1,y:-1.25,z:k*1.56},S.steel)
+  frame(target,at)(prop('cloudEngine'),{},S.white)
 }
 export const batch=make=>{const b=new Batch();make(b,(at={})=>frame(b,at));return b.geometry()}

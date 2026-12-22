@@ -144,8 +144,7 @@ export default class DumplingView{
     // Slightly higher and further back than the other acts: an army needs room.
     const d=portrait?12:9.2,tilt=pitch*.86+(portrait?.17:.1),h=Math.sin(tilt)*d+1.9,r=Math.cos(tilt)*d,fall=Math.max(-1,p.y||0)
     const eye=new THREE.Vector3(p.x-Math.cos(yaw)*r,Math.max(.8,fall*.55+h),p.z-Math.sin(yaw)*r),look=new THREE.Vector3(p.x+Math.cos(yaw)*3.4,fall*.55+1.35,p.z+Math.sin(yaw)*3.4)
-    // Follow the mouse at once. The shared rig smooths positions, not aim.
-    view.eye.copy(eye);view.look.copy(look);return {eye,look,fov:(portrait?66:56)+(p.dash>0?7:0)}
+    return {eye,look,direct:true,fov:portrait?66:56}
   }
   dispose(){
     this.hud.dispose();this.sound.dispose();this.room.dispose()

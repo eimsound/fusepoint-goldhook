@@ -91,13 +91,18 @@ test('Each dumpling has distinct animation channels for feet, hands and team col
 
 test('The pixel pass preserves aspect ratio and nearest display on both orientations',()=>{
   const canvas={style:{}}
-  for(const [tier,target] of [['high',512],['medium',400],['low',320]]){
+  for(const [tier,target] of [['high',1920],['medium',1280],['low',896]]){
     for(const [x,y] of [[1920,1080],[1080,1920]]){
       const dpr=pixelRatio(canvas,x,y,tier)
       assert.equal(Math.round(dpr*Math.max(x,y)),target)
+      assert.equal(Math.round(dpr*Math.min(x,y)),target*9/16)
+      assert.ok(pixelRatio(canvas,x,y,tier,.8)<dpr)
+      assert.ok(pixelRatio(canvas,x,y,tier,.1)*Math.max(x,y)>=640)
       assert.equal(canvas.style.imageRendering,'pixelated')
     }
   }
+  assert.equal(pixelRatio(canvas,1280,720,'high'),1)
+  assert.ok(pixelRatio(canvas,1800,1800,'high')**2*1800**2<=1920*1080+1)
 })
 
 test('The seven party stages use Blender scenery and the same cast as the players',()=>{

@@ -146,13 +146,18 @@ function tick(s,inputs,dt){
   def.tick(s,api,dt,inputs)
   if(s.left<=1e-6)finishAct(s)
 }
-// The level is constant during an act. Send it in full for the first seconds and
-// then every two seconds, so late or resumed clients still receive it.
+// Late or resumed clients need the layout during the intro and every two seconds.
 export function snapshotFeast(s,viewer){
+  return snapshotFor(s,viewer,s.phase==='intro'||s.t%2<.07)
+}
+// Practice already has the layout after the first frame of each act. Omit it
+// before filtering so the market keeps events even on a network refresh tick.
+export function snapshotLocalFeast(s,viewer,cachedLevelId){
+  return snapshotFor(s,viewer,s.levelId!==cachedLevelId)
+}
+function snapshotFor(s,viewer,includeLevel){
   const state={...s}
-  const fresh=s.phase==='intro'||s.t%2<.07
-  if(s.phase==='draft'||!s.level){delete state.level}
-  else if(!fresh){delete state.level}
+  if(!includeLevel||s.phase==='draft'||!s.level)delete state.level
   if(s.phase==='draft')state.players=s.players.map(p=>p.id===viewer?p:{...p,offers:[],choice:p.choice<0?-1:0})
   return s._.def.view&&(s.phase==='intro'||s.phase==='play')?s._.def.view(state,viewer,s)||state:state
 }

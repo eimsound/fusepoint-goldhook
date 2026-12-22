@@ -62,22 +62,51 @@ export class Beacons{
 export class Marks{
   constructor(time,max=420){
     const g=new THREE.PlaneGeometry(1,1);g.rotateX(-Math.PI/2);this.kind=new THREE.InstancedBufferAttribute(new Float32Array(max*2),2);g.setAttribute('kind',this.kind)
-    this.mesh=new THREE.InstancedMesh(g,shader({uTime:time},'attribute vec2 kind;varying vec2 u,k;varying vec3 c;void main(){u=uv-.5;k=kind;c=instanceColor;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
+    this.mesh=new THREE.InstancedMesh(g,shader({uTime:time},'uniform float uTime;attribute vec2 kind;varying vec2 u,k;varying vec3 c;void main(){u=uv-.5;k=kind;c=instanceColor;if(k.x>2.5){k.y=1.-(uTime-kind.y)/14.;if(k.y<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}}gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
       `uniform float uTime;varying vec2 u,k;varying vec3 c;void main(){float r=length(u)*2.,a=0.;vec3 o=c;
         if(k.x<.5){a=(smoothstep(1.,.96,r)*smoothstep(.86,.9,r)+smoothstep(1.,.0,r)*.22+step(abs(r-.74),.018)*.6)*(.62+.38*k.y*sin(uTime*6.));o*=1.+k.y*.8;}
         else if(k.x<1.5){a=pow(max(0.,1.-r),1.6)*.75+smoothstep(.12,.0,abs(r-.62-.1*sin(uTime*3.)))*.35;a*=k.y;}
         else if(k.x<2.5){vec2 p=u*2.;float w=0.;for(int i=0;i<3;i++){float x=p.x+.62-float(i)*.52;float d=abs(x+abs(p.y)*.62-.3);w=max(w,smoothstep(.13,.07,d)*step(abs(p.y),.62)*(.45+.55*sin(uTime*7.-float(i)*1.3)));}a=w*k.y;}
         else{vec2 p=u*2.;float d=min(length((p-vec2(.22,0.))/vec2(.5,.42)),length((p+vec2(.42,0.))/vec2(.32,.36)));a=smoothstep(1.,.7,d)*k.y*.5;}
         if(a<.004)discard;gl_FragColor=vec4(o,min(1.,a));${OUT}}`,{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),max)
-    this.mesh.setColorAt(0,new THREE.Color());this.mesh.frustumCulled=false;this.mesh.renderOrder=1;this.o=new THREE.Object3D();this.c=new THREE.Color();this.n=0;this.max=max
+    this.mesh.setColorAt(0,new THREE.Color());this.mesh.frustumCulled=false;this.mesh.renderOrder=1
+    this.matrix=new THREE.Matrix4();this.colors=new Map();this.n=0;this.max=max
+    this.tracks=0;this.cursor=0;this.capacity=Math.min(180,Math.floor(max/2));this.dirty=0
+    this.buffers=[this.mesh.instanceMatrix,this.mesh.instanceColor,this.kind]
+    for(const a of this.buffers)a.setUsage(THREE.DynamicDrawUsage)
+    // Keep new tracks dirty if the renderer is still warming up.
+    this.mesh.instanceMatrix.onUpload(()=>{this.dirty=this.max})
   }
-  begin(){this.n=0}
+  begin(){this.n=this.tracks}
+  // Footprints occupy a stable prefix. Append them before writing moving
+  // marks, then let the vertex shader fade them from their creation time.
+  footprint(x,z,turn,born){
+    if(!this.capacity)return
+    const i=this.cursor
+    this.write(i,3,x,.022,z,.36,turn,'#3d4d7a',born)
+    this.cursor=(i+1)%this.capacity
+    this.tracks=Math.max(this.tracks,i+1);this.n=this.tracks
+    this.dirty=Math.min(this.dirty,i)
+  }
   // kind: 0 rug, 1 glow, 2 arrow, 3 footprint
   put(kind,x,y,z,size,turn,color,power=1){
-    if(this.n>=this.max)return;const o=this.o;o.position.set(x,y,z);o.rotation.y=-turn;o.scale.setScalar(size);o.updateMatrix()
-    this.mesh.setMatrixAt(this.n,o.matrix);this.mesh.setColorAt(this.n,this.c.set(color));this.kind.setXY(this.n++,kind,power)
+    if(this.n<this.max)this.write(this.n++,kind,x,y,z,size,turn,color,power)
   }
-  end(){this.mesh.count=this.n;this.mesh.instanceMatrix.needsUpdate=this.mesh.instanceColor.needsUpdate=this.kind.needsUpdate=true}
+  write(i,kind,x,y,z,size,turn,color,power){
+    const c=Math.cos(turn)*size,s=Math.sin(turn)*size
+    this.mesh.setMatrixAt(i,this.matrix.set(c,0,-s,x,0,size,0,y,s,0,c,z,0,0,0,1))
+    let tint=this.colors.get(color)
+    if(!tint){tint=new THREE.Color(color);this.colors.set(color,tint)}
+    this.mesh.setColorAt(i,tint);this.kind.setXY(i,kind,power)
+  }
+  end(){
+    this.mesh.count=this.n
+    const start=Math.min(this.tracks,this.dirty)
+    if(start>=this.n)return
+    for(const a of this.buffers){
+      a.clearUpdateRanges();a.addUpdateRange(start*a.itemSize,(this.n-start)*a.itemSize);a.needsUpdate=true
+    }
+  }
 }
 // Ice ferns creep in from the screen edge as you get cold.
 export function frost(){

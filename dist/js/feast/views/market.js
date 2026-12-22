@@ -3,7 +3,7 @@
 import * as THREE from '../../../vendor/three.js'
 import {MOODS,release} from '../../kit/engine.js'
 import {CAST} from '../../cast.js'
-import {BED,EXTRA,KINDS,RULE,aboard} from '../acts/market.js'
+import {EXTRA,KINDS,RULE,aboard} from '../acts/market.js'
 import {clamp,flat} from '../core.js'
 import {village} from './market/village.js'
 import {CUT,hash} from './market/surface.js'
@@ -12,7 +12,7 @@ import {Beacons,Marks,flames,frost,glow,halos,iceMaterial,smoke} from './market/
 import {MarketSound} from './market/sound.js'
 
 const HALF=Math.PI/2,{smoothstep}=THREE.MathUtils
-const M=new THREE.Matrix4(),O=new THREE.Object3D()
+const O=new THREE.Object3D()
 const pose=(x,y,z,ry=0,s=1,rx=0,rz=0)=>{O.position.set(x,y,z);O.rotation.set(rx,ry,rz);O.scale.setScalar(s);O.updateMatrix();return O.matrix}
 const NIGHT={...MOODS.night,top:'#081233',mid:'#22376c',low:'#7a5468',fog:'#26355f',near:24,far:112,sunPower:.62,fill:.26,env:.2,exposure:1,rimPower:.7,weather:{snow:1,wind:1.1,fireworks:.3}}
 
@@ -24,14 +24,25 @@ class Goods{
     if(!m){m=this.make(goodsGeometry(kind),48);this.map.set(kind,m)}
     return m
   }
-  make(g,size){const m=new THREE.InstancedMesh(g,this.material,size);m.castShadow=!this.small;m.receiveShadow=true;m.frustumCulled=false;m.count=0;m.size=size;this.root.add(m);return m}
+  make(g,size){
+    const m=new THREE.InstancedMesh(g,this.material,size)
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    m.castShadow=!this.small;m.receiveShadow=true;m.frustumCulled=false;m.count=0;m.size=size;this.root.add(m);return m
+  }
   begin(){for(const m of this.map.values())m.count=0}
   put(kind,matrix){
     let m=this.slot(kind)
     if(m.count===m.size){const n=this.make(m.geometry,m.size*2);n.instanceMatrix.array.set(m.instanceMatrix.array);n.count=m.count;m.removeFromParent();m.dispose();this.map.set(kind,m=n)}
     m.setMatrixAt(m.count++,matrix)
   }
-  end(){for(const m of this.map.values()){m.visible=m.count>0;m.instanceMatrix.needsUpdate=true}}
+  end(){
+    for(const m of this.map.values()){
+      m.visible=m.count>0
+      if(!m.visible)continue
+      const a=m.instanceMatrix
+      a.clearUpdateRanges();a.addUpdateRange(0,m.count*a.itemSize);a.needsUpdate=true
+    }
+  }
 }
 function lanternMaterial(time,uMe){
   return new THREE.ShaderMaterial({vertexColors:true,uniforms:{uTime:time,uMe},
@@ -43,11 +54,12 @@ function lanternMaterial(time,uMe){
       #include <colorspace_fragment>
       }`})
 }
-function plates(){
+function plates(uMe){
   const c=document.createElement('canvas');c.width=512;c.height=880;const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace
   const g=new THREE.PlaneGeometry(2.7,.42);g.setAttribute('row',new THREE.InstancedBufferAttribute(new Float32Array(11),1))
-  const mesh=new THREE.InstancedMesh(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{map:{value:map}},
-    vertexShader:'attribute float row;varying vec2 u;varying float k;void main(){u=vec2(uv.x,1.-(row+1.-uv.y)/11.);vec4 p=viewMatrix*vec4(instanceMatrix[3].xyz,1.);float s=clamp(-p.z*.06,.5,2.2);k=smoothstep(3.,6.,-p.z);p.xy+=position.xy*s;gl_Position=projectionMatrix*p;}',
+  // Keep the nameplate clear of the player's head when standing on a delivery pad.
+  const mesh=new THREE.InstancedMesh(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{map:{value:map},uMe},
+    vertexShader:'uniform vec4 uMe;attribute float row;varying vec2 u;varying float k;void main(){u=vec2(uv.x,1.-(row+1.-uv.y)/11.);vec4 p=viewMatrix*vec4(instanceMatrix[3].xyz,1.);float s=clamp(-p.z*.06,.5,2.2);k=smoothstep(3.,6.,-p.z);if(uMe.w>.5)k*=smoothstep(3.6,5.2,distance(instanceMatrix[3].xz,uMe.xz));p.xy+=position.xy*s;gl_Position=projectionMatrix*p;}',
     fragmentShader:'uniform sampler2D map;varying vec2 u;varying float k;void main(){gl_FragColor=texture2D(map,u);gl_FragColor.a*=k;if(gl_FragColor.a<.02)discard;\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'}),11)
   mesh.frustumCulled=false;mesh.renderOrder=7
   const write=(row,text,color,mine)=>{
@@ -61,9 +73,13 @@ export default class MarketView{
   constructor({stage,level,quality,fx,view}){
     Object.assign(this,{stage,level,quality,fx,view});const low=quality==='low'
     this.root=new THREE.Group();stage.scene.add(this.root);stage.setMood(NIGHT)
+    for(let i=1;i<=RULE.cap;i++)fx.primeText(stage.renderer,'+'+i,i>5?'#ffd23f':'#fff3dc')
     const land=this.land=village(level,quality),time=this.time=land.surf.shared.uTime,{make}=land.surf;this.root.add(land.root)
     this.sound=new MarketSound(view);this.marks=new Marks(time);this.beacons=new Beacons(time)
     const wares=make('plaster',{vertexColors:true,color:'#fff',rough:.46,amount:.1,boost:.26,cut:false},'none');wares.side=THREE.DoubleSide;this.goodsSet=new Goods(this.root,wares);this.pileSet=new Goods(this.root,wares,true)
+    // Decode delayed spawns during the flyover, including the golden fish.
+    this.batchesItems=true
+    for(const kind of [...KINDS,...Object.keys(EXTRA)])this.goodsSet.slot(kind)
     this.root.add(this.marks.mesh,this.beacons.mesh)
     const lamps=new THREE.InstancedMesh(lanternGeometry(),lanternMaterial(time,land.surf.shared.uMe),land.lanterns.length);land.lanterns.forEach(([x,y,z,s],i)=>lamps.setMatrixAt(i,pose(x,y,z,i,s)));lamps.frustumCulled=false
     this.root.add(lamps,flames(level.fires,time),smoke(land.smokes,time),smoke(land.steam,time,'#ffe3c4',.3))
@@ -74,13 +90,15 @@ export default class MarketView{
     const paint=make('plaster',{vertexColors:true,color:'#fff',rough:.6,amount:.15,boost:.12},'none')
     paint.side=THREE.DoubleSide
     this.solid=(g,n=0)=>{const m=n?new THREE.InstancedMesh(g,paint,n):new THREE.Mesh(g,paint);m.castShadow=m.receiveShadow=true;if(n)m.frustumCulled=false;this.root.add(m);return m}
-    this.homes=this.solid(homeGeometry(),level.homes.length);this.plates=plates();this.root.add(this.plates.mesh)
+    this.homes=this.solid(homeGeometry(),level.homes.length);this.plates=plates(land.surf.shared.uMe);this.root.add(this.plates.mesh)
     this.benches=this.solid(benchGeometry(),6)
     this.ice=new THREE.InstancedMesh(new THREE.RoundedBoxGeometry(1.3,2.05,1.3,2,.14),iceMaterial(time),10);this.ice.frustumCulled=false;this.ice.renderOrder=5;this.root.add(this.ice)
     const g=granny();this.granny=new THREE.Group();this.granny.add(this.solid(g.body),this.armL=this.solid(g.arm),this.armR=this.solid(g.arm))
     this.armL.position.set(0,.92,-.42);this.armR.position.set(0,.92,.42);this.granny.position.set(0,3.29,-17.35);this.granny.rotation.y=-HALF;this.granny.scale.setScalar(1.2);this.root.add(this.granny)
     this.buildTricycle();this.buildPig()
-    this.piles=level.homes.map(()=>[]);this.flights=[];this.prints=[];this.steps=new Map();this.owner='';this.shout=0;this.lift=0;this.reach=1;this.away=0;this.dt=.016;this.crackle=0
+    this.warmStep=0
+    this.piles=level.homes.map(()=>[]);this.flights=[];this.steps=new Map();this.owner='';this.shout=0;this.lift=0;this.reach=1;this.away=0;this.dt=.016;this.crackle=0
+    this.flying=new Uint16Array(level.homes.length);this.pilesDirty=true
     this.blocks=[...level.solids.filter(o=>['house','roof','stall','awning','gate','crate'].includes(o.kind)),...this.backdrop()]
   }
   goods(kind){const o=new THREE.Object3D();o.goods=kind;return o}
@@ -136,7 +154,11 @@ export default class MarketView{
   // it climbs a little, then closes in.
   camera(p,{yaw,pitch}){
     const {view,stage,dt}=this,me=this.land.surf.shared.uMe.value;me.set(p.x,(p.y||0)+1.5,p.z,view.first||this.intro!=null?0:1);if(view.first)return null
-    const portrait=stage.w<stage.h,base=(portrait?9.1:6.7)+Math.min(1.5,Math.max(0,(p.stack?.length||0)-4)*.31),cx=Math.cos(yaw),cz=Math.sin(yaw),hx=p.x,hy=(p.y||0)+1.45,hz=p.z
+    // Ease only clearance and the extra distance for a tall stack. A pickup
+    // must not step the camera backwards, nor should a wall delay a turn.
+    const extra=Math.min(1.5,Math.max(0,(p.stack?.length||0)-4)*.31)
+    this.extra=view.snap?extra:THREE.MathUtils.damp(this.extra||0,extra,6,dt)
+    const portrait=stage.w<stage.h,base=(portrait?9.1:6.7)+this.extra,cx=Math.cos(yaw),cz=Math.sin(yaw),hx=p.x,hy=(p.y||0)+1.45,hz=p.z
     const spot=(lift,k)=>{const a=Math.min(1.35,pitch-.052+lift),d=base*k;return [p.x-cx*Math.cos(a)*d,Math.max(.5,(p.y||0)+1.6+Math.sin(a)*d),p.z-cz*Math.cos(a)*d]}
     const inside=(o,x,y,z,r)=>y>o.y-r&&y<o.y+o.h+r&&Math.abs(x-o.x)<o.w/2+r&&Math.abs(z-o.z)<o.d/2+r
     const clear=([x,y,z])=>{
@@ -152,8 +174,7 @@ export default class MarketView{
     if(this.intro!=null){
       const k=smoothstep(this.intro,.6,4.7),a=.7-k*.5;eye.lerp(new THREE.Vector3(Math.sin(a)*27,15,Math.cos(a)*25),1-k);look.lerp(new THREE.Vector3(0,2,-4),1-k)
     }
-    view.eye.lerp(eye,view.snap?1:1-Math.exp(-dt*(this.intro!=null?9:14)));view.look.lerp(look,view.snap?1:1-Math.exp(-dt*18))
-    return {eye:view.eye.clone(),look:view.look.clone()}
+    return {eye,look,direct:this.intro==null}
   }
   dress(s,me){
     const key=s.act.homes.map(h=>h[0]).join()+me;if(key===this.owner)return;this.owner=key
@@ -166,21 +187,44 @@ export default class MarketView{
     })
     this.plates.mesh.count=n;this.plates.mesh.instanceMatrix.needsUpdate=row.needsUpdate=this.homes.instanceMatrix.needsUpdate=true;if(this.homes.instanceColor)this.homes.instanceColor.needsUpdate=true
   }
+  // Space the first draws across the five-second intro. A late join skips
+  // these passes entirely so it never pays for the whole list during play.
+  warmActors(t){
+    if(this.warmStep>=6||t<.4+this.warmStep*.18)return
+    const {stage,fx}=this
+    let roots
+    switch(this.warmStep){
+      case 0:roots=[fx.mesh,...fx.words.map(w=>w.mesh)];break
+      case 1:roots=[...stage.batches.values()].filter(b=>!b.mesh.visible).map(b=>b.mesh);break
+      case 2:roots=[this.frost];break
+      case 3:roots=[this.ice];break
+      case 4:roots=[this.pig,...[...this.goodsSet.map.values()].filter(m=>!m.visible)];break
+      case 5:roots=[this.tri];break
+    }
+    if(!roots.length||stage.primeHidden(roots))this.warmStep++
+  }
   update(s,me,dt){
     const {act}=s,t=this.time.value=this.stage.clock,{marks,beacons,goodsSet:set,view}=this,self=s.players.find(p=>p.id===me)||s.players[0]
     this.dt=dt;this.intro=s.phase==='intro'?s.t:null;if(!act?.homes)return
-    this.dress(s,me);this.sound.ear=self;marks.begin();beacons.begin();set.begin();this.pileSet.begin()
+    if(this.intro!=null)this.warmActors(this.intro)
+    if(this.lastState!==s){this.dress(s,me);this.lastState=s}
+    this.sound.ear=self;marks.begin();beacons.begin();set.begin()
     if(this.stage.rockets)this.stage.rockets.rate=act.tri?1.1:.3
     if(this.glow)this.glow.visible=this.stage.quality!=='low'
     const flick=1+Math.sin(t*11)*.07+Math.sin(t*17.3+1)*.06
-    const near=[...this.level.fires].sort((a,b)=>Math.hypot(a[0]-self.x,a[1]-self.z)-Math.hypot(b[0]-self.x,b[1]-self.z))
+    let near,next,d1=Infinity,d2=Infinity
+    for(const f of this.level.fires){
+      const d=(f[0]-self.x)**2+(f[1]-self.z)**2
+      if(d<d1){next=near;d2=d1;near=f;d1=d}
+      else if(d<d2){next=f;d2=d}
+    }
     this.lights.forEach((l,i)=>{
-      if(i<2&&this.lights.length>1||!i&&Math.hypot(near[0][0]-self.x,near[0][1]-self.z)<7){const f=near[i]||near[0];l.position.set(f[0]+Math.sin(t*9)*.06,1.35,f[1]);l.intensity=26*flick}
+      if(i<2&&this.lights.length>1||!i&&d1<49){const f=i&&next||near;l.position.set(f[0]+Math.sin(t*9)*.06,1.35,f[1]);l.intensity=26*flick}
       else{const k=this.land.lit.sample(self.x,self.z);l.position.set(self.x-1.6,self.y+5.6,self.z+1.6);l.intensity=24*k}
     })
-    this.people(s,self,dt,t);this.trade(s,self,dt,t);this.actors(s,self,dt,t);this.guide(s,self,t)
-    marks.end();beacons.end();set.end();this.pileSet.end()
-    this.crackle-=dt;if(this.crackle<0){this.crackle=.05+Math.random()*.16;const [x,z]=near[0];this.sound.play('crackle',{x,z})}
+    this.people(s,self,dt,t);this.trade(s,self,dt,t);this.actors(s,self,dt,t);this.guide(s,self,t,near)
+    marks.end();beacons.end();set.end()
+    this.crackle-=dt;if(this.crackle<0){this.crackle=.05+Math.random()*.16;const [x,z]=near;this.sound.play('crackle',{x,z})}
     const u=this.frost.material.uniforms,cold=self.ice>0?1:smoothstep(self.cold||0,.45,1)*.8;u.k.value+=(cold-u.k.value)*(1-Math.exp(-dt*4));u.asp.value=this.stage.w/this.stage.h;this.frost.visible=u.k.value>.01
   }
   people(s,self,dt,t){
@@ -200,49 +244,68 @@ export default class MarketView{
       if(p.id!==self.id&&Math.hypot(at.x-eye.x,Math.max(0,eye.y-(at.y||0)-1.9-p.stack.length*.3),at.z-eye.z)<3)h.group.visible=false
       if(p.stack.length>=7)this.beacons.put(at.x,at.y||0,at.z,.4,7,'#ff6a2a',.5)
       // Everyone leaves tracks. Only the newest 180 are kept.
-      const last=this.steps.get(p.id)||{x:p.x,z:p.z,side:1}
-      if(p.ground&&(p.y||0)<.1&&!(p.tumble>0)&&Math.hypot(p.x-last.x,p.z-last.z)>.62){
-        const a=Math.atan2(p.z-last.z,p.x-last.x),side=-last.side;this.prints.push([p.x-Math.sin(a)*side*.15,p.z+Math.cos(a)*side*.15,a,t]);if(this.prints.length>180)this.prints.shift();this.steps.set(p.id,{x:p.x,z:p.z,side})
-      }else if(!this.steps.has(p.id)||Math.hypot(p.x-last.x,p.z-last.z)>2)this.steps.set(p.id,{x:p.x,z:p.z,side:last.side})
-      if(!blink||!h.group.visible)continue
-      h.group.updateMatrixWorld(true);for(const g of h.pile)if(g.goods)this.goodsSet.put(g.goods,g.matrixWorld)
+      const last=this.steps.get(p.id)
+      if(!last)this.steps.set(p.id,{x:p.x,z:p.z,side:1})
+      else{
+        const dx=p.x-last.x,dz=p.z-last.z,d2=dx*dx+dz*dz
+        if(p.ground&&(p.y||0)<.1&&!(p.tumble>0)&&d2>.62*.62){
+          const a=Math.atan2(dz,dx);last.side=-last.side
+          this.marks.footprint(p.x-Math.sin(a)*last.side*.15,p.z+Math.cos(a)*last.side*.15,a,t)
+          last.x=p.x;last.z=p.z
+        }else if(d2>4){last.x=p.x;last.z=p.z}
+      }
+      if(!blink||!h.group.visible||!h.pile.length)continue
+      // The renderer walks the skeleton later. Only its siblings on the head need a matrix now.
+      h.group.updateWorldMatrix(false,false)
+      for(const g of h.pile)if(g.goods){g.updateWorldMatrix(false,false);this.goodsSet.put(g.goods,g.matrixWorld)}
     }
-    this.ice.count=ice;this.ice.visible=ice>0;this.ice.instanceMatrix.needsUpdate=true
-    for(const [x,z,a,born] of this.prints){const k=1-(t-born)/14;if(k>0)this.marks.put(3,x,.022,z,.36,a,'#3d4d7a',k)}
+    this.ice.count=ice;this.ice.visible=ice>0;if(ice)this.ice.instanceMatrix.needsUpdate=true
   }
   trade(s,self,dt,t){
-    const set=this.goodsSet,order=s.act.order?.k
-    for(const [kind,x,y,z,a,k] of this.land.decor)this.pileSet.put(kind,pose(x,y,z,a,k,.2))
-    const rich=Object.keys(EXTRA),eye=this.view.stage.camera.position
+    const set=this.goodsSet,order=s.act.order?.k,eye=this.view.stage.camera.position
     for(const o of s.items){
-      const m=this.view.items.get(o.id);if(!m?.goods)continue
       // Goods on a roof that dissolves in front of the lens would fill the screen.
       if(o.y>1.3&&Math.hypot(o.x-eye.x,o.y-eye.y,o.z-eye.z)<5.2&&flat(o,self)>1.8)continue
-      const big=o.kind==='gold'?1.25:1.12;m.scale.setScalar(big);m.updateMatrixWorld(true);set.put(o.kind,m.matrixWorld)
-      const hot=o.kind===order,fine=rich.includes(o.kind);this.marks.put(1,o.x,o.y+.035,o.z,hot||fine?1.7:1.15,0,hot?'#ff5a2a':fine?'#ffd23f':'#ffe9c4',hot||fine?1:.55)
+      const big=o.kind==='gold'?1.25:1.12
+      set.put(o.kind,pose(o.x,o.y+Math.sin(t*3+o.id)*.05+.05,o.z,t+o.id,big))
+      const hot=o.kind===order,fine=!!EXTRA[o.kind];this.marks.put(1,o.x,o.y+.035,o.z,hot||fine?1.7:1.15,0,hot?'#ff5a2a':fine?'#ffd23f':'#ffe9c4',hot||fine?1:.55)
       if(hot)this.beacons.put(o.x,o.y,o.z,.3,4.5,'#ff7a3a',.75);if(o.kind==='gold')this.beacons.put(o.x,o.y,o.z,.7,13,'#ffc02e',1.1)
     }
-    const flying=this.piles.map(()=>0)
-    this.flights=this.flights.filter(f=>{
+    const flying=this.flying.fill(0)
+    if(this.flights.length)this.flights=this.flights.filter(f=>{
       f.t+=dt*2.3;const h=this.level.homes[f.home];flying[f.home]++
       const k=clamp(f.t,0,1),e=k*k*(3-2*k);set.put(f.kind,pose(f.x+(h.tx-f.x)*e,f.y+(1.2-f.y)*e+Math.sin(k*Math.PI)*1.9,f.z+(h.tz-f.z)*e,k*7+f.i,1+Math.sin(k*Math.PI)*.3))
       if(f.t<1)return true
-      flying[f.home]--;this.piles[f.home].push(f.kind);this.fx.burst('gold',h.tx,1.3,h.tz,.6);this.sound.play('coin',f.mine?null:{x:h.tx,z:h.tz},f.i);return false
+      flying[f.home]--;this.piles[f.home].push(f.kind);this.pilesDirty=true
+      this.fx.burst('gold',h.tx,1.3,h.tz,.6);this.sound.play('coin',f.mine?null:{x:h.tx,z:h.tz},f.i);return false
     })
     s.act.homes.forEach(([,n],i)=>{
-      const pile=this.piles[i],h=this.level.homes[i];while(pile.length<n-flying[i])pile.push(KINDS[Math.floor(hash(pile.length,i)*8)]);if(pile.length>n)pile.length=n
-      const show=pile.slice(-24),side=Math.abs(h.tz)<15;let k=0
-      for(const [row,cols] of [[0,10],[1,7],[2,4],[3,3]])for(let c=0;c<cols&&k<show.length;c++,k++){
-        const deep=row<2?(c%2?.26:-.26):0,wide=row<2?(Math.floor(c/2)-(Math.ceil(cols/2)-1)/2)*.5:(c-(cols-1)/2)*.42
-        this.pileSet.put(show[k],pose(h.tx+(side?deep:wide),.86+row*.31,h.tz+(side?wide:deep),k*2.4,.95))
-      }
+      const pile=this.piles[i]
+      if(pile.length>=n-flying[i]&&pile.length<=n)return
+      this.pilesDirty=true
+      while(pile.length<n-flying[i])pile.push(KINDS[Math.floor(hash(pile.length,i)*KINDS.length)])
+      if(pile.length>n)pile.length=n
     })
+    if(this.pilesDirty)this.restock()
     this.level.homes.forEach((h,i)=>{const mine=s.act.homes[i][0]===self.id;this.marks.put(0,h.x,.03,h.z,RULE.pad*2,0,mine?'#ffc93c':this.tint[i],mine&&self.stack.length?1:.12)})
     let n=0;for(const b of s.act.benches){
       if(b.s>1)continue;this.benches.setMatrixAt(n++,pose(b.x,b.y,b.z,b.o?HALF:0));if(!b.s)this.marks.put(1,b.x,b.y+.03,b.z,1.9,0,'#6fa6e0',.28)
     }
     for(const p of s.players)if(p.bench&&n<6){const h=this.view.heroes.get(p.id);if(h?.group.visible){const a=h.at.a;this.benches.setMatrixAt(n++,pose(h.at.x+Math.cos(a)*.5,h.at.y+.35,h.at.z+Math.sin(a)*.5,HALF-a,.8,0,.25))}}
     this.benches.count=n;this.benches.instanceMatrix.needsUpdate=true
+  }
+  // Decorations and delivered goods share one batch. Neither moves between deliveries.
+  restock(){
+    const set=this.pileSet;set.begin()
+    for(const [kind,x,y,z,a,k] of this.land.decor)set.put(kind,pose(x,y,z,a,k,.2))
+    this.piles.forEach((pile,i)=>{
+      const h=this.level.homes[i],start=Math.max(0,pile.length-24),side=Math.abs(h.tz)<15;let k=0
+      for(const [row,cols] of [[0,10],[1,7],[2,4],[3,3]])for(let c=0;c<cols&&start+k<pile.length;c++,k++){
+        const deep=row<2?(c%2?.26:-.26):0,wide=row<2?(Math.floor(c/2)-(Math.ceil(cols/2)-1)/2)*.5:(c-(cols-1)/2)*.42
+        set.put(pile[start+k],pose(h.tx+(side?deep:wide),.86+row*.31,h.tz+(side?wide:deep),k*2.4,.95))
+      }
+    })
+    set.end();this.pilesDirty=false
   }
   actors(s,self,dt,t){
     const {act}=s;this.shout=Math.max(0,this.shout-dt);const wild=this.shout>0?1:act.order?.35:.1
@@ -271,12 +334,11 @@ export default class MarketView{
     }else this.pigAt=null
   }
   // One arrow at your feet and one pillar of light: that is the whole tutorial.
-  guide(s,p,t){
+  guide(s,p,t,fire){
     if(s.phase!=='play')return
     const {act}=s,i=act.homes.findIndex(h=>h[0]===p.id),home=this.level.homes[i],n=p.stack.length;let to=null,color='#ffcf4a'
-    const fire=this.level.fires.map(([x,z])=>({x,z})).sort((a,b)=>flat(p,a)-flat(p,b))[0]
     if(act.tri&&(!n||act.tri.x>-4)){to=aboard(p,act.tri)?null:{x:act.tri.x,z:0};color='#ff5a3a'}
-    else if(p.cold>.62){to=fire;color='#ff8a2a'}
+    else if(p.cold>.62){to={x:fire[0],z:fire[1]};color='#ff8a2a'}
     else if(n)to=home
     if(p.cold>.45)for(const [x,z] of this.level.fires)this.beacons.put(x,0,z,.8,9,'#ff8a2a',.4+p.cold*.7)
     if(home)this.beacons.put(home.x,0,home.z,n?.8:.5,n?15:9,'#ffc93c',n?.55+Math.min(.6,n*.08):.3)

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Sound,SOUNDS,SCORE} from '../dist/js/kit/sound.js';
+import {Sound,SOUNDS,SCORE,sampleData} from '../dist/js/kit/sound.js';
 
 function silent(){
   const s=new Sound();
@@ -16,6 +16,43 @@ test('every instrument renders to a finite, audible, bounded buffer',()=>{
   }
   assert.ok(seconds<60,'the bank stays small on phones: '+seconds.toFixed(1)+' s');
 });
+test('sound preloading transfers the mix and never replaces a sample already used for input',t=>{
+  const s=silent(),queue=[],oldWorker=globalThis.Worker
+  globalThis.Worker=class {
+    postMessage(list){queue.push(...list)}
+    terminate(){this.closed=true}
+  }
+  t.after(()=>{if(oldWorker)globalThis.Worker=oldWorker;else delete globalThis.Worker})
+  s._warm(['jump','dash'])
+  const w=s.worker,jump=s._sample('jump'),dash=sampleData('dash')
+  assert.deepEqual(queue,['jump','dash'])
+  w.onmessage({data:{name:'jump',pcm:sampleData('jump')}})
+  w.onmessage({data:{name:'dash',pcm:dash}})
+  assert.equal(s.bank.jump,jump)
+  assert.deepEqual(s.bank.dash.d,dash)
+  w.onmessage({data:null})
+  assert.ok(w.closed)
+  assert.equal(s.worker,null)
+  w.onmessage({data:{name:'land',pcm:dash}})
+  assert.equal(s.bank.land,undefined)
+})
+test('blocked sound workers fall back to idle rendering and stop when the audio context is replaced',t=>{
+  const s=silent(),ticks=[],oldWorker=globalThis.Worker,oldIdle=globalThis.requestIdleCallback
+  globalThis.Worker=class {constructor(){throw Error('Unavailable')}}
+  globalThis.requestIdleCallback=fn=>ticks.push(fn)
+  t.after(()=>{
+    if(oldWorker)globalThis.Worker=oldWorker;else delete globalThis.Worker
+    if(oldIdle)globalThis.requestIdleCallback=oldIdle;else delete globalThis.requestIdleCallback
+  })
+  s._warm(['jump','dash'])
+  assert.equal(s.bank.jump,undefined)
+  ticks.shift()()
+  assert.ok(s.bank.jump)
+  s.ctx=silent().ctx
+  ticks.shift()()
+  assert.equal(s.bank.dash,undefined)
+  assert.equal(ticks.length,0)
+})
 test('melodies and drum patterns are whole bars of known notes',()=>{
   for(const [id,t] of Object.entries(SCORE.THEMES)){
     for(const line of [t.tune,t.lead,t.bass].filter(Boolean)){

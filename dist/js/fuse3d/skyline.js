@@ -3,18 +3,23 @@
 import * as THREE from '../../vendor/three.js'
 import {Build,dice} from './build.js'
 import {HASH,SKY,SUN} from './surface.js'
-import {container} from './yard.js'
+import {place} from './yard.js'
 
 const {PI,cos,sin,max}=Math
 export function createSky(shared){
   const m=new THREE.Mesh(new THREE.SphereGeometry(1,40,24),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,depthTest:false,uniforms:{...shared,uDetail:{value:1}},
     vertexShader:'varying vec3 v;void main(){v=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:`varying vec3 v;uniform sampler2D uNoise;uniform vec3 uSun;uniform float uTime,uDetail;${HASH}${SKY}
+    fragmentShader:`varying vec3 v;uniform sampler2D uNoise;uniform vec3 uSun;uniform float uTime,uDetail,uDistrict;${HASH}${SKY}
       void main(){vec3 d=normalize(v);vec3 c=dusk(d,uDetail);
         // Sheet lightning far inside the cloud, never bright enough to hide a player.
         float beat=floor(uTime*.31),on=step(.8,hs(vec2(beat,3.)))*exp(-fract(uTime*.31)*9.)*(.6+.4*sin(uTime*47.));
         vec2 at=vec2(hs(vec2(beat,8.))*2.-1.,hs(vec2(beat,5.))*2.-1.);
         c+=vec3(.35,.45,.7)*on*pow(max(0.,dot(normalize(d.xz),normalize(at+.01))),14.)*smoothstep(.62,.1,d.y)*texture2D(uNoise,d.xz/(d.y+.2)*.2).r*1.6;
+        if(uDistrict>.5){
+          vec3 horizon=uDistrict>1.5?vec3(2.1,1.04,.54):vec3(2.5,1.86,1.12);
+          vec3 top=uDistrict>1.5?vec3(.4,.29,.78):vec3(.13,.66,1.4);
+          c=mix(horizon,top,smoothstep(-.11,.65,d.y))+.27*c;
+        }else c+=vec3(.08,.075,.18);
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -43,63 +48,29 @@ export function createSea(shared){
       }`}))
   m.name='sea';m.layers.set(1);return m
 }
-function city(b,r,sites){
-  for(let row=0;row<3;row++)for(let a=-1.06;a<1.1;a+=.034+r()*.022){
-    const R=300+row*95+r()*40,h=(22+r()**2.2*105)*(1-row*.05)*(1.15-Math.abs(a)*.38),w=11+r()*15
-    sites.push(['stack',30+cos(a)*R,0,18+sin(a)*R,-a,[w,h,.8*w]])
+export function skyline(id='deck',layout){
+  const near=new Build(),far=new Build(),sites=[],r=dice(800)
+  near.layout=far.layout=layout
+  const deck=id==='deck',desert=id==='oasis'
+  const tower=deck?'pilotHouse':desert?'observatory':'campanile'
+  const border=deck?'hold':desert?'souk':'villa'
+  for(const side of [-1,1]){
+    for(let i=0;i<8;i++){
+      const x=i*9-2,z=18+side*(25+r()*5)
+      if(!deck||i%3)place(far,border,x,-2,z,1.9,1.35+r()*1.45,1.6)
+      if(!deck)place(near,desert?'palm':'cypress',x+2,0,18+side*19.8,1+r()*.42)
+    }
+    for(const z of [5,18,31]){
+      if(deck&&z===18)place(near,'sailboat',30+side*48,-2.18,z,1.56,1.63,1.46,-side*1.31)
+      else place(near,tower,30+side*38,-1,z,1.1+r()*.35,1.05+r()*.4,1.1,-side*PI/2)
+      if(!deck)place(near,desert?'palm':'cypress',30+side*32,0,z+3,1.3)
+    }
+    if(deck){
+      for(const x of [6,52])sites.push(['crane',x,-1,18+side*27,side*.5,1.9])
+    }else for(const x of [14,41])place(far,tower,x,1,18+side*36,1.38)
   }
-  // A stepped landmark that opens like stacked gift boxes.
-  const T=[30+cos(.2)*330,18+sin(.2)*330]
-  sites.push(['stack',T[0],0,T[1],-.2,[24,154,24]],['stack',T[0],153,T[1],-.2,[13,23,13]])
-  // Ferris wheel
-  const F=[30+cos(-.42)*255,18+sin(-.42)*255];b.at(F[0],38,F[1],0,PI/2+.42)
-  b.use('#ff6a8a','glow',{rough:.13}).torus(0,0,0,31,.42,44,4);b.use('#7fe0ff','glow',{rough:.1}).torus(0,0,0,28,.3,40,4)
-  b.use('#56606a','steel');for(let i=0;i<14;i++){const t=i/14*PI*2;b.tube([0,0,0],[cos(t)*31,sin(t)*31,0],.16,.16,3,{cap:false});b.use(i%2?'#ffd27a':'#ff7a5a','glow',{rough:.2}).box(cos(t)*33,sin(t)*33-1,0,2.4,2.6,2.4,0);b.use('#56606a','steel')}
-  for(const s of [-1,1])b.beam([0,0,s*2],[s*14,-39,s*5],1.4);b.end()
-  // Cable-stayed bridge leaving to the north-east.
-  b.at(150,0,-150,0,.5);b.use('#4a545c','steel').box(60,17,0,420,2.2,11,0);b.use('#ffcf8a','glow',{rough:.12}).box(60,18.4,5.4,420,.3,.3,0)
-  for(const t of [-40,110]){b.use('#6a747b','paint');for(const s of [-1,1])b.beam([t,0,s*8],[t,78,0],3.4,3.4)
-    b.use('#8a949a','steel');for(let i=1;i<9;i++)for(const s of [-1,1])b.tube([t,74-i*3,0],[t+s*i*9,18,0],.17,.17,3,{cap:false});b.use('#ff3018','glow',{rough:.8}).ball(t,79,0,1,1,1,6,4)}
-  b.end()
+  return {near,far,sites}
 }
-function ship(b,d,r){
-  // Bow points east; the deck stack leaves the eastern bay open to the city.
-  b.at(4,-1.7,57);const hull=(y,k,z)=>[[-58*k,y,-9*z],[-60*k,y,0],[-58*k,y,9*z],[20,y,11*z],[37*k,y,7*z],[47*k,y,0],[37*k,y,-7*z],[20,y,-11*z]]
-  b.use('#7c1f18','paint',{wear:.6}).grid([hull(-.5,.93,.9),hull(2.4,.96,.97)],true,false);b.use('#1d3550','paint',{wear:.5}).grid([hull(2.4,.96,.97),hull(11.5,1,1)],true,false)
-  b.use('#c9c4b5','paint',{wear:.4}).grid([hull(11.5,1,1),hull(12.4,1.003,1.01)],true,false);b.use('#4a4f50','steel');b.box(-10,11.6,0,96,.5,19,0)
-  b.use('#dcd8ca','paint',{wear:.35}).box(-45,20,0,10,17,17,.1);b.box(-45,30,0,8,3.6,21,.1);b.use('#ffc36e','glow',{rough:.11})
-  for(let f=0;f<5;f++)for(let i=0;i<6;i++)if(r()<.7)b.box(-39.95,14+f*3,-6.5+i*2.6,.1,1,1.3,0)
-  for(let f=0;f<5;f++)for(let i=0;i<3;i++)if(r()<.75)b.box(-48+i*2.8,14+f*3,-8.55,1.3,1,.1,0)
-  b.use('#9fd8ff','glow',{rough:.08}).box(-40.95,30.3,0,.1,1.5,19,0)
-  b.use('#b8431f','paint').loft([[28,2.4,3.4],[37,2.1,3]],14).tube([-45,33,0],[-45,44,0],.24,.12,6);b.use('#ff2a14','glow',{rough:.9}).ball(-45,44.2,0,.4,.4,.4,8,6)
-  b.end()
-  for(let i=0;i<9;i++)for(let j=0;j<4;j++){
-    const top=2+Math.floor(r()*3.4);for(let k=0;k<top;k++)if(j===0||k===top-1)container(b,d,{x:-27+i*6.5,y:10.2+k*2.62,z:49.4+j*2.6,L:6.2,W:2.5,H:2.6,color:HULLS[Math.floor(r()*HULLS.length)],plain:true,pitch:.62,wear:.35})
-  }
-}
-const HULLS=['#a8261f','#1c5e6e','#b4691c','#24487a','#8c1d1a','#3f6146','#9a9587','#a3401d','#4b4f52']
-export function skyline(){
-  const b=new Build(true),d=new Build(true),far=new Build(true),r=dice(991)
-  const sites=[]
-  // Yard stacks behind the inland walls.
-  const stack=(x,z,yaw,n)=>{for(let k=0;k<n;k++)container(b,d,{x,y:k*2.62,z,L:6.1,W:2.5,H:2.6,yaw,color:HULLS[Math.floor(r()*HULLS.length)],plain:true,pitch:.5,wear:.45})}
-  for(let i=0;i<13;i++){const x=-9+i*6.5;stack(x,-3.6-r()*.5,0,2+Math.floor(r()*2.6));if(i%3)stack(x+1,-8.4,0,3+Math.floor(r()*3))}
-  for(let i=0;i<8;i++){const z=-1+i*5.8;if(i===3||i===5)continue;stack(-3.7,z,PI/2,2+Math.floor(r()*2));stack(-8.6,z+1.5,PI/2,3+Math.floor(r()*3))}
-  // Low sheds with warm clerestory windows close the western horizon.
-  for(const [x,z,w,l,h] of [[-34,4,18,46,13],[-38,52,22,40,15],[14,-38,60,20,12],[74,-44,44,20,14]]){
-    sites.push(['warehouse',x,0,z,0,[w/9,h/5,l/6]])
-  }
-  // Quay apron and bollards on the two seaward sides.
-  b.use('#66675f','concrete',{wear:.6}).box(26,-.95,38.7,102,1.86,5.2,.06);b.box(63.2,-.95,12,6,1.86,58,.06)
-  b.use('#c98a16','paint',{wear:.6}).box(26,.09,41.1,102,.22,.3,.03);b.box(66,.09,12,.3,.22,58,.03)
-  for(let i=0;i<12;i++){b.use('#2a2f31','steel',{wear:.6});b.at(-14+i*8,0,40.2);b.loft([[0,.24],[.1,.2],[.38,.2],[.44,.32],[.54,.3],[.58,.1]],12);b.end();b.at(65.2,0,-10+i*4.4);b.loft([[0,.24],[.1,.2],[.38,.2],[.44,.32],[.54,.3],[.58,.1]],12);b.end()}
-  for(const [x,z,yaw,size] of [[70,-22,-.12,44],[70,64,.1,46],[-26,-26,2.2,34]]){
-    sites.push(['crane',x,0,z,yaw,[size/12,size/12,size/9]])
-  }
-  ship(b,d,r);city(far,r,sites)
-  return {near:b,far,sites}
-}
-// Two hundred sparks per shell, moved entirely by the vertex shader.
 export function createFireworks(shared,n=9,k=70){
   const g=new THREE.BufferGeometry(),r=dice(77),p=[],s=[],c=[]
   for(let i=0;i<n;i++){

@@ -1,3 +1,4 @@
+import {prop} from '../../../kit/lantern.js'
 // Lays the static world over the same solids the server collides with.
 import * as THREE from '../../../../vendor/three.js'
 import {place} from '../../../kit/town.js'
@@ -158,21 +159,8 @@ function gantryArch(W,signs){
 }
 // The carriage everybody wants to be in. Origin is the centre of its floor.
 export function lastTrain(b,f){
-  const half=31,glow=tint(S.lit,'#ffd08a',{g:1.5})
-  for(const k of [-1,1]){
-    const L=half-4,x=k*(4+L/2)
-    f(soft(L,3.2,.5,.08),{x,y:1.6,z:2.05},S.green);f(soft(L+.02,.2,.54,.03),{x,y:.75,z:2.05},S.yellow);f(soft(L+.02,.07,.54,.02),{x,y:.5,z:2.05},S.yellow)
-    for(let i=0;i<9;i++){const q=k*(5.7+i*2.85);f(soft(1.86,1.36,.1,.04),{x:q,y:1.95,z:2.29},S.gold);f(soft(1.66,1.16,.12,.03),{x:q,y:1.95,z:2.3},S.lit);f(soft(.06,1.16,.16,.01),{x:q,y:1.95,z:2.3},S.dark);f(orb(.2,10,8),{x:q-.35,y:1.62,z:2.33,sz:.25},S.dark);f(soft(.5,.3,.05,.02),{x:q-.35,y:1.42,z:2.35},S.dark)}
-    f(soft(.42,3.24,.62,.06),{x:k*4.16,y:1.62,z:2.08},S.gold);f(soft(.5,2.7,.08,.02),{x:k*4.8,y:1.65,z:2.34},S.red)
-    f(soft(.4,3.2,4.6,.08),{x:k*(half-.2),y:1.6},S.green)
-  }
-  f(soft(62,3.2,.4,.06),{y:1.6,z:-2.1},S.green);f(soft(61,2.9,.05,.02),{y:1.6,z:-1.86},tint(S.lit,'#ffb867',{g:.62}));f(soft(62,.16,4.6,.04),{y:-.08},S.wood);f(soft(62,.9,3.8,.08),{y:-.6},S.dark)
-  f(soft(62,.5,4.6,.16),{y:3.45},tint(S.green,'#24543c',{snow:.25}));f(soft(62.2,.12,4.75,.04),{y:3.3},S.gold);f(box(61.6,.03,4.2),{y:3.7},tint(S.paving,'#59636a',{p:5,snow:.42}))
-  for(let i=-10;i<=10;i++)f(soft(.12,.1,4.3,.03),{x:i*3,y:3.7},S.steel)
-  f(soft(8.4,.5,.2,.05),{y:3.02,z:2.2},S.red);for(let i=0;i<11;i++)f(orb(.1,8,6),{x:-3.75+i*.75,y:3.02,z:2.34},S.bulb)
-  for(const x of [-3.2,-1.1,1.1,3.2]){f(soft(1.5,.5,.8,.1),{x,y:.5,z:-1.4},S.red);f(soft(1.5,.9,.2,.08),{x,y:1,z:-1.75},S.red);f(soft(1.4,.42,.6,.08),{x,y:2.5,z:-1.5},S.plaid);f(soft(1.7,.06,.8,.02),{x,y:2.25,z:-1.5},S.steel)}
-  f(soft(7.6,.1,1.4,.03),{y:3.12,z:.2},glow)
-  for(let i=0;i<9;i++)for(const k of [-1,1]){const x=k*(2+i*3.4);f(soft(1.5,.34,.5,.05),{x,y:3.86,z:2.12},S.wood);for(let j=0;j<3;j++){f(tube(.15,.15,.95,10),{x:x-.45+j*.45,y:4.2,z:2.22,rx:.75},j%2?S.gold:S.lacquer);f(tube(.1,.1,.02,10),{x:x-.45+j*.45,y:4.555,z:2.548,rx:.75},S.black)}}
-  for(let i=0;i<12;i++)for(const k of [-1,1]){const x=(i-5.5)*5.1;f(tube(.5,.5,.12,20),{x,y:-.72,z:k*1.95,rx:Math.PI/2},S.red);f(ring(.5,.05,6,22),{x,y:-.72,z:k*2.02},S.steel)}
+  f(prop('expressHall'),{},S.white)
+  for(const k of [-1,1])f(prop('expressWing'),{x:k*17.5,sx:k},S.white)
+  f(soft(7.6,.1,1.4,.03),{y:2.96,z:.2},tint(S.lit,'#ffd08a',{g:1.5}))
 }
 export {locomotive,bowlGeo}

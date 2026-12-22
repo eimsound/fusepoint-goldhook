@@ -1,6 +1,6 @@
 // Festival flare match. This is the authoritative simulation for both clients
 // running practice games and multiplayer servers. No rendering dependencies.
-import {W,H,R,WALLS,SITES,raycast,clear} from './fuse-map.js'
+import {W,H,R,mapFor,raycast,clear} from './fuse-map.js'
 
 export const EFFECTS={
   power:'基础枪伤提升 20%。',
@@ -49,20 +49,21 @@ const IN_RANGE=(p,q)=>!p.dead&&p.dashing<=0&&dist(p,q)<=q.r
 
 // Players are squares for collision; rounded visual hitboxes are tested by ray.
 // Hold constant contact while sliding along an axis, even during dash.
-function move(p,dx,dy){
+function move(s,p,dx,dy){
+  const {walls}=mapFor(s.map)
   const r=R*p.giant
   p.x=clamp(p.x+dx,r,W-r)
-  for(const w of WALLS){
+  for(const w of walls){
     if(p.y<=w.y-r||p.y>=w.y+w.h+r||p.x<=w.x-r||p.x>=w.x+w.w+r)continue
     p.x=dx>0?w.x-r:w.x+w.w+r
   }
   p.y=clamp(p.y+dy,r,H-r)
-  for(const w of WALLS){
+  for(const w of walls){
     if(p.x<=w.x-r||p.x>=w.x+w.w+r||p.y<=w.y-r||p.y>=w.y+w.h+r)continue
     p.y=dy>0?w.y-r:w.y+w.h+r
   }
 }
-function separate(players){
+function separate(s,players){
   for(let i=0;i<players.length;i++){
     const a=players[i]
     if(a.dead||a.dashing) continue
@@ -74,7 +75,7 @@ function separate(players){
       if(d>=radius)continue
       const amount=(radius-d)*.5
       const dx=d?(a.x-b.x)*amount/d:amount, dy=d?(a.y-b.y)*amount/d:0
-      move(a,dx,dy);move(b,-dx,-dy)
+      move(s,a,dx,dy);move(s,b,-dx,-dy)
     }
   }
 }
@@ -82,38 +83,42 @@ function separate(players){
 // Navigation visibility graph. Corners shared by all rooms are built lazily.
 // Cost-to-go is precomputed for each fixed objective, so path queries only
 // need a few visibility checks; bots never fire through an unseen wall.
-let nodes,edges
-function navigation(){
-  if(nodes)return
-  nodes=[]
+const graphs=new WeakMap()
+function navigation(walls){
+  if(graphs.has(walls))return graphs.get(walls)
+  const nodes=[]
   const pad=R+8
-  for(const b of WALLS)for(const x of [b.x-pad,b.x+b.w+pad])for(const y of [b.y-pad,b.y+b.h+pad]){
-    if(x>R&&x<W-R&&y>R&&y<H-R&&clear({x,y},{x,y},R))nodes.push({x,y})
+  for(const b of walls)for(const x of [b.x-pad,b.x+b.w+pad])for(const y of [b.y-pad,b.y+b.h+pad]){
+    if(x>R&&x<W-R&&y>R&&y<H-R&&clear({x,y},{x,y},R,walls))nodes.push({x,y})
   }
-  edges=nodes.map(a=>nodes.map(b=>clear(a,b,R)?dist(a,b):Infinity))
+  const edges=nodes.map(a=>nodes.map(b=>clear(a,b,R,walls)?dist(a,b):Infinity))
   for(let k=0;k<nodes.length;k++)for(let i=0;i<nodes.length;i++)for(let j=0;j<nodes.length;j++){
     const via=edges[i][k]+edges[k][j]
     if(via<edges[i][j])edges[i][j]=via
   }
+  const graph={nodes,edges,waypoints:new Map()}
+  graphs.set(walls,graph)
+  return graph
 }
-const waypoints=new Map()
-function pathTo(x,y) {
-  navigation()
+function pathTo(s,x,y) {
+  const {walls}=mapFor(s.map)
+  const {nodes,edges,waypoints}=navigation(walls)
   const key=x+','+y
   if(waypoints.has(key))return waypoints.get(key)
   const end={x,y}
-  const last=nodes.map(a=>clear(a,end,R)?dist(a,end):Infinity)
+  const last=nodes.map(a=>clear(a,end,R,walls)?dist(a,end):Infinity)
   const prices=nodes.map((_,i)=>Math.min(...edges[i].map((cost,j)=>cost+last[j])))
-  const goal={end,prices}
+  const goal={end,prices,nodes,walls}
   waypoints.set(key,goal)
   return goal
 }
 function nextPoint(p,goal){
-  if(clear(p,goal.end,R*p.giant-.1))return goal.end
+  const {nodes,walls}=goal
+  if(clear(p,goal.end,R*p.giant-.1,walls))return goal.end
   let price=Infinity,step=goal.end
   for(let i=0;i<nodes.length;i++){
     const node=nodes[i],d=dist(node,p),cost=goal.prices[i]+d
-    if(cost<price&&d>7&&clear(p,node,R*p.giant-.1)) {price=cost;step=node}
+    if(cost<price&&d>7&&clear(p,node,R*p.giant-.1,walls)) {price=cost;step=node}
   }
   return step
 }
@@ -167,7 +172,7 @@ function spawn(s,p,api,returning=false){
   const bonus=Math.round((size>2?75:126)*shortage)
   p.giant=has(p,'giant')?1.25:1
   p.maxHp=Math.round((100+bonus)*(has(p,'giant')?1.35:1))
-  p.mag=10;p.reloadMax=1.15;p.weapon='K-10'
+  p.mag=10;p.reloadMax=1.15;p.weapon='锦鳞'
   p.range=600+(has(p,'scope')?75:0)+(has(p,'scope2')?150:0)
   Object.assign(p,{x,y,angle,ads:false,pitch:0,ammo:p.mag,hp:p.maxHp,vx:0,vy:0,dead:0,dashCd:0,
     fireCd:0,reload:0,dashing:0,inv:returning ? .75 : 0,shield:false,aimLock:null,
@@ -192,9 +197,9 @@ export function start(s,api){
   }
   const m=memory.get(s)
   m.attempt=0;m.halfWins=[0,0]
-  delete s.raid.result;delete s.raid.halfWins
+  delete s.raid.reason;delete s.raid.result;delete s.raid.halfWins
   s.raid.attacker=s.half===1?0:1
-  s.raid.sites=SITES.map(q=>({...q,plant:0}))
+  s.raid.sites=mapFor(s.map).sites.map(q=>({...q,plant:0}))
   reset(s,api)
 }
 
@@ -210,7 +215,7 @@ function visible(s,p,angle,half=3.15){
     if(q.team===p.team||q.dead||q.inv>0)continue
     const range=dist(p,q)
     if(range>best||range>p.range||range<.001)continue
-    if(range*limit>(q.x-p.x)*c+(q.y-p.y)*d||!clear(p,q))continue
+    if(range*limit>(q.x-p.x)*c+(q.y-p.y)*d||!clear(p,q,0,mapFor(s.map).walls))continue
     target=q;best=range
   }
   return target
@@ -240,9 +245,9 @@ function bot(s,p,api,u,dt){
   const d=dist(p,z)
   const hold=stand&&d<z.r-7
   const flank=attacking?1:-1
-  const station=stand?pathTo(z.x+((u.index%3)-1)*23,z.y-15+u.index*8)
-    :retreat?pathTo(z.x-65,z.y+(site?56:-56))
-    :pathTo(z.x+35,z.y+(site?59:-59))
+  const station=stand?pathTo(s,z.x+((u.index%3)-1)*23,z.y-15+u.index*8)
+    :retreat?pathTo(s,z.x-65,z.y+(site?56:-56))
+    :pathTo(s,z.x+35,z.y+(site?59:-59))
   const next=nextPoint(p,station)
   const enemy=visible(s,p,p.angle)
   let dx=next.x-p.x,dy=next.y-p.y
@@ -276,7 +281,7 @@ function bot(s,p,api,u,dt){
 function traceHit(s,p,angle,assist=true,pitch=p.pitch||0){
   const dx=Math.cos(angle),dy=Math.sin(angle),hits=[]
   const slope=Math.tan(clamp(pitch,-1.15,1.15))
-  const wall=raycast(p.x,p.y,dx,dy,slope)
+  const wall=raycast(p.x,p.y,dx,dy,slope,mapFor(s.map).walls)
   let range=wall.d
   if(slope<0)range=Math.min(range,-32/slope)
   if(slope>0)range=Math.min(range,160/slope)
@@ -288,7 +293,7 @@ function traceHit(s,p,angle,assist=true,pitch=p.pitch||0){
     const along=dx*x+dy*y,side=Math.abs(dy*x-dx*y)
     const z=32+slope*along
     if(z<0||z>42*(q.giant||1)||along<0||along>range+.001||side>18*(q.giant||1)+(assist?along*.055:0))continue
-    if(!clear(p,q))continue
+    if(!clear(p,q,0,mapFor(s.map).walls))continue
     hits.push({q,along,z,head:z>33.2*(q.giant||1)})
   }
   hits.sort((a,b)=>a.along-b.along)
@@ -333,7 +338,7 @@ function targets(s,p,range,angle,origin=p,skip=[]){
   return s.players.filter(q=>{
     if(q.team===p.team||q.dead||q.inv>0||skip.includes(q))return false
     const r=dist(origin,q)
-    if(r>range||!clear(origin,q))return false
+    if(r>range||!clear(origin,q,0,mapFor(s.map).walls))return false
     return angle>=Math.PI||(q.x-origin.x)*c+(q.y-origin.y)*d>=r*limit
   }).sort((a,b)=>dist(origin,a)-dist(origin,b))
 }
@@ -468,7 +473,7 @@ function earth(s,api,dt){
       if(q.team===p.team||q.dead)continue
       const f=clamp(((q.x-t.x)*x+(q.y-t.y)*y)/(x*x+y*y||1),0,1)
       const source={x:t.x+f*x,y:t.y+f*y}
-      if(dist(q,source)<82&&clear(source,q))skillDamage(s,p,q,api,46)
+      if(dist(q,source)<82&&clear(source,q,0,mapFor(s.map).walls))skillDamage(s,p,q,api,46)
     }
     for(const k of [0,.5,1])api.fx('burst',t.x+x*k,t.y+y*k,p)
     trails.splice(i,1)
@@ -514,7 +519,7 @@ function control(s,p,api,u,key,dt){
   const speed=u.speed
   const dash=Math.min(p.dashing,dt)
   const x0=p.x,y0=p.y
-  move(p,(dt-dash)*x*speed/norm+u.dx*dash*864,(dt-dash)*y*speed/norm+u.dy*dash*864)
+  move(s,p,(dt-dash)*x*speed/norm+u.dx*dash*864,(dt-dash)*y*speed/norm+u.dy*dash*864)
   p.vx=(p.x-x0)/dt;p.vy=(p.y-y0)/dt
   p.dashing=Math.max(0,p.dashing-dt)
   if(dash>0&&u.trail){
@@ -544,6 +549,7 @@ function channel(s,z,team,api,dt,plant){
 }
 function award(s,api,team,reason){
   const a=s.raid,m=memory.get(s)
+  a.reason=reason
   a.winner=team;a.teams[team]++;m.halfWins[team]++
   for(const p of s.players)if(p.team===team)api.score(p,26)
   api.event(side(team)+'队'+reason+'！',s.players.find(q=>q.team===team))
@@ -552,10 +558,17 @@ function award(s,api,team,reason){
   for(const p of s.players)p.vx=p.vy=0
   // If the next play cannot reasonably reach either site, let the half end.
   a.reset=1.4
-  if(s.left<10)s.left=Math.min(s.left,a.reset)
+  if(s.hex)s.left=a.reset
+  else if(s.left<10)s.left=Math.min(s.left,a.reset)
 }
 function objective(s,api,dt){
   const a=s.raid
+  if(s.hex){
+    // After planting, even a last-player trade leaves a live charge to defuse.
+    const alive=team=>s.players.some(p=>p.team===team&&!p.dead)
+    if(!alive(1-a.attacker))return award(s,api,a.attacker,'清场获胜')
+    if(a.planted<0&&!alive(a.attacker))return award(s,api,1-a.attacker,'全歼攻方')
+  }
   if(a.planted<0){
     for(let i=0;i<2;i++){
       const z=a.sites[i]
@@ -563,9 +576,9 @@ function objective(s,api,dt){
       if(!leader)continue
       a.planted=i;a.fuse=BLAST;a.sites[1-i].plant=0
       a.overtime=s.left<BLAST
-      if(a.overtime)s.left=BLAST
+      if(s.hex||a.overtime)s.left=BLAST
       api.fx('alert',z.x,z.y,leader)
-      api.event(leader.name+' 点燃 '+z.name+' 区，守住 8 秒',leader)
+      api.event(leader.name+' 安装晶核于 '+z.name+' 区，守住 8 秒',leader)
       break
     }
     if(a.planted<0&&s.left<1e-6)award(s,api,1-a.attacker,'守住阵地')
@@ -584,12 +597,13 @@ export function tick(s,api,inputs,dt){
   const a=s.raid,m=memory.get(s)
   if(a.reset>0){
     a.reset=Math.max(0,a.reset-dt)
-    if(a.reset<1e-6&&s.left>1e-6)reset(s,api)
+    if(!s.hex&&a.reset<1e-6&&s.left>1e-6)reset(s,api)
     return
   }
   for(const p of s.players){
     const u=m.users.get(p)
     if(p.dead){
+      if(s.hex)continue
       p.dead=Math.max(0,p.dead-dt)
       if(p.dead<=1e-6)spawn(s,p,api,true)
       continue
@@ -598,7 +612,7 @@ export function tick(s,api,inputs,dt){
     if(p.dead)continue
     control(s,p,api,u,p.bot?bot(s,p,api,u,dt):inputs[p.id]||{},dt)
   }
-  separate(s.players)
+  separate(s,s.players)
   earth(s,api,dt)
   // Rotate the first shooter on each simultaneous volley to avoid seat bias.
   const offset=Math.floor(s.t*30)%s.players.length
@@ -619,10 +633,10 @@ export function end(s,api){
 export function hint(s,p){
   const a=s.raid
   if(!a||!p)return '站圈点燃或拆除'
-  if(a.winner>=0)return side(a.winner)+'队'+(a.attacker===a.winner?'引爆成功':a.planted<0?'守住阵地':'拆除成功')
+  if(a.winner>=0)return side(a.winner)+'队'+a.reason
   const attack=p.team===a.attacker
   const who=side(p.team)+'队'
-  const order=a.planted<0?attack?'进圈点燃 A 或 B':'拦截攻方，守住 A、B'
+  const order=a.planted<0?attack?'进 A 或 B 下包':'拦截攻方，守住 A、B'
     :(a.overtime?'加时 ':'')+(attack?'护住 ':'拆除 ')+a.sites[a.planted].name+' '+a.fuse.toFixed(1)+'s'
   return who+' · '+order
 }

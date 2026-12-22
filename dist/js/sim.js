@@ -1,5 +1,7 @@
+import {createRelay,stepRelay,snapshotRelay} from './relay.js'
 // One simulation for the room server and local practice. Times are seconds.
 import {SPECIAL,dealAugments,selectAugments} from './expansion.js'
+import {MAPS,mapChoice} from './fuse-map.js'
 import * as modes from './modes.js';
 import { sanitizeCourse } from './course.js';
 import {createFeast,stepFeast,snapshotFeast,isPrivateFeast} from './feast/index.js';
@@ -187,6 +189,11 @@ function beginRound(s,roster) {
   s.round++;
   s.mode=playlist[s.round-1];
   s.phase='intro'; s.t=0; s.left=3.5;
+  if(s.mode==='fuse'&&s._.map){
+    const id=mapChoice(s._.map)
+    s.map=id==='random'?api.pick(Object.keys(MAPS)):id
+    s.hex=true
+  }else{delete s.map;delete s.hex}
   s._.nextQuip=2.5;
   s.items=[]; s.shots=[]; s.turrets=[]; s.events=[];
   const angle=api.rng()*TAU;
@@ -198,13 +205,14 @@ function beginRound(s,roster) {
 
 export function createGame(roster, settings={}) {
   if (!Array.isArray(roster) || !roster.length || roster.length>10) throw new RangeError('每局支持 1 到 10 位玩家');
+  if (settings.modes?.[0]==='relay')return createRelay(roster,settings,randomSequence(settings.seed??Math.random()*4294967296),createGame)
   if (settings.modes?.[0]==='feast') return createFeast(roster,settings);
   let playlist = Array.isArray(settings.modes) ? settings.modes.filter(k=>Object.hasOwn(MODES,k)).slice(0,9) : [];
   if (!playlist.length) playlist=['loot','bomb','ball'];
   const difficulty=['easy','normal','hard'].includes(settings.difficulty)?settings.difficulty:'normal';
   const rng=randomSequence(settings.seed??Math.random()*4294967296);
   const s={round:0,total:playlist.length,difficulty,lastModeResult:[]};
-  stateOf(s,{playlist,seq:0,course:sanitizeCourse(settings.course)});
+  stateOf(s,{playlist,map:settings.map,seq:0,course:sanitizeCourse(settings.course)});
   s._.api=makeApi(s,rng);
   beginRound(s,roster);
   return s;
@@ -325,8 +333,9 @@ function draft(s,inputs) {
 // Match-private internals live on non-enumerable properties. The only viewer-
 // specific public fields are hidden roles and votes during the boss encounter.
 // Hidden choices and roles must reach only the player who owns them.
-export const isPrivate = s => s.mode==='feast' ? isPrivateFeast(s) : s.phase==='augment' || s.mode==='boss' && !s.reveal;
+export const isPrivate = s => s.mode==='relay' ? (s._.game?isPrivate(s._.game):s.phase==='intermission') : s.mode==='feast' ? isPrivateFeast(s) : s.phase==='augment' || s.mode==='boss' && !s.reveal;
 export function snapshot(s,viewerId) {
+  if(s.mode==='relay')return snapshotRelay(s,viewerId,snapshot)
   if(s.mode==='feast') return snapshotFeast(s,viewerId);
   const state={...s};
   if(s.phase==='augment'){
@@ -628,6 +637,9 @@ export function step(game,inputs={},dt=1/30) {
   if(!Number.isFinite(dt)||dt<=0||game.phase==='result') return game;
   // Fixed upper bound prevents fast dashes from tunneling through opponents.
   const n=Math.ceil(dt*30);
-  for(let i=0;i<n&&game.phase!=='result';++i) tick(game,inputs,dt/n);
+  for(let i=0;i<n&&game.phase!=='result';++i){
+    if(game.mode==='relay')stepRelay(game,inputs,dt/n,step)
+    else tick(game,inputs,dt/n)
+  }
   return game;
 }

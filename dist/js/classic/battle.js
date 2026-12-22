@@ -12,7 +12,7 @@ export class ClassicBattle extends BaseBattle{
   constructor(svc){super(svc,{create:createGame,step,snapshot});this.freeLook=false;this.hud=new Hud();this.audio=new PartyAudio(svc.sound);if(query.has('debug'))globalThis.party=this}
   // ?mode=boss plays one game only, ?q=high pins the picture quality.
   practice(me,roster,settings){const m=query.get('mode');super.practice(me,roster,MODES[m]?{...settings,modes:[m]}:settings)}
-  reset(){super.reset();this.drag=null;this.accuse=null;this.hold=0}
+  reset(){super.reset();this.pointer=this.mouse=this.drag=null;this.accuse=null;this.hold=0}
   teardown(){this.view?.sweep()}
   pads(){this.hud.pads(this.state)}
   board(open){if(this.state&&this.phase==='play')this.hud.board(open,this.state,this.person)}
@@ -20,7 +20,7 @@ export class ClassicBattle extends BaseBattle{
   build(s,p){
     const want=[query.get('q'),this.prefs?.quality].find(q=>LEVEL.includes(q))
     if(!this.view)this.view=new ClassicView(this.glCanvas,this.canvas,want)
-    else if(want!==this.want){const {stage}=this.view;stage.auto=!want;if(want)stage.setQuality(want)}
+    else if(want!==this.want)this.view.stage.configure(want)
     this.want=want
     this.scoresOpen=false;this.lastSec=null
     if(s.phase==='intro')this.hud.intro(s,p,this.touchMode)
@@ -49,6 +49,16 @@ export class ClassicBattle extends BaseBattle{
       case 'notice':this.hud.say(e.text);if(/进球|占领|揪出|存入/.test(e.text))this.audio.play('cheer');break
     }
   }
+  // Aim against the image the player just saw. A simulation tick can happen
+  // after a click but before the next draw, even for a press already released.
+  mouseAim(p){
+    if(!this.pointer||!p||!this.view)return null
+    const g=this.view.ground(...this.pointer)
+    if(!g)return null
+    const x=g[0]-p.x,y=g[1]-p.y,n=Math.hypot(x,y)
+    if(n>6){this.mouse??=[0,0];this.mouse[0]=x/n;this.mouse[1]=y/n}
+    return this.mouse
+  }
   input(){
     const k=super.input(),p=this.person,q=this.accuse&&this.state.players.find(o=>o.id===this.accuse.id);k.jump=false
     if(q&&this.state.voteTime&&p.vote!==q.id&&this.accuse.left>0){
@@ -61,14 +71,14 @@ export class ClassicBattle extends BaseBattle{
     if(this.touchMode){const m=this.manual&&this.drag;k.ax=m?m[0]:0;k.ay=m?m[1]:0;return k}
     // Mouse aim counts while acting or standing. On the run the body follows the feet.
     const act=(k.fire||k.dash)&&!this.keys.has('KeyJ');this.hold=act?.35:Math.max(0,this.hold-1/30)
-    const use=this.mouse&&!this.keys.has('KeyJ')&&!this.pad.fire&&!this.pad.dash&&(this.hold>0||!(k.x||k.y));k.ax=use?this.mouse[0]:0;k.ay=use?this.mouse[1]:0
+    const m=!this.keys.has('KeyJ')&&!this.pad.fire&&!this.pad.dash&&(this.hold>0||!(k.x||k.y))&&this.mouseAim(p)
+    k.ax=m?m[0]:0;k.ay=m?m[1]:0
     return k
   }
   draw(s,dt){
     const p=this.person;if(!this.view||!p)return
-    if(!this.touchMode&&this.pointer){const g=this.view.ground(...this.pointer);if(g){const x=g[0]-p.x,y=g[1]-p.y,n=Math.hypot(x,y);if(n>6)this.mouse=[x/n,y/n]}}
-    const m=this.touchMode?this.manual&&this.drag:this.mouse,aim=m?Math.atan2(m[1],m[0]):undefined
-    this.view.render(s,this.me,dt,{aim,aimLine:!!(this.touchMode?m:m&&this.fire),podium:s.phase==='draft'})
+    const m=this.touchMode?this.manual&&this.drag:this.mouseAim(p),aim=m?Math.atan2(m[1],m[0]):undefined
+    this.view.render(s,this.me,dt,{aim,aimLine:!!(m&&(this.touchMode||this.fire||this.mouseFire)),podium:s.phase==='draft'})
     if(s.mode==='rhythm'&&s.phase==='play')this.pulse(s)
   }
   // Wood blocks count in, the big drum lands on the downbeat.
@@ -86,8 +96,15 @@ export class ClassicBattle extends BaseBattle{
     addEventListener('keydown',e=>{
       if(this.active&&!this.paused&&$('overlay').hidden&&this.phase==='play'&&e.code==='KeyV'&&!e.repeat)this.updateLens(true)
     })
+    const point=e=>{
+      if(this.touchMode||this.phase!=='play'||this.paused||!$('overlay').hidden)return
+      if(!Number.isFinite(e.clientX)||!Number.isFinite(e.clientY))return
+      this.pointer??=[0,0];this.pointer[0]=e.clientX;this.pointer[1]=e.clientY
+    }
+    // mousedown also covers the second button of a left/right chord.
+    el.addEventListener('mousedown',e=>{if((e.button===0||e.button===2)&&!e.target.closest('[data-act]'))point(e)})
     el.addEventListener('pointermove',e=>{
-      if(e.pointerType==='mouse'){this.pointer=[e.clientX,e.clientY];return}
+      if(e.pointerType==='mouse')return point(e)
       const h=this.holds.get(e.pointerId);if(h?.kind!=='fire')return
       const x=e.clientX-h.ox,y=e.clientY-h.oy,n=Math.hypot(x,y);if(n>16||this.manual){this.manual=true;if(n>4)this.drag=[x/n,y/n]}
       $('fireKey')?.classList.toggle('aim',this.manual)

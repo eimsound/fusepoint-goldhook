@@ -1,7 +1,7 @@
 // Surface scans painted by the GPU at start-up, and the one weathered material
 // that dresses steel, concrete, cloth, rubber and skin. No image files.
 import * as THREE from '../../vendor/three.js'
-import {WALLS} from '../fuse-map.js'
+import {mapFor} from '../fuse-map.js'
 
 export const U=.05                       // world units to metres
 export const SUN=new THREE.Vector3(.8,.47,-.37).normalize()
@@ -228,6 +228,7 @@ function sheet(size,h=size,options={}){
 }
 // Lamps: {x,y,z,color,power,range}. Occlusion is traced against the real collision boxes.
 export function bake(renderer,shared,lamps,size=1024){
+  const WALLS=mapFor(shared.mapId?.value).walls
   const press=new Press(renderer),pass=(src,target,uniforms={})=>{
     const m=new THREE.ShaderMaterial({vertexShader:VERT,fragmentShader:src,uniforms,depthTest:false,depthWrite:false});press.run(m,target);m.dispose()}
   const list=[sheet(size),sheet(size),sheet(size>>1),sheet(size)],[grit,rust,noise,bump]=list

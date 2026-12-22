@@ -1,0 +1,59 @@
+/* Intermission and shared round selector. */
+#phase.intermission{display:flex;align-items:center;justify-content:center;overflow:auto;padding:18px;background:radial-gradient(ellipse at 50% 0%,#743557,#33183e 58%,#180f2d);color:#fff2d6}
+#battle:has(#phase.intermission:not([hidden])){touch-action:pan-y}
+.lanternBallot{width:min(860px,100%);min-width:0;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;text-align:left}
+.lanternBallot header{display:flex;align-items:center;gap:16px}
+.lanternBallot header div{flex:1}
+.lanternBallot header small{color:#ffcf84;font-weight:750;letter-spacing:.08em}
+.lanternBallot h1{font-size:clamp(23px,4vh,38px);line-height:1.24;margin:5px 0}
+#voteSecs{display:grid;place-items:center;width:52px;height:52px;border:2px solid #ffda89;border-radius:50%;font-size:28px;background:#b32c45}
+.voteOptions{display:flex;justify-content:center;gap:12px}
+.voteOptions button{flex:1 1 0;min-width:0;max-width:440px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:7px;background:#fff1d6;color:#521e34;border:3px solid #ffcd73;box-shadow:0 5px #af4a41;border-radius:18px;padding:15px;transition:transform .18s;text-align:center}
+.voteOptions button[aria-pressed=true]{color:#fff4d1;background:#b43142;transform:translateY(-5px);box-shadow:0 7px #ffb930,0 0 24px #ff945270}
+.voteOptions button:disabled{opacity:1}
+.voteOptions button:hover:enabled{border-color:white}
+.voteOptions span{color:#d2493c}.voteOptions [aria-pressed=true] span{color:#ffda84}
+.voteOptions b{font-size:clamp(17px,2.6vh,24px);white-space:normal}
+.voteOptions small{display:block;max-width:100%;white-space:normal;line-height:1.5;font-size:13px;text-wrap:balance;overflow-wrap:anywhere}
+.voteOptions em{margin-top:auto;background:#48152c16;border-radius:18px;padding:5px 15px;font-weight:850;font-style:normal}
+.voteOptions [aria-pressed=true] em{background:#ffde88;color:#651833}
+.lanternBallot p{color:#ffddb0;text-align:center;font-size:14px;margin:5px 0}
+.relayRank{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px}
+.relayRank>div{display:flex;align-items:center;gap:10px;border-radius:9px;padding:5px 12px;background:#ffffff0d;min-width:0}
+.relayRank>div.here{background:#a4314c;box-shadow:inset 0 0 0 1px #ffc665}
+.relayRank i,.relayRank em{font-style:normal;color:#ffcf85}
+.relayRank i{width:22px;text-align:center}
+.relayRank .portrait{width:32px;height:32px}
+.relayRank b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.relayRank strong{min-width:60px;text-align:right}
+.gamePool{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.gamePool button{padding:9px 2px;border-radius:10px;background:#ffffff10;box-shadow:inset 0 0 0 1px #ffffff22;font-weight:700}
+.gamePool button.selected{color:#45142d;background:#ffda81}
+.poolLine .group.wrap{max-width:100%;flex:0 1 auto;width:auto}
+.poolLine .group.wrap button{flex:1 1 auto}
+#overlay[data-kind=custom] .content{gap:10px}
+@media(min-width:651px) and (max-height:850px){
+ #overlay[data-kind=custom] .content{padding:12px 20px 16px;gap:7px}
+ #overlay[data-kind=custom] .soft{padding:8px 14px}
+ #overlay[data-kind=custom] .group button{padding:.43em .85em}
+ #overlay[data-kind=custom] .gamePool button{padding:6px 2px}
+ #overlay[data-kind=custom] .panel>header{padding-block:10px;min-height:0}
+ #overlay[data-kind=custom] .content>.btn{min-height:44px;padding:9px 20px}
+}
+.poolLine{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+@media(max-width:650px){
+ .gamePool{grid-template-columns:repeat(3,minmax(0,1fr));font-size:13px}
+ .poolLine .group.wrap:has([data-act^="map:"]){width:100%;display:grid;grid-template-columns:1fr 1fr}
+ .voteOptions{gap:6px}.voteOptions button{padding:12px 3px;gap:12px;border-width:2px}
+ .voteOptions small{display:none}.voteOptions b{font-size:15px}.voteOptions em{padding:5px 6px;font-size:13px}
+ .relayRank{grid-template-columns:1fr;gap:3px}.relayRank>div{padding:3px 9px;font-size:14px}
+ .relayRank .portrait{width:27px;height:27px}.lanternBallot p{font-size:12px}
+ #phase.intermission{padding:12px}
+}
+@media(max-height:570px){
+ #phase.intermission{padding:8px 16px}.lanternBallot{gap:6px}.lanternBallot h1{font-size:19px;margin:0}
+ .voteOptions small,.voteOptions span{display:none}.voteOptions button{padding:5px;gap:2px;border-radius:10px}
+ .voteOptions em{padding:2px 7px;font-size:12px}.lanternBallot p{font-size:12px}
+ .relayRank>div{padding:0 8px;font-size:13px}.relayRank .portrait{width:24px;height:24px}
+ #voteSecs{width:39px;height:39px;font-size:22px}
+}

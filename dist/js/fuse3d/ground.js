@@ -2,7 +2,7 @@
 // litter, puddles with rain rings, and a blurred planar reflection.
 import * as THREE from '../../vendor/three.js'
 import {HASH,SKY,LIGHTS,AFTER} from './surface.js'
-import {SIZE,SPOTS} from './yard.js'
+import {SIZE,spotsFor} from './yard.js'
 import {sign} from './signs.js'
 
 const LAMPS=`
@@ -11,14 +11,14 @@ const uvOf=k=>{const [a,b,c,d]=sign(k);return new THREE.Vector4(a,d,c-a,b-d)}
 export function createGround(shared,signs){
   const g=new THREE.PlaneGeometry(SIZE[0]+16,SIZE[1]+16,1,1).rotateX(-Math.PI/2).translate(SIZE[0]/2,0,SIZE[1]/2)
   const own={uMirror:{value:null},uMirrorOn:{value:0},uMirrorM:{value:new THREE.Matrix4()},uSigns:{value:signs},uFog:{value:1},
-    uSpots:{value:SPOTS.map(s=>new THREE.Vector3(s.x,s.z,s.r))},uPlant:{value:[new THREE.Vector4(),new THREE.Vector4()]},uCells:{value:[uvOf('A'),uvOf('B'),uvOf('arrow')]}}
+    uSpots:{value:spotsFor(shared.mapId?.value).map(s=>new THREE.Vector3(s.x,s.z,s.r))},uPlant:{value:[new THREE.Vector4(),new THREE.Vector4()]},uCells:{value:[uvOf('A'),uvOf('B'),uvOf('arrow')]}}
   const m=new THREE.MeshStandardMaterial({color:'#fff',roughness:1,metalness:0})
   m.onBeforeCompile=sh=>{
     Object.assign(sh.uniforms,shared,own)
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vW;varying vec4 vM;uniform mat4 uMirrorM;')
       .replace('#include <fog_vertex>','#include <fog_vertex>\nvec4 wq=modelMatrix*vec4(transformed,1.);vW=wq.xyz;vM=uMirrorM*wq;')
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
-      varying vec3 vW;varying vec4 vM;uniform sampler2D uGrit,uRust,uNoise,uBump,uLamp,uMirror,uSigns;uniform vec3 uSun,uSpots[2];
+      varying vec3 vW;varying vec4 vM;uniform sampler2D uGrit,uRust,uNoise,uBump,uLamp,uMirror,uSigns;uniform float uDistrict;uniform vec3 uSun,uSpots[2];
       uniform vec4 uArea,uAlarm,uBlast,uPlant[2],uCells[3];uniform float uTime,uWet,uFog,uMirrorOn,uLampPower;float openS=1.;
       ${HASH}${SKY}${LAMPS}
       vec2 rings(vec2 p,float rate){vec2 i=floor(p),f=fract(p)-.5;vec2 k=hs2(i);float t=fract(uTime*rate+k.x*7.),r=t*.42;
@@ -32,6 +32,12 @@ export function createGround(shared,signs){
         vec2 slab=g/vec2(5.,4.5),sf=abs(fract(slab)-.5);float tone=hs(floor(slab)+3.);
         float seam=max(smoothstep(.494,.4985,sf.x),smoothstep(.4925,.4982,sf.y));
         vec3 base=mix(vec3(.06,.066,.072),vec3(.19,.188,.18),ga.r*.65+gb.r*.45);base*=.78+.36*tone;base*=.8+.4*mac.g;
+        if(uDistrict>.5){
+          vec2 brick=vec2(g.x+mod(floor(g.y*1.6),2.)*.55,g.y*1.6);
+          vec2 edgeUV=abs(fract(brick)-.5);
+          base*=uDistrict>1.5?vec3(2.6,1.6,1.4):vec3(4.3,2.7,1.4);
+          base*=1.-.22*smoothstep(.44,.5,max(edgeUV.x,edgeUV.y));
+        }
         base*=1.-.24*ga.b;base*=1.-.42*gb.b;base*=1.-.7*seam;
         float oil=smoothstep(.6,.74,mid.g)*smoothstep(.5,.6,mac.r);base*=1.-.6*oil;
         float tyre=smoothstep(.56,.7,texture2D(uNoise,vec2(g.x*.012,g.y*.33)).a)*smoothstep(3.6,2.6,abs(abs(g.y-18.)-4.8));base*=1.-.42*tyre;

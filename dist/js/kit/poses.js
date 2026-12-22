@@ -73,12 +73,3 @@ export const RUNS=[
   (T,s,r,c)=>{both(T,'az',.35);T.axL=.55+.55*r+c*.35*r;T.axR=-.55-.55*r-c*.35*r;both(T,'e',.35);T.roll=s*.12*r;T.nx=-s*.12*r;T.mouth='laugh'}
 ]
 const c0=s=>Math.sqrt(Math.max(0,1-s*s))
-// Small things people do when nobody is looking. k runs 0 → 1 → 0.
-export const FIDGETS=[
-  (T,k,t)=>{T.ny=sin(t*1.5)*.7*k;T.px=sin(t*1.5)*k},
-  (T,k,t)=>{T.azR=T.azR*(1-k)-.95*k;T.axR=.1*k;T.eR=-.25*k+sin(t*17)*.2*k;T.ny=-.35*k;T.mouth='smirk';T.bum=1+.12*k+sin(t*17)*.05*k;T.eyes=k>.6?'joy':''},
-  (T,k,t)=>{both(T,'az',1.05*k);T.axL=-.3*k+sin(t*19)*.08*k;T.axR=.3*k+sin(t*19)*.08*k;both(T,'e',1.55*k);T.tz=-.12*k;T.mouth=k>.5?'gasp':'smile';T.mouthSize=.6},
-  (T,k)=>{both(T,'az',2.9*k);T.axL=-.35*k;T.axR=.35*k;both(T,'e',.5*k);T.tz=.18*k;T.nz=.28*k;T.lid=.95*k;T.mouth=k>.35?'gasp':'smile';T.squash=.07*k},
-  (T,k,t)=>{T.azR=2.55*k;T.axR=.3*k;T.eR=(1.35+sin(t*11)*.35)*k;T.mouth='laugh';T.nx=-.14*k},
-  (T,k,t)=>{T.hx=sin(t*6)*.26*k;T.tx=-sin(t*6)*.22*k;T.azL=.3*k;T.axL=.8*k;T.eL=1.7*k;T.azR=.3*k;T.axR=-.8*k;T.eR=1.7*k;T.bum=1+.2*k;T.mouth='smirk'}
-]

@@ -14,7 +14,7 @@ def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.view_settings.view_transform='Standard'
     bpy.context.scene.render.fps=30
-    bpy.context.scene.render.engine='BLENDER_EEVEE_NEXT'
+    bpy.context.scene.render.engine='BLENDER_EEVEE' if bpy.app.version >= (5,0,0) else 'BLENDER_EEVEE_NEXT'
     bpy.context.preferences.filepaths.save_version=0
     DATA.clear()
 def encode(b):
@@ -34,20 +34,21 @@ def save(stem,rig=False):
             a.spaces.active.overlay.show_overlays=False
             view=a.spaces.active.region_3d
             view.view_perspective='ORTHO'
-            view.view_rotation=Vector({'cast':(1,0,.05),'town':(.14,-1,1.1),'party':(.29,-1,.92),'beast':(1,-.55,.23)}[stem]).to_track_quat('Z','Y')
-            view.view_distance={'cast':7.7,'town':87,'party':85,'beast':5.5}[stem]
-            view.view_location={'cast':(0,0,.84),'town':(0,15,1),'party':(0,3,1),'beast':(0,0,2.18)}[stem]
+            view.view_rotation=Vector({'lantern':(.095,-.8,1),'cast':(1,0,.05),'town':(.14,-1,1.1),'party':(.29,-1,.92),'beast':(1,-.55,.23)}[stem]).to_track_quat('Z','Y')
+            view.view_distance={'lantern':57,'cast':7.7,'town':87,'party':85,'beast':5.5}[stem]
+            view.view_location={'lantern':(0,-8.1,.6),'cast':(0,0,.84),'town':(0,15,1),'party':(0,3,1),'beast':(0,0,2.18)}[stem]
     bpy.ops.object.select_all(action='DESELECT')
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT/(stem+'.blend')),compress=True)
     if os.environ.get('GLB'):
         bpy.ops.export_scene.gltf(filepath=str(OUT/(stem+'.glb')),export_format='GLB',export_yup=True,export_cameras=False,export_animations=False,export_def_bones=False,export_vertex_color='ACTIVE')
-def add_rig(obj):
+def add_rig(obj,anchors):
     arm=bpy.data.armatures.new(obj.name+'.skeleton')
     root=bpy.data.objects.new(obj.name+'.rig',arm)
     bpy.context.collection.objects.link(root)
     bpy.context.view_layer.objects.active=root
     bpy.ops.object.mode_set(mode='EDIT')
     for name,parent,x,y,z in RIG:
+        x,y,z=anchors.get(name,(x,y,z))
         b=arm.edit_bones.new(name)
         b.head=(x,-z,y)
         b.tail=(x,-z,y+.036)
@@ -114,7 +115,7 @@ class Model:
             for loop in p.loop_indices:color.data[loop].color_srgb=s
         mesh.materials.append(paint(self.name,img or atlas))
         if img:
-            rig=add_rig(obj)
+            rig=add_rig(obj,getattr(self,'anchors',{}))
             groups={n:obj.vertex_groups.new(name=n) for n in BONES}
             for i,(a,b,t) in enumerate(self.skin):
                 groups[a].add([i],t,'REPLACE')
@@ -146,6 +147,6 @@ class Model:
                 idx.extend(struct.pack('<H',table[raw]))
         record=dict(scale=prec,v=encode(vertex),i=encode(idx))
         if hasattr(self,'tags'):record['poseTags']=True
-        if img:record['paint']=encode(Path(bpy.path.abspath(img.filepath_raw)).read_bytes())
+        if img:record['paint']=encode(img.packed_file.data if img.packed_file else Path(bpy.path.abspath(img.filepath_raw)).read_bytes())
         DATA[self.name]=record
         print('MODEL',self.name,len(mesh.vertices),'vertices',len(idx)//6,'triangles',len(table),'packed',flush=True)

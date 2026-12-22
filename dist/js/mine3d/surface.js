@@ -77,7 +77,7 @@ if(kind==1){
   gMetal=0.;gRough=mix(gRough,.17,wet);base*=mix(1.,.6,wet);
   float vein=1.-smoothstep(0.,.045,abs(B.r-.53+(T.b-.5)*.05));base=mix(base,vec3(.36,.25,.12),vein*.3*smoothstep(.5,.62,B.a));
   #endif
-  
+
   #ifdef STRATA
   base*=mix(.7,1.16,smoothstep(.22,.8,T.r))*mix(.66,1.,T.g);
   #else

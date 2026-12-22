@@ -361,4 +361,9 @@ let lacquer
 function authored(key){return mesh(prefabricated(key),lacquer??=facade(),true)}
 export function goods(kind){const o=inventory.has(kind)?authored(kind):prop(MAKE[kind]?kind:ALIAS[kind]||'gift');o.userData.goods=kind;return o}
 export function lantern(scale=1){const o=authored('lantern');o.add(halo('#ff5a1e',1.4,.5));o.scale.setScalar(scale);return o}
-export function rocket(){const o=prop('rocket'),h=halo('#ffb050',.7,1.1);h.position.x=-.3;o.add(h);return o}
+export function rocket(){
+  const o=authored('skyrocket'),h=halo('#ffb050',.7,1.1)
+  // The glowing projectile is narrower than a few shadow texels. Skipping its
+  // shadow also avoids compiling an extra depth program on the first shot.
+  o.castShadow=false;h.position.x=-.3;o.add(h);return o
+}

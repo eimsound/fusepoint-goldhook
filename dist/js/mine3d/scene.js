@@ -45,7 +45,7 @@ export class MineScene{
   // Stage may step quality down mid-match. Follow it, and fit its shadow box to the cave.
   tune(){
     const s=this.stage;if(this.quality===s.quality)return
-    const first=!this.quality,low=s.quality==='low';this.quality=s.quality;if(s.bloom)Object.assign(s.bloom,{threshold:1.6,strength:.22});const c=s.sun.shadow;Object.assign(c.camera,{left:-17,right:17,top:11,bottom:-12,near:1,far:60});c.camera.updateProjectionMatrix();c.bias=-.0006;c.normalBias=.03;c.radius=2.2
+    const first=!this.quality,low=s.quality==='low';this.quality=s.quality;const c=s.sun.shadow;Object.assign(c.camera,{left:-17,right:17,top:11,bottom:-12,near:1,far:60});c.camera.updateProjectionMatrix();c.bias=-.0006;c.normalBias=.03;c.radius=2.2
     if(low&&!first&&!this.surfaces.low){this.surfaces.cheapen();this.cave.cheapen();this.fx.low=true;this.flash.visible=false}
   }
   // One hidden frame with everybody on stage, so no shader compiles mid-match.

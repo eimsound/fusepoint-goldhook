@@ -7,11 +7,15 @@ fs.mkdirSync(outDir,{recursive:true})
 const read=file=>fs.readFileSync(path.join(root,file),'utf8').replace(/\r\n/g,'\n')
 const has=file=>fs.existsSync(path.join(root,file))
 const steel=read('steel.css'),festive=steel+read('festive.css')
-const styles={fuse:steel,mine:steel,party:festive,feast:festive+read('feast.css')}
+const styles={fuse:steel,mine:steel,party:festive+read('relay.css'),feast:festive+read('feast.css')}
+const soundWorker=esbuild.buildSync({
+  entryPoints:[path.join(root,'js/kit/sound-worker.js')],bundle:true,platform:'browser',
+  format:'iife',target:'es2020',write:false,minify:true,charset:'utf8'
+}).outputFiles[0].text
 const games=[
-  ['fuse','Fusepoint-3D','燃点行动','FUSEPOINT','雨港攻防　·　第一人称射击','#0b0e10'],
+  ['fuse','Fusepoint-3D','海克斯爆破','FUSEPOINT','三张地图　·　四轮攻守　·　一人一命','#0b0e10'],
   ['mine','GoldHook-3D','金钩夺宝','GOLD HOOK','深井采掘　·　多人夺矿','#120f0c'],
-  ['party','NewYearParty-3D','年味派对','七个小游戏，一局接一局','输了也别掀桌子','#1b1030'],
+  ['party','NewYearParty-3D','年味派对','十四个小游戏，一局接一局','投票选关 · 随机开局','#1b1030'],
   ['feast','Feast-3D','开席！','全村就一张主桌','抢完年货抢座位，十人争主桌','#1b1030']
 ]
 // The first script paints the menu, the second brings the 3D half. Fuse and mine
@@ -39,7 +43,7 @@ ${extra}
 <meta name="google" content="notranslate">
 <title>${title} · ${sub}</title>
 <link rel="icon" href="data:,">
-<style>${styles[id]}</style>
+<style>${styles[id]}</style>${id==='party'?`<style id="feastStyle" media="not all">${read('feast.css')}</style>`:''}
 </head>
 <body data-game="${id}">
 <div id="game">
@@ -65,7 +69,8 @@ ${scripts}
 </html>`
   fs.writeFileSync(path.join(root,id+'.html'),html)
   const cover=fs.readFileSync(path.join(root,'covers',id+'.webp')).toString('base64')
-  const {outputFiles:[{text:js}]}=esbuild.buildSync({define:{GAME_COVER:JSON.stringify('data:image/webp;base64,'+cover)},stdin:{contents:`import './js/pages/${id}.js'\n${extra}`,resolveDir:root},bundle:true,platform:'browser',format:'iife',write:false,target:'es2020',minify:true,legalComments:'inline',charset:'utf8'})
+  const define={GAME_COVER:JSON.stringify('data:image/webp;base64,'+cover),SOUND_BANK_WORKER:JSON.stringify(soundWorker)}
+  const {outputFiles:[{text:js}]}=esbuild.buildSync({define,stdin:{contents:`import './js/pages/${id}.js'\n${extra}`,resolveDir:root},bundle:true,platform:'browser',format:'iife',write:false,target:'es2020',minify:true,legalComments:'inline',charset:'utf8'})
   const joined=html.replace('body data-game','body data-standalone="1" data-game')
     .replace(scripts,()=>'<script>'+js.replace(/<\/script/gi,'<\\/script')+'</script>')
   if(joined.includes('assets/'))throw Error('External assets remain')

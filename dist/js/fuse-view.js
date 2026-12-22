@@ -1,11 +1,11 @@
 // Tactical overlay drawn above the harbour.
 // Coordinates are CSS pixels. The caller owns device scaling and camera setup.
-import {W,H,WALLS,clear} from './fuse-map.js'
+import {W,H,mapFor,clear} from './fuse-map.js'
 import {aimTarget} from './fuse.js'
 
 const {sin,cos,PI,abs,hypot,max,min,round,atan2}=Math
-const TAU=PI*2,INK='#0d1011',GOLD='#efbd80',SITE=['#dfccad','#cbd1ce']
-const CHALK='#f0f0ea',AQUA='#7fe3e0',ALERT='#ff8a4c',BG='#0b0f12bc'
+const TAU=PI*2,INK='#2b1022',GOLD='#ffd378',SITE=['#ffda75','#8bf3df']
+const CHALK='#fff4df',AQUA='#83f8dc',ALERT='#ff9351',BG='#2c1428d9'
 const hudCache=new WeakMap()
 const clamp=(n,a,b)=>min(b,max(a,n))
 const family='"PingFang SC","Microsoft YaHei",system-ui,sans-serif'
@@ -43,8 +43,9 @@ function minimap(c,s,me,angle,x,y,w,halfFov){
   c.clip()
   for(let i=1;i<10;i++)fill(c,i*w/10,0,1,h,'#e9e6de10')
   for(let i=1;i<6;i++)fill(c,0,i*w/10,w,1,'#e9e6de10')
-  for(const b of WALLS){
-    fill(c,b.x*k,b.y*k,b.w*k,b.h*k,b.kind==='crate'?'#666b69':'#929794')
+  const {walls}=mapFor(s.map)
+  for(const b of walls){
+    fill(c,b.x*k,b.y*k,b.w*k,b.h*k,b.kind==='crate'?'#92787e':'#e5b593')
     fill(c,b.x*k,b.y*k,b.w*k,1,'#d9ddd380')
   }
   for(const [i,z] of s.raid.sites.entries()){
@@ -61,7 +62,7 @@ function minimap(c,s,me,angle,x,y,w,halfFov){
   for(const p of s.players){
     if(p.id===me.id||p.dead)continue
     if(p.team!==me.team){
-      if(!clear(me,p)||(p.x-me.x)*cos(angle)+(p.y-me.y)*sin(angle)<hypot(p.x-me.x,p.y-me.y)*cos(halfFov))continue
+      if(!clear(me,p,0,walls)||(p.x-me.x)*cos(angle)+(p.y-me.y)*sin(angle)<hypot(p.x-me.x,p.y-me.y)*cos(halfFov))continue
       const a=p.x*k,b=p.y*k
       poly(c,ALERT,INK,1,a,b-4,a+4,b,a,b+4,a-4,b)
     }else oval(c,p.x*k,p.y*k,2.75,2.75,AQUA,INK,1)
@@ -79,7 +80,7 @@ function bars(c,me,w,h,touch,small,port){
   const mobile=touch&&small
   const x=mobile?w/2-139*k:port?13:23,x2=mobile?w/2+4:w-(port?13:23)-147*k
   c.save();c.translate(x,y);c.scale(k,k)
-  poly(c,BG,null,0,0,0,123,0,134,11,134,48,0,48)
+  poly(c,BG,GOLD,1.35,0,0,123,0,134,11,134,48,0,48)
   fill(c,13,19,15,3,health);fill(c,19,13,3,15,health)
   text(c,String(round(me.hp)),37,19,25,health,null,'left')
   text(c,me.shield?'护盾':'/ '+me.maxHp,121,22,12,'#bdc4c4',null,'right')
@@ -88,8 +89,8 @@ function bars(c,me,w,h,touch,small,port){
   for(let i=1;i<4;i++)fill(c,13+i*27,37,1.4,3,'#23282b')
   c.restore()
   c.save();c.translate(x2,y);c.scale(k,k)
-  poly(c,BG,null,0,10,0,147,0,147,48,0,48,0,10)
-  text(c,'K-10',14,20,15,'#d0d1ca',null,'left')
+  poly(c,BG,GOLD,1.35,10,0,147,0,147,48,0,48,0,10)
+  text(c,'锦鳞',14,20,15,'#d0d1ca',null,'left')
   text(c,String(me.ammo).padStart(2,'0'),96,19,25,ammo,null,'right')
   text(c,'/ '+me.mag,134,22,13,'#bdc4c4',null,'right')
   const count=me.mag||10,d=121/count
@@ -230,7 +231,7 @@ export function renderHUD(c,state,id,w,h,angle,touch=false,dt=1/60,options={}){
   if(r.winner>=0||me.dead){
     const win=r.winner===me.team
     fill(c,0,0,w,h,r.winner>=0?'#0b0f121c':'#0b0f123c')
-    const line=r.winner>=0?win?'本队得分':'对方得分':me.dead.toFixed(1)+' 秒后返场'
+    const line=r.winner>=0?(win?'胜利 · ':'失利 · ')+(r.reason||'回合结束'):s.hex?'已出局 · 等待晶核结算':me.dead.toFixed(1)+' 秒后返场'
     hudLabel(c,line,cx,cy,r.winner<0?CHALK:win?AQUA:ALERT,small?21:27)
     if(r.winner>=0)hudLabel(c,'一队 '+r.teams[0]+'   /   '+r.teams[1]+' 二队',cx,cy+48,CHALK,16)
   }

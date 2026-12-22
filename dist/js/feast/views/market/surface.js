@@ -10,23 +10,41 @@ export function noise(x,y){
   const i=Math.floor(x),j=Math.floor(y),f=smoothstep(x-i,0,1),g=smoothstep(y-j,0,1)
   return (hash(i,j)*(1-f)+hash(i+1,j)*f)*(1-g)+(hash(i,j+1)*(1-f)+hash(i+1,j+1)*f)*g
 }
-const along=(x,z,[ax,az,bx,bz])=>{
-  const dx=bx-ax,dz=bz-az,k=clamp(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1),0,1)
-  return Math.hypot(x-ax-dx*k,z-az-dz*k)
-}
 // lights: [x,z,radius,power]. paths: [x1,z1,x2,z2,width]. blocks: solids touching the ground.
 export function bake(lights,paths,blocks){
-  const n=TEXELS,data=new Uint8Array(n*n*4)
-  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
-    const x=((i+.5)/n-.5)*SPAN,z=((j+.5)/n-.5)*SPAN;let warm=0,walk=0,shade=0
-    for(const [lx,lz,r,p] of lights){const q=((x-lx)**2+(z-lz)**2)/(r*r);if(q<9)warm+=p*Math.max(0,1/(1+q*2.6)-.041)}
-    for(const p of paths){const d=along(x,z,p);if(d<p[4]*1.6)walk=Math.max(walk,(1-smoothstep(d,p[4]*.3,p[4]*1.5))*(p[5]??1))}
-    for(const o of blocks){
-      const d=Math.hypot(Math.max(0,Math.abs(x-o.x)-o.w/2),Math.max(0,Math.abs(z-o.z)-o.d/2))
-      if(d<1.3)shade=Math.max(shade,(1-d/1.3)**1.6)
-    }
-    const at=(j*n+i)*4
-    data[at]=255*(1-Math.exp(-warm*.56));data[at+1]=255*walk;data[at+2]=255*shade;data[at+3]=255
+  const n=TEXELS,data=new Uint8Array(n*n*4),warm=new Float64Array(n*n)
+  const axis=Float64Array.from({length:n},(_,i)=>((i+.5)/n-.5)*SPAN)
+  // Visit only texels inside each source's footprint. Light is additive, so
+  // keep its original accumulation order and quantize only after tone mapping.
+  const cell=x=>Math.floor((x/SPAN+.5)*n)
+  function region(left,top,right,bottom,visit){
+    const x0=Math.max(0,cell(left)),x1=Math.min(n-1,cell(right))
+    const z0=Math.max(0,cell(top)),z1=Math.min(n-1,cell(bottom))
+    for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++)visit(j*n+i,axis[i],axis[j])
+  }
+  for(const [lx,lz,r,p] of lights){
+    const reach=r*3,rr=r*r
+    region(lx-reach,lz-reach,lx+reach,lz+reach,(k,x,z)=>{
+      const q=((x-lx)**2+(z-lz)**2)/rr
+      if(q<9)warm[k]+=p*Math.max(0,1/(1+q*2.6)-.041)
+    })
+  }
+  for(const [ax,az,bx,bz,width,strength=1] of paths){
+    const dx=bx-ax,dz=bz-az,len2=dx*dx+dz*dz||1,r=width*1.5
+    region(Math.min(ax,bx)-r,Math.min(az,bz)-r,Math.max(ax,bx)+r,Math.max(az,bz)+r,(k,x,z)=>{
+      const f=clamp(((x-ax)*dx+(z-az)*dz)/len2,0,1),d=Math.hypot(x-ax-dx*f,z-az-dz*f)
+      if(d<r)data[k*4+1]=Math.max(data[k*4+1],255*((1-smoothstep(d,width*.3,r))*strength))
+    })
+  }
+  for(const o of blocks){
+    const w=o.w/2,h=o.d/2,r=1.3
+    region(o.x-w-r,o.z-h-r,o.x+w+r,o.z+h+r,(k,x,z)=>{
+      const d=Math.hypot(Math.max(0,Math.abs(x-o.x)-w),Math.max(0,Math.abs(z-o.z)-h))
+      if(d<r)data[k*4+2]=Math.max(data[k*4+2],255*(1-d/r)**1.6)
+    })
+  }
+  for(let k=0;k<warm.length;k++){
+    data[k*4]=255*(1-Math.exp(-warm[k]*.56));data[k*4+3]=255
   }
   const t=new THREE.DataTexture(data,n,n);t.magFilter=t.minFilter=THREE.LinearFilter;t.needsUpdate=true
   t.sample=(x,z)=>data[(clamp(Math.floor((z/SPAN+.5)*n),0,n-1)*n+clamp(Math.floor((x/SPAN+.5)*n),0,n-1))*4]/255

@@ -13,10 +13,12 @@ export function relative(i){
   g.boundingSphere.set(new THREE.Vector3(0,.95,0),2.1)
   return g
 }
-export function rig(){
+export function rig(i=0){
   const bone={},inverses=[]
-  const bones=joints.map(([name,parent,x,y,z])=>{
-    const o=new THREE.Bone(),p=parent&&joints[index[parent]]
+  const anchors=meshes[CAST[i].id].anchors
+  const rest=joints.map(j=>anchors?.[j[0]]?[j[0],j[1],...anchors[j[0]]]:j)
+  const bones=rest.map(([name,parent,x,y,z])=>{
+    const o=new THREE.Bone(),p=parent&&rest[index[parent]]
     o.name=name;o.position.set(x-(p?p[2]:0),y-(p?p[3]:0),z-(p?p[4]:0))
     if(parent)bone[parent].add(o)
     inverses.push(new THREE.Matrix4().makeTranslation(-x,-y,-z))
@@ -28,7 +30,7 @@ export function rig(){
 // A single skin draw per player. The same packed paint is used in Blender.
 // The expression state is per player so duplicate costumes can blink independently.
 export function costume(i){
-  const {paint,eyes}=meshes[CAST[i].id]
+  const {paint,eyes,sheetWidth}=meshes[CAST[i].id]
   if(!textures.has(i)){
     const t=pixels(typeof document==='undefined'?new THREE.Texture():new THREE.TextureLoader().load('data:image/png;base64,'+paint))
     textures.set(i,t)
@@ -41,7 +43,7 @@ export function costume(i){
     shader.vertexShader='varying vec2 seam;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n seam=position.yz;')
     shader.fragmentShader='uniform vec3 squad; varying vec2 seam; uniform vec4 status; uniform vec2 face; uniform vec3 eyes;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
-      vec2 px=vec2(vMapUv.x,1.-vMapUv.y)*vec2(2100.,750.);
+      vec2 px=vec2(vMapUv.x,1.-vMapUv.y)*vec2(${sheetWidth.toFixed(1)},750.);
       vec2 d=vec2(min(abs(px.x-eyes.x),abs(px.x-eyes.y)),px.y-eyes.z);
       if(face.x>.5 && d.x<35. && abs(d.y)<31. && eyes.z>200.) {
         float brow=abs(d.y-0.4*d.x+7.);

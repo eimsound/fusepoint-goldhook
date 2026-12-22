@@ -163,6 +163,16 @@ const PARTS={ready:{pluck:0,lead:0,heavy:.8},dance:{},dark:{pluck:.4,bass:.75,be
 const SCENE={menu:.5,lobby:.5,play:.46,result:.52,silent:0}
 const WARM=['click','back','pluck','drum','rim','temple','tap','bass','card','join','dash','jump','fire','slam','poke','pop','spill','score','land','count','choke','cymbal','clap','suona','gong','boom','bonk','alert','bank','start','cheer','laugh','win','lose','sheng','aww','gasp','roll','freeze','horn','roar','cannon','bell']
 
+// Workers send normalized PCM, leaving the main thread only the short copy
+// into an AudioBuffer. A sound requested before it is ready uses the same mix.
+export function sampleData(name){
+  const make=RECIPE[name];if(!make)return null
+  const {d}=make();let peak=.001
+  for(let i=0;i<d.length;i++)peak=max(peak,abs(d[i]))
+  const k=.92/peak
+  for(let i=0;i<d.length;i++)d[i]*=k
+  return d
+}
 export class Sound{
   constructor(){
     this.ctx=null;this.mode='menu';this.act='';this.music=this.sfx=true;this.hot=false;this.section='';this.verse=1
@@ -190,19 +200,41 @@ export class Sound{
       this._mix();this.clock=setInterval(()=>this._run(),70);this._warm([...WARM])
     }catch{this.destroy()}
   }
-  // One instrument per idle slot keeps a phone responsive right after the first tap.
   _warm(list){
+    const ctx=this.ctx
+    if(globalThis.Worker)try{
+      // The downloadable game carries its own copy of the worker.
+      if(typeof SOUND_BANK_WORKER==='string')this.workerUrl=URL.createObjectURL(new Blob([SOUND_BANK_WORKER],{type:'text/javascript'}))
+      const worker=this.worker=new Worker(this.workerUrl||'./js/kit/sound-worker.js',{type:'module'})
+      worker.onmessage=({data})=>{
+        if(this.worker!==worker)return
+        if(!data){this._stopWarm();return}
+        this._sample(data.name,data.pcm)
+      }
+      worker.onerror=()=>{
+        if(this.worker!==worker)return
+        this._stopWarm();this._warmIdle(list,ctx)
+      }
+      worker.postMessage(list)
+      return
+    }catch{this._stopWarm()}
+    this._warmIdle(list,ctx)
+  }
+  _stopWarm(){
+    this.worker?.terminate();this.worker=null
+    if(this.workerUrl){URL.revokeObjectURL(this.workerUrl);this.workerUrl=null}
+  }
+  _warmIdle(list,ctx){
     const idle=globalThis.requestIdleCallback||(f=>setTimeout(f,60))
-    const next=()=>{if(!this.ctx||!list.length)return;this._sample(list.shift());idle(next)}
+    const next=()=>{if(this.ctx!==ctx||!list.length)return;this._sample(list.shift());idle(next)}
     idle(next)
   }
-  _sample(name){
+  _sample(name,pcm){
     if(this.bank[name])return this.bank[name]
-    const make=RECIPE[name];if(!make||!this.ctx)return null
-    const {d}=make();let peak=.001
-    for(const v of d)peak=max(peak,abs(v))
-    const k=.92/peak,b=this.ctx.createBuffer(1,d.length,RATE),out=b.getChannelData(0)
-    for(let i=0;i<d.length;i++)out[i]=d[i]*k
+    if(!this.ctx)return null
+    const d=pcm||sampleData(name);if(!d)return null
+    const b=this.ctx.createBuffer(1,d.length,RATE)
+    b.getChannelData(0).set(d)
     return this.bank[name]=b
   }
   get tune(){return THEMES[this.mode==='play'?this.act||'market':this.mode]||THEMES.menu}
@@ -288,6 +320,7 @@ export class Sound{
     if(dip&&far<.5){const d=this.duck.gain;d.cancelScheduledValues(now);d.setTargetAtTime(dip,now,.015);d.setTargetAtTime(1,now+min(1.3,b.duration*.55),.22)}
   }
   destroy(){
+    this._stopWarm()
     globalThis.document?.removeEventListener?.('visibilitychange',this._visibility)
     clearInterval(this.clock)
     if(this.ctx&&this.ctx.state!=='closed')this.ctx.close().catch(()=>{})

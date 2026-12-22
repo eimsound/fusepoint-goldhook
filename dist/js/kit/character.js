@@ -9,7 +9,8 @@
 //   hero.hands[0|1], hero.head, hero.back     bones: add props to them
 import * as THREE from '../../vendor/three.js'
 import {relative,rig,MOUTHS,costume} from './relatives.js'
-import {POSES,DANCES,DANCE_NAMES,RUNS,FIDGETS,slam,flail} from './poses.js'
+import {POSES,DANCES,DANCE_NAMES,RUNS,slam,flail} from './poses.js'
+import {applyIdle,IDLE_SECONDS} from './idle.js'
 import {shade} from './decals.js'
 import {lantern} from './props.js'
 import {CAST} from '../cast.js'
@@ -22,10 +23,33 @@ const FACES={
   scared:T=>{T.mouth='wavy';T.pupil=.6;T.brow=1.1;T.tilt=-1;T.lid=0},dizzy:T=>{T.mouth='wavy';T.eyes='spin'},sad:T=>{T.mouth='wavy';T.tilt=-1;T.lid=.4;T.py=-.6},shocked:T=>{T.mouth='gasp';T.pupil=.5;T.brow=1.2;T.lid=0}
 }
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),near=a=>Math.atan2(Math.sin(a),Math.cos(a)),TAU=Math.PI*2
+// Raise each edge as a single piece. Directly weighting the rim to alternate
+// thighs pulls a notch through the lining whenever the legs move apart.
+function drape(bone,angle,dir){
+  const amount=clamp((angle-.32)/1.23,0,1)
+  bone.rotation.z=dir*amount*.71
+}
+
+// The large heads occupy most of the space above the shoulder. Redirect high
+// reaches around the cheeks and extend the sleeve from its fixed shoulder seam.
+function reach(arm,fore,side,forward,elbow,short){
+  const lift=clamp((forward-.38)/1.85,0,1)
+  const around=clamp((forward+elbow-1.2)/1.65,0,1)
+  arm.position.copy(arm.userData.rest)
+  const high=clamp((forward-1.8)/.95,0,1)
+  arm.position.x+=.095*around
+  arm.position.z-=side*(.05*lift+.084*high)
+  arm.position.y+=.073*high
+  arm.rotation.z=Math.min(forward,1.3+lift*.12)-(short?.78:.29)*lift+.46*high
+  arm.rotation.y+=side*(.04*lift+.27*high)
+  arm.rotation.x*=1-.72*lift
+  fore.rotation.z=Math.min(elbow,.78,Math.max(.14,1.42-arm.rotation.z)*.78)
+  arm.scale.set(1+.16*lift,1+.34*lift,1)
+}
 let born=0
 export class Hero{
-  constructor(skin=0,{ring}={}){
-    const i=CAST[skin]?skin:0,r=rig(),B=this.bones=r.bone,g=relative(i)
+  constructor(skin=0,{ring,idle=true}={}){
+    const i=CAST[skin]?skin:0,r=rig(i),B=this.bones=r.bone,g=relative(i)
     this.skin=i;this.cast=CAST[i];this.seed=(born++*.618+i*.37)%1;this.group=new THREE.Group()
     this.mesh=new THREE.SkinnedMesh(g,costume(i));this.mesh.castShadow=this.mesh.receiveShadow=true;this.mesh.frustumCulled=true
     this.mesh.boundingSphere=g.boundingSphere.clone();this.group.add(this.mesh,B.body);this.mesh.bind(r.skeleton,new THREE.Matrix4())
@@ -36,7 +60,8 @@ export class Hero{
     this.now={};this.T={};for(const k of JOINTS)this.now[k]=REST[k]||0
     this.mouths=Object.fromEntries(MOUTHS.map(m=>[m,m==='smile'?1:0]));this.spin=0;this.dazed=0;this.eye={joy:0,spin:0}
     this.phase=this.seed*6;this.turn=0;this.q=1;this.qv=0;this.jig=0;this.jigv=0;this.lag=[0,0];this.lagv=[0,0];this.vx=this.vz=0;this.hat=0;this.hatv=0;this.floor=0
-    this.blink=1+this.seed*3;this.still=0;this.flash=0;this.frost=this.heat=this.ghost=0;this.dashAge=9;this.fireAge=9;this.lastFire=0;this.pose=null;this.mood=null
+    this.idle=idle;this.idleTime=this.seed*IDLE_SECONDS;this.idleMix=0
+    this.blink=1+this.seed*3;this.flash=0;this.frost=this.heat=this.ghost=0;this.dashAge=9;this.fireAge=9;this.lastFire=0;this.pose=null;this.mood=null
     this.pupils=[0,0,0,0]
   }
   react(mood,seconds=1){this.face=mood;this.faceT=seconds}
@@ -56,7 +81,6 @@ export class Hero{
     const sliding=p.dash>0||this.dashAge<.36&&!tumbling&&!this.pose
     if((p.fireCd||0)>this.lastFire+.05)this.fireAge=0
     this.lastFire=p.fireCd||0;this.fireAge+=dt
-    this.still=speed>.4||air||tumbling||this.pose||load?0:this.still+dt
     if(this.pose&&POSES[this.pose]&&!tumbling)POSES[this.pose](T,this.beat??time*2,time,this)
     else if(p.down)POSES.flat(T,0,time)
     else{
@@ -77,9 +101,6 @@ export class Hero{
         T.lzL=up?.95:.3;T.kL=up?-1.35:-.3;T.lzR=up?-.25:-.2;T.kR=up?-.7:-.35;T.lxL=up?.05:.35;T.lxR=up?-.05:-.35;T.mouth=up?'laugh':'gasp';T.nz=up?.2:-.12;T.brow=up?.3:.9
       }
       if(this.fireAge<.42&&!load){const k=Math.max(0,1-this.fireAge/.42),e=k*k;T.azR=1.6+e*.9;T.axR=.05;T.eR=e*.5;T.azL=-.5*e;T.tz=.24*e;T.ty=.32*e;T.nz=-.05;T.lid=.4;T.tilt=.7;T.mouth=e>.3?'laugh':'smirk';T.fast=24}
-      if(this.still>2.6){
-        const n=(this.still-2.6)/2.4+this.seed*5,f=n%1,w=Math.floor(n),k=clamp(Math.sin(f*Math.PI)*2.2,0,1);if(w%2===0)FIDGETS[(Math.floor(w/2)+this.skin)%FIDGETS.length](T,k,time)
-      }
       if(sliding){slam(T,time);if(!(p.dash>0)){const k=clamp((this.dashAge-.2)/.16,0,1);T.y*=1-k;T.lzL*=1-k*.7;T.lzR*=1-k*.7;T.mouth='smirk'}}
     }
     // Hit: spin around the axis across the flight path, whichever way is shorter.
@@ -121,15 +142,19 @@ export class Hero{
     B.body.scale.set(w,q,w);B.body.position.y=N.y
     B.pivot.rotation.set(N.roll,0,N.lean+this.spin,'ZXY')
     B.hips.rotation.set(N.hx,N.hy,N.hz);B.torso.rotation.set(N.tx,N.ty,N.tz);B.head.rotation.set(N.nx,N.ny,N.nz)
-    B.armL.rotation.set(N.axL,N.ayL,N.azL);B.armR.rotation.set(N.axR,N.ayR,N.azR);B.foreL.rotation.z=N.eL;B.foreR.rotation.z=N.eR;B.handL.rotation.z=N.hL;B.handR.rotation.z=N.hR
-    B.legL.rotation.set(N.lxL,0,N.lzL);B.legR.rotation.set(N.lxR,0,N.lzR);B.shinL.rotation.z=N.kL;B.shinR.rotation.z=N.kR;B.footL.rotation.z=N.fL;B.footR.rotation.z=N.fR
-    // Cartoon arms: they stretch when they reach up, so hands clear the big heads.
-    for(const [b,a] of [[B.armL,N.azL],[B.armR,N.azR]]){const e=clamp((Math.abs(a)-1.7)/.9,0,1)*.42;b.scale.set(1-e*.16,1+e,1-e*.16)}
+    B.armL.rotation.set(N.axL,N.ayL,N.azL);B.armR.rotation.set(N.axR,N.ayR,N.azR)
+    B.foreL.rotation.set(0,0,N.eL);B.foreR.rotation.set(0,0,N.eR)
+    B.legL.rotation.set(N.lxL,0,N.lzL);B.legR.rotation.set(N.lxR,0,N.lzR);B.shinL.rotation.z=Math.max(-1.2,N.kL);B.shinR.rotation.z=Math.max(-1.2,N.kR);B.footL.rotation.z=N.fL;B.footR.rotation.z=N.fR
+    B.handL.rotation.set(0,0,clamp(N.hL,-.28,.28));B.handR.rotation.set(0,0,clamp(N.hR,-.28,.28))
+    reach(B.armL,B.foreL,1,N.azL,N.eL,this.cast.id==='deepseek')
+    reach(B.armR,B.foreR,-1,N.azR,N.eR,this.cast.id==='deepseek')
+    drape(B.hemFront,Math.max(N.lzL,N.lzR),1)
+    drape(B.hemBack,Math.max(-N.lzL,-N.lzR,-N.kL-N.lzL,-N.kR-N.lzR),-1)
     const L=Math.max(.02,N.legs);B.legL.scale.set(L,L,L);B.legR.scale.set(L,L,L)
     const bum=Math.max(.6,N.bum+jig*.9);B.butt.scale.set(bum,1+(bum-1)*.72-jig*.5,1+(bum-1)*.85);B.belly.scale.set(1+(N.belly-1)+jig*.35,N.belly-jig*.5,N.belly+jig*.2);B.belly.position.y=B.belly.userData.rest.y+jig*.1
     B.head.scale.set(1-jig*.12,1+jig*.2,1-jig*.12)
     // Hats jump off in a tumble, sag under goods and lag behind the head.
-    const hat=Math.max(0,this.hat),press=load&&!tumbling?1:0;this.press=(this.press||0)+(press-(this.press||0))*(1-Math.exp(-dt*12))
+    const hat=Math.min(.07,Math.max(0,this.hat)),press=load&&!tumbling?1:0;this.press=(this.press||0)+(press-(this.press||0))*(1-Math.exp(-dt*12))
     B.hat.position.y=B.hat.userData.rest.y+hat+Math.max(0,-jig)*.12;B.hat.rotation.set(hat*2.1*Math.sin(time*7)-lz*.06,hat*5,hat*1.5+lx*.05);B.hat.scale.set(1+this.press*.07,1-this.press*.34-Math.min(0,this.hat)*-1.2,1+this.press*.07)
     B.tip.rotation.set(-lz*.5+Math.sin(time*2.1)*.02,0,lx*.55+jig*.9);B.tip.scale.y=1-this.press*.35+jig*.9
     const flap=lx*.55+Math.max(0,-(p.vy||0))*(air?.05:0)+Math.abs(jig)*1.6+Math.abs(c)*run*.12
@@ -139,6 +164,13 @@ export class Hero{
     B.back.rotation.set(lz*.12,0,lx*.1-jig*.35);B.back.position.y=B.back.userData.rest.y+jig*.12+Math.abs(s)*run*.02;B.tail.rotation.set(Math.sin(time*(4+run*9))*(.28+run*.3),0,-lx*.6+jig);B.tail.scale.setScalar(this.skin===0?1:1+Math.max(0,Math.sin((this.beat??time*2)*Math.PI*2))*.12)
 
     this.express(T,N,dt,time,jig)
+    const free=this.idle&&!this.pose&&!p.down&&!air&&!sliding&&!tumbling&&!load&&this.fireAge>=.42&&!this.dazed&&this.ghost<.05
+    this.idleMix=clamp(this.idleMix+dt*(free&&speed<.12?2.2:free?-6:-12),0,1)
+    if(this.idleMix){
+      this.idleTime=(this.idleTime+dt)%IDLE_SECONDS
+      const w=this.idleMix
+      applyIdle(B,this.cast.id,this.idleTime,w*w*(3-2*w))
+    }
     // ---- effects
     this.flash=Math.max(0,this.flash-dt*7);const ghost=Math.max(this.ghost,N.ghost);this.fxData[0]=Math.max(this.frost,N.frost);this.fxData[1]=this.flash*.7;this.fxData[2]=ghost;this.fxData[3]=this.heat
     this.mesh.material.userData.state.fromArray(this.fxData)
@@ -169,6 +201,13 @@ export class Hero{
     for(const m of MOUTHS){
       const v=this.mouths[m]+=((T.mouth===m?1:0)-this.mouths[m])*k,b=B[m],z=v<.04?.001:v*(m==='gasp'||m==='laugh'?N.mouthSize:1)
       b.scale.set(Math.max(.001,Math.min(1,z*1.3)),z*(m==='laugh'?1+Math.sin(time*16)*.07:1),z)
+    }
+    // The frog has a hinged jaw and real eyelids instead of expression markers.
+    if(this.cast.id==='naiwa'){
+      B.hugL.rotation.set(0,0,0);B.hugR.rotation.set(0,0,0)
+      B.lidL.scale.setScalar(1);B.lidR.scale.setScalar(1);B.laugh.scale.setScalar(1)
+      B.lidL.rotation.z=B.lidR.rotation.z=-2.47*Math.max(shut,E.joy)
+      B.laugh.rotation.z=-.78*this.mouths.laugh-.38*this.mouths.gasp
     }
     const drip=.75+.35*Math.sin(time*1.7)+Math.max(0,Math.sin(time*.43))*.8;B.snot.scale.setScalar(this.wasTumble?.05:Math.max(.05,drip*N.snot*.62))
     B.specs.position.y=B.specs.userData.rest.y-(this.wasTumble?.1:0)+jig*.12-(T.mouth==='gasp'?.05:0);B.specs.rotation.x=this.wasTumble?.35:0

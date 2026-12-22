@@ -35,15 +35,20 @@ h2{font-weight:900;font-size:22px}
 .label span{color:#66425b}
 #counter{position:absolute;top:18px;left:20px;color:#54486d;font-size:14px}
 #hint{position:absolute;bottom:13px;width:100%;text-align:center;color:#5e527b;font-size:12px;pointer-events:none}
-.controls{justify-content:center;gap:8px;padding:13px}
+#motion:not([hidden]){display:flex;align-items:center;gap:12px;padding:10px 14px 0;color:var(--gold);font-size:14px}
+#motion button{border-radius:6px;background:#654058;color:var(--paper);min-width:62px;padding:6px 9px}
+#motion #play{background:var(--gold);color:var(--ink)}
+#scrub{min-width:30px;flex:1;accent-color:var(--gold);cursor:pointer}
+#motion button:hover{filter:brightness(1.12)}
+.controls{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;padding:13px}
 button{font:inherit;color:inherit;cursor:pointer;border:0;transition:background .12s}
 button:focus-visible,a:focus-visible{outline:3px solid #42bfed;outline-offset:1px}
-.controls button{background:#654058;padding:7px clamp(12px,1.5vw,22px);border-radius:6px;box-shadow:0 3px #24132a;font-size:14px;white-space:nowrap}
+.controls button{background:#654058;padding:7px 2px;border-radius:6px;box-shadow:0 3px #24132a;font-size:14px;white-space:nowrap}
 .controls button:hover,.tabs button:hover{background:#8c4c59}
 .controls button[aria-pressed=true]{background:var(--gold);color:var(--ink)}
 aside{background:var(--paper);min-height:540px;height:clamp(565px,74vh,755px);display:flex;flex-direction:column}
-.tabs{background:#672d42;border-bottom:2px solid var(--ink)}
-.tabs button{flex:1;padding:17px 0;background:none;color:#ffdbb2;font-size:15px}
+.tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:#672d42;border-bottom:2px solid var(--ink)}
+.tabs button{flex:1;padding:10px 0;background:none;color:#ffdbb2;font-size:15px}
 .tabs button[aria-pressed=true]{box-shadow:inset 0 -4px var(--gold);color:#fff7d9;background:var(--red)}
 #items{padding:15px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(52px,1fr);gap:10px;overflow:auto;flex:1;scrollbar-color:#bc7d75 #fceacb;scrollbar-width:thin}
 #items button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 2px;border:2px solid #e5c3a4;background:#fff9ea;border-radius:8px;color:var(--ink);box-shadow:0 3px #d8ac85;font-size:14px;font-weight:800}
@@ -69,15 +74,18 @@ footer a{font-weight:700;color:var(--gold)}
   #counter{font-size:12px;left:10px;top:10px}
   h2{font-size:18px}
   #hint{bottom:5px;font-size:11px}
+  #motion:not([hidden]){gap:7px;font-size:12px;padding:8px 9px 0}
+  #motion button{min-width:auto;padding:6px}
   footer{padding:18px 0;font-size:11px}
 }
+@media(max-width:414px){.controls{grid-template-columns:repeat(4,1fr);row-gap:9px}}
 @media(prefers-reduced-motion:reduce){@view-transition{navigation:none}button{transition:none}}
 </style>
 </head>
 <body>
 <header>
   <h1><b>开<br>席</b>年味图鉴</h1>
-  <nav aria-label="进入游戏"><a href="feast.html">开席！</a><a href="party.html">年味派对</a><a href="fuse.html">燃点行动</a><a href="mine.html">金钩夺宝</a></nav>
+  <nav aria-label="进入游戏"><a href="feast.html">开席！</a><a href="party.html">年味派对</a><a href="fuse.html">海克斯爆破</a><a href="mine.html">金钩夺宝</a></nav>
 </header>
 <main>
   <article>
@@ -88,8 +96,14 @@ footer a{font-weight:700;color:var(--gold)}
       <div id="hint">拖动旋转　·　滚轮缩放　·　双击复位</div>
       <div id="fail" hidden>浏览器没有启用 WebGL 2。请开启硬件加速后重新打开图鉴。</div>
     </div>
+    <div id="motion" hidden>
+      <button id="play" type="button"></button><span id="action"></span>
+      <input id="scrub" aria-label="待机动作进度" type="range" min="0" max="240" step="1" value="0">
+      <button id="bind" type="button">原始站姿</button>
+    </div>
     <div class="controls">
-      <button data-angle="0">正面</button><button data-angle="90">侧面</button><button data-angle="180">背面</button>
+      <button data-angle="0">正面</button><button data-angle="-90">左侧</button><button data-angle="90">右侧</button><button data-angle="180">背面</button>
+      <button data-angle="0" data-pitch="90">顶部</button><button data-angle="0" data-pitch="-90">底部</button>
       <button id="wire" aria-pressed="false">线框</button><button id="spin" aria-pressed="false">自转</button>
     </div>
   </article>

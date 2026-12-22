@@ -31,7 +31,7 @@ export class Banquet{
   constructor(battle,s,actions){
     this.b=battle;this.view=battle.view;this.stage=this.view.stage;this.actions=actions;this.t=0;this.step=-1;this.next=1.5
     this.list=[...s.players].sort((a,b)=>b.points-a.points||a.id.localeCompare(b.id));this.me=battle.me
-    this.view.act?.dispose();this.view.act=null;this.view.levelId=-1;this.view.sweep();this.stage.setMood?.('night');this.stage.weather?.({snow:.5,fireworks:.15})
+    this.view.clearLevel();this.stage.setMood?.('night');this.stage.weather?.({snow:.5,fireworks:.15})
     this.set=new THREE.Group();this.stage.scene.add(this.set);this.fixed=[];this.guests=this.list.map((p,i)=>this.seat(p,i));this.build()
     this.eye=new THREE.Vector3(0,4.2,11);this.look=new THREE.Vector3(0,1,0);this.shift=[0,0]
     $('phase').innerHTML=`<div class="gala"><div class="galaTitle"><small>五幕打完，论功行赏</small><b>开席</b></div><div class="award" hidden></div><button class="skip" data-act="skip">直接看座次 ${icon('forward',18)}</button></div><section class="seating" hidden>${this.board()}</section>`

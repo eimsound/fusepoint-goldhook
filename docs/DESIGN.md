@@ -7,14 +7,14 @@
 | 页面 | 内容 | 代码 |
 | --- | --- | --- |
 | `feast.html` | 新游戏《开席！》 | `dist/js/feast/` |
-| `party.html` | 七个经典玩法「年味派对」 | 规则 `modes.js`、`sim.js`，画面 `dist/js/classic/` |
-| `fuse.html` | 燃点行动，规则不变 | 规则 `fuse.js`，画面 `dist/js/fuse3d/` |
+| `party.html` | 年味派对，14 项任选，投票或随机接力 | 排程与计分 `relay.js`，场景切换 `pages/party.js`，经典关卡 `classic/` |
+| `fuse.html` | 海克斯爆破，四轮换边，一人一命 | 规则 `fuse.js`，地图 `fuse-map.js`，画面 `dist/js/fuse3d/` |
 | `mine.html` | 金钩夺宝，规则不变 | 规则 `mine.js`，画面 `dist/js/mine3d/` |
 
 ## 美术流程
 
 1. 之后的游戏统一复用 [12 位角色](../art/README.md#共用角色)。保留 `dist/js/cast.js` 的 ID 和顺序，用 `Hero` 加载同一套网格、贴图和骨骼。关卡可以单独设计动作和道具。
-2. 在 Blender 中制作角色、场景建筑和道具，使用 [导出流程](../art/README.md#重新导出) 将资源打包进游戏。Three.js 负责加载、摆放、动画和渲染。关闭多重采样，先渲染低分辨率画面，再用最近邻放大。界面文字按屏幕分辨率绘制。
+2. 在 Blender 中制作角色、场景建筑和道具，使用 [导出流程](../art/README.md#重新导出) 将资源打包进游戏。Three.js 负责加载、摆放、动画和渲染。用低模轮廓和最近邻采样的贴图保留像素感。共享渲染器按屏幕尺寸、设备像素比和画质预算决定分辨率，界面文字独立绘制。
 3. 声音用 Web Audio 合成，音乐分层，随局势加减。
 4. 每个场景都要走「运行 → 截图 → 挑毛病 → 修改」，至少三轮。截图必须来自真实对局，手机竖屏、手机横屏、电脑各看一遍。
 5. 单文件版仍可离线打开。
@@ -25,7 +25,7 @@
 - 角色剪影在手机上一眼可辨，12 位角色靠发型、体型、服装和配饰区分。
 - 动作有预备、挤压拉伸和跟随。被撞飞必须好笑。
 - 不出现裸露的方块、纯色塑料感和漂浮物体。
-- 三档画质：`high`、`medium`、`low`，自动降级。中端手机以 30 帧为底线，同屏绘制调用不超过 180 次。
+- 共享场景支持 `high`、`medium`、`low` 三档固定画质。自动模式在持续掉帧时先减少天气和阴影开销，再逐步下调分辨率，帧率稳定后逐档恢复。中端手机以 30 帧为目标，同屏绘制调用不超过 180 次。
 
 ## 《开席！》
 
@@ -97,9 +97,9 @@ export default {
 | 分工 | 文件 |
 | --- | --- |
 | A 美术工具与角色 | `kit/*`（`sound.js` 除外）、`cast.js`、`scripts/vendor.cjs` |
-| B 燃点行动画面 | `fuse-*.js`、`port*.js`、`fuse3d/`、`duel.js` 中 fuse 的绘制部分 |
+| B 海克斯爆破画面 | `fuse-*.js`、`port*.js`、`fuse3d/`、`duel.js` 中 fuse 的绘制部分 |
 | C 金钩夺宝画面 | `mine-*.js`、`mine3d/`、`duel.js` 中 mine 的绘制部分 |
-| D 年味派对画面 | `classic/` |
+| D 年味派对画面 | `classic/`、`pages/party.js`、`relay.css` |
 | E 至 I 五幕 | `feast/acts/<id>.js`、`feast/views/<id>.js`、`feast/views/<id>/`、`test/feast-<id>.test.mjs` |
 | J 外壳 | `launch.js`、`catalog.js`、`index.html`、`steel.css`、`festive.css`、`duo.cjs`、`play/base.js`、`feast/battle.js`、`kit/sound.js`、`industrial-audio.js` |
 | 主代理 | `feast/{core,cards,index,view}.js`、`sim.js`、`room.js`、`server.mjs`、`localnet.js`、整合 |

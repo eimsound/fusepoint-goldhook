@@ -98,7 +98,7 @@ export class Parts{
     geo.applyMatrix4(m)
     const n=geo.attributes.position.count,c=new THREE.Color(color),data=new Float32Array(n*3)
     for(let i=0;i<n;i++){const k=tone?tone(geo.attributes.position,i):1;data.set([c.r*k,c.g*k,c.b*k],i*3)}
-    geo.setAttribute('color',new THREE.BufferAttribute(data,3))
+    if(!geo.attributes.color||color!=null)geo.setAttribute('color',new THREE.BufferAttribute(data,3))
     if(this.bones){
       const index=new Uint16Array(n*4),weight=new Float32Array(n*4);for(let i=0;i<n;i++){index[i*4]=this.bones[bone];weight[i*4]=1}
       geo.setAttribute('skinIndex',new THREE.BufferAttribute(index,4));geo.setAttribute('skinWeight',new THREE.BufferAttribute(weight,4))

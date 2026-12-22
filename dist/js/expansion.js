@@ -4,7 +4,7 @@ import {LEVELS,RUNES,pool,CHANGE,TIERS} from './runes.js'
 export {TIERS}
 export const SPECIAL={fuse,mine}
 export const SPECIAL_MODES={
-  fuse:{name:'燃点行动',duration:120,halfTime:30,desc:'攻方进入 A 或 B 点燃引线，再守住 8 秒。守方进圈拆除。四轮交替攻防，强化会保留。'},
+  fuse:{name:'海克斯爆破',duration:120,halfTime:30,desc:'四轮攻守互换，每轮三选一强化，一人一命。攻方进 A 或 B 下包，8 秒后引爆。守方须进圈拆包。'},
   mine:{name:'金钩夺宝',duration:88,halfTime:22,desc:'左右移车，看准摆钩下钩。召回能甩掉重物，钩中对手正在拉回的宝物还能截走。四轮累计宝物价值。'}
 }
 export const book=mode=>Object.fromEntries(pool.map(id=>[id,{...RUNES[id],desc:CHANGE[id]||SPECIAL[mode].EFFECTS?.[id]}]))

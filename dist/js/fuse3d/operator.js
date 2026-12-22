@@ -3,7 +3,7 @@
 import * as THREE from '../../vendor/three.js'
 import {Hero,CAST} from '../kit/character.js'
 import {relative} from '../kit/relatives.js'
-import {model} from '../kit/town.js'
+import {ornament} from '../kit/lantern.js'
 import {U} from './surface.js'
 
 export function operatorGeometry(skin){return relative(skin)}
@@ -15,12 +15,13 @@ const clamp=t=>max(0,min(1,t))
 export class Operator{
   constructor(scene,shared,skin,team){
     this.skin=skin
-    this.hero=new Hero(CAST[skin]?skin:0)
+    this.hero=new Hero(CAST[skin]?skin:0,{idle:false})
     this.root=this.hero.group
     this.mesh=this.hero.mesh
     this.m=this.mesh.skeleton.bones.map(b=>b.matrixWorld)
-    this.gun=new THREE.Mesh(model('carbine'),new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false}))
-    this.gun.castShadow=true
+    this.gun=ornament('brocade',new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false}))
+    this.mag=ornament('capsule',this.gun.material);this.gun.add(this.mag)
+    this.gun.scale.setScalar(1.24)
     this.root.add(this.gun);scene.add(this.root)
     this.muzzle=new THREE.Vector3()
     this.kick=this.dead=this.hit=this.air=this.lean=0
@@ -65,13 +66,14 @@ export class Operator{
       h.bones.armR.rotation.y=.28
     }
     const reload=q.reload>0?1:0
-    this.gun.layers.mask=this.mesh.layers.mask
+    this.mag.layers.mask=this.gun.layers.mask=this.mesh.layers.mask
+    this.mag.position.y=reload?-.13:0
     this.gun.visible=!cheer&&fall<.8
-    this.gun.position.set(.29-this.kick*.058,.67+sin(h.phase*2)*.017-reload*.095,.175)
+    this.gun.position.set(.31-this.kick*.058,.725+sin(h.phase*2)*.017-reload*.095,.213)
     this.gun.rotation.set(reload*.58,-.09,b*.83+this.kick*.138-.15*this.lean+.55*reload)
     this.gun.updateMatrix()
     this.root.updateMatrix()
     this.muzzle.set(.631,.067,0).applyMatrix4(this.gun.matrix).applyMatrix4(this.root.matrix)
   }
-  dispose(){this.hero.dispose();this.root.removeFromParent()}
+  dispose(){this.gun.material.dispose();this.hero.dispose();this.root.removeFromParent()}
 }

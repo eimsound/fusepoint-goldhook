@@ -1,3 +1,5 @@
+import {prop} from '../../../kit/lantern.js'
+import {model} from '../../../kit/town.js'
 // Small moving things of the nian act, each kind drawn as one instanced batch:
 // firework parts, rockets, fireballs, lantern ghosts, their lamps and the badges.
 import * as THREE from '../../../../vendor/three.js'
@@ -19,11 +21,7 @@ class Batch{
   end(){this.mesh.count=this.n;if(!this.n)return;this.mesh.instanceMatrix.needsUpdate=true;if(this.mesh.instanceColor)this.mesh.instanceColor.needsUpdate=true;if(this.info)this.info.needsUpdate=true}
   dispose(){this.mesh.geometry.dispose();if(!this.mesh.material.userData.shared)this.mesh.material.dispose();this.mesh.dispose();this.mesh.removeFromParent()}
 }
-const PART={
-  fuse(){const p=new Parts();p.add(new THREE.TorusGeometry(.2,.055,7,18),'#d9c59b',{at:[0,.13,0],turn:[Math.PI/2,0,0]}).add(new THREE.TorusGeometry(.17,.05,7,18),'#e8d6ae',{at:[0,.22,0],turn:[Math.PI/2,0,0]}).add(cyl(.03,.03,.3,6),'#e8d6ae',{at:[.16,.36,0],turn:[0,0,-.5]}).add(ball(.075,8),'#ff8a2a',{at:[.24,.5,0],tone:()=>2.6}).add(new THREE.TorusGeometry(.21,.03,5,18,2.4),'#c9201c',{at:[0,.2,0],turn:[Math.PI/2,0,0]});return p.build()},
-  powder(){const p=new Parts();p.add(new THREE.LatheGeometry([[0,0],[.2,0],[.25,.2],[.2,.42],[0,.42]].map(q=>new THREE.Vector2(...q)),14),'#8a5a33').add(new THREE.TorusGeometry(.225,.026,5,18),GOLD,{at:[0,.1,0],turn:[Math.PI/2,0,0]}).add(new THREE.TorusGeometry(.225,.026,5,18),GOLD,{at:[0,.32,0],turn:[Math.PI/2,0,0]}).add(new THREE.RoundedBoxGeometry(.05,.2,.2,1,.02),'#cf2019',{at:[.235,.21,0],turn:[.785,0,0]}).add(cyl(.15,.15,.03,12),'#241a1c',{at:[0,.425,0]});return p.build()},
-  tube(){const p=new Parts();p.add(cyl(.15,.15,.46),'#d0211a',{at:[0,.25,0]}).add(cyl(.165,.165,.07),GOLD,{at:[0,.05,0]}).add(cyl(.165,.165,.07),GOLD,{at:[0,.4,0]}).add(new THREE.ConeGeometry(.19,.24,12),'#f7c14d',{at:[0,.59,0]}).add(cyl(.02,.02,.5,5),'#caa777',{at:[-.17,.12,0]});return p.build()}
-}
+const PART={fuse:()=>prop('wick').clone(),powder:()=>prop('powder').clone(),tube:()=>prop('fireTube').clone()}
 const LANTERN=new Float32Array([0,-.42,.16,-.42,.2,-.36,.38,-.24,.46,-.02,.45,.14,.34,.32,.18,.4,.15,.48,.0,.48])
 
 export class Actors{
@@ -31,7 +29,7 @@ export class Actors{
     this.scene=scene;this.fx=fx;this.o=new THREE.Object3D();this.m=new THREE.Matrix4();this.v=new THREE.Vector3();this.c=new THREE.Color();this.last=new Map();this.time={value:0}
     const bright=this.bright=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.42,metalness:.1});bright.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*.42+max(vec3(0.),vColor.rgb-1.)*1.5;')};bright.userData.shared=true
     this.parts=Object.fromEntries(Object.entries(PART).map(([k,f])=>[k,new Batch(scene,f(),bright,70,{shadow:true})]))
-    const r=new Parts();r.add(cyl(.085,.085,.42,10),'#dd2a1f',{turn:[0,0,-Math.PI/2]}).add(new THREE.ConeGeometry(.12,.22,10),GOLD,{at:[.3,0,0],turn:[0,0,-Math.PI/2]}).add(cyl(.018,.018,.7,5),'#caa777',{at:[-.32,-.09,0],turn:[0,0,-Math.PI/2]}).add(ball(.12,8),'#ffb347',{at:[-.27,0,0],tone:()=>3});this.rockets=new Batch(scene,r.build(),bright,60)
+    this.rockets=new Batch(scene,model('skyrocket').clone(),bright,60)
     this.balls=new Batch(scene,new THREE.IcosahedronGeometry(.62,3),new THREE.ShaderMaterial({uniforms:{time:this.time},vertexShader:`varying vec3 p;uniform float time;${NOISE}void main(){p=position*2.;vec3 q=position*(1.+.35*(vnoise(position*4.+time*6.)-.4));gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(q,1.);}`,
       fragmentShader:`varying vec3 p;uniform float time;${NOISE}void main(){float n=fbm(p*2.2+vec3(-time*4.,time,0.));gl_FragColor=vec4(mix(vec3(1.,.13,.01)*1.6,vec3(1.,.82,.3)*3.,smoothstep(.35,.68,n)),1.);
         #include <tonemapping_fragment>
@@ -52,11 +50,11 @@ export class Actors{
           #include <colorspace_fragment>
         }`}),26,{info:1,order:7})
     // The mortar tubes on the battery, the shells inside, and the grand rocket.
-    const tube=cyl(.17,.19,.5,10);this.tubes=new Batch(scene,new Parts().add(tube,'#2c2226').add(new THREE.TorusGeometry(.17,.028,5,14),GOLD,{at:[0,.25,0],turn:[Math.PI/2,0,0]}).build(),material('lacquer',{color:'#ffffff',wear:'#120808',vertexColors:true,rough:.4}),25)
-    this.shells=new Batch(scene,new Parts().add(cyl(.12,.12,.3,10),'#dd241c').add(new THREE.ConeGeometry(.15,.3,10),GOLD,{at:[0,.3,0]}).build(),bright,25)
+    this.tubes=new Batch(scene,prop('mortar').clone(),bright,25)
+    this.shells=new Batch(scene,prop('shell').clone(),bright,25)
     this.tubes.begin();this.grid=[];for(let i=0;i<25;i++){const x=(i%5-2)*.46,z=(Math.floor(i/5)-2)*.46;this.grid.push([x,z]);this.o.position.set(x,2.06,z);this.o.rotation.set(z*.12,0,-x*.12);this.o.updateMatrix();this.tubes.add(this.o.matrix)}this.tubes.end();this.grid.sort((a,b)=>Math.hypot(...a)-Math.hypot(...b))
-    const g=new Parts();g.add(cyl(.52,.56,2.5,20),'#c41a14',{at:[0,1.7,0]}).add(new THREE.ConeGeometry(.78,1.15,20),GOLD,{at:[0,3.5,0]}).add(new THREE.TorusGeometry(.56,.075,8,26),GOLD,{at:[0,.6,0],turn:[Math.PI/2,0,0]}).add(new THREE.TorusGeometry(.54,.075,8,26),GOLD,{at:[0,2.8,0],turn:[Math.PI/2,0,0]}).add(new THREE.LatheGeometry([[.22,0],[.42,.0],[.36,.22],[.5,.5]].map(q=>new THREE.Vector2(...q)),18),'#3b2a2c').add(ball(.2,12),'#fff0b0',{at:[0,4.12,0],tone:()=>1.8});for(let i=0;i<4;i++){const t=i/4*TAU;g.add(new THREE.RoundedBoxGeometry(.75,1,.08,1,.03),GOLD,{at:[Math.cos(t)*.72,.62,Math.sin(t)*.72],turn:[0,-t,0]}).add(new THREE.RoundedBoxGeometry(.06,.5,.5,1,.02),'#ffd561',{at:[Math.cos(t+.785)*.54,1.75,Math.sin(t+.785)*.54],turn:[.785,-t-.785,0],tone:()=>1.05})}
-    this.grand=new THREE.Mesh(g.build(),bright);this.grand.castShadow=true;this.grand.visible=false;scene.add(this.grand);this.rise=0;this.missiles=[]
+    this.grand=new THREE.Mesh(prop('skyBloom').clone(),bright)
+    this.grand.castShadow=true;this.grand.visible=false;scene.add(this.grand);this.rise=0;this.missiles=[]
     this.batches=[...Object.values(this.parts),this.rockets,this.balls,this.ghosts,this.lamps,this.beams,this.badges,this.shells]
   }
   ghostShape(){

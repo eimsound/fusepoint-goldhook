@@ -25,21 +25,24 @@ export class ClassicView{
     this.stage=new Stage(canvas,{quality});this.stage.camera.near=1;this.fx=new Fx(this.stage.scene);this.over=new Overlay(flat,this.stage)
     this.full=false;this.actors=new Actors(this.stage,this.fx,this.over);this.key='';this.eye=new THREE.Vector3(0,30,30);this.look=new THREE.Vector3();this.fov=34
     this.ray=new THREE.Raycaster();this.floor=new THREE.Plane(new THREE.Vector3(0,1,0),-.6);this.hit=new THREE.Vector3()
+    this.ndc=new THREE.Vector2();this.fieldPoint=[0,0]
   }
   sweep(){this.stand?.removeFromParent();this.arena?.dispose();this.arena=null;this.key='';this.actors.sweep();this.fx.clear();this.over.clear()}
   event(e,s,me){this.actors.event(e,s,me);this.arena?.event(e,s,me)}
   fresh(){this.actors.age=0}
-  // Screen position to field pixels.
+  // Screen position to field pixels. Input and HUD read the same scratch pair.
   ground(x,y){
-    this.ray.setFromCamera(new THREE.Vector2(x/this.stage.w*2-1,1-y/this.stage.h*2),this.stage.camera)
-    return this.ray.ray.intersectPlane(this.floor,this.hit)?[this.hit.x*40+600,this.hit.z*40+360]:null
+    const {w,h,camera}=this.stage
+    if(!w||!h)return null
+    this.ray.setFromCamera(this.ndc.set(x/w*2-1,1-y/h*2),camera)
+    if(!this.ray.ray.intersectPlane(this.floor,this.hit))return null
+    this.fieldPoint[0]=this.hit.x*40+600;this.fieldPoint[1]=this.hit.z*40+360
+    return this.fieldPoint
   }
   frame(){const {w,h}=this.stage;return w<h*.85?FRAMES.tall:h<520?FRAMES.flat:FRAMES.desk}
   render(s,me,dt,{aim,aimLine,podium}){
     // Without a real size the first camera position is NaN and never recovers.
-    this.stage.resize();const key=s.round+s.mode,{bloom}=this.stage
-    // Sunlit snow sits above the kit's glow threshold and would fog the whole view.
-    if(bloom)Object.assign(bloom,{threshold:2.1,strength:.3,radius:.4})
+    this.stage.resize();const key=s.round+s.mode
     if(this.key!==key){
       this.stand?.removeFromParent();this.arena?.dispose();this.actors.sweep();this.fx.clear();this.key=key;this.snap=true
       this.arena=new ARENAS[s.mode]({stage:this.stage,fx:this.fx,actors:this.actors,over:this.over},s)

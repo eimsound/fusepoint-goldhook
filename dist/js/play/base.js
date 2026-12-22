@@ -1,5 +1,6 @@
 // Shared input, touch controls and frame loop for the 3D party games. It has the
 // same outer interface as Battle in duel.js, so launch.js can host either one.
+import {captureMouse} from './mouse.js'
 const $=id=>document.getElementById(id)
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const THROW=46,IDLE={x:0,y:0,fire:false}
@@ -13,9 +14,11 @@ export class BaseBattle{
     this.reset();this.bind()
   }
   reset(){
+    if(this.scoresOpen)this.leaderboard(false)
     this.keys=new Set();this.holds=new Map();this.move={x:0,y:0}
     this.fire=this.dash=this.jump=false;this.tapFire=this.tapDash=this.tapJump=false
-    this.deploy=0;this.choice=this.reroll=-1;this.manual=false;this.pad=IDLE;this.restStick()
+    this.deploy=0;this.choice=this.reroll=-1;this.manual=false;this.looked=0;this.pad=IDLE;this.restStick()
+    this.mouseFire=this.mouseDash=false;this.inputChanged=true
     if(document.pointerLockElement===this.canvas)document.exitPointerLock?.()
   }
   restStick(){
@@ -69,10 +72,12 @@ export class BaseBattle{
   input(){
     const k=(...codes)=>Number(codes.some(c=>this.keys.has(c)))
     const g=this.pad,sx=clamp(this.move.x+g.x+k('KeyD','ArrowRight')-k('KeyA','ArrowLeft'),-1,1),sy=clamp(this.move.y+g.y+k('KeyS','ArrowDown')-k('KeyW','ArrowUp'),-1,1)
-    const c=Math.cos(this.yaw),s=Math.sin(this.yaw)
+    // Normalize before rotating, otherwise clamping each world axis bends
+    // diagonal movement as the player turns.
+    const c=Math.cos(this.yaw),s=Math.sin(this.yaw),length=Math.max(1,Math.hypot(sx,sy))
     const assisted=this.touchMode?!this.manual:!!k('KeyJ')
-    return {x:-s*sx-c*sy,y:c*sx-s*sy,ax:assisted?0:c,ay:assisted?0:s,pitch:0,ads:false,
-      fire:!!(this.fire||this.tapFire||g.fire||k('KeyJ')),dash:!!(this.dash||this.tapDash||g.dash||k('ShiftLeft','KeyK')),
+    return {x:(-s*sx-c*sy)/length,y:(c*sx-s*sy)/length,ax:assisted?0:c,ay:assisted?0:s,pitch:0,ads:false,
+      fire:!!(this.fire||this.mouseFire||this.tapFire||g.fire||k('KeyJ')),dash:!!(this.dash||this.mouseDash||this.tapDash||g.dash||k('ShiftLeft','ShiftRight','KeyK')),
       jump:!!(this.jump||this.tapJump||g.jump||k('Space')),deploy:this.deploy,choice:this.choice,reroll:this.reroll,deal:this.state.deal}
   }
   // During a draft the choice stays, in play it is a phrase to shout once.
@@ -90,10 +95,15 @@ export class BaseBattle{
       while(this.elapsed>=1/30&&this.game.phase!=='result'){
         this.sim.step(this.game,{[this.me]:this.input()},1/30);this.spent();this.elapsed-=1/30;moved=true
       }
-      if(moved)this.accept(structuredClone(this.sim.snapshot(this.game,this.me)))
+      if(moved)this.accept(structuredClone(this.sim.snapshot(this.game,this.me,this.state?.levelId)))
     }else{
       this.sinceSend+=dt
-      if(this.sinceSend>=.036||this.tapFire||this.tapDash||this.tapJump||this.deploy||this.phase==='play'&&this.choice>=0){this.send(this.input());this.spent();this.sinceSend=0}
+      // Send button edges on the next frame. Keep fractional time so a 60 Hz
+      // display doesn't round the room's 30 Hz cadence down to 20 Hz.
+      if(this.sinceSend>=1/30||this.inputChanged||this.tapFire||this.tapDash||this.tapJump||this.deploy||this.phase==='play'&&this.choice>=0){
+        this.send(this.input());this.spent();this.inputChanged=false
+        this.sinceSend=this.sinceSend>=1/30?this.sinceSend%(1/30):0
+      }
     }
     if(this.active&&this.phase!=='result')this.guard(()=>this.draw(this.state,dt))
   }
@@ -127,37 +137,45 @@ export class BaseBattle{
       if(!enabled()||e.target.tagName==='INPUT')return
       if(this.phase==='draft'&&/^Digit[123]$/.test(e.code)&&!e.repeat)this.choose(+e.code[5]-1)
       if(!playing())return
-      if(e.code==='Tab'){e.preventDefault();this.leaderboard(true);return}
-      if(!/^(Key[WASDJKVQE]|Digit[1-6]|Arrow(Up|Right|Down|Left)|Space|ShiftLeft)$/.test(e.code))return
+      if(e.code==='Tab'){e.preventDefault();if(!e.repeat&&!this.scoresOpen)this.leaderboard(true);return}
+      if(!/^(Key[WASDJKVQE]|Digit[1-6]|Arrow(Up|Right|Down|Left)|Space|ShiftLeft|ShiftRight)$/.test(e.code))return
       e.preventDefault();if(e.repeat)return
-      this.keys.add(e.code)
+      this.keys.add(e.code);this.inputChanged=true
       if(e.code==='KeyJ')this.tapFire=true
       if(e.code==='Space')this.tapJump=true
-      if(e.code==='ShiftLeft'||e.code==='KeyK')this.tapDash=true
+      if(e.code==='ShiftLeft'||e.code==='ShiftRight'||e.code==='KeyK')this.tapDash=true
       if(e.code==='KeyV')this.toggleView?.()
       if(/^Digit/.test(e.code)){if(this.emote)this.emote(+e.code[5]-1);else if(+e.code[5]<3)this.deploy=+e.code[5]}
     })
-    addEventListener('keyup',e=>{this.keys.delete(e.code);if(e.code==='Tab'&&this.active)this.leaderboard(false)})
+    addEventListener('keyup',e=>{if(this.keys.delete(e.code))this.inputChanged=true;if(e.code==='Tab'&&this.active)this.leaderboard(false)})
     addEventListener('blur',()=>this.reset())
     addEventListener('gamepadconnected',()=>{this.padSeen=true;if(this.active)this.onToast?.('手柄接上了')})
     this.glCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(this.active){this.active=false;cancelAnimationFrame(this.raf);this.onCrash?.('lost')}})
-    // The first movement after a capture reports a jump, and a lost capture needs a hint.
+    // Relative movement is delivered to the locked canvas. Never drop the
+    // first real delta or count both the pointer and compatibility mouse event.
     document.addEventListener('pointerlockchange',()=>{
-      const on=document.pointerLockElement===this.canvas;this.skipMove=on
-      if(!on&&playing()&&!this.scoresOpen)this.onToast?.('点一下画面，继续用鼠标转视角',1500)
+      if(!this.active)return
+      if(document.pointerLockElement===this.canvas){
+        if(!playing()||!this.freeLook)document.exitPointerLock?.()
+        return
+      }
+      this.mouseFire=this.mouseDash=false;this.inputChanged=true
+      if(playing()&&this.freeLook&&!this.scoresOpen)this.onToast?.('点一下画面，继续用鼠标转视角',1500)
     })
     const el=$('battle')
-    el.addEventListener('contextmenu',e=>e.preventDefault())
+    this.canvas.addEventListener('mousemove',e=>{
+      if(this.freeLook&&document.pointerLockElement===this.canvas&&playing())this.look(e.movementX,e.movementY,.0028)
+    })
     el.addEventListener('pointerdown',e=>{
       if(!playing()||e.target.closest('[data-act]'))return
       if(e.pointerType==='mouse'){
-        if(this.freeLook&&!document.pointerLockElement)try{this.canvas.requestPointerLock()?.catch?.(()=>{})}catch{}
+        if(this.freeLook&&(e.button===0||e.button===2))captureMouse(this.canvas)
         return
       }
       e.preventDefault()
       const pad=e.target.closest('[data-pad]'),kind=pad?.dataset.pad||(e.clientX<innerWidth*.45?'move':'look')
       if(kind==='move'&&[...this.holds.values()].some(h=>h.kind==='move'))return
-      const p={kind,x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY};this.holds.set(e.pointerId,p)
+      const p={kind,x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY};this.holds.set(e.pointerId,p);this.inputChanged=true
       try{el.setPointerCapture(e.pointerId)}catch{}
       if(kind==='move'){this.restStick();const base=$('joystick');if(base){const r=base.getBoundingClientRect();p.hx=r.left+r.width/2;p.hy=r.top+r.height/2;base.classList.add('held');this.tow(p,e)}}
       if(kind==='fire'){this.fire=this.tapFire=true;this.manual=false}
@@ -165,11 +183,16 @@ export class BaseBattle{
       if(kind==='jump')this.jump=this.tapJump=true
       if(kind.startsWith('deploy'))this.deploy=+kind.slice(6)
     })
+    // Without pointer lock, releasing outside the window can lose mouseup.
+    const reconcile=buttons=>{
+      if(this.mouseFire&&!(buttons&1)){this.mouseFire=false;this.inputChanged=true}
+      if(this.mouseDash&&!(buttons&2)){this.mouseDash=false;this.inputChanged=true}
+    }
     el.addEventListener('pointermove',e=>{
       if(!playing())return
       if(e.pointerType==='mouse'){
-        if(this.skipMove){this.skipMove=false;return}
-        if(this.freeLook&&(document.pointerLockElement||e.buttons))this.look(e.movementX||0,e.movementY||0,.0028)
+        if(!document.pointerLockElement&&e.buttons!=null)reconcile(e.buttons)
+        if(this.freeLook&&!document.pointerLockElement&&(e.buttons&3))this.look(e.movementX,e.movementY,.0028)
         return
       }
       const p=this.holds.get(e.pointerId);if(!p)return
@@ -182,8 +205,9 @@ export class BaseBattle{
       }
     })
     const release=e=>{
+      if(e.pointerType==='mouse'&&e.type==='pointercancel')reconcile(0)
       const p=this.holds.get(e.pointerId);if(!p)return
-      this.holds.delete(e.pointerId)
+      this.holds.delete(e.pointerId);this.inputChanged=true
       if(p.kind==='move'){this.move={x:0,y:0};this.restStick()}
       if(p.kind==='fire'){this.fire=false;this.manual=false}
       if(p.kind==='dash')this.dash=false
@@ -192,10 +216,13 @@ export class BaseBattle{
     for(const t of ['pointerup','pointercancel','lostpointercapture'])addEventListener(t,release)
     el.addEventListener('mousedown',e=>{
       if(!playing()||e.target.closest('[data-act]'))return
-      if(e.button===0)this.fire=this.tapFire=true
-      if(e.button===2)this.dash=this.tapDash=true
+      if(e.button===0)this.mouseFire=this.tapFire=true
+      if(e.button===2)this.mouseDash=this.tapDash=true
     })
-    addEventListener('mouseup',e=>{if(e.button===0)this.fire=false;if(e.button===2)this.dash=false})
+    addEventListener('mouseup',e=>{
+      if(e.button===0&&this.mouseFire){this.mouseFire=false;this.inputChanged=true}
+      if(e.button===2&&this.mouseDash){this.mouseDash=false;this.inputChanged=true}
+    })
   }
   // The stick appears under the thumb and is towed along when the thumb slides too far.
   tow(p,e){
@@ -207,6 +234,8 @@ export class BaseBattle{
   }
   look(dx,dy,gain){
     const k=gain*(this.prefs?.look||1),up=this.prefs?.invert?-1:1
-    this.yaw+=clamp(dx,-140,140)*k;this.camPitch=clamp(this.camPitch+clamp(dy,-100,100)*k*.7*up,-.35,1.15)
+    // A browser may coalesce many high-rate samples into a single event.
+    if(Number.isFinite(dx))this.yaw+=dx*k
+    if(Number.isFinite(dy))this.camPitch=clamp(this.camPitch+dy*k*.7*up,-.35,1.15)
   }
 }

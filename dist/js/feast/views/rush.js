@@ -1,3 +1,4 @@
+import {prop} from '../../kit/lantern.js'
 // 末班春运: draws the course the server simulates. Solids are posed by the same
 // clock function the rules use, so what you see is what you hit.
 import * as THREE from '../../../vendor/three.js'
@@ -6,7 +7,7 @@ import {CAST} from '../../cast.js'
 import {POSES} from '../../kit/character.js'
 import {BALL,BAR,DOORS,PIT,ROLL,barAngle,buildCourse,bunAt,gateOpen,pose,rolling} from '../acts/rush.js'
 import {S,Many,orb,place,ring,soft,surface,tickSurface,tint,tube} from './rush/surface.js'
-import {batch,bunGeo,coach,locomotive,suitcase} from './rush/props.js'
+import {batch,coach,locomotive,suitcase} from './rush/props.js'
 import {buildScenery,lastTrain} from './rush/scenery.js'
 import {Clock,Shouts} from './rush/signs.js'
 import {Backdrop,Steam,Streaks} from './rush/weather.js'
@@ -32,19 +33,23 @@ export default class RushView{
     this.cars=many((b,at)=>coach(b,{}),70,{shadow:false});this.noses=many((b,at)=>{const f=at();for(const k of [-1,1])f(orb(.2,12,8),{x:.05,y:-2.1,z:k*.3},S.bulb);f(soft(.12,.5,.9,.03),{x:0,y:-2.75},S.red);f(soft(.1,.7,.6,.04),{x:.02,y:-.9},S.lit)},24,{shadow:false})
     this.boxes=many((b,at)=>{const f=at({ry:Math.PI/2,sx:1.15,sy:1.55,sz:2.86,y:-.02});suitcase(f,'#ffffff',{tint:true})},14,{color:true})
     this.tiles=many((b,at)=>{const f=at();f(soft(4.05,.55,3.75,.07),{y:.275},{...S.paving,p:10,c:'#a59c8f',snow:.35},{tint:true})},18,{color:true})
-    this.gates=many((b,at)=>{const f=at();f(soft(2.2,2,.16,.06),{y:1},tint(S.lit,'#ff2415',{g:.55}));for(let i=0;i<3;i++)f(soft(2.1,.12,.2,.03),{y:.45+i*.55},S.white);f(soft(2.24,.14,.34,.04),{y:1.95},S.steel)},15,{shadow:false})
+    this.gates=many((b,at)=>at()(prop('checkGate'),{},tint(S.white,'#fff',{g:.37})),15,{shadow:false})
     this.lights=many((b,at)=>{const f=at();f(soft(1.15,.4,.2,.05),{},S.dark);f(soft(.98,.24,.22,.04),{},tint(S.lit,'#ffffff',{g:1.5}),{tint:true})},15,{color:true,shadow:false})
-    this.sticks=many((b,at)=>{const f=at({rz:-Math.PI/2});f(tube(.24,.11,1,14),{y:.5},tint(S.lacquer,'#b3231a',{r:.2}));f(tube(.252,.236,.22,14),{y:.12},S.gold);for(let i=0;i<3;i++)f(tube(.245,.24,.018,14),{y:.27+i*.035},S.gold)},16)
-    this.bun=new THREE.Mesh(batch((b,at)=>{const f=at();f(bunGeo(),{},{...S.dough,p:0,r:.55,c:'#fff0da'});f(tube(.05,.05,11.5,6),{y:6.3},S.dark);for(const k of [-1,1])f(orb(.1,10,8),{x:k*.3,y:.12,z:.93},S.rubber);f(ring(.2,.035,6,14),{y:-.16,z:.98},S.rubber);f(orb(.12,10,8),{y:.95},S.lacquer)}),this.mat);this.bun.castShadow=true;this.root.add(this.bun)
+    this.sticks=many((b,at)=>at()(prop('sweepPole'),{},S.white),16)
+    this.bun=new THREE.Mesh(batch((b,at)=>at()(prop('stationBao'),{},S.white)),this.mat)
+    this.bun.castShadow=true;this.root.add(this.bun)
     this.balls=many((b,at)=>{const f=at();f(orb(1,34,24),{},S.dough,{tint:true})},26,{color:true})
-    this.cases=many((b,at)=>{const f=at();suitcase(f,'#ffffff',{tint:true});for(const k of [-1,1])f(tube(.025,.025,.72,6),{x:.5,y:.8,z:k*.19,rz:-.16},S.steel);f(tube(.045,.045,.5,8),{x:.56,y:1.16,rx:Math.PI/2},S.rubber);f(soft(.3,.16,.7,.06),{x:-.2,y:.55},S.plaid);f(soft(.2,.02,.2,.01),{x:.16,y:.54,z:.12},S.gold)},10,{color:true})
+    this.cases=many((b,at)=>at()(prop('rider'),{},S.white,{tint:true}),10,{color:true})
     this.flames=many((b,at)=>{const f=at();f(orb(.2,10,8),{x:-.35,sx:2.8},tint(S.lit,'#ff9a2a',{g:5}));f(orb(.12,8,6),{x:-.2,sx:2.6},tint(S.lit,'#fff2c0',{g:7}))},20,{shadow:false})
-    this.folk=many((b,at)=>{const f=at();f(soft(.62,.9,.5,.24,3),{y:.62},tint(S.plaid,'#ffffff',{p:0}),{tint:true});f(orb(.27,14,10),{y:1.28},tint(S.white,'#f0bf98',{r:.6}));f(orb(.29,14,9),{y:1.38,x:-.03,sy:.72},tint(S.plaid,'#ffffff',{p:0}),{tint:true});f(orb(.1,8,6),{y:1.65},S.white);for(const k of [-1,1])f(soft(.16,.6,.16,.07),{y:1.12,z:k*.38,rx:k*-.5},tint(S.plaid,'#ffffff',{p:0}),{tint:true});f(orb(.04,6,5),{x:.25,y:1.3,z:.09},S.rubber);f(orb(.04,6,5),{x:.25,y:1.3,z:-.09},S.rubber)},110,{color:true,shadow:!low})
+    this.folk=many((b,at)=>at()(prop('reveller'),{ry:Math.PI/2},S.white,{tint:true}),110,{color:true,shadow:!low})
     this.engine=many((b,at)=>locomotive(b,{}),1)
     this.marks=many((b,at)=>{const f=at();f(orb(.5,4,2),{sy:1.1,y:.55},tint(S.lit,'#ff3a1c',{g:1.8}));f(tube(.16,.16,.7,8),{y:1.4},tint(S.lit,'#ffb02a',{g:1.8}))},10,{shadow:false})
     const T=this.train=new THREE.Group();T.position.set(0,0,-370.7);this.root.add(T)
     const hull=new THREE.Mesh(batch((b,at)=>lastTrain(b,at())),this.mat);hull.castShadow=hull.receiveShadow=true;T.add(hull)
-    this.leaves=[-1,1].map(k=>{const o=new THREE.Mesh(batch((b,at)=>{const f=at();f(soft(4,3.2,.24,.06),{y:1.6},tint(S.green,'#27694a'));f(soft(2.6,1.2,.28,.04),{y:2.05},S.gold);f(soft(2.4,1,.3,.03),{y:2.05},S.lit);f(soft(.16,3.1,.32,.03),{x:-k*1.9,y:1.6},S.rubber);f(soft(3.9,.16,.27,.02),{y:.75},S.yellow)}),this.mat);T.add(o);return o})
+    this.leaves=[-1,1].map(()=>{
+      const o=new THREE.Mesh(batch((b,at)=>at()(prop('expressDoor'),{},S.white)),this.mat)
+      T.add(o);return o
+    })
     this.clock=new Clock(T,11.6,1.45,{x:0,y:8.5,z:-11.9})
     vents.push({x:m*37.4,y:3.8,z:-370.7,n:16,w:.5,size:3,rise:4.6,life:3.4,drift:1.6*m,color:'#dfe8ff'})
     for(const k of [-1,1])vents.push({x:k*14,y:-1,z:-367.6,n:4,w:1.2,size:1,rise:.9,color:'#8fa4cc'})
@@ -164,11 +169,11 @@ export default class RushView{
     }
     if(s.phase==='tally')return {eye:new THREE.Vector3(tall?0:-7,6.4,-345),look:new THREE.Vector3(T.x*.5,3.2,-371),fov:tall?82:58}
     if(this.done.has(p.id)){
-      const c=Math.cos(yaw),n=Math.sin(yaw);return {eye:new THREE.Vector3(p.x+c*6.6,p.y+3.4+pitch*3,p.z+n*6.6),look:new THREE.Vector3(p.x-c*16,p.y-1.2-(pitch-.42)*9,p.z-n*16),fov:tall?74:60}
+      const c=Math.cos(yaw),n=Math.sin(yaw);return {eye:new THREE.Vector3(p.x+c*6.6,p.y+3.4+pitch*3,p.z+n*6.6),look:new THREE.Vector3(p.x-c*16,p.y-1.2-(pitch-.42)*9,p.z-n*16),direct:true,fov:tall?74:60}
     }
     if(this.view.first)return
-    const v=Math.hypot(p.vx,p.vz),fast=clamp((v-8)/9,0,1),c=Math.cos(yaw),n=Math.sin(yaw),d=(tall?9.4:7.6)-fast*.9,up=(tall?6.3:4.5)+(pitch-.42)*7,base=Math.max(p.y,-.6)*.75
-    return {eye:new THREE.Vector3(p.x*(tall?.9:.93)-c*d,base+up,p.z-n*d),look:new THREE.Vector3(p.x*.96+c*(tall?8.4:7),base+(tall?.3:.9)-(pitch-.42)*3,p.z+n*(tall?8.4:7)),fov:(tall?72:60)+fast*9}
+    const c=Math.cos(yaw),n=Math.sin(yaw),d=tall?9.4:7.6,up=(tall?6.3:4.5)+(pitch-.42)*7,base=Math.max(p.y,-.6)*.75
+    return {eye:new THREE.Vector3(p.x-c*d,base+up,p.z-n*d),look:new THREE.Vector3(p.x+c*(tall?8.4:7),base+(tall?.3:.9)-(pitch-.42)*3,p.z+n*(tall?8.4:7)),direct:true,fov:tall?72:60}
   }
   dispose(){
     this.shouts.dispose();this.root.traverse(o=>{for(const m of [].concat(o.material||[]))if(m.map)m.map.dispose()})

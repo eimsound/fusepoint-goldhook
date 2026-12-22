@@ -7,7 +7,9 @@ import {drawQR} from './qr.js'
 import {MODES} from './sim.js'
 import {roomPath} from './room.js'
 import {doorOf,served} from './doors.js'
-import {GAMES} from './catalog.js'
+import {GAMES,PLAY} from './catalog.js'
+import {poolFor,PROGRAM,CLASSICS} from './relay.js'
+import {MAPS,mapChoice,W,H} from './fuse-map.js'
 import {TIERS,book} from './expansion.js'
 import {RUNES} from './runes.js'
 import {icon} from './icons.js'
@@ -33,7 +35,7 @@ const funnyName=()=>pick(['干饭','抢座','蹭饭','守岁','抢红包','包�
 const firstVisit=!read('profile',null,'club')&&!read('profile',null)
 const user=read('profile',null,'club')||read('profile',{name:funnyName(),skin:Math.random()*SKINS.length|0})
 if(!SKINS[user.skin])user.skin=0
-const prefs={music:true,sfx:true,touch:false,buzz:true,look:1,invert:false,quality:'auto',...read('prefs',{}),...read('prefs',{},'club')}
+const prefs={music:true,sfx:true,touch:false,buzz:true,look:1,invert:false,steady:true,quality:'auto',...read('prefs',{}),...read('prefs',{},'club')}
 const saveUser=()=>write('profile',user,'club')
 if(firstVisit)saveUser()
 const stats=read('stats',{games:0,wins:0,rounds:0,best:0,xp:0,recents:[]})
@@ -51,6 +53,11 @@ let transport=query.get('peer')==='1'||!hosted?'peer':'server',afar=false
 const settled=hosted?served().then(ok=>{if(!ok){afar=true;if(transport==='server')transport='peer'}}):Promise.resolve()
 let config={bots:info.bots,difficulty:'normal',modes:[...modes],...read('config',{})}
 if(!Array.isArray(config.modes)||!config.modes.length||config.modes.some(k=>!modes.includes(k)))config.modes=[...modes]
+if(fps||game==='party')config.map=mapChoice(query.get('map')||config.map)
+if(game==='party'){
+  config.pool=poolFor(config.pool)
+  config.order=config.order==='random'?'random':'vote'
+}
 let edit,skin,screen='home',dialog='',room=null,net=null,me=null,connecting=false
 let lastSolo,toastTimer,fieldGuide='modes',reconnect=false,seated=new Set(),queueTimer
 let errorText='',joinCode='',lastSound
@@ -58,7 +65,7 @@ let seat=null,invited=''
 let battle=null,backdrop=null,set=null,mounted=false,controls=()=>'',waiting=null
 const host=()=>!!room&&me===room.host
 const solo=()=>!room
-const botNames=info.festive?SKINS.map(s=>s.name):['沉舟','西岚','白昼','灰岩','猎风','月蚀','青铜','断崖','砾火','雾港','行云','山岚']
+const botNames=SKINS.map(s=>s.name)
 const services={sound,esc,portrait,send:input=>net?.send({type:'input',input}),touch:()=>prefs.touch,prefs,buzz:p=>{if(prefs.buzz)buzz(p)},
   results:finish,onToast:toast,onCrash:crashed,onPhase:s=>{
     if(dialog==='pause'&&room)hide()
@@ -172,8 +179,8 @@ const toggle=(id,name)=>`<div class="setting"><span>${name}</span><button class=
 const slider=()=>`<label class="setting"><span>转视角快慢</span><input type="range" id="lookSpeed" min="0.4" max="2.2" step="0.1" value="${prefs.look}" aria-label="转视角快慢"></label>`
 function settings(){
   modal('settings','游戏设置',`${toggle('music',info.festive?'音乐':'环境音')}${toggle('sfx','音效')}${canBuzz?toggle('buzz','手机震动'):''}
-    ${slider()}${info.festive?toggle('invert','上下视角反过来'):''}
-    ${info.festive?`<div class="setting"><span>画面</span><div class="group">${[['auto','自动'],['low','省电'],['high','好看']].map(([k,n])=>button('quality:'+k,n,prefs.quality===k?'selected':'')).join('')}</div></div>`:''}
+    ${slider()}${info.festive?toggle('invert','上下视角反过来'):''}${game==='feast'?toggle('steady','减少镜头晃动'):''}
+    ${info.festive?`<div class="setting"><span>画面</span><div class="group">${[['auto','自动'],['low','省电'],['medium','均衡'],['high','清晰']].map(([k,n])=>button('quality:'+k,n,prefs.quality===k?'selected':'')).join('')}</div></div>`:''}
     ${toggle('touch','始终显示触屏按键')}
     ${canFull?button('full',isFull()?'退出全屏':'全屏游戏','btn blue','full'):'<p class="note center">苹果手机想全屏，用分享菜单里的「添加到主屏幕」打开。</p>'}${button('close','好了','btn','check')}`)
 }
@@ -202,11 +209,35 @@ function records(){
     <div class="mastery">${(info.runes?modes:[]).map(k=>{const v=stats.mastery[k];return `<div class="row ${v?.wins?'won':''}">${badge(k)}<div><b>${MODES[k].name}</b><small>${v?v.wins+' 胜 / '+v.played+' 场':'待挑战'}</small></div></div>`}).join('')}</div></div>
     <div class="soft stack">${stats.recents.length?stats.recents.map(r=>`<div class="setting"><span>${r.room?'房间赛':'练习赛'} · ${r.total} 轮</span><span>第 ${r.rank} 名　${r.points} 分</span></div>`).join(''):'还没打完一局。先练练手，亲戚来了好显摆。'}</div><p class="center note">战绩只存在这台设备上</p>${button('close','知道了','btn')}`)
 }
+// Draw the selection diagrams from the very same footprints used for shots.
+function mapSelector(){
+  const notes={deck:'双侧通道 · 集装箱',oasis:'交错小巷 · 集市',bells:'中庭绕后 · 拱廊'}
+  const random=edit.map==='random'
+  const cards=Object.entries(MAPS).map(([id,m])=>{
+    const walls=m.walls.map(o=>`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="12" fill="${o.kind==='crate'?'#c78759':'#ffdd99'}"/>`).join('')
+    const sites=m.sites.map(({x,y,r,name})=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${name==='A'?'#f7b938':'#59dbc8'}"/><text x="${x}" y="${y+34}" text-anchor="middle" fill="#341825" font-size="101" font-weight="900">${name}</text>`).join('')
+    return `<button data-act="map:${id}" aria-pressed="${edit.map===id}">
+      <svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${walls}${sites}</svg>
+      <b>${m.name}</b><small>${notes[id]}</small>
+    </button>`
+  }).join('')
+  return `<div class="setting"><span>爆破地图</span><button class="randomMap" data-act="map:random" aria-pressed="${random}">${icon('random',18)} 随机选图</button></div>
+    <div class="mapCards">${cards}</div>`
+}
+function gameOptions(){
+  const group=(action,items,key)=>'<div class="group wrap">'+items.map(([id,label])=>button(action+':'+id,label,key===id?'selected':'')).join('')+'</div>'
+  if(fps)return mapSelector()
+  const maps=edit.pool?.includes('fuse')?`<div class="poolLine"><b>爆破地图</b>${group('map',[['random','随机'],...Object.entries(MAPS).map(([id,m])=>[id,m.name])],edit.map||'random')}</div>`:''
+  if(game!=='party')return maps
+  return `<div class="poolLine"><b>下一局</b>${group('order',[['vote','大家投票'],['random','随机抽取']],edit.order)}</div>
+    <div class="poolLine"><b>玩法 · 已选 ${edit.pool.length} / ${PROGRAM.length}</b>${group('preset',[['all','全选'],['classic','经典七关'],['clear','清空']])}</div>
+    <div class="gamePool">${PROGRAM.map(id=>button('pool:'+id,PLAY[id].name,edit.pool.includes(id)?'selected':'')).join('')}</div>${maps}`
+}
 function setup(){
   const maxBots=room?10-room.players.filter(p=>!p.bot).length:9
   edit.bots=Math.max(room?0:1,Math.min(maxBots,edit.bots))
-  modal('custom',room?'房间规则':'练习设置',`<div class="soft"><h3>${info.name} · ${info.rounds||edit.modes.length} ${info.runes?'轮':info.rounds?'幕':'局'}</h3><p class="note">${info.desc}</p></div>
-    ${modes.length>1?`<div class="group wrap">${modes.map(k=>button('mode:'+k,MODES[k].name,edit.modes.includes(k)?'selected':'')).join('')}</div>`:''}
+  modal('custom',room?'房间规则':'练习设置',`<div class="soft"><h3>${info.name} · ${info.rounds||edit.pool?.length||0} ${info.runes?'轮':info.rounds?'幕':'局'}</h3><p class="note">${info.desc}</p></div>
+    ${gameOptions()}
     <div class="setting"><span>${info.festive?'电脑亲戚':'电脑玩家'}</span><div class="row">${button('bots:-1','','smallbtn','minus')}<b class="amount">${edit.bots} 位</b>${button('bots:1','','smallbtn','add')}</div></div>
     <div class="setting"><span>电脑脾气</span><div class="group">${Object.keys(diff).map(k=>button('difficulty:'+k,diff[k],edit.difficulty===k?'selected':'')).join('')}</div></div>
     ${button('apply',room?'就这么定':'开始','btn','forward')}`,true)
@@ -280,7 +311,7 @@ function oldSeat(){
 function receive(m,create,ticket){
   if(m.type==='open'){if(!ticket)net.send({type:create?'create':'join',code:joinCode,...user,settings:config})}
   else if(m.type==='room'){
-    if(!m.room.settings.modes.every(k=>modes.includes(k))){
+    if(!m.room.settings.modes.every(k=>modes.includes(k)||game==='party'&&CLASSICS.includes(k))){
       if(transport==='server'){rememberSeat();net=null;toast('房主换游戏了，跟上！',9000,true);location.replace('.'+roomPath(m.room.settings)+'?room='+m.room.code);return}
       disconnect();home();toast('房间玩的是别的游戏，请打开对应的那个');return
     }
@@ -315,7 +346,7 @@ const shareable=()=>!!room?.shareUrl&&/^https?:\/\//.test(room.shareUrl)
 function lobby(){
   const r=room,local=host(),people=r.players.filter(p=>!p.bot),bots=r.players.length-people.length,link=shareable()
   const slots=Array.from({length:10},(_,i)=>r.players[i])
-  const playlist=r.settings.modes.map(k=>MODES[k]?.name||info.name).join(' · ')
+  const playlist=r.settings.pool?r.settings.pool.length+' 局 · '+(r.settings.order==='random'?'随机抽取':'投票选关'):fps?(MAPS[r.settings.map]?.name||'随机地图'):r.settings.modes.map(k=>MODES[k]?.name||info.name).join(' · ')
   const owner=r.players.find(p=>p.id===r.host)
   show('room')
   $('room').innerHTML=`<section class="lobby">
@@ -325,7 +356,7 @@ function lobby(){
       <div class="row">${link?button('share',navigator.share?'发给群友':'复制邀请','pill','copy')+button('invite','大二维码','pill','qr'):button('copyCode','复制房间号','pill','copy')}</div></div></div>
     <div class="roster">${slots.map(p=>p?`<button class="place ${me===p.id?'me':''} ${p.bot?'bot':''} ${seated.has(p.id)?'':'arrive'}" data-act="${me===p.id?'profile':'player:'+p.skin}">${portrait(p.skin)}<b>${esc(p.name)}</b><small>${p.id===r.host?'房主':me===p.id?'我':p.bot?'电脑':'到了'}</small></button>`:`<button class="place empty" data-act="${link?'invite':'copyCode'}">${icon('add')}<small>空位</small></button>`).join('')}</div>
     <div class="lobbyRules"><div class="games" role="group" aria-label="换游戏">${transport==='server'?Object.entries(GAMES).map(([k,g])=>`<button data-act="${local?'swap:'+k:'swapAsk'}" class="${k===game?'selected':''}" aria-pressed="${k===game}">${g.name}</button>`).join(''):''}</div>
-      <div class="setting"><span class="note">${people.length} 人到场${bots?'，'+bots+' 位电脑凑数':''} · ${diff[r.settings.difficulty]}${modes.length>1?'<br>'+playlist:''}</span>${button(local?'custom':'guide',local?'改规则':'怎么玩','pill',local?'sliders':'book')}</div></div>
+      <div class="setting"><span class="note">${people.length} 人到场${bots?'，'+bots+' 位电脑凑数':''} · ${diff[r.settings.difficulty]}${game==='party'||fps?'<br>'+playlist:''}</span>${button(local?'custom':'guide',local?'改规则':'怎么玩','pill',local?'sliders':'book')}</div></div>
     <footer class="actions">${local?button('start',people.length>1?`${people.length} 人到齐，${info.start.split('，').pop()}`:info.start.split('，').pop(),'btn primary','forward'):`<strong class="wait"><span class="dots" aria-hidden="true"></span>就等 ${esc(owner?.name||'房主')} 一声令下</strong>`}</footer>
     ${transport==='server'?'':`<p class="note center">${transport==='peer'?`${afar?'':LINKS.peer+' · '}房主别切走页面，也别锁屏`:LINKS.tabs}</p>`}</section>`
   if(link)try{drawQR($('miniQr'),r.shareUrl)}catch{document.querySelector('.qrThumb').hidden=true}
@@ -367,9 +398,9 @@ function quick(){
 function pause(){
   if(dialog||screen!=='battle'||!battle.state||battle.state.phase==='result')return
   if(!room)battle.pause(true);else battle.reset()
-  const s=battle.state,now=info.runes||game==='party'?MODES[s.mode]:info
-  modal('pause',room?'歇口气':'已暂停',`<div class="soft"><b>${now.name}</b><p class="note">${controls(battle.touchMode)}${room?'<br>大家还在打，歇完赶紧回来。':''}</p></div>
-    ${toggle('music','音乐')}${toggle('sfx','音效')}${slider()}
+  const s=battle.state,now=PLAY[s.relay?.id]||MODES[s.mode]||info
+  modal('pause',room?'歇口气':'已暂停',`<div class="soft"><b>${now.name}</b><p class="note">${controls(battle.touchMode,s.mode)}${room?'<br>大家还在打，歇完赶紧回来。':''}</p></div>
+    ${toggle('music','音乐')}${toggle('sfx','音效')}${slider()}${game==='feast'?toggle('steady','减少镜头晃动'):''}
     ${button('close','接着玩','btn','forward')}
     <div class="actions">${button('quit','不玩了','pill')}${!room?button('again','重新开始','pill'):''}</div>`)
 }
@@ -430,13 +461,19 @@ function action(act,arg,el){
     case 'records':records();break
     case 'custom':{
       const opt=room?room.settings:config
-      edit={...opt,modes:opt.modes.slice()};setup();break
+      edit={...opt,modes:opt.modes.slice()}
+      if(game==='party')Object.assign(edit,{modes:['relay'],pool:poolFor(opt.pool),order:opt.order||'vote'})
+      setup();break
     }
     case 'bots':edit.bots+=+arg;setup();break
-    case 'mode':edit.modes=modes.filter(k=>k===arg?!edit.modes.includes(k):edit.modes.includes(k));setup();break
+    case 'map':edit.map=arg;setup();break
+    case 'order':edit.order=arg;setup();break
+    case 'preset':edit.pool=arg==='clear'?[]:arg==='classic'?[...CLASSICS]:[...PROGRAM];setup();break
+    case 'pool':edit.pool=PROGRAM.filter(k=>k===arg?!edit.pool.includes(k):edit.pool.includes(k));setup();break
+    case 'nextVote':battle.vote?.(+arg);break
     case 'difficulty':edit.difficulty=arg;setup();break
     case 'apply':
-      if(!edit.modes.length)return toast('至少留一个玩法')
+      if(!edit.modes.length||edit.pool?.length===0)return toast('至少留一个玩法')
       config=edit;write('config',config);hide()
       if(room)net.send({type:'settings',settings:edit})
       else startPractice(edit)

@@ -1,10 +1,10 @@
 // Everything that flashes, burns or drips. Particles, beams, rain and lamp
 // glow are instanced quads, so a full firefight costs a handful of draws.
 import * as THREE from '../../vendor/three.js'
-import {WALLS} from '../fuse-map.js'
+import {mapFor} from '../fuse-map.js'
 import {Build,dice} from './build.js'
 import {U,built,HASH} from './surface.js'
-import {SIZE} from './yard.js'
+import {SIZE,place} from './yard.js'
 
 const {PI,sin,cos,max,min,hypot,random}=Math
 const quad=()=>{const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-1,-1,0,1,-1,0,1,1,0,-1,1,0]),3));g.setIndex([0,1,2,0,2,3]);return g}
@@ -50,7 +50,8 @@ class Sprites{
   dispose(){this.g.dispose();this.m.dispose()}
 }
 // Where a shot met the world: which wall face, or the floor.
-export function surfaceAt(x,y,z){
+export function surfaceAt(x,y,z,id){
+  const WALLS=mapFor(id).walls
   let best=.32,n=y<.12?[0,1,0]:null
   if(n)return n
   for(const w of WALLS){
@@ -77,7 +78,7 @@ export class Effects{
     const o=this.hole=new THREE.InstancedMesh(g,m,HOLES);o.count=0;o.frustumCulled=false;o.renderOrder=3;o.layers.set(1);this.at=0;scene.add(o)
   }
   brass(scene,shared){
-    const b=new Build();b.use('#d8a24a','gold',{rough:.25});b.tube([-.014,0,0],[.014,0,0],.0055,.005,8);b.tube([-.0165,0,0],[-.014,0,0],.006,.006,8)
+    const b=new Build();place(b,'cartridge',0,0,0)
     const m=this.brassMat=this.keep(built(shared,{fog:0}));this.case=new THREE.InstancedMesh(this.keep(b.geometry()),m,CASES);this.case.frustumCulled=false;this.case.layers.set(1);this.case.count=0;scene.add(this.case);this.shells=[]
   }
   weather(scene,shared,rate){
@@ -131,7 +132,7 @@ export class Effects{
     this.light(...from,self?1.1:.8);if(!body)this.impact(to,n)
   }
   impact(p,dir){
-    const n=surfaceAt(...p);if(!n)return
+    const n=surfaceAt(...p,this.shared.mapId?.value);if(!n)return
     const at=p.map((v,i)=>v+n[i]*.02),wet=n[1]>.5
     for(let i=0;i<(wet?5:9);i++){const s=2+random()*5,r=[n[0]-dir[0]*.35+(random()-.5)*1.3,n[1]-dir[1]*.35+random()*.8,n[2]-dir[2]*.35+(random()-.5)*1.3];this.spark(1,...at,r[0]*s,r[1]*s,r[2]*s,.12+random()*.25,.008,[4.5,2.4,.8],{gravity:9,stretch:.022})}
     this.spark(0,...at,n[0]*.8,n[1]*.8+.3,n[2]*.8,.7,.08,wet?[.3,.33,.36]:[.24,.21,.18],{grow:.6,alpha:.36,drag:2});this.spark(5,...at,0,0,0,.09,.45,[3,1.5,.5])

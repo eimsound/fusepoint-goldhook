@@ -3,7 +3,7 @@
 import * as THREE from '../../vendor/three.js'
 import {KIT} from './materials.js'
 
-const MAX=1100,TAU=Math.PI*2
+const MAX=1100,MAX_WORDS=10,TAU=Math.PI*2
 const SHAPE={glow:0,streak:1,star:2,puff:3,paper:4,flame:5,ring:6,flake:7,drop:8,heart:9}
 // n particles, outward speed, upward speed, gravity, life, size, colours, hot = brightness,
 // drag, grow = size at the end, spin, from = spawn radius. `also` chains other kinds.
@@ -34,7 +34,8 @@ export const FX=Object.keys(KIND)
 const tones=new Map(),tone=c=>{if(!tones.has(c))tones.set(c,new THREE.Color(c));return tones.get(c)}
 export class Fx{
   constructor(scene){
-    this.live=[];const g=this.geometry=new THREE.InstancedBufferGeometry()
+    this.live=[];this.free=[];this.scratch=[];this.head=0
+    const g=this.geometry=new THREE.InstancedBufferGeometry()
     g.setAttribute('position',new THREE.Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3));g.setIndex([0,1,2,0,2,3]);g.instanceCount=0
     this.data={at:new Float32Array(MAX*4),tone:new Float32Array(MAX*4),way:new Float32Array(MAX*4),misc:new Float32Array(MAX*2)}
     for(const k in this.data)g.setAttribute(k,new THREE.InstancedBufferAttribute(this.data[k],k==='misc'?2:4).setUsage(THREE.DynamicDrawUsage))
@@ -77,44 +78,74 @@ export class Fx{
   }
   // `color` replaces the kind's own palette.
   burst(kind,x,y,z,scale=1,color){
-    const k=KIND[kind]||KIND.spark
+    const k=KIND[kind]||KIND.spark,L=this.live,size=k.size*(k.n===1?scale:Math.sqrt(scale))
     for(let j=0;j<k.n;j++){
-      if(this.live.length>=MAX)this.live.shift()
-      const a=k.n>6?(j+Math.random())/k.n*TAU:Math.random()*TAU,s=k.speed*(.35+Math.random()*.65)*scale,r=(k.from||0)*Math.sqrt(Math.random())*scale,c=tone(color||k.colors[Math.floor(Math.random()*k.colors.length)])
-      this.live.push({k,x:x+Math.cos(a)*r,y:y+(k.from?Math.random()*r:0),z:z+Math.sin(a)*r,vx:Math.cos(a)*s,vy:k.up*(k.n===1?0:.25+Math.random()*.9)*scale,vz:Math.sin(a)*s,age:0,life:k.life*(k.n===1?1:.65+Math.random()*.6),size:k.size*(k.n===1?1:.65+Math.random()*.7)*Math.sqrt(scale)*(k.n===1?Math.sqrt(scale):1),c,rot:k.shape==='heart'?Math.random()*.6-.3:Math.random()*TAU,spin:(k.spin||0)*(Math.random()-.5)*2,seed:Math.random()})
+      // When full, overwrite the oldest slot without shifting the rest of the cloud.
+      let p
+      if(L.length===MAX){p=L[this.head];this.head=(this.head+1)%MAX}
+      else{p=this.free.pop()||{};L.push(p)}
+      const a=k.n>6?(j+Math.random())/k.n*TAU:Math.random()*TAU,dx=Math.cos(a),dz=Math.sin(a)
+      const s=k.speed*(.35+Math.random()*.65)*scale,r=(k.from||0)*Math.sqrt(Math.random())*scale
+      p.k=k;p.c=tone(color||k.colors[Math.floor(Math.random()*k.colors.length)])
+      p.x=x+dx*r;p.y=y+(k.from?Math.random()*r:0);p.z=z+dz*r
+      p.vx=dx*s;p.vy=k.up*(k.n===1?0:.25+Math.random()*.9)*scale;p.vz=dz*s
+      p.age=0;p.life=k.life*(k.n===1?1:.65+Math.random()*.6);p.size=size*(k.n===1?1:.65+Math.random()*.7)
+      p.rot=k.shape==='heart'?Math.random()*.6-.3:Math.random()*TAU;p.spin=(k.spin||0)*(Math.random()-.5)*2;p.seed=Math.random()
     }
-    for(const [name,f] of k.also||[])this.burst(name,x,y,z,scale*f,name==='flash'||name==='ring'?color:undefined)
+    if(k.also)for(const [name,f] of k.also)this.burst(name,x,y,z,scale*f,name==='flash'||name==='ring'?color:undefined)
   }
-  // Floating words such as "+3" or "撞!". Up to ten at once.
-  text(words,x,y,z,{color='#ffe07a',size=.62,life=1.1,rise=1.5}={}){
-    let w=this.words.find(o=>o.age>=o.life)
+  // Prepare distinct pickup values without repainting the same hidden card.
+  primeText(renderer,words,color='#ffe07a'){
+    if(this.words.length<MAX_WORDS||this.words.some(w=>!w.mesh.visible))renderer.initTexture(this.card(words,color,true).map)
+  }
+  card(words,color,prime=false){
+    let w
+    for(const o of this.words)if(!o.mesh.visible){
+      if(o.words===words&&o.color===color)return o
+      if(!w||w.primed&&!o.primed)w=o
+    }
+    if(this.words.length<MAX_WORDS&&(prime||w?.primed))w=null
     if(!w){
-      if(this.words.length>=10)w=this.words.reduce((a,b)=>a.age/a.life>b.age/b.life?a:b)
+      if(this.words.length>=MAX_WORDS)w=this.words.reduce((a,b)=>a.age/a.life>b.age/b.life?a:b)
       else{
         const c=document.createElement('canvas');c.width=320;c.height=96;const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace
-        w={c,map,mesh:new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,fog:false}))};w.mesh.renderOrder=30;this.scene.add(w.mesh);this.words.push(w)
+        map.generateMipmaps=false;map.minFilter=THREE.LinearFilter
+        w={c,map,mesh:new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,fog:false}))}
+        w.mesh.visible=false;w.mesh.renderOrder=30;this.scene.add(w.mesh);this.words.push(w)
       }
     }
+    if(w.words===words&&w.color===color)return w
     const g=w.c.getContext('2d');g.clearRect(0,0,320,96);g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';let px=66;g.font=`900 ${px}px "PingFang SC","Microsoft YaHei",sans-serif`
     const wide=g.measureText(words).width;if(wide>296)g.font=`900 ${px=Math.floor(px*296/wide)}px "PingFang SC","Microsoft YaHei",sans-serif`
     g.lineWidth=15;g.strokeStyle='#3a0d10';g.strokeText(words,160,50);g.lineWidth=5;g.strokeStyle='#fff7e0';g.strokeText(words,160,49);g.fillStyle=color;g.fillText(words,160,49);w.map.needsUpdate=true
-    Object.assign(w,{x,y,z,age:0,life,rise,size});w.mesh.visible=true
+    w.words=words;w.color=color;w.primed=prime
+    return w
+  }
+  // Floating words such as "+3" or "撞!". Up to ten at once.
+  text(words,x,y,z,{color='#ffe07a',size=.62,life=1.1,rise=1.5}={}){
+    const w=this.card(words,color)
+    w.x=x;w.y=y;w.z=z;w.age=0;w.life=life;w.rise=rise;w.size=size;w.mesh.visible=true
   }
   update(dt){
-    const {at,tone:col,way,misc}=this.data,L=this.live;let n=0
+    // Compact in place unless the cloud wrapped. Preserve the original blend order.
+    const {at,tone:col,way,misc}=this.data,L=this.live,out=this.head?this.scratch:L
+    let n=0,last,drag,j=this.head
     for(let i=0;i<L.length;i++){
-      const p=L[i],k=p.k;p.age+=dt;if(p.age>=p.life)continue
-      const f=p.age/p.life,drag=Math.exp(-(k.drag||0)*dt);p.vx*=drag;p.vz*=drag;p.vy=(p.vy-k.gravity*dt)*(k.gravity<6?drag:1)
+      const p=L[j++],k=p.k;if(j===MAX)j=0
+      p.age+=dt;if(p.age>=p.life){this.free.push(p);continue}
+      if(k!==last){drag=k.drag?Math.exp(-k.drag*dt):1;last=k}
+      const f=p.age/p.life;p.vx*=drag;p.vz*=drag;p.vy=(p.vy-k.gravity*dt)*(k.gravity<6?drag:1)
       p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.rot+=p.spin*dt
       const grow=k.grow?1+(k.grow-1)*(1-(1-f)*(1-f)):1,fade=(k.alpha??1)*(k.shape==='puff'?Math.min(1,f*9)*(1-f):k.shape==='paper'||k.shape==='star'||k.shape==='heart'?Math.min(1,(1-f)*4):1-f*f)
       const o=n*4,h=k.hot
       at[o]=p.x;at[o+1]=p.y;at[o+2]=p.z;at[o+3]=p.size*grow*(k.shape==='star'?Math.min(1,f*8)*(1-f*.5):1)
       col[o]=p.c.r*h;col[o+1]=p.c.g*h;col[o+2]=p.c.b*h;col[o+3]=fade
       way[o]=p.vx;way[o+1]=p.vy;way[o+2]=p.vz;way[o+3]=p.rot;misc[n*2]=SHAPE[k.shape];misc[n*2+1]=p.seed
-      L[n++]=p
+      out[n++]=p
     }
-    L.length=n;this.geometry.instanceCount=n;this.mesh.visible=n>0
-    for(const k in this.data){const a=this.geometry.attributes[k];a.clearUpdateRanges();a.addUpdateRange(0,n*a.itemSize);a.needsUpdate=n>0}
+    if(this.head){this.head=0;this.live=out;this.scratch=L}
+    out.length=n;this.geometry.instanceCount=n;this.mesh.visible=n>0
+    if(n)for(const k in this.data){const a=this.geometry.attributes[k];a.clearUpdateRanges();a.addUpdateRange(0,n*a.itemSize);a.needsUpdate=true}
     for(const w of this.words){
       if(!w.mesh.visible)continue
       w.age+=dt;const f=w.age/w.life;if(f>=1){w.mesh.visible=false;continue}
@@ -122,6 +153,14 @@ export class Fx{
       w.mesh.position.set(w.x,w.y+w.rise*(1-(1-f)*(1-f)),w.z);w.mesh.scale.set(s*3.33,s,1);w.mesh.material.opacity=Math.min(1,(1-f)*3.5)
     }
   }
-  clear(){this.live.length=0;this.geometry.instanceCount=0;for(const w of this.words){w.age=w.life;w.mesh.visible=false}}
-  dispose(){this.geometry.dispose();this.mesh.material.dispose();this.mesh.removeFromParent();for(const w of this.words){w.map.dispose();w.mesh.material.dispose();w.mesh.removeFromParent()}this.words=[]}
+  clear(){
+    while(this.live.length)this.free.push(this.live.pop())
+    this.head=0;this.mesh.visible=false;this.geometry.instanceCount=0
+    for(const w of this.words)w.mesh.visible=false
+  }
+  dispose(){
+    this.live.length=this.free.length=this.scratch.length=0
+    this.geometry.dispose();this.mesh.material.dispose();this.mesh.removeFromParent()
+    for(const w of this.words){w.map.dispose();w.mesh.material.dispose();w.mesh.removeFromParent()}this.words=[]
+  }
 }

@@ -1,22 +1,16 @@
+import {prop} from '../../../kit/lantern.js'
 // The temple square at the village gate. Every solid from the rules has a model
 // of the same footprint; scenery outside the walls is backdrop only.
 import * as THREE from '../../../../vendor/three.js'
 import {model,place} from '../../../kit/town.js'
 import {NOISE,material} from '../../../kit/materials.js'
-import {Parts,sculpt} from './sculpt.js'
+import {Parts} from './sculpt.js'
 
 const TAU=Math.PI*2,box=(w,h,d,r=.05)=>new THREE.RoundedBoxGeometry(w,h,d,1,Math.min(r,w/2.1,h/2.1,d/2.1)),cyl=(a,b,h,n=14)=>new THREE.CylinderGeometry(a,b,h,n),ball=(r,n=14)=>new THREE.SphereGeometry(r,n,Math.ceil(n*.7))
 const RED='#a31b19',WOOD='#5e2c1b',DARK='#33191a',TILE='#2f4853',STONE='#8b8d96',PALE='#cbbfae',GOLD='#f0b340'
 const rand=seed=>()=>(seed=(seed*16807)%2147483647)/2147483647
 
-function lion(cell){
-  const S=(a,o)=>({a,bone:'x',color:'#9a9ca6',k:.13,...o})
-  return sculpt([S([-.28,.72,0],{s:[.52,.58,.5],r:1}),S([.12,1.12,0],{s:[.46,.62,.46],r:1}),S([.3,.78,.3],{b:[.52,.12,.34],r:.17,r2:.13,m:1,side:0}),S([.62,.08,.34],{s:[.2,.1,.17],r:1,m:1,side:0}),S([-.3,.3,.46],{s:[.42,.3,.2],r:1,m:1,side:0}),S([-.02,.08,.5],{s:[.26,.1,.14],r:1,m:1,side:0}),
-    S([.3,1.78,0],{s:[.44,.42,.46],r:1}),S([.68,1.66,0],{s:[.24,.17,.29],r:1}),S([.64,1.44,0],{s:[.22,.09,.24],r:1,k:.05}),S([.87,1.76,0],{s:[.07,.08,.12],r:1,k:.05}),S([.6,1.96,.19],{s:[.14,.08,.13],r:1,m:1,side:0,k:.05}),
-    ...Array.from({length:13},(_,i)=>{const t=(i/12-.5)*4.6;return S([.08,1.76+Math.cos(t)*.44,Math.sin(t)*.5],{r:.15,k:.05})}),...Array.from({length:9},(_,i)=>{const t=(i/8-.5)*3.6;return S([-.14,1.66+Math.cos(t)*.36,Math.sin(t)*.46],{r:.15,k:.05})}),
-    S([-.72,.9,0],{b:[-.86,1.5,0],r:.15,r2:.1}),S([-.84,1.56,0],{r:.19,k:.06})],{min:[-1.2,-.05,-.75],max:[1.05,2.4,.75],cell})
-}
-// Chinese lettering is drawn by code onto one small atlas.
+
 function lettering(){
   const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d'),face='"KaiTi","STKaiti","Kaiti SC","Noto Serif SC","Songti SC","SimSun",serif'
   g.fillStyle='#14284a';g.fillRect(0,0,512,128);g.strokeStyle='#e8b04a';g.lineWidth=10;g.strokeRect(9,9,494,110)
@@ -33,9 +27,9 @@ function decal(list,w,h,x,y,z,turn,[u0,v0,u1,v1]){
 // Breakable props share one geometry per kind; colour lives in the vertices.
 const PROPS={
   stall(){return model('vermilion')},
-  jars(){const p=new Parts(),pts=[[0,0],[.3,0],[.42,.3],[.44,.62],[.3,.92],[.25,.98],[.3,1.04]].map(q=>new THREE.Vector2(...q));for(const [x,z,s,c] of [[-.4,.25,1.05,'#5b2f24'],[.42,.2,.92,'#6d3a28'],[.02,-.38,1.12,'#4a2a2c']])p.add(new THREE.LatheGeometry(pts,14),c,{at:[x,0,z],scale:s}).add(ball(.29,12),'#c4201d',{at:[x,1.02*s,z],scale:[1,.5,1]}).add(box(.34*s,.34*s,.02),'#d42a20',{at:[x+.4*s,.5*s,z],turn:[0,Math.PI/2,Math.PI/4]});return p.build()},
-  crates(){const p=new Parts();for(const [x,y,z,s,t] of [[-.42,0,.05,.98,.08],[.5,0,-.1,.86,-.14],[-.05,.98,0,.86,.3]]){p.add(box(s,s,s),'#93602f',{at:[x,y+s/2,z],turn:[0,t,0]});for(const k of [-1,1])p.add(box(s+.05,.1,s+.05),WOOD,{at:[x,y+s/2+k*s*.42,z],turn:[0,t,0]}).add(box(.1,s,s+.05),WOOD,{at:[x+Math.cos(t)*k*s*.42,y+s/2,z-Math.sin(t)*k*s*.42],turn:[0,t,0]})}for(let i=0;i<5;i++)p.add(cyl(.07,.07,.5,8),i%2?'#d8261f':'#e8a33a',{at:[-.25+i*.13,2.05,-.05+(i%2)*.12]});return p.build()},
-  snowman(){const p=new Parts(),s='#e9f1fb';p.add(ball(.64,18),s,{at:[0,.54,0]}).add(ball(.46,16),s,{at:[0,1.24,0]}).add(ball(.33,16),s,{at:[0,1.76,0]}).add(new THREE.ConeGeometry(.06,.34,8),'#f0791f',{at:[.44,1.74,0],turn:[0,0,-Math.PI/2]}).add(new THREE.TorusGeometry(.34,.09,8,18),'#cf231f',{at:[0,1.5,0],turn:[Math.PI/2,0,0]}).add(box(.1,.5,.16),'#cf231f',{at:[.36,1.24,.2]}).add(cyl(.2,.24,.28,12),'#7b1c20',{at:[-.02,2.12,0]}).add(cyl(.34,.34,.05,14),'#7b1c20',{at:[-.02,1.99,0]});for(const k of [-1,1])p.add(ball(.05,8),'#17131a',{at:[.29,1.84,.12*k]}).add(cyl(.025,.035,.75,6),'#4a2c1e',{at:[0,1.42,.66*k],turn:[k*1.05,0,0]});return p.build()}
+  jars:()=>prop('jars'),
+  crates:()=>prop('crates'),
+  snowman:()=>prop('scarfman').clone().scale(.86,.81,.86)
 }
 
 export class Arena{
@@ -51,7 +45,7 @@ export class Arena{
     this.matte=mat('plaster',{rough:.82,amount:.34,snow:.95,bump:.55,scale:2.6});this.gloss=mat('lacquer',{rough:.34,amount:.3,snow:.35,scale:2.2,bump:.2})
     const add=(parts,m,shadow=true)=>{const q=new THREE.Mesh(parts.build(),m);q.castShadow=q.receiveShadow=shadow;q.matrixAutoUpdate=false;this.root.add(q);return q}
     add(far,this.matte,false);this.gated=[add(matte,this.matte),add(gloss,this.gloss),add(gold,material('gold',{snow:.3}))].map((m,i)=>[m.geometry,before[i]]);this.own=[]
-    const lit=new THREE.MeshBasicMaterial({vertexColors:true});this.own.push(lit);add(light,lit,false)
+    if(light.list.length){const lit=new THREE.MeshBasicMaterial({vertexColors:true});this.own.push(lit);add(light,lit,false)}
     const text=new THREE.MeshStandardMaterial({map:lettering(),roughness:.55,emissive:'#ffffff',emissiveIntensity:.22});text.emissiveMap=text.map;this.own.push(text)
     const sign=new THREE.Mesh(THREE.BufferGeometryUtils.mergeGeometries(signs),text);signs.forEach(g=>g.dispose());this.root.add(sign);this.gated.push([sign.geometry,signed])
     this.ground();this.breakables();this.lanterns();this.banners()
@@ -64,27 +58,20 @@ export class Arena{
     for(let i=0;i<4;i++){const t=i*Math.PI/2;g.add(box(2,.04,1.5,.02),'#8f1a18',{at:[Math.cos(t)*2.5,.31,Math.sin(t)*2.5],turn:[0,-t,0]});for(const k of [-1,1])au.add(box(2,.05,.07,.02),GOLD,{at:[Math.cos(t)*2.5-Math.sin(t)*k*.7,.32,Math.sin(t)*2.5+Math.cos(t)*k*.7],turn:[0,-t,0]})}
   }
   battery(o,m,g,au,light,signs){
-    const y=o.y;g.add(box(o.w-.14,1.5,o.d-.14,.08),'#b01712',{at:[0,y+.8,0]});for(const h of [.12,1.5])au.add(box(o.w,.16,o.d,.04),GOLD,{at:[0,y+h,0]});for(const x of [-1,1])for(const z of [-1,1])au.add(cyl(.12,.14,1.75,10),GOLD,{at:[x*1.24,y+.88,z*1.24]}).add(ball(.17,12),GOLD,{at:[x*1.24,y+1.84,z*1.24]})
+    const y=o.y
+    g.add(prop('battery'),null,{at:[0,y,0]})
     for(let i=0;i<4;i++){const t=i*Math.PI/2;decal(signs,1.5,1.24,Math.cos(t)*(o.w/2-.055),y+.82,Math.sin(t)*(o.d/2-.055),Math.PI/2-t,[.42,.05,.955,.7])}
-    m.add(box(o.w-.3,.1,o.d-.3),'#1c1416',{at:[0,y+1.54,0]})
   }
   tower(o,m,g,au,light){
     const {x,z,w,d}=o
     place(this.root,'bell',x,0,z,x<0?.52:-.52,[w/5,.84,d/5])
     this.lamps.push([x-Math.sign(x)*3.1,4.5,z+2.2,1.15],[x-Math.sign(x)*3.1,4.5,z-1.9,1.15])
   }
-  lion(o,m,g,au){
-    const base=this.lionGeo??=lion(this.quality==='high'?.092:.12),turn=o.z<0?-Math.PI/2:Math.PI/2;m.add(box(o.w,.62,o.d,.06),'#7c7f8a',{at:[o.x,.31,o.z]}).add(box(o.w-.22,.12,o.d-.22,.04),'#a5a6ad',{at:[o.x,.66,o.z]}).add(base,'#a3a5af',{at:[o.x,.7,o.z],turn:[0,turn,0],scale:.98,tone:(p,i)=>.62+.38*Math.min(1,p.getY(i)*.25+.35)})
-    au.add(ball(.14,12),GOLD,{at:[o.x+Math.cos(-turn)*.62,1.52,o.z+Math.sin(-turn)*.62]});g.add(new THREE.TorusGeometry(.42,.07,7,20),'#c21f1b',{at:[o.x+Math.cos(-turn)*.16,1.98,o.z+Math.sin(-turn)*.16],turn:[Math.PI/2-.3*Math.sign(o.z),0,0]})
+  lion(o,m){
+    m.add(prop('guardian'),null,{at:[o.x,0,o.z],turn:[0,Math.atan2(-o.x,-o.z),0]})
   }
-  drum(o,m,g,au){
-    const h=o.h,x=o.x,z=o.z,pts=[[0,.08],[.58,.08],[.72,.3],[.76,.55],[.72,.82],[.6,1.04]].map(q=>new THREE.Vector2(...q));g.add(new THREE.LatheGeometry(pts,22),'#b01e19',{at:[x,0,z]});m.add(cyl(.62,.62,.06,22),'#e6d3aa',{at:[x,h-.05,z]}).add(cyl(.66,.72,.12,18),WOOD,{at:[x,.06,z]})
-    au.add(new THREE.TorusGeometry(.63,.045,6,26),GOLD,{at:[x,h-.08,z],turn:[Math.PI/2,0,0]}).add(new THREE.TorusGeometry(.62,.04,6,26),GOLD,{at:[x,.14,z],turn:[Math.PI/2,0,0]});for(let i=0;i<16;i++){const t=i/16*TAU;au.add(ball(.045,6),GOLD,{at:[x+Math.cos(t)*.69,.93,z+Math.sin(t)*.69]}).add(ball(.045,6),GOLD,{at:[x+Math.cos(t)*.68,.26,z+Math.sin(t)*.68]})}
-  }
-  censer(o,m,g,au,light){
-    const {x,z}=o,b='#6d5a34';m.add(cyl(.98,1.05,.22,20),STONE,{at:[x,.11,z]});au.add(new THREE.LatheGeometry([[0,.55],[.55,.56],[.88,.8],[.94,1.15],[.86,1.4],[.98,1.48],[.98,1.58],[.84,1.58],[.8,1.3]].map(q=>new THREE.Vector2(...q)),26),b,{at:[x,0,z]});for(let i=0;i<3;i++){const t=i/3*TAU+.4;au.add(cyl(.15,.1,.62,10),b,{at:[x+Math.cos(t)*.6,.5,z+Math.sin(t)*.6]})}
-    for(const k of [-1,1])au.add(new THREE.TorusGeometry(.24,.06,8,16,Math.PI),b,{at:[x+k*.86,1.54,z]});light.add(new THREE.CircleGeometry(.8,18),'#ff5a1c',{at:[x,1.44,z],turn:[-Math.PI/2,0,0],tone:()=>1.5});for(let i=0;i<9;i++){const a=i*2.4,r=.12+.06*i;m.add(cyl(.02,.02,.62,5),'#a2392b',{at:[x+Math.cos(a)*r,1.72,z+Math.sin(a)*r]});light.add(ball(.032,6),'#ff7a30',{at:[x+Math.cos(a)*r,2.04,z+Math.sin(a)*r],tone:()=>2.4})}
-  }
+  drum(o,m,g){g.add(prop('fireDrum'),null,{at:[o.x,0,o.z]})}
+  censer(o,m,g){g.add(prop('censer'),null,{at:[o.x,0,o.z]})}
   gate(ps,m,g,au,light,signs){
     const z=ps[0].z
     this.arch=new THREE.Group()
@@ -159,8 +146,7 @@ export class Arena{
     const strings=[[[-15,6.2,-14],[-9.2,6.6,-19.4],5],[[15,6.2,-14],[9.2,6.6,-19.4],5],[[-26.4,5,-8],[-26.4,5,24],9],[[26.4,5,-8],[26.4,5,24],9],[[-24,5,26.4],[24,5,26.4],13]],wires=[]
     for(const [a,b,n] of strings){const p0=new THREE.Vector3(...a),p1=new THREE.Vector3(...b),pts=[];for(let i=0;i<=n;i++){const t=i/n,p=p0.clone().lerp(p1,t);p.y-=Math.sin(t*Math.PI)*.9;pts.push(p);if(i&&i<n)this.lamps.push([p.x,p.y-.55,p.z,.95])}wires.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),n*2,.025,4))}
     const w=new THREE.Mesh(THREE.BufferGeometryUtils.mergeGeometries(wires),material('rubber'));wires.forEach(g=>g.dispose());this.root.add(w)
-    const p=new Parts();p.add(ball(.4,16),'#ff2f14',{scale:[1,.82,1],tone:(q,i)=>(.75+.75*Math.pow(Math.abs(Math.cos(Math.atan2(q.getZ(i),q.getX(i))*5)),.5))*(1.25-Math.abs(q.getY(i))*1.5)}).add(cyl(.17,.17,.09,12),GOLD,{at:[0,.35,0]}).add(cyl(.17,.17,.09,12),GOLD,{at:[0,-.35,0]}).add(cyl(.05,.09,.4,6),'#ffb02e',{at:[0,-.6,0]})
-    const m=new THREE.MeshBasicMaterial({vertexColors:true});this.own.push(m);this.bulbs=new THREE.InstancedMesh(p.build(),m,this.lamps.length);this.bulbs.frustumCulled=false;this.root.add(this.bulbs)
+    const m=new THREE.MeshBasicMaterial({vertexColors:true});this.own.push(m);this.bulbs=new THREE.InstancedMesh(prop('silkLamp'),m,this.lamps.length);this.bulbs.frustumCulled=false;this.root.add(this.bulbs)
   }
   banners(){
     const list=[];for(const s of [-1,1]){for(const z of [-4,4,12,20])list.push([s*25.9,z,s>0?Math.PI:0]);for(const x of [13,22])list.push([s*x,25.9,Math.PI/2])}
@@ -176,7 +162,7 @@ export class Arena{
     if(this.dirty&&(this.meltAt||0)<t){this.meltAt=t+.12;this.dirty=false;this.meltTex.needsUpdate=true}
   }
   dispose(){
-    this.root.traverse(o=>{o.geometry?.dispose();if(o.isInstancedMesh)o.dispose()});this.lionGeo?.dispose();this.meltTex.dispose()
+    this.root.traverse(o=>{if(!o.geometry?.userData.shared)o.geometry?.dispose();if(o.isInstancedMesh)o.dispose()});this.meltTex.dispose()
     for(const m of this.own){m.map?.dispose();m.dispose()}this.root.removeFromParent()
   }
 }

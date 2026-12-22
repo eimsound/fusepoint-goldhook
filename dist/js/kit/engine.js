@@ -1,5 +1,4 @@
-// Renderer, lighting moods, sky, weather, batching, post-processing and
-// automatic quality steps.
+// Renderer, lighting moods, sky, weather, batching and automatic quality.
 import * as THREE from '../../vendor/three.js'
 import {pixelRatio} from './pixel.js'
 import {KIT,NOISE,setKitQuality} from './materials.js'
@@ -8,9 +7,9 @@ import {Snowfall,Fireworks} from './weather.js'
 
 export const LEVELS=['low','medium','high']
 const TIER={
-  low:{dpr:1,shadow:0,post:false,far:90,snow:240,shade:.72},
-  medium:{dpr:1.35,shadow:1024,post:false,far:130,snow:480,shade:.5},
-  high:{dpr:2,shadow:2048,post:true,far:190,snow:1000,shade:.42}
+  low:{shadow:0,far:90,snow:240,shade:.72},
+  medium:{shadow:768,far:130,snow:480,shade:.5},
+  high:{shadow:1024,far:190,snow:800,shade:.42}
 }
 // `weather` takes the options of Stage.weather. `rim` is the colour of the light
 // that outlines everything, `hills` the far silhouette on the horizon.
@@ -69,11 +68,12 @@ function sky(){
         if(stars>0.){vec3 q=d*150.,g=floor(q);float r=h31(g);float s=step(.9955,r)*smoothstep(.5,.1,length(fract(q)-.5));
           c+=stars*s*smoothstep(.1,.4,y)*(.5+.5*sin(time*(1.+r*3.)+r*900.))*vec3(1.5,1.6,1.9)*(.5+h31(g+9.));}
         float m=dot(d,at);
-        c+=disc*(smoothstep(.99935,.99955,m)*(2.6-.7*fbm(d*42.))+pow(max(0.,m),260.)*.55+pow(max(0.,m),18.)*.1);
+        if(m>.99935)c+=disc*smoothstep(.99935,.99955,m)*(2.6-.7*fbm(d*42.));
+        c+=disc*(pow(max(0.,m),260.)*.55+pow(max(0.,m),18.)*.1);
         if(cloud>0.&&d.y>.02){vec3 p=vec3(d.xz/(d.y+.18)*1.15+time*.012,time*.01);float n=fbm(p)+.35*fbm(p*3.1+4.)-.18,k=smoothstep(.44,.86,n)*smoothstep(.02,.24,d.y)*cloud;
           c=mix(c,mix(mid*.72+low*.12,low*.75+mid*.5,smoothstep(.5,.95,n))+disc*pow(max(0.,m),9.)*.5,k*.8);}
         c+=flash*smoothstep(.75,.0,y)*.35;
-        if(hills>0.){float a=atan(d.z,d.x);
+        if(hills>0.&&d.y<.24){float a=atan(d.z,d.x);
           for(int i=0;i<3;i++){float k=float(i),h=(.2-k*.045)*ridge(a,2.4+k*1.5,k*11.)+.015-k*.008,e=smoothstep(h+.0022,h-.0022,d.y);
             vec3 t=mix(hill*(1.15-k*.3),haze,.62-k*.2);float snow=smoothstep(.02,.0,h-d.y)*smoothstep(.07,.13,h);
             t=mix(t,mix(t,vec3(.75,.85,1.)*dot(mid,vec3(.8)),.5),snow);t=mix(haze,t,smoothstep(-.02,.055,d.y));
@@ -104,8 +104,7 @@ function surroundings(m){
 const HIDDEN=30,_v=new THREE.Vector3(),_f=new THREE.Frustum(),_m=new THREE.Matrix4(),_s=new THREE.Sphere(),WHITE=new THREE.Color(1,1,1)
 export class Stage{
   constructor(canvas,{quality,mood='night'}={}){
-    const mobile=(globalThis.navigator?.maxTouchPoints||0)>0
-    this.canvas=canvas;this.quality=quality||(mobile?'medium':'high');this.auto=!quality
+    this.canvas=canvas
     this.renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'})
     this.renderer.toneMapping=THREE.CustomToneMapping
     this.scene=new THREE.Scene()
@@ -114,9 +113,14 @@ export class Stage{
     this.focus=new THREE.Vector3()
     this.sky=sky();this.vignette=vignette();this.scene.add(this.sky,this.sun,this.sun.target,this.hemi,this.vignette)
     this.envs=new Map();this.batches=new Map();this.frame=0
-    this.clock=0;this.slow=0;this.fast=0;this.scale=1;this.w=this.h=0;this.shake=0
+    this.clock=0;this.w=this.h=0;this.shake=0
+    // Don't force a layout read after every HUD update.
+    if(globalThis.ResizeObserver){
+      this.observer=new ResizeObserver(()=>{this.measure=true})
+      this.observer.observe(canvas)
+    }
     this.lost=false;canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true})
-    this.setMood(mood);this.setQuality(this.quality)
+    this.configure(quality);this.setMood(mood)
   }
   setMood(name){
     const m=typeof name==='string'?MOODS[name]:name,u=this.sky.material.uniforms
@@ -129,7 +133,7 @@ export class Stage{
     KIT.rim.value.set(m.rim||m.sky).multiplyScalar(m.rimPower??.6)
     this.renderer.toneMappingExposure=m.exposure
     this.scene.environment=this.reflections(m);this.scene.environmentIntensity=m.env??.5
-    this.weather(m.weather||{});this.fresh=true
+    this.weather(m.weather||{});this.fresh=true;this.shadowAt=0
   }
   reflections(m){
     if(!this.envs.has(m)){
@@ -147,65 +151,70 @@ export class Stage{
     if(fireworks)this.rockets=new Fireworks(this.scene,{rate:fireworks})
     return this
   }
-  setQuality(q){
+  configure(quality){
+    const fixed=LEVELS.includes(quality)
+    this.auto=!fixed
+    this.slow=this.fast=this.pressure=0;this.scale=1;this.stale=true
+    const q=fixed?quality:globalThis.matchMedia?.('(pointer:coarse)').matches?'medium':'high'
+    if(this.quality===q)return
     this.quality=q;setKitQuality(q);const t=this.tier=TIER[q],r=this.renderer
     r.shadowMap.enabled=t.shadow>0;r.shadowMap.type=THREE.PCFShadowMap
     this.sun.castShadow=t.shadow>0;SHADE.value=t.shade
-    // Phones redraw shadows every second frame: half the cost, no visible lag.
-    r.shadowMap.autoUpdate=q==='high'
+    r.shadowMap.autoUpdate=false;this.shadowAt=0
+    const c=this.sun.shadow;c.map?.dispose();c.map=null;this.texel=0
     if(t.shadow){
-      const c=this.sun.shadow;c.mapSize.set(t.shadow,t.shadow);c.map?.dispose();c.map=null
+      c.mapSize.set(t.shadow,t.shadow)
       const n=q==='high'?24:19;Object.assign(c.camera,{left:-n,right:n,top:n,bottom:-n,near:1,far:95});c.camera.updateProjectionMatrix()
       c.bias=-.0004;c.normalBias=.035;c.radius=q==='high'?2.2:1.6;this.texel=n*2/t.shadow
     }
-    this.camera.far=t.far*2;this.camera.updateProjectionMatrix();this.vignette.visible=q!=='low';this.vignette.material.uniforms.power.value=t.post?.42:.16
-    this.scene.traverse(o=>{if(o.material)for(const m of [].concat(o.material))m.needsUpdate=true})
-    this.composer?.dispose();this.bloom?.dispose();this.composer=null
-    if(t.post){
-      const c=this.composer=new THREE.EffectComposer(r,new THREE.WebGLRenderTarget(2,2,{type:THREE.HalfFloatType,samples:0}))
-      c.addPass(new THREE.RenderPass(this.scene,this.camera))
-      this.bloom=new THREE.UnrealBloomPass(new THREE.Vector2(256,256),.17,.45,1.52);c.addPass(this.bloom)
-      c.addPass(new THREE.OutputPass())
-    }
+    // Local lamp halos preserve contrast without a full-screen HDR blur chain.
+    this.camera.far=t.far*2;this.camera.updateProjectionMatrix();this.vignette.visible=q!=='low'
+    this.vignette.material.uniforms.power.value=.16
     if(this.air)this.weather(this.air)
     this.stale=this.fresh=true
   }
   resize(){
-    const w=Math.max(2,this.canvas.clientWidth||innerWidth),h=Math.max(2,this.canvas.clientHeight||innerHeight)
+    if(this.observer&&this.w&&!this.measure&&!this.stale)return
+    const measure=!this.w||this.measure||!this.observer
+    const w=measure?Math.max(2,this.canvas.clientWidth||innerWidth):this.w,h=measure?Math.max(2,this.canvas.clientHeight||innerHeight):this.h
+    this.measure=false
     if(w===this.w&&h===this.h&&!this.stale)return
     this.w=w;this.h=h;this.stale=false
     const dpr=pixelRatio(this.canvas,w,h,this.quality,this.scale)
-    this.renderer.setPixelRatio(dpr);this.renderer.setSize(w,h,false)
-    this.composer?.setPixelRatio(dpr);this.composer?.setSize(w,h)
+    this.renderer.setDrawingBufferSize(w,h,dpr)
     this.camera.aspect=w/h;this.camera.updateProjectionMatrix()
   }
   kick(n){this.shake=Math.min(1,this.shake+n)}
-  // Two seconds of slow frames first lower the resolution, then the tier. The
-  // resolution may recover, the tier never climbs back mid-game.
+  // Slow frames first reduce weather and shadow work, then pixel count.
+  // These changes keep the same shader programs. A longer recovery interval
+  // prevents oscillation around the display's frame budget.
   pace(dt){
-    if(!this.auto)return
-    this.slow=Math.max(0,this.slow+(dt>.036?dt:-dt*.6));this.fast=dt<.019?this.fast+dt:0
-    if(this.slow>1.6){
-      this.slow=0;const i=LEVELS.indexOf(this.quality)
-      if(this.scale>.8){this.scale*=.86;this.w=0}else if(i>0){this.scale=1;this.setQuality(LEVELS[i-1])}else if(this.scale>.65){this.scale*=.86;this.w=0}
-      this.cap=this.scale
-    }else if(this.fast>12&&this.scale<(this.cap??1)){this.fast=0;this.scale=Math.min(1,this.scale*1.1);this.w=0}
+    if(!this.auto||globalThis.document?.hidden)return
+    dt=Math.min(dt,.08)
+    this.slow=Math.max(0,this.slow+(dt>.021?dt:-dt*.65))
+    this.fast=dt<.0185?this.fast+dt:Math.max(0,this.fast-dt*3)
+    if(this.slow>1.25&&this.pressure<5)this.pressure++
+    else if(this.fast>8&&this.pressure>0)this.pressure--
+    else return
+    this.slow=this.fast=0
+    const scale=[1,1,.88,.75,.63,.52][this.pressure]
+    if(this.scale!==scale){this.scale=scale;this.stale=true}
   }
   // Meshes marked `userData.batch` with shared geometry and material are moved to
   // a layer the camera skips and drawn together, one call per kind. Ten players
   // carrying eight goods each cost as much as one good of every kind.
-  collect(){
+  collect(warming=false){
     const {scene,camera}=this;scene.updateMatrixWorld();camera.updateMatrixWorld()
     _f.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     for(const b of this.batches.values())b.n=0
-    const reach=this.tier.shadow?26:0
+    const reach=this.renderer.shadowMap.needsUpdate?26:0
     const walk=o=>{
       if(!o.visible)return
       if(o.userData.batch&&o.isMesh&&!o.isInstancedMesh&&!o.isSkinnedMesh){
         const g=o.geometry,m=o.material
         if(g.userData.shared&&m.userData.shared){
           o.layers.set(HIDDEN);_s.copy(g.boundingSphere||(g.computeBoundingSphere(),g.boundingSphere)).applyMatrix4(o.matrixWorld)
-          if(m.userData.decal||_f.intersectsSphere(_s)||o.castShadow&&_s.center.distanceToSquared(this.focus)<reach*reach){
+          if(warming||m.userData.decal||_f.intersectsSphere(_s)||o.castShadow&&_s.center.distanceToSquared(this.focus)<reach*reach){
             const key=g.id+'/'+m.id;let b=this.batches.get(key)
             if(!b||b.n>=b.room){b=this.grow(key,b,o);}
             b.mesh.setMatrixAt(b.n,o.matrixWorld);b.mesh.setColorAt(b.n,o.userData.tint||WHITE);b.n++
@@ -232,23 +241,54 @@ export class Stage{
   // that will appear later. Rendering holds its last frame until this resolves.
   async warm(...extra){
     const token=this.token=(this.token||0)+1,r=this.renderer,box=new THREE.Group();for(const o of extra)if(o)box.add(o);this.scene.add(box)
-    this.hold=performance.now()+2500;this.collect()
-    r.setRenderTarget(this.composer?this.composer.readBuffer:null)
-    let job;try{job=r.compileAsync(this.scene,this.camera)}finally{r.setRenderTarget(null)}
-    this.scene.remove(box);await job.catch(()=>{});if(token===this.token)this.hold=0
+    // The opening flyover often points away from the spawn. Warm the *batch*
+    // variant too, even for objects outside this first camera frustum.
+    this.hold=performance.now()+2500;this.collect(true)
+    let job
+    try{job=r.compileAsync(this.scene,this.camera)}finally{this.scene.remove(box)}
+    await job.catch(()=>{});if(token===this.token)this.hold=0
   }
-  render(dt){
+  // compileAsync links programs but leaves buffer uploads and some driver work
+  // until the first draw. Exercise one group in a single pixel before the
+  // regular clear and render. Keep the normal framebuffer and lighting variants.
+  primeHidden(roots){
+    const r=this.renderer
+    if(this.lost||this.fresh||this.hold>performance.now()||!this.painted||r.shadowMap.needsUpdate)return false
+    const saved=[],rect=r.getScissor(new THREE.Vector4()),test=r.getScissorTest()
+    try{
+      for(const root of roots)root.traverse(o=>{
+        const g=o.geometry
+        saved.push([o,o.visible,o.frustumCulled,o.count,g?.instanceCount])
+        o.visible=true;o.frustumCulled=false
+        if(o.isInstancedMesh&&!o.count)o.count=1
+        if(g?.isInstancedBufferGeometry&&!g.instanceCount)g.instanceCount=1
+      })
+      r.setScissor(0,0,1,1);r.setScissorTest(true);r.render(this.scene,this.camera)
+    }finally{
+      r.setScissorTest(test);r.setScissor(rect)
+      for(const [o,visible,culled,count,instances] of saved.reverse()){
+        o.visible=visible;o.frustumCulled=culled
+        if(o.isInstancedMesh)o.count=count
+        if(o.geometry?.isInstancedBufferGeometry)o.geometry.instanceCount=instances
+      }
+    }
+    return true
+  }
+  render(dt,preload){
     if(this.lost)throw Error('图形上下文已中断')
     if(!this.h)this.resize()
     this.clock+=dt;this.frame++
-    if(this.fresh){this.fresh=false;this.warm()}
+    if(this.fresh){this.fresh=false;this.warm(preload)}
     // Resizing wipes the canvas, so it waits until there is a new frame to put there.
     if(this.hold>performance.now())return
     this.resize()
     this.pace(dt)
-    const c=this.camera,s=this.shake*this.shake*.35,m=this.mood
-    c.position.x+=(Math.random()-.5)*s;c.position.y+=(Math.random()-.5)*s;this.shake=Math.max(0,this.shake-dt*2.4)
+    const c=this.camera,s=this.steady?0:this.shake*this.shake*.2,m=this.mood
+    if(s){c.position.x+=(Math.random()-.5)*s;c.position.y+=(Math.random()-.5)*s}
+    this.shake=Math.max(0,this.shake-dt*3)
     this.sky.position.copy(c.position);this.sky.scale.setScalar(this.tier.far*1.8);this.sky.material.uniforms.time.value=KIT.time.value=this.clock
+    this.sky.material.uniforms.cloud.value=this.pressure?0:m.cloud||0
+    if(this.snow)this.snow.mesh.geometry.instanceCount=this.tier.snow/(this.pressure?2:1)
     c.updateMatrixWorld();this.snow?.update(dt,c);this.rockets?.update(dt,c)
     const boom=this.rockets?.flash||0;this.hemi.intensity=m.fill*(1+boom*.22);this.sky.material.uniforms.flash.value.copy(this.rockets?.flashColor||WHITE).multiplyScalar(boom*boom)
     this.vignette.material.uniforms.ratio.value=this.w/this.h
@@ -259,14 +299,17 @@ export class Stage{
       const a=f.dot(x),b=f.dot(y);f.addScaledVector(x,Math.round(a/k)*k-a).addScaledVector(y,Math.round(b/k)*k-b)
     }
     this.sun.position.copy(f).add(at)
-    if(!this.renderer.shadowMap.autoUpdate&&this.frame%2)this.renderer.shadowMap.needsUpdate=true
+    if(this.tier.shadow&&this.clock>=this.shadowAt){
+      this.renderer.shadowMap.needsUpdate=true
+      this.shadowAt=this.clock+1/(this.pressure?20:this.quality==='high'?45:30)-.0001
+    }
     this.collect();this.scene.matrixWorldAutoUpdate=false
-    if(this.composer)this.composer.render(dt);else this.renderer.render(this.scene,c)
+    this.renderer.render(this.scene,c)
     this.scene.matrixWorldAutoUpdate=true;this.painted=(this.painted||0)+1
   }
   dispose(){
     this.weather({});for(const b of this.batches.values())b.mesh.dispose();this.batches.clear()
-    this.composer?.dispose();this.bloom?.dispose();for(const e of this.envs.values())e.dispose();this.renderer.dispose()
+    this.observer?.disconnect();this.sun.dispose();for(const e of this.envs.values())e.dispose();this.renderer.dispose()
   }
 }
 function vignette(){

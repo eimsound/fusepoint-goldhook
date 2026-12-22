@@ -1,3 +1,4 @@
+import {ornament,prop} from '../../../kit/lantern.js'
 // The village square: stage, banquet hall, speakers, lanterns, neighbours, cannon.
 // x runs right, z towards the camera. The stage top is y = 0.
 import {place} from '../../../kit/town.js'
@@ -146,9 +147,7 @@ function speakers(b){
   for(const s of [-1,1])for(let i=0;i<2;i++){
     const x=s*(8.2+i*1.75),z=-4.9+i*.8,ry=-s*(.22+i*.12),h=i?3.1:4.5
     const at=(dx,dz)=>[x+dx*Math.cos(ry)+dz*Math.sin(ry),z-dx*Math.sin(ry)+dz*Math.cos(ry)]
-    b.put('matte',soft(1.6,h,1.3,.07),DARK,x,h/2-.5,z,{ry,to:'#3a2a30'})
-    for(const e of [-1,1]){const [px,pz]=at(e*.78,.63);b.put('gold',box(.05,h,.05),GOLD,px,h/2-.5,pz,{ry})}
-    for(const y of [-.48,h-.52]){const [px,pz]=at(0,.64);b.put('gold',box(1.6,.05,.05),GOLD,px,y,pz,{ry})}
+    b.put('matte',prop('speaker'),'#ffffff',x,h/9-.5,z,{ry,sy:h/4.5})
     const n=i?2:3;for(let j=0;j<n;j++){const [px,pz]=at(0,.66);cones.push({x:px,y:.3+j*1.42,z:pz,ry,r:j===2?.42:.6,k:j})}
     const [lx,lz]=at(0,.67);for(const y of [1.02,2.44].slice(0,n-1))b.put('neon',box(1.4,.06,.03),s<0?'#ff3fa0':'#2fd6ff',lx,y,lz,{ry,extra:[s<0?CHAN.ledA:CHAN.ledB,0,2.1,0]})
   }
@@ -187,11 +186,8 @@ function hills(){
   return new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,fog:false}))
 }
 function lanterns(spots,lamp){
-  const g=new Bin(),body='#ff4326'
-  g.put('neon',orb(.27,16),'#c81a0c',0,0,0,{sy:.84,to:'#ff7a35',extra:[CHAN.lantern,0,1.05,0]})
-  for(let i=0;i<8;i++)g.put('neon',ring(.272,.008,9,3,Math.PI),'#7a0f08',0,0,0,{ry:i*Math.PI/8,rz:-Math.PI/2,sx:.84,extra:[CHAN.lantern,0,.6,0]})
-  for(const y of [.23,-.23])g.put('neon',rod(.12,.12,.06,14),'#ffb84a',0,y,0,{extra:[CHAN.lantern,0,.7,0]})
-  for(let i=0;i<5;i++)g.put('neon',rod(.012,.02,.26,5),'#ffb23f',Math.cos(i*1.257)*.03,-.39,Math.sin(i*1.257)*.03,{extra:[CHAN.lantern,0,.6,0]})
+  const g=new Bin()
+  g.put('neon',prop('silkLamp'),'#fff',0,0,0,{s:.649,extra:[CHAN.lantern,0,1.08,0]})
   const m=new THREE.InstancedMesh(g.geometry('neon'),lamp,spots.length);m.userData.spots=spots;m.frustumCulled=false;return m
 }
 export function instanceNeon(uniforms){
@@ -200,16 +196,14 @@ export function instanceNeon(uniforms){
 }
 // Neighbours who came to watch. The bob lives in the vertex shader.
 function crowd(count,u){
-  const b=new Bin();b.put('c',new THREE.CapsuleGeometry(.34,.5,3,8),'#ffffff',0,.55,0);b.put('c',orb(.27,8),'#ffd9b8',0,1.32,0);b.put('c',orb(.29,8,5),'#ffffff',0,1.42,-.03,{sy:.8});b.put('c',orb(.1,5,4),'#ffffff',0,1.7,0)
-  for(const s of [-1,1])b.put('c',new THREE.CapsuleGeometry(.09,.34,2,5),'#ffffff',s*.36,1.22,.06,{rz:-s*.35,extra:null})
-  const g=b.geometry('c'),arm=new Float32Array(g.attributes.position.count);for(let i=0;i<arm.length;i++)arm[i]=Math.abs(g.attributes.position.getX(i))>.3&&g.attributes.position.getY(i)>.9?1:0
-  g.setAttribute('arm',new THREE.BufferAttribute(arm,1))
+  const g=prop('reveller').clone()
+  delete g.userData.shared
   const mesh=new THREE.InstancedMesh(g,new THREE.ShaderMaterial({uniforms:u,vertexColors:true,
-    vertexShader:`uniform float beat,joy;attribute float arm;varying vec3 n,w,c;
+    vertexShader:`uniform float beat,joy;attribute vec3 aTag;varying vec3 n,w,c;
       void main(){vec3 p=position;float k=fract(sin(dot(instanceMatrix[3].xz,vec2(12.98,78.2)))*43758.5),b=beat*3.1416+k*1.4;
-        p.y+=arm*joy*(.35+.18*sin(b*2.+k*6.));p.x+=sin(b)*.07*p.y;p.y+=abs(sin(b))*(.07+.16*joy)*step(.25,k);
+        p.y+=step(1.5,aTag.x)*joy*(.35+.18*sin(b*2.+k*6.));p.x+=sin(b)*.07*p.y;p.y+=abs(sin(b))*(.07+.16*joy)*step(.25,k);
         #ifdef USE_INSTANCING_COLOR
-        c=instanceColor*color;
+        c=abs(aTag.x-1.)<.1?instanceColor*color:color;
         #else
         c=color;
         #endif
@@ -231,32 +225,18 @@ function crowd(count,u){
   }
   mesh.frustumCulled=false;return mesh
 }
-// A disco ball bolted together from two bamboo steamer lids and pocket mirrors.
 function steamerBall(){
-  const g=new THREE.Group(),b=new Bin(),R=.78
-  for(const s of [-1,1]){b.put('bamboo',turned([[0,R*.8],[R*.35,R*.74],[R*.7,R*.5],[R*.95,R*.12],[R,0]],28),'#8d6130',0,0,0,{sy:s,to:'#d3a261'});for(let i=0;i<4;i++)b.put('bamboo',ring(R*Math.cos(.15+i*.36),.018,30,5),'#6e4519',0,s*R*.82*Math.sin(.15+i*.36),0,{rx:Math.PI/2})}
-  b.put('bamboo',ring(R*1.02,.07,34,7),'#a8743a',0,0,0,{rx:Math.PI/2});b.put('bamboo',ring(.13,.035,14,6),'#8a5a2a',0,R*.92,0)
-  for(let j=-4;j<=4;j++){if(!j)continue;const la=j*.27,n=Math.round(17*Math.cos(la));for(let i=0;i<n;i++){const a=(i+(j&1)*.5)/n*6.2832,c=Math.cos(la);b.put('mirror',box(.19,.17,.02),'#ffffff',Math.sin(a)*c*R*1.02,Math.sin(la)*R*.86,Math.cos(a)*c*R*1.02,{ry:a,rx:0})}}
-  const ball=new THREE.Group();ball.add(b.mesh('bamboo',material('wood',{color:'#ffffff',vertexColors:true,rough:.6,amount:.4})),b.mesh('mirror',new THREE.MeshStandardMaterial({color:'#e8f2ff',metalness:1,roughness:.06,envMapIntensity:4,flatShading:true,emissive:'#6a86ff',emissiveIntensity:.12}),{receive:false}))
-  const rope=new THREE.Mesh(rod(.02,.02,1.5,6),material('rubber'));rope.position.y=1.45;g.add(ball,rope);g.position.set(0,4.95,-3.6);g.userData.ball=ball;return g
+  const g=new THREE.Group(),ball=ornament('disco',new THREE.MeshStandardMaterial({vertexColors:true,metalness:.56,roughness:.19,envMapIntensity:2.6}))
+  g.add(ball);g.position.set(0,4.95,-3.6);g.userData.ball=ball;return g
 }
 export function cannon(at,s){
-  const g=new THREE.Group(),b=new Bin(),carriage=new THREE.Group(),barrel=new THREE.Group(),wheels=[]
-  for(const z of [-.66,.66]){
-    const w=new Bin();w.put('paint',ring(.78,.095,30,8),'#7d1613',0,0,0);w.put('gold',ring(.87,.03,34,6),GOLD,0,0,0);w.put('gold',orb(.17,12),GOLD,0,0,0,{sz:.7})
-    for(let i=0;i<8;i++)w.put('paint',rod(.045,.06,.72,7),i%2?'#f2e6cf':'#c42c22',Math.cos(i*Math.PI/4)*.4,Math.sin(i*Math.PI/4)*.4,0,{rz:i*Math.PI/4-Math.PI/2})
-    const m=new THREE.Group();m.add(w.mesh('paint',s.paint,{cast:true}),w.mesh('gold',s.gold));m.position.set(0,.3,z*1.12);wheels.push(m);carriage.add(m)
-    b.put('paint',soft(1.9,.3,.13,.05),'#8f1a16',-.25,.62,z*.72,{rz:.22});b.put('gold',box(1.7,.04,.15),GOLD,-.25,.79,z*.72,{rz:.22})
-  }
-  b.put('paint',rod(.07,.07,1.7,10),'#5a1410',0,.3,0,{rx:Math.PI/2});carriage.add(b.mesh('paint',s.paint,{cast:true}),b.mesh('gold',s.gold))
-  // Barrel points along +x, hinged near its breech.
-  const t=new Bin(),z={rz:-Math.PI/2}
-  t.put('paint',turned([[0,-.62],[.3,-.6],[.5,-.38],[.56,0],[.54,.7],[.52,1.5],[.6,1.86],[.7,2],[.72,2.1],[.6,2.12],[.5,1.7],[.46,.6],[0,.5]],30),'#c1231c',0,0,0,z)
-  for(const [y,r] of [[-.36,.52],[.05,.57],[1.02,.545],[1.92,.68]])t.put('gold',ring(r,.05,32,8),GOLD,y,0,0,{ry:Math.PI/2})
-  for(let i=0;i<10;i++){const a=i*Math.PI/5;for(const [x,k] of [[.52,0],[1.46,.31]])t.put('gold',new THREE.CircleGeometry(.12,5),GOLD,x,Math.cos(a+k)*.548,Math.sin(a+k)*.548,{rx:a+k-Math.PI/2+Math.PI/2+Math.PI*1.5+Math.PI/2+Math.PI})}
-  t.put('gold',orb(.13,12),GOLD,-.7,0,0);t.put('dark',rod(.47,.47,.02,24),'#050304',1.6,0,0,z);t.put('paint',pipe([[-.32,.5,0],[-.36,.72,.03],[-.46,.86,-.03]],.022,10,5),'#e9dcc0')
-  barrel.add(t.mesh('paint',s.paint,{cast:true}),t.mesh('gold',s.gold),t.mesh('dark',material('rubber',{color:'#0a0607'})))
-  barrel.position.set(0,.98,0);g.add(carriage,barrel);g.position.set(at.x+1.02,0,at.z);g.rotation.y=Math.PI
+  const g=new THREE.Group(),barrel=ornament('salute',s.paint)
+  const wheels=[-1,1].map(side=>{
+    const mesh=ornament('festivalWheel',s.paint)
+    mesh.position.set(0,.3,side*.739);return mesh
+  })
+  barrel.position.set(0,.98,0);g.add(ornament('carriage',s.paint),barrel,...wheels)
+  g.position.set(at.x+1.02,0,at.z);g.rotation.y=Math.PI
   g.userData={barrel,wheels,rest:g.position.clone()};return g
 }
 
@@ -269,8 +249,7 @@ export function buildSet({level,T,cannonAt,quality}){
   root.add(b.mesh('paint',s.paint,{cast:!low}),b.mesh('matte',s.matte,{cast:!low}),b.mesh('gold',s.gold),b.mesh('metal',s.metal),b.mesh('cloth',material('cloth',{color:'#ffffff',wear:'#7a1512',rough:.7,vertexColors:true}),{cast:true}),b.mesh('china',material('porcelain',{color:'#ffffff',vertexColors:true})),b.mesh('neon',lamp,{receive:false}))
   const lights=lanterns(spots,lampI),n=low?44:quality==='medium'?74:104,cu={beat:{value:0},power:{value:1},joy:{value:0},sky:{value:new THREE.Color('#5f78c8')}},people=crowd(n,cu)
   // Speaker cone: rubber surround, paper cone and a gold cap.
-  const c=new Bin();c.put('cone',ring(.9,.1,30,8),'#151317');c.put('cone',turned([[.85,.02],[.3,-.3],[.28,-.3]],30),'#4a3b3a',0,0,0,{rx:Math.PI/2,to:'#8a6a58'});c.put('cone',orb(.3,16),GOLD,0,0,-.24,{sz:.55})
-  const cone=new THREE.InstancedMesh(c.geometry('cone'),material('rubber',{color:'#ffffff',vertexColors:true,rough:.5,double:true}),cones.length);cone.frustumCulled=false
+  const cone=new THREE.InstancedMesh(prop('woofer'),material('rubber',{color:'#ffffff',vertexColors:true,rough:.5,double:true}),cones.length);cone.frustumCulled=false
   const ball=steamerBall(),gun=cannon(cannonAt,s);root.add(lights,people,cone,ball,gun)
   return {root,floor:floor.u,lamp:lamp.uniforms,lights,cone,cones,crowd:cu,ball,gun}
 }

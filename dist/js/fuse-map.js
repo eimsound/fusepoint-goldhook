@@ -1,5 +1,5 @@
 // Both the ray renderer and the authoritative simulation use this same floor plan.
-// The two festival plazas are symmetric about the river of lights at y=360.
+// Keep map data immutable during play. Different rooms may run on different maps.
 export const W=1200, H=720, R=20
 export const WALLS=[]
 function box(x,y,w,h,kind) {
@@ -17,17 +17,40 @@ box(818,289,74,142,'wall')
 
 export const SITES=[{name:'A',x:850,y:155,r:78},{name:'B',x:850,y:565,r:78}]
 
+function town(name,spots,plan){
+  return {name,sites:spots.map(([x,y],i)=>({x,y,name:i?'B':'A',r:78})),
+    walls:plan.map(([x,y,w,h,kind='wall'])=>({x,y,w,h,kind,height:kind==='crate'?59:kind==='gate'?83:111}))}
+}
+export const MAPS={
+  deck:{name:'花火号甲板',walls:WALLS,sites:SITES},
+  oasis:town('流金沙城',[[914,140],[786,563]],[
+    [186,0,104,168],[178,330,113,132,'gate'],[299,572,117,90,'crate'],
+    [388,122,107,213],[454,415,162,74,'gate'],[601,0,87,155,'gate'],
+    [611,229,108,111,'crate'],[694,658,143,62],[758,118,68,171],
+    [827,338,109,110],[958,514,80,133,'crate'],[1010,209,61,94,'crate']
+  ]),
+  bells:town('花钟小镇',[[764,173],[930,565]],[
+    [165,193,102,88,'crate'],[165,450,126,188],[333,56,93,166,'gate'],
+    [360,306,167,94],[411,498,110,100,'crate'],[528,0,130,98],
+    [559,192,94,96,'crate'],[620,412,108,218],[739,274,159,88,'gate'],
+    [870,0,110,193],[995,263,64,138,'crate'],[805,470,62,126,'crate']
+  ])
+}
+const known=id=>typeof id==='string'&&Object.hasOwn(MAPS,id)
+export const mapFor=id=>known(id)?MAPS[id]:MAPS.deck
+export const mapChoice=id=>known(id)?id:'random'
+
 // x/y identify the normal axis of the first wall hit, not its tangent.
 // dx,dy must have unit length for d to measure world distance.
 // A rising tracer may pass above low cover and hit a taller wall behind it.
 // The top rail of the perimeter fence reaches 59 units.
-export function raycast(x,y,dx,dy,slope=0) {
+export function raycast(x,y,dx,dy,slope=0,walls=WALLS) {
   const ix=dx===0?Infinity:1/dx, iy=dy===0?Infinity:1/dy
   const endX=((dx<0?0:W)-x)*ix,endY=((dy<0?0:H)-y)*iy
   let d=Math.min(endX,endY), axis=endX<endY?'x':'y',index=-1
   if(slope>0&&32+slope*d>59)d=Infinity
-  for(let i=0;i<WALLS.length;i++){
-    const w=WALLS[i]
+  for(let i=0;i<walls.length;i++){
+    const w=walls[i]
     if(!dx&&(x<w.x||x>w.x+w.w)||!dy&&(y<w.y||y>w.y+w.h))continue
     const nearX=dx?(w.x+(dx<0?w.w:0)-x)*ix:-Infinity
     const nearY=dy?(w.y+(dy<0?w.h:0)-y)*iy:-Infinity
@@ -42,11 +65,11 @@ export function raycast(x,y,dx,dy,slope=0) {
 
 // Segment against expanded rectangles. With padding zero this is line of sight,
 // otherwise it's a collision-free path for an actor of the specified radius.
-export function clear(a,b,pad=0){
+export function clear(a,b,pad=0,walls=WALLS){
   const dx=b.x-a.x,dy=b.y-a.y
   const minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x)
   const minY=Math.min(a.y,b.y),maxY=Math.max(a.y,b.y)
-  for(const w of WALLS){
+  for(const w of walls){
     const l=w.x-pad,r=w.x+w.w+pad,t=w.y-pad,bt=w.y+w.h+pad
     if(maxX<l||minX>r||maxY<t||minY>bt)continue
     if(dx===0||dy===0)return false

@@ -1,11 +1,12 @@
+import {CLASSICS,poolFor} from './relay.js'
+import {mapChoice} from './fuse-map.js'
 // Shared by the Node room server and browser-hosted matches.
 import { MODES } from './sim.js';
 import { sanitizeCourse } from './course.js';
 import { CAST } from './cast.js';
 
 export const CAP = 10;
-export const PARTY_MODES = ['loot','bomb','ball','boss','zone','race','rhythm'];
-const BOT_NAMES = ['沉舟','西岚','白昼','灰岩','猎风','月蚀','青铜','断崖','砾火','雾港','行云','山岚'];
+export const PARTY_MODES = CLASSICS;
 const DEFAULTS = {modes:['loot','bomb','ball'], difficulty:'normal', bots:5};
 const limit = (n,lo,hi) => Math.max(lo, Math.min(hi, n));
 const axis = x => Number.isFinite(x) ? limit(x,-1,1) : 0;
@@ -15,10 +16,13 @@ export const profile = (msg,p={}) => ({
 });
 export function settings(raw, previous = DEFAULTS) {
   const modes = Array.isArray(raw?.modes)
-    ? raw.modes[0] === 'feast' ? ['feast']
+    ? ['feast','relay'].includes(raw.modes[0]) ? [raw.modes[0]]
       : raw.modes.filter(m => typeof m === 'string' && Object.hasOwn(MODES, m)).slice(0, 9) : [];
+  const list=modes.length?modes:previous.modes
   return {
-    modes: modes.length ? modes : previous.modes,
+    modes:list,
+    ...(['relay','fuse'].includes(list[0])?{map:mapChoice(raw?.map??previous.map)}:{}),
+    ...(list[0]==='relay'?{pool:poolFor(raw?.pool??previous.pool),order:(raw?.order??previous.order)==='random'?'random':'vote'}:{}),
     course: sanitizeCourse(raw?.course === undefined ? previous.course : raw.course),
     difficulty: ['easy','normal','hard'].includes(raw?.difficulty) ? raw.difficulty : previous.difficulty,
     bots: Number.isInteger(raw?.bots) ? limit(raw.bots,0,CAP-1) : previous.bots
@@ -29,11 +33,10 @@ export function roster(room) {
   // always take bot seats, even when the host's chosen bot count fills the table.
   if (room.game) return room.game.players.map(({id,name,skin,bot}) => ({id,name,skin,bot}));
   const list = [...room.people.values()].filter(p => p.ws).map(({id,name,skin}) => ({id,name,skin,bot:false}));
-  const kin = ['feast','party'].includes(edition(room.settings));
-  const available = Array.from({length:kin?CAST.length:BOT_NAMES.length}, (_,i) => i).filter(n => !list.some(p => p.skin===n));
+  const available = Array.from({length:CAST.length}, (_,i) => i).filter(n => !list.some(p => p.skin===n));
   for (let i=0; i < room.settings.bots && list.length < CAP; i++) {
     const skin = available[i] ?? i;
-    list.push({id:'b'+i, name:kin ? CAST[skin].name : BOT_NAMES[skin], skin, bot:true});
+    list.push({id:'b'+i, name:CAST[skin].name, skin, bot:true});
   }
   return list;
 }
@@ -49,6 +52,8 @@ export function receiveInput(room,id,v) {
     fire:v.fire === true || !!(latch && prev.fire), dash:v.dash === true || !!(latch && prev.dash),
     jump:v.jump === true || !!(latch && prev.jump),
     deploy:v.deploy === 1 || v.deploy === 2 ? v.deploy : latch ? prev.deploy : 0,
+    nextVote:Number.isInteger(v.nextVote)&&v.nextVote>=0&&v.nextVote<3?v.nextVote:-1,
+    turn:Number.isInteger(v.turn)?v.turn:0,
     deal:Number.isInteger(v.deal)?v.deal:0,
     reroll:Number.isInteger(v.reroll)&&v.reroll>=0&&v.reroll<=2?v.reroll:latch?prev.reroll:-1,
     choice:Number.isInteger(v.choice) && v.choice>=0 && v.choice<=2 ? v.choice : latch ? prev.choice : -1,
@@ -80,7 +85,7 @@ export const trimFloats = (_,v) => typeof v === 'number' && !Number.isInteger(v)
 export function edition(config) {
   const modes = config?.modes;
   if (!Array.isArray(modes) || !modes.length) return null;
-  if (modes.every(m => PARTY_MODES.includes(m))) return 'party';
+  if (modes.length===1&&modes[0]==='relay'||modes.every(m => PARTY_MODES.includes(m))) return 'party';
   return modes.length === 1 && ['fuse','mine','feast'].includes(modes[0]) ? modes[0] : null;
 }
 export function roomPath(config, fallback='/') {
