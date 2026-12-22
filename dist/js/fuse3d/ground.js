@@ -106,7 +106,14 @@ export class Mirror{
     this.rt=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter})
     this.bias=new THREE.Matrix4().set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1)
   }
-  resize(w,h){this.rt.setSize(Math.max(64,Math.round(w*this.scale)),Math.max(64,Math.round(h*this.scale)))}
+  resize(w,h){this.last=-Infinity;this.rt.setSize(Math.max(64,Math.round(w*this.scale)),Math.max(64,Math.round(h*this.scale)))}
+  // Only the moving actors need a new reflection when the lens is still.
+  due(camera,time,hide){
+    const c=this.cam,p=camera.position,r=camera.rotation
+    if(!hide.length&&!this.hidden&&time-this.last<1/30&&c.position.x===p.x&&c.position.y===-p.y&&c.position.z===p.z&&
+      c.rotation.x===-r.x&&c.rotation.y===r.y&&c.rotation.z===-r.z&&c.fov===camera.fov&&c.aspect===camera.aspect)return false
+    this.last=time;this.hidden=hide.length>0;return true
+  }
   render(renderer,scene,camera,ground,hide=[]){
     const c=this.cam,e=camera.rotation
     c.fov=camera.fov;c.aspect=camera.aspect;c.near=.15;c.far=camera.far;c.updateProjectionMatrix()

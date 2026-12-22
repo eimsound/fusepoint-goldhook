@@ -34,8 +34,10 @@ layout(location=0) out vec4 A;layout(location=1) out vec4 B;
 ${LIB}
 ${glsl}
 S at(vec2 p){S s;s.c=vec3(.3);s.r=.9;s.h=0.;s.m=0.;s.l=0.;surface(p,s);return s;}
-void main(){vec2 p=vP;float e=max(.012,uTexel);S s=at(p);float hx=at(p+vec2(e,0.)).h-s.h,hy=at(p+vec2(0.,e)).h-s.h;
-  vec3 n=normalize(vec3(-hx/e,1.,-hy/e));float l=s.l;
+// Each pixel quad already evaluated the neighbouring heights. Texture Y runs
+// opposite to world Z, so its screen derivative has the opposite sign.
+void main(){vec2 p=vP;S s=at(p);
+  vec3 n=normalize(vec3(-dFdx(s.h),uTexel,dFdy(s.h)));float l=s.l;
   for(int i=0;i<uCount;i++){vec4 q=uLights[i];float d=length(p-q.xy)/q.z;l+=q.w*exp(-d*d*2.4);}
   float cavity=clamp(1.+s.h*3.,.72,1.1);
   A=vec4(sqrt(clamp(s.c*cavity,0.,1.)),s.r);B=vec4(n.x*.5+.5,n.z*.5+.5,s.m,clamp(l*.5,0.,1.));}`

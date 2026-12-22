@@ -115,11 +115,22 @@ export class Build{
         u*=rep;v*=rep
       }
       _v.applyMatrix4(m);_w.applyMatrix3(_n).normalize()
-      d.position.set([_v.x,_v.y,_v.z],i*3);d.normal.set([_w.x,_w.y,_w.z],i*3);d.aRep.set([u,v],i*2);d.uv.set([u,v],i*2)
-      c.copy(r.color);o.tint?.(_v,c,_w);d.color.set([c.r,c.g,c.b],i*3);d.aWear.set([r.wear.r,r.wear.g,r.wear.b],i*3);d.aMat.set(r.mat,i*4);d.aPar.set(r.par,i*3)
+      const j=i*3,t=i*2
+      _v.toArray(d.position,j);_w.toArray(d.normal,j)
+      d.aRep[t]=d.uv[t]=u;d.aRep[t+1]=d.uv[t+1]=v
+      c.copy(r.color);o.tint?.(_v,c,_w);c.toArray(d.color,j);r.wear.toArray(d.aWear,j);d.aMat.set(r.mat,i*4);d.aPar.set(r.par,j)
       if(this.bones){
-        const w=o.skin?o.skin(_v):[[o.bone||this.bone||'hips',1]];let s=0;for(const x of w)s+=x[1]
-        w.slice(0,4).forEach(([b,k],j)=>{const id=this.bones[b];if(id===undefined)throw Error('没有骨骼 '+b);d.skinIndex[i*4+j]=id;d.skinWeight[i*4+j]=k/s})
+        if(!o.skin){
+          const b=o.bone||this.bone||'hips',id=this.bones[b]
+          if(id===undefined)throw Error('没有骨骼 '+b)
+          d.skinIndex[i*4]=id;d.skinWeight[i*4]=1
+        }else{
+          const w=o.skin(_v);let s=0;for(const x of w)s+=x[1]
+          for(let k=0;k<4&&k<w.length;k++){
+            const b=w[k][0],id=this.bones[b];if(id===undefined)throw Error('没有骨骼 '+b)
+            d.skinIndex[i*4+k]=id;d.skinWeight[i*4+k]=w[k][1]/s
+          }
+        }
       }
     }
     const idx=new Uint32Array(g.index.array);if(_n.determinant()<0)for(let k=0;k<idx.length;k+=3)[idx[k],idx[k+1]]=[idx[k+1],idx[k]]

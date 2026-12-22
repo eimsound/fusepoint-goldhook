@@ -25,7 +25,7 @@ export function pickTier(){
 }
 export class Harbour{
   constructor(canvas,{quality,alpha=false,map='deck'}={}){
-    const pick=pickTier();this.canvas=canvas;this.tier=quality||pick.tier;this.fixed=pick.fixed||!!quality
+    const pick=pickTier();this.canvas=canvas;this.tier=pick.fixed||!TIERS.includes(quality)?pick.tier:quality;this.fixed=pick.fixed||TIERS.includes(quality)
     // Preserve the same stepped silhouettes on every quality tier.
     const gl=canvas.getContext('webgl2',{antialias:false,alpha,powerPreference:'high-performance',stencil:false,depth:true})
     if(!gl)throw new Error('WebGL 2 unavailable')
@@ -71,7 +71,9 @@ export class Harbour{
     r.shadowMap.autoUpdate=false;this.lastShadow=-1
     const on=L.shadow>0;if(this.sun.castShadow!==on){this.sun.castShadow=on;r.shadowMap.enabled=on;for(const m of [this.solid,this.paper,this.ground.mesh.material])m.needsUpdate=true}
     if(on&&this.sun.shadow.mapSize.x!==L.shadow){this.sun.shadow.mapSize.setScalar(L.shadow);this.sun.shadow.map?.dispose();this.sun.shadow.map=null}
-    this.mirror?.dispose();this.mirror=L.mirror?new Mirror(L.mirror):null;this.ground.u.uMirrorOn.value=this.mirror?1:0
+    this.mirror?.dispose()
+    this.mirror=L.mirror&&this.shared.uWet.value>0?new Mirror(L.mirror):null
+    this.ground.u.uMirrorOn.value=this.mirror?1:0
     this.post?.dispose();this.post=L.bloom?new Post(this.press,L.msaa):null
     this.size(this.w,this.h,true)
   }
@@ -102,7 +104,9 @@ export class Harbour{
     const r=this.renderer,u=this.shared;r.info.reset();u.uTime.value+=dt;this.watch(dt)
     this.sky.position.copy(this.camera.position);this.sky.scale.setScalar(900);this.sky.material.uniforms.uDetail.value=1
     this.camera.updateMatrixWorld()
-    if(this.mirror&&!this.load){this.sky.position.y*=-1;this.mirror.render(r,this.scene,this.camera,this.ground,hide);this.sky.position.copy(this.camera.position)}
+    if(this.mirror&&!this.load&&this.mirror.due(this.camera,u.uTime.value,hide)){
+      this.sky.position.y*=-1;this.mirror.render(r,this.scene,this.camera,this.ground,hide);this.sky.position.copy(this.camera.position)
+    }
     // The fixed sun and buildings only need one map unless operators cast.
     if(this.look.shadow&&(this.lastShadow<0||this.look.cast&&u.uTime.value-this.lastShadow>=1/30)){
       r.shadowMap.needsUpdate=true;this.lastShadow=u.uTime.value

@@ -77,9 +77,8 @@ export class ClassicBattle extends BaseBattle{
   }
   draw(s,dt){
     const p=this.person;if(!this.view||!p)return
-    this.view.stage.steady=this.prefs?.steady!==false
     const m=this.touchMode?this.manual&&this.drag:this.mouseAim(p),aim=m?Math.atan2(m[1],m[0]):undefined
-    this.view.render(s,this.me,dt,{aim,aimLine:!!(m&&(this.touchMode||this.fire||this.mouseFire)),podium:s.phase==='draft',age:this.driven?this.elapsed:undefined})
+    this.view.render(s,this.me,dt,{aim,aimLine:!!(m&&(this.touchMode||this.fire||this.mouseFire)),podium:s.phase==='draft',age:this.driven?this.elapsed:undefined,steady:this.prefs?.steady!==false})
     this.sound.idleVoice?.(s.phase==='play'?this.view.actors.heroes.get(this.me):null)
     if(s.mode==='rhythm'&&s.phase==='play')this.pulse(s)
   }

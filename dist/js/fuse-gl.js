@@ -20,9 +20,27 @@ export function aimCamera(camera,p,a,b,f,aspect){
   camera.fov=2*atan(1/f)*180/PI;camera.aspect=aspect;camera.updateProjectionMatrix();camera.updateMatrixWorld();return camera
 }
 // Hides network steps without ever sliding someone through a wall.
-export function settle(prev,q,id,dt,walls){
-  const k=prev.get(q.id),v=!k||k.dead||q.dead||hypot(k.x-q.x,k.y-q.y)>97||!clear(k,q,0,walls)?1:1-exp(-dt*(q.id===id?65:35))
-  const np=v===1?q:{...q,x:k.x+(q.x-k.x)*v,y:k.y+(q.y-k.y)*v};prev.set(q.id,np);return np
+export function settle(prev,q,id,dt,walls,age=0,fresh=true){
+  const k=prev.get(q.id),self=q.id===id
+  const snap=!k||k.dead||q.dead||hypot(k.x-q.x,k.y-q.y)>97
+  // Local snapshots reuse their players. Keep the drawn pose separate even
+  // on a spawn, teleport or wall correction. Never filter the player's aim.
+  const out=fresh||!k?{...q}:k
+  if(!snap){
+    let x=q.x,y=q.y
+    const lead=min(age,1/30)
+    if(lead>0&&(q.vx||q.vy)){
+      const tx=x+(q.vx||0)*lead,ty=y+(q.vy||0)*lead
+      if(tx>0&&ty>0&&tx<W&&ty<H&&clear(q,{x:tx,y:ty},8,walls)){x=tx;y=ty}
+    }
+    if((k.x!==x||k.y!==y)&&clear(k,{x,y},0,walls)){
+      const v=1-exp(-dt*(self?85:39))
+      x=k.x+(x-k.x)*v;y=k.y+(y-k.y)*v
+    }
+    out.x=x;out.y=y
+  }else{out.x=q.x;out.y=q.y}
+  if(out!==k)prev.set(q.id,out)
+  return out
 }
 // Everybody in the yard plus whatever they set off. Needs no WebGL by itself.
 export class Cast{
@@ -89,15 +107,20 @@ export class Cast{
   dispose(){for(const o of this.crew.values())o.dispose();this.crew.clear();this.fx.dispose();this.charge.dispose();this.arms?.dispose()}
 }
 export class PortView{
-  constructor(cv,hud,map='deck'){
-    this.map=map
+  constructor(cv,hud,map='deck',prefs){
+    this.map=map;this.prefs=prefs
     this.canvas=cv;this.field=hud;this.ctx=hud.getContext('2d');this.prev=new Map();this.zoom=0;this.right=new THREE.Vector3();this.up=new THREE.Vector3();this.muzzle=new THREE.Vector3()
     this.build()
+    if(globalThis.ResizeObserver){
+      this.observer=new ResizeObserver(()=>{this.stale=true})
+      this.observer.observe(hud)
+    }
     cv.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true;this.drop()})
     cv.addEventListener('webglcontextrestored',()=>{try{this.build();this.lost=false}catch(error){this.failed=error}})
   }
   build(){
-    const w=this.world=new Harbour(this.canvas,{map:this.map});this.cast=new Cast(w.scene,w.gun,w.shared,w.lamps,w.signs,{rain:this.map==='deck'?w.look.rain:0,lean:w.look.lean});w.mirror?.cam.layers.enable(4)
+    this.stale=true;this.quality=this.prefs?.quality
+    const w=this.world=new Harbour(this.canvas,{map:this.map,quality:this.quality});this.cast=new Cast(w.scene,w.gun,w.shared,w.lamps,w.signs,{rain:this.map==='deck'?w.look.rain:0,lean:w.look.lean});w.mirror?.cam.layers.enable(4)
   }
   drop(){try{this.cast?.dispose();this.world?.dispose()}catch(error){console.warn('释放画面资源',error)}this.cast=this.world=null}
   // Compiles every shader while players are still choosing cards.
@@ -106,22 +129,31 @@ export class PortView{
     const p=s.players.find(q=>q.id===id),x=p.x??W/2,y=p.y??H/2;let n=0
     this.render({...s,players:s.players.map(q=>q===p?{...q,x,y,angle:0}:{...q,x:x+90,y:y+ ++n*14-70,angle:PI})},id,1/60,0,false,0,false,true);this.prev.clear();this.cast?.reset()
   }
-  fit(w,h){
-    const dpi=min(2,globalThis.devicePixelRatio||1,2280/max(w,h)),{field}=this
-    if(field.width!==round(w*dpi)||field.height!==round(h*dpi)){field.width=round(w*dpi);field.height=round(h*dpi)}
-    this.ctx.setTransform(dpi,0,0,dpi,0,0);this.world?.size(w,h)
-  }
-  render(s,id,dt,a,touch,b,ads,quiet){
-    if(this.failed)throw this.failed
-    if(!this.lost&&s.map&&s.map!==this.map){
-      this.drop();this.map=s.map;this.prev.clear();this.build()
+  fit(){
+    const {field}=this,dpr=globalThis.devicePixelRatio||1
+    if(this.stale||!this.observer||this.dpr!==dpr){
+      this.w=field.clientWidth||innerWidth;this.h=field.clientHeight||innerHeight
+      this.dpr=dpr;this.stale=false
+      this.dpi=min(2,dpr,2280/max(this.w,this.h))
+      this.world?.size(this.w,this.h)
     }
-    const {field,ctx:c,cast,world}=this,w=field.clientWidth||innerWidth,h=field.clientHeight||innerHeight
-    this.fit(w,h)
+    const w=round(this.w*this.dpi),h=round(this.h*this.dpi)
+    if(field.width!==w||field.height!==h){field.width=w;field.height=h}
+    // A relay handoff can clear the shared 2D context without resizing it.
+    this.ctx.setTransform(this.dpi,0,0,this.dpi,0,0)
+  }
+  render(s,id,dt,a,touch,b,ads,quiet,elapsed){
+    if(this.failed)throw this.failed
+    if(!this.lost&&((s.map&&s.map!==this.map)||this.prefs?.quality!==this.quality)){
+      this.drop();this.map=s.map||this.map;this.prev.clear();this.build()
+    }
+    this.fit()
+    const {ctx:c,cast,world,w,h}=this
     if(this.deal!==s.deal||this.lastT>s.t+.25){this.deal=s.deal;this.prev.clear();this.zoom=0;cast?.reset()}
     this.lastT=s.t
-    const walls=mapFor(s.map).walls
-    const players=s.players.map(q=>settle(this.prev,q,id,dt,walls))
+    const walls=mapFor(s.map).walls,fresh=this.sample!==s
+    this.age=elapsed??(fresh?0:this.age+dt);this.sample=s
+    const players=s.players.map(q=>settle(this.prev,q,id,dt,walls,this.age,fresh))
     const self=players.find(q=>q.id===id)
     const watching=s.hex&&self.dead&&s.raid?.winner<0&&players.find(q=>q.team===self.team&&!q.dead)
     const p=watching||self
@@ -131,7 +163,7 @@ export class PortView{
     if(world){
       const camera=aimCamera(world.camera,p,a,b,f,w/h),g=world.gunCamera,fGun=min(.5+min(w/h,1)*1.07,1.57)
       g.fov=2*atan(1/fGun)*180/PI;g.aspect=w/h;g.position.copy(camera.position);g.quaternion.copy(camera.quaternion);g.updateProjectionMatrix();g.updateMatrixWorld()
-      cast.arms.update(p,dt,this.zoom,a,b,g,w<h)
+      cast.arms.update(p,dt,this.zoom,a,b,g,w<h,this.prefs?.steady!==false)
       // Same pixel, main camera: the weapon pass has its own field of view.
       this.muzzle.copy(cast.arms.muzzle).applyMatrix4(g.matrixWorldInverse);this.muzzle.x*=fGun/f;this.muzzle.y*=fGun/f;this.muzzle.applyMatrix4(camera.matrixWorld)
       this.right.setFromMatrixColumn(camera.matrixWorld,0);this.up.setFromMatrixColumn(camera.matrixWorld,1)

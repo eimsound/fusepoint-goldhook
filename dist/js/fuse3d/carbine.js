@@ -25,11 +25,11 @@ export class Arms{
   place(mesh,x,y,z,rx,ry,rz){mesh.position.set(x,y,z);mesh.rotation.set(rx,ry,rz,'YXZ')}
   fire(){this.kick=1;this.blast=1;this.rise=min(1.6,this.rise+1);this.roll=(Math.random()-.5)*.05}
   // Camera looks down -Z here; the carbine group turns +X into -Z.
-  update(p,dt,zoom,yaw,pitch,camera,narrow){
+  update(p,dt,zoom,yaw,pitch,camera,narrow,steady=false){
     const o=this.old||{yaw,pitch},ty=max(-.09,min(.09,(yaw-o.yaw)*.55/max(dt,.004)/60)),tp=max(-.07,min(.07,(pitch-o.pitch)*.5/max(dt,.004)/60));this.old={yaw,pitch}
     const k=1-exp(-dt*13);this.sway+=(ty-this.sway)*k;this.tilt=(this.tilt||0)+(tp-(this.tilt||0))*k
     this.kick*=exp(-dt*17);this.rise*=exp(-dt*7.5);this.blast*=exp(-dt*26);this.roll*=exp(-dt*9)
-    const speed=min(1,Math.hypot(p.vx,p.vy)/155),still=1-zoom*.88;this.step+=dt*(4+speed*8.5);this.run=(this.run||0)+(speed-(this.run||0))*(1-exp(-dt*9))
+    const speed=min(1,Math.hypot(p.vx,p.vy)/155),motion=steady?.22:1,still=(1-zoom*.88)*motion;this.step+=dt*(4+speed*8.5);this.run=(this.run||0)+(speed-(this.run||0))*(1-exp(-dt*9))
     const bob=this.run*still,bx=sin(this.step)*.0075*bob,by=Math.abs(cos(this.step))*.0095*bob+sin(performanceNow(dt,this)*1.6)*.0014*still
     const dash=this.dash=(this.dash||0)+((p.dashing>0?1:0)-(this.dash||0))*(1-exp(-dt*16))
     // Hip to sight. In portrait the hip pose moves in so the gun stays on screen.
@@ -38,7 +38,7 @@ export class Arms{
     let gx=mix(hx,0),gy=mix(narrow?-.205:-.175,-SIGHT),gz=mix(narrow?-.335:-.29,-.19),roll=mix(-.045,0),yw=mix(.035,0),pt=mix(.018,0)
     const r=p.reload>0?1-p.reload/p.reloadMax:0,on=p.reload>0,lift=on?span(r,0,.16)*(1-span(r,.82,1)):0
     gx+=-lift*.03;gy+=lift*.02;roll+=lift*-.42;gz-=lift*.05;pt+=lift*.3;yw+=lift*.2
-    gx+=bx-this.sway*.12+dash*.02;gy+=-by-this.tilt*.12-dash*.05;roll+=this.sway*1.5*still-bx*2.2+this.roll+dash*.42;yw+=-this.sway*.7*still;pt+=this.tilt*.7*still-dash*.3
+    gx+=bx-this.sway*.12*motion+dash*.02;gy+=-by-this.tilt*.12*motion-dash*.05;roll+=this.sway*1.5*still-bx*2.2+this.roll+dash*.42*motion;yw+=-this.sway*.7*still;pt+=this.tilt*.7*still-dash*.3*motion
     // The sight must stay on the crosshair, so recoil while aiming is mostly a straight push.
     gz+=this.kick*mix(.052,.03);pt+=this.rise*mix(.05,.004);gy+=this.rise*mix(.004,0)
     const slap=on?exp(-Math.abs(r-.62)*46)*.016+exp(-Math.abs(r-.86)*60)*.012:0;gy+=slap;roll+=slap*3

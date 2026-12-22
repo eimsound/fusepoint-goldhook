@@ -139,7 +139,7 @@ export class Effects{
     this.spark(0,...at,n[0]*.8,n[1]*.8+.3,n[2]*.8,.7,.08,wet?[.3,.33,.36]:[.24,.21,.18],{grow:.6,alpha:.36,drag:2});this.spark(5,...at,0,0,0,.09,.45,[3,1.5,.5])
     if(wet)for(let i=0;i<7;i++)this.spark(6,...at,(random()-.5)*2.2,1.5+random()*2.4,(random()-.5)*2.2,.42,.014,[.35,.42,.5],{gravity:9.8})
     const m=new THREE.Matrix4(),q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),new THREE.Vector3(...n)),z=.11+random()*.05
-    m.compose(new THREE.Vector3(...at),q,new THREE.Vector3(z,z,z));this.hole.setMatrixAt(this.at,m);this.at=(this.at+1)%HOLES;this.hole.count=min(HOLES,this.hole.count+1);this.hole.instanceMatrix.needsUpdate=true
+    m.compose(new THREE.Vector3(...at),q,new THREE.Vector3(z,z,z));this.hole.setMatrixAt(this.at,m);this.at=(this.at+1)%HOLES;this.hole.count=min(HOLES,this.hole.count+1);const attr=this.hole.instanceMatrix;attr.addUpdateRange((this.at||HOLES)*16-16,16);attr.needsUpdate=true
   }
   // Hits puff confetti instead of blood; headshots throw gold.
   body(x,y,z,head,strong){
@@ -190,7 +190,16 @@ export class Effects{
       s.put(1,...p,(1-k)*1.1,...q,f.wide*(f.lance?1-k*.6:1),...f.color);return true
     })
     this.extra?.(s,now);s.end()
-    const m=new THREE.Matrix4(),e=new THREE.Euler();this.shells=this.shells.filter(c=>(c.t+=dt)<1.1);this.shells.forEach((c,i)=>{c.vy-=9.8*dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.z+=c.vz*dt;if(c.y<.012){c.y=.012;c.vy*=-.35;c.vx*=.55;c.vz*=.55;c.w*=.5}c.r+=c.w*dt;m.makeRotationFromEuler(e.set(c.r*.4,c.r,c.r*.7)).scale(D.setScalar(min(1,.5+c.t*2))).setPosition(c.x,c.y,c.z);this.case.setMatrixAt(i,m)});this.case.count=this.shells.length;this.case.instanceMatrix.needsUpdate=true
+    const m=this.shellMatrix??=new THREE.Matrix4(),e=this.shellAngle??=new THREE.Euler()
+    let count=0
+    for(const c of this.shells){
+      if((c.t+=dt)>=1.1)continue
+      c.vy-=9.8*dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.z+=c.vz*dt
+      if(c.y<.012){c.y=.012;c.vy*=-.35;c.vx*=.55;c.vz*=.55;c.w*=.5}
+      c.r+=c.w*dt;m.makeRotationFromEuler(e.set(c.r*.4,c.r,c.r*.7)).scale(D.setScalar(min(1,.5+c.t*2))).setPosition(c.x,c.y,c.z)
+      this.shells[count]=c;this.case.setMatrixAt(count++,m)
+    }
+    this.shells.length=count;commitInstances(this.case,count)
   }
   // Per-frame operator dressing: contact shadows, bubbles, flames.
   dress(list,me,now){

@@ -1,6 +1,7 @@
 // Everything that exists in every mode: relatives, rockets, turrets, shields,
 // and floor marks. Field pixels become metres here.
 import * as THREE from '../../vendor/three.js'
+import {uploadUsed} from '../kit/buffer.js'
 import {Hero} from '../kit/character.js'
 import {CAST} from '../cast.js'
 import {geometry,batch,place,commit,clock,TONE} from './sculpt.js'
@@ -31,7 +32,7 @@ export class Streaks{
     if(this.n>=this.max)return
     const i=this.n++;this.a.setXYZ(i,x,y,z);this.d.setXYZ(i,dx,dy,dz);this.tmp.set(color).multiplyScalar(power);this.c.setXYZW(i,this.tmp.r,this.tmp.g,this.tmp.b,solid);this.w.setXY(i,width,line)
   }
-  end(){this.g.instanceCount=this.n;this.mesh.visible=this.n>0;for(const k of ['a','d','c','w'])this[k].needsUpdate=true}
+  end(){this.g.instanceCount=this.n;this.mesh.visible=this.n>0;for(const k of ['a','d','c','w'])uploadUsed(this[k],this.n)}
   free(){this.g.dispose();this.mesh.material.dispose();this.mesh.removeFromParent()}
 }
 export class Actors{

@@ -37,8 +37,8 @@ export class Build{
   vert(p,n,edge=0,uv){
     const m=this.m.elements,i=this.pos.length/3
     this.pos.push(m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12],m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13],m[2]*p[0]+m[6]*p[1]+m[10]*p[2]+m[14])
-    const w=norm([m[0]*n[0]+m[4]*n[1]+m[8]*n[2],m[1]*n[0]+m[5]*n[1]+m[9]*n[2],m[2]*n[0]+m[6]*n[1]+m[10]*n[2]])
-    this.nor.push(w[0],w[1],w[2]);this.col.push(...this.color,255)
+    const x=m[0]*n[0]+m[4]*n[1]+m[8]*n[2],y=m[1]*n[0]+m[5]*n[1]+m[9]*n[2],z=m[2]*n[0]+m[6]*n[1]+m[10]*n[2],len=Math.sqrt(x*x+y*y+z*z)||1
+    this.nor.push(x/len,y/len,z/len);this.col.push(this.color[0],this.color[1],this.color[2],255)
     this.sur.push(this.sf[0],this.sf[1],edge?this.edge:this.sf[2],this.kind)
     this.uv.push(uv?uv[0]:0,uv?uv[1]:0)
     return i
@@ -56,17 +56,19 @@ export class Build{
   }
   // Cuts the triangles into columns of the given width so the camera can cull them.
   chunks([w,d,nx,nz]){
-    const out=new Map(),p=this.pos
+    const out=new Map(),p=this.pos,idx=this.idx
+    const cell=(a,b,c,j,s,n)=>Math.max(0,Math.min(n-1,Math.floor((p[a*3+j]+p[b*3+j]+p[c*3+j])/3/s)))
     for(let i=0;i<this.idx.length;i+=3){
-      const [a,b,c]=this.idx.slice(i,i+3),cell=(j,s,n)=>Math.max(0,Math.min(n-1,Math.floor((p[a*3+j]+p[b*3+j]+p[c*3+j])/3/s))),k=cell(0,w,nx)*9+cell(2,d,nz)
+      const a=idx[i],b=idx[i+1],c=idx[i+2],k=cell(a,b,c,0,w,nx)*nz+cell(a,b,c,2,d,nz)
       let part=out.get(k);if(!part)out.set(k,part={b:new Build(),map:new Map()})
-      for(const v of [a,b,c]){
-        if(!part.map.has(v)){
-          part.map.set(v,part.b.pos.length/3)
+      for(let t=i;t<i+3;t++){
+        const v=idx[t];let local=part.map.get(v)
+        if(local===undefined){
+          local=part.b.pos.length/3;part.map.set(v,local)
           part.b.pos.push(p[v*3],p[v*3+1],p[v*3+2]);part.b.nor.push(this.nor[v*3],this.nor[v*3+1],this.nor[v*3+2])
           for(let j=0;j<4;j++){part.b.col.push(this.col[v*4+j]);part.b.sur.push(this.sur[v*4+j])}
         }
-        part.b.idx.push(part.map.get(v))
+        part.b.idx.push(local)
       }
     }
     return [...out.values()].map(o=>o.b.geometry())

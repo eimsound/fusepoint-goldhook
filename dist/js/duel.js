@@ -215,14 +215,18 @@ export class Battle{
     if(this.phase!=='intro'&&this.phase!=='play')return
     const args=[this.state,this.me,dt,this.angle,this.touchMode,this.pitch,this.ads]
     if(!this.noGL){
-      try{this.port??=new PortView(this.glCanvas,this.canvas,this.state.map);this.port.render(...args);return}
+      try{
+        this.port??=new PortView(this.glCanvas,this.canvas,this.state.map,this.prefs)
+        this.port.render(...args,false,this.game||this.driven?this.elapsed:undefined);return
+      }
       catch(error){this.blocked(error)}
     }
   }
   // Builds the harbour behind the card screen so the round starts without a hitch.
   prepare(){
-    if(!this.active||!this.fps||this.port||this.noGL||!this.state)return
-    try{this.port=new PortView(this.glCanvas,this.canvas,this.state.map);this.port.warm(this.state,this.me)}catch(error){this.blocked(error)}
+    if(!this.active||!this.fps||this.noGL||this.phase!=='augment')return
+    if(this.port&&this.port.map===this.state.map&&this.port.quality===this.prefs?.quality)return
+    try{this.port??=new PortView(this.glCanvas,this.canvas,this.state.map,this.prefs);this.port.warm(this.state,this.me)}catch(error){this.blocked(error)}
   }
   blocked(error){
     console.warn('无法显示三维画面',error);this.glCanvas.hidden=this.noGL=true

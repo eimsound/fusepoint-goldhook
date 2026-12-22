@@ -40,7 +40,8 @@ export class ClassicView{
     return this.fieldPoint
   }
   frame(){const {w,h}=this.stage;return w<h*.85?FRAMES.tall:h<520?FRAMES.flat:FRAMES.desk}
-  render(s,me,dt,{aim,aimLine,podium,age}){
+  render(s,me,dt,{aim,aimLine,podium,age,steady}){
+    this.stage.steady=steady
     // Without a real size the first camera position is NaN and never recovers.
     this.stage.resize();const key=s.round+s.mode
     if(this.key!==key){
@@ -84,7 +85,7 @@ export class ClassicView{
     if(wideView){x=0;z=1.4}
     if(show){x=show.x;z=show.z}
     const y=show?2.3:.6,look=new THREE.Vector3(x,y,z),eye=new THREE.Vector3(x,y+Math.sin(tilt)*dist,z+Math.cos(tilt)*dist)
-    if(s.phase==='intro'){
+    if(s.phase==='intro'&&!stage.steady){
       // Opening shot: glide from the scenery down to the playing view.
       const k=clamp(1-(s.left-.35)/3),e=k*k*(3-2*k),side=s.round%2?1:-1
       eye.lerp(new THREE.Vector3(side*13,6.5,16),1-e);look.lerp(new THREE.Vector3(-side*3,2.4,-7),1-e)

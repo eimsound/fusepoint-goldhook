@@ -1,6 +1,7 @@
 // Painted light on the floor: rule circles, team rings, contact shadows.
 // Colours are premultiplied, so one blend mode covers both paint and glow.
 import * as THREE from '../../vendor/three.js'
+import {commitInstances,uploadUsed} from '../kit/buffer.js'
 import {NOISE} from '../kit/materials.js'
 import {clock,TONE,surface} from './sculpt.js'
 
@@ -73,7 +74,7 @@ export class Marks{
     this.m.set(k,0,s,x,0,1,0,y+i*.0002,-s,0,k,z,0,0,0,1);this.mesh.setMatrixAt(i,this.m)
     this.a.setXYZW(i,style,a,b,alpha);this.tmp.set(c);this.c.setXYZ(i,this.tmp.r,this.tmp.g,this.tmp.b)
   }
-  end(){this.mesh.count=this.n;this.mesh.visible=this.n>0;this.mesh.instanceMatrix.needsUpdate=this.a.needsUpdate=this.c.needsUpdate=true}
+  end(){commitInstances(this.mesh,this.n);uploadUsed(this.a,this.n);uploadUsed(this.c,this.n)}
   free(){this.mesh.geometry.dispose();this.mesh.material.dispose();this.mesh.dispose();this.mesh.removeFromParent()}
 }
 // Vertical beam that points out an objective from across the field.
