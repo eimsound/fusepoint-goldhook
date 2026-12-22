@@ -29,10 +29,9 @@ export function clothMaterial(maps,fine){
     color:`vec2 w=vAt.xz,uv=w/vec2(32.,20.);vec3 C=texture2D(tC,uv).rgb,D=texture2D(tD,uv).rgb;
       float edge=clamp(fwidth(D.b)*.75,.15,.5);gCloth=smoothstep(.5-edge,.5+edge,D.b);gGold=D.g*gCloth;
       float px=max(fwidth(w.x),fwidth(w.y)),near=1.-smoothstep(.006,.03,px);
-      float grain=fbm(vec3(w.x*.32,2.,w.y*3.6)),pore=vnoise(vec3(w.x*2.,5.,w.y*42.));
-      vec3 wood=mix(vec3(.19,.052,.026),vec3(.36,.115,.05),smoothstep(.25,.75,grain))*(.86+.2*pore);
+      float grain=.5;vec3 wood=vec3(0.);if(gCloth<.99){grain=fbm(vec3(w.x*.32,2.,w.y*3.6));wood=mix(vec3(.19,.052,.026),vec3(.36,.115,.05),smoothstep(.25,.75,grain))*(.86+.2*vnoise(vec3(w.x*2.,5.,w.y*42.)));}
       float weave=sin(w.x*150.)*sin(w.y*150.),thread=sin((w.x*.7+w.y)*95.+vnoise(vec3(w*3.,1.))*7.),sewn=smoothstep(.5,.7,D.r);
-      float worn=fbm(vec3(w*.45,3.));
+      float worn=vnoise(vec3(w*.45,3.))*.65+vnoise(vec3(w*1.3,7.))*.35;
       vec3 silk=C*(.84+.26*worn)*(1.+near*(.1*weave*(1.-sewn)+.2*thread*sewn));
       diffuseColor.rgb=mix(wood,silk,gCloth);
       gH=gCloth*(.2+D.r*.5+near*(.035*weave*(1.-sewn)+.07*thread*sewn))+(1.-gCloth)*grain*.04;`,

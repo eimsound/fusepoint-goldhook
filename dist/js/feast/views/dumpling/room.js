@@ -30,10 +30,10 @@ function backdrop(time,joy){
         float e=min(abs(az),3.14159-abs(az));c=mix(c,vec3(.27,.10,.05),soft(box(vec2(e,el-.17),vec2(.26,.36),.01),.012));c=mix(c,vec3(.19,.06,.035),soft(abs(e)-.006,.006)*step(el,.52));
         float scroll=box(vec2(e-.36,el-.2),vec2(.05,.29),.01);c=mix(c,vec3(.83,.07,.06),soft(scroll,.012));c=mix(c,vec3(1.,.74,.26),soft(scroll+.02,.012)*smoothstep(.45,.8,vnoise(vec3((e-.36)*40.,el*24.,az>0.?3.:9.)))*.8);
         vec2 fu=mat2(.707,-.707,.707,.707)*vec2(e-.13,el-.25);float q=box(fu,vec2(.062),.005);c=mix(c,vec3(.86,.07,.06),soft(q,.01));c=mix(c,vec3(1.,.76,.3),soft(length(fu)-.03,.015));
-        // Lantern strings and their bokeh.
-        for(int i=0;i<16;i++){float k=float(i),a=-3.14159+k*.3927+.12;float dx=atan(sin(az-a),cos(az-a))*cos(el);vec2 p=vec2(dx+.008*sin(time+k),el-.55-.05*sin(k*2.1));float r=length(p*vec2(1.,1.18));
+        // Lantern strings and their bokeh. Only the nearest of each is drawn, a loop costs too much on phones.
+        if(el>.25){float k=floor((az+3.0216)/.3927+.5),a=-3.0216+k*.3927;k=mod(k,16.);float dx=atan(sin(az-a),cos(az-a))*cos(el);vec2 p=vec2(dx+.008*sin(time+k),el-.55-.05*sin(k*2.1));float r=length(p*vec2(1.,1.18));
           c=mix(c,vec3(1.25,.20,.08)*(1.25-r*5.),soft(r-.075,.016));c+=vec3(1.,.42,.14)*exp(-r*9.)*.42;}
-        for(int i=0;i<30;i++){float k=float(i),a=-3.14159+k*.2094+.4*h31(vec3(k,1.,2.));float dx=atan(sin(az-a),cos(az-a));float y=.40+.09*h31(vec3(k,4.,2.))-.05*sin(k);float r=length(vec2(dx*cos(el),el-y));float tw=.55+.45*sin(time*1.7+k*2.3);
+        if(el>.25){float k=floor((az+3.14159)/.2094),a=-3.14159+(k+.2+.6*h31(vec3(k,1.,2.)))*.2094;float dx=atan(sin(az-a),cos(az-a));float y=.40+.09*h31(vec3(k,4.,2.))-.05*sin(k);float r=length(vec2(dx*cos(el),el-y));float tw=.55+.45*sin(time*1.7+k*2.3);
           c+=mix(vec3(1.,.66,.24),vec3(1.,.36,.2),h31(vec3(k,7.,7.)))*soft(r-.021,.004)*tw*.55;}
         c*=(.27+.11*smoothstep(-.1,.5,el))*(1.+.12*joy);gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
