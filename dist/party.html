@@ -65,7 +65,7 @@ svg.icon{display:block;pointer-events:none;flex-shrink:0}
 #menu .secondary .icon{width:1.13em}
 #menu .custom{grid-column:span 2;justify-self:start;opacity:.84}
 #overlay,#room,#phase{display:grid;place-items:center;padding:max(18px,env(safe-area-inset-top)) max(17px,env(safe-area-inset-right),env(safe-area-inset-left)) max(18px,env(safe-area-inset-bottom));background:#05080ac7;backdrop-filter:blur(10px);overflow:auto;z-index:8;overscroll-behavior:contain}
-#room{z-index:3}#phase{z-index:5}
+#room{z-index:3;background:linear-gradient(#070a0c66,#070a0cd9 45%);backdrop-filter:none}#phase{z-index:5}
 .panel{margin:auto;position:relative;width:min(100%,530px);background:var(--panel);border:1px solid var(--edge);border-radius:4px;box-shadow:0 16px 60px #0006;animation:appear .15s ease-out}
 .panel.wide{width:min(100%,824px)}
 @keyframes appear{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
@@ -111,11 +111,13 @@ input::placeholder{color:#adafae;font-weight:500;letter-spacing:.01em}
 .stats strong{display:block;font-size:1.5rem;color:var(--paper)}
 .xpbar{height:4px;margin-top:9px;background:#090e11}
 .xpbar i{display:block;height:100%;background:var(--brass)}
-.place{flex-direction:column;gap:6px;border:1px solid var(--edge);min-height:89px;background:#0d101440;min-width:0;padding:7px;justify-content:space-evenly}
+.place{flex-direction:column;gap:6px;border:1px solid var(--edge);min-height:89px;background:#0d1014a6;min-width:0;padding:7px;justify-content:space-evenly}
 .place small{color:var(--muted);font-size:12px;font-weight:500}
 .place b{font-size:.95rem;max-width:100%}.place .portrait{font-size:1.15rem;color:#d5d9d8}
 .place.me .portrait{color:var(--brass)}.place.empty{font-size:.86rem;color:var(--muted);border-style:dashed}
 .lobby{display:grid;gap:14px;width:min(100%,660px);margin:auto;grid-template-columns:minmax(0,1fr);animation:appear .2s ease-out}
+/* Wide screens keep the live scene in view beside the lobby. */
+@media(min-width:1001px){#room{justify-items:start;padding-left:4vw;background:linear-gradient(90deg,#070a0cf0 34%,#070a0c00 80%)}.lobby{margin-inline:0;width:min(50vw,660px)}}
 .lobby>header{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px}
 .lobby>header h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ticket{display:flex;align-items:stretch;gap:16px;padding:14px;background:var(--panel);border:1px solid var(--edge);border-radius:4px}
@@ -250,6 +252,7 @@ a.round{display:grid;place-items:center;border-radius:var(--cut)}
  #joystick{width:92px;height:92px}#stick{width:42px;height:42px}
 }
 @media(max-width:760px) and (orientation:portrait){
+ .profile .lv{display:none}#room .lobby{margin:auto auto 0}
  #phase.augment{padding-inline:10px}
  .draftShell{gap:1.9vh;width:96%}.draftShell h1{font-size:24px}
  .draftShell header{gap:12px}.draftShell header small,.draftTime span,.draftShell footer{font-size:12px}
