@@ -1,6 +1,6 @@
 // Same-room transport for standalone HTML. The owner tab runs the same game
 // engine as the Node server. A custom transport can be supplied for peer play.
-import {createGame, step, snapshot} from './sim.js';
+import {createGame, step, snapshot, isPrivate} from './sim.js';
 import {CAP, editionError, profile, settings, roster, receiveInput, consumeInputs, expireInputs} from './room.js';
 
 const partyChannel = code => new BroadcastChannel('feast-v1-' + code);
@@ -138,7 +138,7 @@ export class LocalNet {
   publish() {
     if(!this.game)return;
     // Private choices and hidden roles travel to individual peers.
-    if(this.game.phase==='augment'||this.game.mode==='boss' && !this.game.reveal) {
+    if(isPrivate(this.game)) {
       for(const id of this.people.keys())this.deliver(id,{type:'state',state:snapshot(this.game,id)});
     }else{
       const frame={type:'state',state:snapshot(this.game)};

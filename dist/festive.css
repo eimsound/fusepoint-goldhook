@@ -1,0 +1,10 @@
+/* Theme for 《开席！》 and 《年味派对》, layered on steel.css. */
+body[data-game=feast],body[data-game=party]{--panel:#2a1210;--brass:#ffc65a;--muted:#e3c4b0;--edge:#ffc65a3d;background:#1a0908}
+[data-game=feast] .art,[data-game=party] .art{background:radial-gradient(90% 70% at 74% 30%,#ff8d3f66,transparent 62%),radial-gradient(70% 80% at 88% 92%,#c4252a99,transparent 70%),linear-gradient(160deg,#17142e,#43131a 58%,#7a2219)}
+[data-game=feast] .glow,[data-game=party] .glow{background:linear-gradient(90deg,#120606b0,transparent 66%)}
+.portrait.kin{border-radius:50%;background:radial-gradient(circle at 34% 28%,#ffffff55,transparent 45%),var(--coat);color:#fff8ec;border:2px solid var(--trim);font-family:inherit;text-shadow:0 1px 2px #0008}
+.group.wrap{flex-wrap:wrap}.group.wrap button{flex:1 0 24%}
+#mobile #jumpKey{right:calc(var(--side) + 12px);width:62px;height:62px;bottom:calc(var(--bottom) + 104px)}
+#hint{max-width:58vw;text-align:center;text-wrap:balance;text-shadow:0 1px 3px #000c}
+#count{font-style:normal;font-weight:800;font-size:26px;color:var(--brass)}
+@media(max-height:480px){#mobile #jumpKey{width:54px;height:54px;bottom:calc(var(--bottom) + 84px)}}

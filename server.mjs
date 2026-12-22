@@ -7,7 +7,7 @@ import { networkInterfaces } from 'node:os';
 import { randomBytes, randomInt } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { WebSocketServer, WebSocket } from 'ws';
-import { createGame, step, snapshot } from './dist/js/sim.js';
+import { createGame, step, snapshot, isPrivate } from './dist/js/sim.js';
 import { CAP, roomPath, editionError, profile, settings, roster, receiveInput, expireInputs, consumeInputs, trimFloats } from './dist/js/room.js';
 
 const ROOT = fileURLToPath(new URL('./dist/', import.meta.url));
@@ -76,7 +76,7 @@ function publish(room, force=false) {
   const game = room.game;
   const frame = id => JSON.stringify({type:'state',state:snapshot(game,id)},trimFloats);
   // A hidden-role round must never broadcast a spectator's view to other players.
-  const shared = game.phase === 'augment' || game.mode === 'boss' && !game.reveal ? null : frame();
+  const shared = isPrivate(game) ? null : frame();
   for (const p of room.people.values()) {
     if (p.ws && (force || p.ws.bufferedAmount < 64000)) transmit(p.ws, shared ?? frame(p.id));
   }
@@ -273,7 +273,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   server.listen(port,host,()=>{
     const actual = server.address().port;
     const local = 'http://localhost:'+actual+'/';
-    console.log('燃点行动  ·  金钩夺宝  '+local);
+    console.log('开席！ · 年味派对 · 燃点行动 · 金钩夺宝  '+local);
     if (host === '0.0.0.0') for (const addr of localAddresses()) {
       console.log('同一局域网的朋友可打开  http://'+addr+':'+actual+'/');
     }

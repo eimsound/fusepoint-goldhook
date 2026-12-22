@@ -4,23 +4,23 @@ import {LocalNet} from './localnet.js'
 import {peerChannel} from './peer.js'
 import {drawQR} from './qr.js'
 import {MODES} from './sim.js'
+import {GAMES} from './catalog.js'
 import {TIERS,book} from './expansion.js'
 import {RUNES} from './runes.js'
 import {icon} from './icons.js'
-import {Battle,controlGuide} from './duel.js'
-const game=document.body.dataset.game,fps=game==='fuse'
+const game=document.body.dataset.game,fps=game==='fuse',info=GAMES[game]
 const $=id=>document.getElementById(id)
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const button=(act,t,style='',i='')=>`<button data-act="${act}" class="${style}">${i?icon(i):''}${t}</button>`
 const circ=(act,i,label)=>`<button data-act="${act}" class="round" title="${label}" aria-label="${label}">${icon(i)}</button>`
 const badge=k=>`<span class="badge ${k}">${icon(k)}</span>`
-const SKINS=['01','02','03','04','05','06','07','08','09','10'].map(n=>({code:n,name:(fps?'战术编号 ':'工牌编号 ')+n}))
-const portrait=index=>`<span aria-hidden="true" class="portrait">${SKINS[index]?.code||'01'}</span>`
+const SKINS=info.skins
+const portrait=index=>{const s=SKINS[index]||SKINS[0];return `<span aria-hidden="true" class="portrait ${s.coat?'kin':''}" ${s.coat?`style="--coat:${s.coat};--trim:${s.trim}"`:''}>${s.coat?s.name[0]:s.code}</span>`}
 const pick=arr=>arr[Math.random()*arr.length|0]
 const shuffled=arr=>{let a=[...arr];for(let i=a.length-1;i;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 const read=(k,def)=>{try{return JSON.parse(localStorage.getItem(game+':'+k))??def}catch{return def}}
 function write(k,v){try{localStorage.setItem(game+':'+k,JSON.stringify(v))}catch{}}
-const modes=[game], diff={easy:'休闲',normal:'标准',hard:'高手'}
+const modes=info.modes, diff={easy:'休闲',normal:'标准',hard:'高手'}
 const user=read('profile',{name:pick(['秋岚','砾石','灰隼','北岸','霜刃','夜航','逆流','山岬'])+String(10+Math.floor(Math.random()*90)),skin:0})
 const prefs=read('prefs',{music:true,sfx:true,touch:false})
 const stats=read('stats',{games:0,wins:0,rounds:0,best:0,xp:0,recents:[]})
@@ -34,17 +34,18 @@ const sound=new Sound()
 const query=new URLSearchParams(location.search)
 const hosted=/^https?:$/.test(location.protocol)&&!document.body.hasAttribute('data-standalone')
 let transport=query.get('peer')==='1'||!hosted?'peer':'server'
-let config={bots:fps?7:5,difficulty:'normal',...read('config',{}),modes:[game]}
+let config={bots:info.bots,difficulty:'normal',modes:[...modes],...read('config',{})}
+if(!Array.isArray(config.modes)||!config.modes.length||config.modes.some(k=>!modes.includes(k)))config.modes=[...modes]
 let edit,skin,screen='home',dialog='',room=null,net=null,me=null,connecting=false
 let lastSolo, toastTimer, fieldGuide='modes',reconnect=false
 let errorText='',joinCode='',lastSound
 const host=()=>!!room&&me===room.host
 const solo=()=>!room
 const botNames=['沉舟','西岚','白昼','灰岩','猎风','月蚀','青铜','断崖','砾火','雾港']
-const battle=new Battle({sound,esc,send:input=>net?.send({type:'input',input}),touch:()=>prefs.touch,
+const battle=info.make({sound,esc,send:input=>net?.send({type:'input',input}),touch:()=>prefs.touch,
   results:finish,onToast:toast,onPhase:s=>{
     if(dialog==='pause'&&room)hide()
-    if(s.phase==='draft'||s.phase==='result'){
+    if(info.runes&&(s.phase==='draft'||s.phase==='result')){
       const own=s.lastModeResult.find(v=>v.id===me)
       if(own){
         const record=stats.mastery[s.mode]??={played:0,wins:0,best:0}
@@ -94,8 +95,8 @@ function identity(){
 }
 function home(){
   hide();show('home');identity()
-  $('menu').innerHTML=button('quick',fps?'快速出击':'开始采掘','btn primary',fps?'scope':'mine')+button('create','创建房间','btn secondary','add')+button('join','加入房间','btn secondary','join')+button('custom','练习设置','custom','sliders')
-  $('extras').innerHTML=button('guide','强化图鉴','glass','book')+button('records','我的战绩','glass','medal')
+  $('menu').innerHTML=button('quick',info.quick,'btn primary',info.icon)+button('create','创建房间','btn secondary','add')+button('join','加入房间','btn secondary','join')+button('custom','练习设置','custom','sliders')
+  $('extras').innerHTML=button('guide',info.guide,'glass','book')+button('records','我的战绩','glass','medal')
 }
 function profile(){
   skin=user.skin
@@ -110,32 +111,36 @@ function settings(){
     <p class="note">手机会自动显示摇杆和按键。平板连接键盘后也可以用方向键移动。</p>
     ${document.fullscreenEnabled?button('full',document.fullscreenElement?'退出全屏':'全屏游戏','btn blue','full'):''}${button('close','完成','btn')}`)
 }
+const entry=c=>`<div class="guide"><span class="badge t${c.tier||1}">${icon(c.icon||'star')}</span><div><h3>${c.name}</h3><p>${c.desc}</p></div></div>`
 function guide(){
+  if(!info.runes)return modal('guide',info.guideTitle,`<div class="group">${button('guideTab:modes','玩法',fieldGuide==='modes'?'selected':'')}${button('guideTab:1','卡牌',fieldGuide==='modes'?'':'selected')}</div>
+    ${fieldGuide==='modes'?`<div class="stack soft"><h3>${info.name}</h3><div>${info.desc}</div><div><b>电脑　</b>${info.controls(false)}</div><div><b>手机　</b>${info.controls(true)}</div></div>`:''}
+    <div class="modeGrid">${(fieldGuide==='modes'?info.rules():info.cards()).map(entry).join('')}</div>`,true)
   const deck=book(game)
   const effects=Object.entries(deck).filter(([k,c])=>c.tier===Number(fieldGuide)).map(([k,c])=>`<div class="guide"><span class="badge t${c.tier}">${icon(c.icon)}</span><div><h3>${c.name}</h3><p>${c.desc}</p></div></div>`).join('')
   const explanation=`<div class="stack soft">
     <h3>${MODES[game].name}</h3><div>${MODES[game].desc}</div>
-    <div><b>电脑　</b>${controlGuide(fps,false)}。按住 Tab 查看排名。</div>
-    <div><b>手机　</b>${controlGuide(fps,true)}</div>
+    <div><b>电脑　</b>${info.controls(false)}。按住 Tab 查看排名。</div>
+    <div><b>手机　</b>${info.controls(true)}</div>
     <div>每局四轮，分别对应 3、7、11、15 级。全场同阶三选一，每格可刷新一次，金色刷新会升一阶。已见过的选项不再发出。</div>
     <div>${fps?'射击视作普攻和主技能，冲刺是位移。双方累计引爆和防守成功次数决定队伍胜负，个人按作战分排名。':'下钩视作普攻和主技能，召回是位移。用矿石价值结算伤害类强化，入库触发击倒类强化。总分最高者获胜。'}</div>
     <div class="note">${fps?'射程和移速按场内距离计算。':'距离和速度按矿区坐标计算。'}100 技能急速可让基础冷却时间减半。</div>
   </div>`
-  modal('guide','强化图鉴 · 36 种',`<div class="group">${button('guideTab:modes','规则',fieldGuide==='modes'?'selected':'')}${[1,2,3].map(t=>button('guideTab:'+t,TIERS[t],+fieldGuide===t?'selected':'')).join('')}</div>${fieldGuide==='modes'?explanation:'<div class="modeGrid">'+effects+'</div>'}`,true)
+  modal('guide',info.guideTitle,`<div class="group">${button('guideTab:modes','规则',fieldGuide==='modes'?'selected':'')}${[1,2,3].map(t=>button('guideTab:'+t,TIERS[t],+fieldGuide===t?'selected':'')).join('')}</div>${fieldGuide==='modes'?explanation:'<div class="modeGrid">'+effects+'</div>'}`,true)
 }
 function records(){
   const lv=level()
   modal('records','我的战绩',`<div class="career"><div class="setting"><b>Lv.${lv.n} · ${lv.title}</b><span>${lv.progress} / ${lv.need} 经验</span></div><div class="xpbar"><i style="width:${100*lv.progress/lv.need}%"></i></div></div>
     <div class="stats">${[[stats.games,'完赛'],[stats.wins,fps?'胜利':'夺冠'],[stats.rounds,'回合'],[stats.xp,'总积分']].map(([n,k])=>`<span><strong>${n}</strong>${k}</span>`).join('')}</div>
-    <div class="stack"><h3>单局最高　${stats.mastery[game]?.best||0} 分</h3>
-    <div class="mastery">${modes.map(k=>{const v=stats.mastery[k];return `<div class="row ${v?.wins?'won':''}">${badge(k)}<div><b>${MODES[k].name}</b><small>${v?v.wins+' 胜 / '+v.played+' 场':'待挑战'}</small></div></div>`}).join('')}</div></div>
+    <div class="stack"><h3>单局最高　${(info.runes?stats.mastery[game]?.best:stats.best)||0} 分</h3>
+    <div class="mastery">${(info.runes?modes:[]).map(k=>{const v=stats.mastery[k];return `<div class="row ${v?.wins?'won':''}">${badge(k)}<div><b>${MODES[k].name}</b><small>${v?v.wins+' 胜 / '+v.played+' 场':'待挑战'}</small></div></div>`}).join('')}</div></div>
     <div class="soft stack">${stats.recents.length?stats.recents.map(r=>`<div class="setting"><span>${r.room?'房间赛':'练习赛'} · ${r.total} 轮</span><span>第 ${r.rank} 名　${r.points} 分</span></div>`).join(''):'还没打完一场比赛。开一场练习赛试试身手！'}</div><p class="center note">战绩保存在当前浏览器</p>${button('close','知道了','btn')}`)
 }
 function setup(){
-  const count=edit.modes.length
   const maxBots=room?10-room.players.filter(p=>!p.bot).length:9
   edit.bots=Math.max(room?0:1,Math.min(maxBots,edit.bots))
-  modal('custom',room?'房间规则':'练习设置',`<div class="soft"><h3>${MODES[game].name} · 4 轮</h3><p class="note">${MODES[game].desc}</p></div>
+  modal('custom',room?'房间规则':'练习设置',`<div class="soft"><h3>${info.name} · ${info.rounds||edit.modes.length} ${info.runes?'轮':info.rounds?'幕':'局'}</h3><p class="note">${info.desc}</p></div>
+    ${modes.length>1?`<div class="group wrap">${modes.map(k=>button('mode:'+k,MODES[k].name,edit.modes.includes(k)?'selected':'')).join('')}</div>`:''}
     <div class="setting">电脑玩家<div class="row">${button('bots:-1','','smallbtn','minus')}<b>${edit.bots} 人</b>${button('bots:1','','smallbtn','add')}</div></div>
     <div class="setting">电脑难度<div class="group">${Object.keys(diff).map(k=>button('difficulty:'+k,diff[k],edit.difficulty===k?'selected':'')).join('')}</div></div>
     ${button('apply',room?'保存规则':'开始比赛','btn','forward')}`,true)
@@ -170,7 +175,7 @@ function disconnect(){
 function receive(m,create){
   if(m.type==='open')net.send({type:create?'create':'join',code:joinCode,...user,settings:config})
   else if(m.type==='room'){
-    if(m.room.settings.modes.length!==1||m.room.settings.modes[0]!==game){disconnect();home();toast('房间玩法不同，请打开对应游戏');return}
+    if(!m.room.settings.modes.every(k=>modes.includes(k))){disconnect();home();toast('房间玩法不同，请打开对应游戏');return}
     const oldHost=room?.host
     const arrival=!room||room.players.filter(p=>!p.bot).length<m.room.players.filter(p=>!p.bot).length
     if(reconnect){toast('已重新连接');reconnect=false}
@@ -193,7 +198,7 @@ function receive(m,create){
 function lobby(){
   const r=room,local=host(),people=r.players.filter(p=>!p.bot).length
   const slots=Array.from({length:10},(_,i)=>r.players[i])
-  const playlist=r.settings.modes.map(k=>MODES[k].name).join(' · ')
+  const playlist=r.settings.modes.map(k=>MODES[k]?.name||info.name).join(' · ')
   const isLobby=screen==='room'
   show('room')
   $('room').innerHTML=panel('好友房间',`<div class="setting roomLine"><div class="row"><span>房间号</span><span class="roomCode">${esc(r.code)}</span>${button('copyCode','','smallbtn','copy')}</div>${button('invite','邀请好友','pill','join')}</div>
@@ -226,34 +231,34 @@ function startPractice(options){
   battle.practice(me,[{...user,id:me,bot:false},...bots.map(i=>({id:'bot'+i,bot:true,skin:i,name:botNames[i]}))],options)
 }
 function quick(){
-  startPractice({...config,modes:[game],bots:Math.max(1,config.bots),difficulty:stats.games?config.difficulty:'easy'})
+  startPractice({...config,bots:Math.max(1,config.bots),difficulty:stats.games?config.difficulty:'easy'})
 }
 function pause(){
   if(dialog||screen!=='battle'||battle.state?.phase==='result')return
   if(!room)battle.pause(true);else battle.reset()
-  const s=battle.state
-  modal('pause',room?'比赛进行中':'已暂停',`<div class="soft"><b>${MODES[s.mode].name}</b><p class="note">${MODES[s.mode].desc}</p></div>
-    <p class="note">${controlGuide(fps,battle.touchMode)}　${room?'联机时比赛仍会继续。':''}</p>
+  const s=battle.state,now=info.runes||game==='party'?MODES[s.mode]:info
+  modal('pause',room?'比赛进行中':'已暂停',`<div class="soft"><b>${now.name}</b><p class="note">${now.desc}</p></div>
+    <p class="note">${info.controls(battle.touchMode)}　${room?'联机时比赛仍会继续。':''}</p>
     ${toggle('music','背景音乐')}${toggle('sfx','动作音效')}${button('close','继续比赛','btn','forward')}
     <div class="actions">${button('quit','退出比赛','pill')}${!room?button('again','重新开始','pill'):''}</div>`)
 }
 function finish(s){
-  const sorted=[...s.players].sort((a,b)=>b.score-a.score)
+  const sorted=[...s.players].sort((a,b)=>info.total(b)-info.total(a))
   const self=sorted.find(p=>p.id===me)
-  const rank=p=>sorted.findIndex(q=>q.score===p.score)+1
+  const rank=p=>sorted.findIndex(q=>info.total(q)===info.total(p))+1
   const tally=s.raid?.teams
   const tied=fps&&tally[0]===tally[1]
   const win=fps?tally[self.team]>tally[1-self.team]:rank(self)===1
-  const headline=fps?(tied?'平局':win?'我方胜利':'我方失利')+'　一队 '+tally[0]+' 比 '+tally[1]+' 二队':win?'你是本场冠军！':'你获得了第 '+rank(self)+' 名'
+  const headline=fps?(tied?'平局':win?'我方胜利':'我方失利')+'　一队 '+tally[0]+' 比 '+tally[1]+' 二队':win?(game==='feast'?'主桌是你的了！':'你是本场冠军！'):'你获得了第 '+rank(self)+' 名'
   const before=level()
-  stats.games++;stats.wins+=+win;stats.rounds+=4;stats.xp+=self.points;stats.best=Math.max(stats.best,self.points)
-  stats.recents.unshift({room:!!room,total:4,points:self.score,rank:rank(self)})
+  stats.games++;stats.wins+=+win;stats.rounds+=s.total*(info.runes?4:1);stats.xp+=self.points;stats.best=Math.max(stats.best,self.points)
+  stats.recents.unshift({room:!!room,total:info.runes?4:s.total,points:info.total(self),rank:rank(self)})
   stats.recents.length=Math.min(6,stats.recents.length)
   write('stats',stats)
   sound.play(win?'win':'lose')
-  const body=`<div class="setting"><h3>${headline}</h3><b>个人第 ${rank(self)} 名 · ${self.score} 分</b></div>
-    <div class="reward">+${self.points} 经验　·　${level().n>before.n?'升级！':''}${self.augments.map(id=>RUNES[id].name).join(' · ')}</div>
-    <div class="scoreList">${sorted.map(p=>`<div class="scoreRow ${p===self?'self':''}"><strong>${rank(p)===1?icon('medal'):rank(p)}</strong>${portrait(p.skin,rank(p)===1?'win':'idle')}<b>${esc(p.name)}${p===self?' · 我':''}</b><small>${fps?(p.team?'二队':'一队')+' · '+p.kills+' 击倒':p.hauled+' 件 · 截胡 '+p.snatches}</small><strong>${p.score}</strong></div>`).join('')}</div>
+  const body=`<div class="setting"><h3>${headline}</h3><b>个人第 ${rank(self)} 名 · ${info.total(self)} 分</b></div>
+    <div class="reward">+${self.points} 经验　·　${level().n>before.n?'升级！':''}${info.runes?self.augments.map(id=>RUNES[id].name).join(' · '):esc(self.title||'')}</div>
+    <div class="scoreList">${sorted.map(p=>`<div class="scoreRow ${p===self?'self':''}"><strong>${rank(p)===1?icon('medal'):rank(p)}</strong>${portrait(p.skin,rank(p)===1?'win':'idle')}<b>${esc(p.name)}${p===self?' · 我':''}</b><small>${!info.runes?esc(p.title||''):fps?(p.team?'二队':'一队')+' · '+p.kills+' 击倒':p.hauled+' 件 · 截胡 '+p.snatches}</small><strong>${info.total(p)}</strong></div>`).join('')}</div>
     <div class="actions">${room&&host()?button('lobby','返回房间','btn blue'):button('quit','返回主页','btn blue')}${room&&!host()?'<b>等待房主再开</b>':button('again','再来一局','btn','forward')}</div>`
   $('phase').innerHTML=panel('本场战绩',body,true,null)
   
@@ -289,6 +294,7 @@ function action(act,arg,el){
       edit={...opt,modes:opt.modes.slice()};setup();break
     }
     case 'bots':edit.bots+=+arg;setup();break
+    case 'mode':edit.modes=modes.filter(k=>k===arg?!edit.modes.includes(k):edit.modes.includes(k));setup();break
     case 'difficulty':edit.difficulty=arg;setup();break
     case 'apply':
       if(!edit.modes.length)return toast('请至少选一种玩法')

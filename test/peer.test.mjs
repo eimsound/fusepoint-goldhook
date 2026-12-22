@@ -85,7 +85,7 @@ test('Standalone direct room, ten players, host-only routing, network leave',asy
     host.net.send({type:'create',settings:{bots:0,modes:['boss']},name:'房主',skin:0});
     await delay(10);
     const {code}=host.room;
-    assert.equal(host.room.shareUrl,'https://feast.invalid/path/play.html?room='+code+'&peer=1');
+    assert.equal(host.room.shareUrl,'https://feast.invalid/party.html?room='+code+'&peer=1');
     for(let i=1;i<10;i++) add().net.send({type:'join',name:'玩家'+i,skin:i,code});
     await delay(10);
     assert.ok(clients.every(c=>c.room?.players.length===10));
