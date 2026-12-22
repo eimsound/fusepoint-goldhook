@@ -219,15 +219,16 @@ export class Sound{
   urgent(on){if(this.hot===!!on)return;this.hot=!!on;this._mix()}
   // Lock the beat to the act clock. Late packets only ever make the estimate too
   // large, so trust a smaller one at once and drift upwards slowly.
-  sync(t){
+  sync(t,bpm=0){
     const c=this.ctx;if(!c||!Number.isFinite(t))return
+    if(this.bpm!==bpm){this.bpm=bpm;this.origin=null}
     const seen=c.currentTime-t-(c.outputLatency||0)
     if(this.origin==null||abs(seen-this.origin)>.35){this.origin=seen;this.step=null}
     else this.origin+=(seen-this.origin)*(seen<this.origin?.5:.01)
   }
   _run(){
     const c=this.ctx;if(!c||c.state!=='running'||!this.music||this.mode==='silent')return
-    const s=this.tune,locked=this.origin!=null&&this.mode==='play',len=60/(s.bpm*(this.hot&&!locked?1.14:1))/4,now=c.currentTime
+    const s=this.tune,locked=this.origin!=null&&this.mode==='play',len=60/(locked&&this.bpm||s.bpm*(this.hot&&!locked?1.14:1))/4,now=c.currentTime
     if(this.step==null){this.step=locked?max(0,Math.ceil((now+.03-this.origin)/len)):0;this.when=now+.06}
     for(let guard=0;guard<32;guard++){
       const at=locked?this.origin+this.step*len:this.when
@@ -257,9 +258,9 @@ export class Sound{
     const b=this._sample(name);if(!b)return
     const c=this.ctx,src=c.createBufferSource(),g=c.createGain();src.buffer=b;src.playbackRate.value=rate
     g.gain.setValueAtTime(level,at)
-    if(length&&length<b.duration/rate){g.gain.setValueAtTime(level,max(at,at+length-.05));g.gain.linearRampToValueAtTime(0,at+length);src.stop(at+length+.02)}
+    if(length&&length<b.duration/rate){g.gain.setValueAtTime(level,max(at,at+length-.05));g.gain.linearRampToValueAtTime(0,at+length)}
     src.connect(g);g.connect(this.layers[layer]);this.notes++
-    src.onended=()=>{this.notes--;src.disconnect();g.disconnect()};src.start(at)
+    src.onended=()=>{this.notes--;src.disconnect();g.disconnect()};src.start(at);if(length&&length<b.duration/rate)src.stop(at+length+.02)
   }
   // options: pan -1..1, far 0..1, step (pick only, climbs the scale), pitch, gain
   play(name,{pan=0,far=0,step=0,pitch=1,gain=1}={}){

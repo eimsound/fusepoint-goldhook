@@ -38,3 +38,13 @@ test('the dance beat follows the act clock and ignores late packets',()=>{
 test('names used by the rules all make a sound',()=>{
   for(const name of ['slam','poke','bonk','dash','jump','land','fire','pop','boom','pick','spill','clash','score','freeze','cannon','roar','cheer','laugh','horn'])assert.ok(SOUNDS.has(name),name);
 });
+test('held notes start before they are told to stop, at the live tempo',()=>{
+  const s=silent(),param=()=>({value:0,setValueAtTime(){},linearRampToValueAtTime(){}}),stops=[];
+  s.ctx.createGain=()=>({gain:param(),connect(){},disconnect(){}});
+  s.ctx.createBufferSource=()=>{let on=false;return {playbackRate:param(),connect(){},disconnect(){},start(){on=true},stop(at){assert.ok(on,'stop before start');stops.push(at)}}};
+  s.layers={lead:{}};s._hit('suona',1,.5,1,'lead',.2);
+  assert.equal(stops.length,1);assert.ok(stops[0]>1.2&&stops[0]<1.3);
+  s.mode='play';s.act='dance';s.sync(0,132);
+  const at=[];s._note=(_,step,when)=>at.push([step,when]);s._run();
+  assert.ok(at.length);for(const [step,when] of at)assert.ok(Math.abs(when-s.origin-step*60/132/4)<1e-6);
+});
