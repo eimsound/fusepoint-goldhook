@@ -63,7 +63,7 @@ export default class DumplingView{
     const slot=s.players.findIndex(p=>p.id===me),self=this.self=s.players[slot]||s.players[0];if(!self)return
     this.phase=s.phase;this.phaseT=s.t;this.win=a.win;this.units=(a.u||[]).map(unpack)
     this.room.update(dt);this.table.update(a.spin||0);this.marks.begin();this.bars.begin();this.ground(s,a,self,t)
-    const eye=this.stage.camera.position;this.soldiers.update(this.units,slot,dt,t,eye);this.shoot(dt)
+    const eye=this.stage.camera.position;this.soldiers.hero.value.set(self.x,self.y+1,self.z,this.view.first||s.phase!=='play'||this.win>=0?0:1);this.soldiers.update(this.units,slot,dt,t,eye);this.shoot(dt)
     this.pots.update(a,dt,t);this.flags.update(a,dt);this.signs.update(dt,t,eye);this.sticks.update(a.ev,dt,t);this.golden.update(a.gold,dt,t)
     this.stoves(a,dt);this.people(s,slot);this.bags(s,t);this.bits.update(dt);this.marks.end();this.bars.end();this.hud.update(s,self,slot,this.units,dt)
   }
