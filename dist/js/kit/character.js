@@ -141,7 +141,7 @@ export class Hero{
 
     this.express(T,N,dt,time,jig)
     // ---- effects
-    this.flash=Math.max(0,this.flash-dt*7);const ghost=Math.max(this.ghost,N.ghost);this.fxData[0]=Math.max(this.frost,N.frost);this.fxData[1]=this.flash*.75;this.fxData[2]=ghost;this.fxData[3]=this.heat
+    this.flash=Math.max(0,this.flash-dt*7);const ghost=Math.max(this.ghost,N.ghost);this.fxData[0]=Math.max(this.frost,N.frost);this.fxData[1]=this.flash*.7;this.fxData[2]=ghost;this.fxData[3]=this.heat
     this.mesh.castShadow=ghost<.4
     if(ghost>.5&&!this.lamp){this.lamp=lantern(.62);this.lamp.position.set(.05,-.36,0);B.handR.add(this.lamp)}
     if(this.lamp){this.lamp.visible=ghost>.5;this.lamp.rotation.set(-N.axR,0,-N.azR-N.eR-N.hR-N.tz-N.lean+lx*.3)}
