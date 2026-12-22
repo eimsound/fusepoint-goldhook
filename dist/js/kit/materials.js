@@ -122,9 +122,9 @@ export function glyph(ch){
 }
 
 // Acts wrap these materials and add their own GLSL, so every global name here
-// carries `Kit` and every three.js include they might hook stays in place.
+// carries `Kit`, except `uTime` which acts may read without declaring it, and every three.js include they might hook stays in place.
 const PARS=`
-uniform highp sampler3D uKitNoise;uniform sampler2D uKitInk;uniform vec3 uKitRim;uniform vec2 uKitCover;uniform float uKitTime;
+uniform highp sampler3D uKitNoise;uniform sampler2D uKitInk;uniform vec3 uKitRim;uniform vec2 uKitCover;uniform float uTime;
 varying vec3 vKitObj;varying vec3 vKitUp;varying vec3 vKitObjN;
 #ifdef KIT_ATTR
 varying vec3 vKitWear;varying vec4 vKitMat;varying vec3 vKitPar;varying vec2 vKitRep;
@@ -199,9 +199,9 @@ void kitPattern(int id,vec2 u,float px,vec4 n,vec3 wear,inout vec3 c){
     float r=kitHash(floor(u)+vec2(x<.62?0.:.5,0.));
     c=mix(wear,c*(.75+.5*r),smoothstep(-.35,.5,w)*smoothstep(0.,.14+px,y));gKitH+=w*5.+y*2.4;
   }else if(id==13){
-    float x=abs(fract(u.x)-.5),rb=kitLine(.5-x,.045,px*.6),y=u.y;
+    float x=abs(fract(u.x)-.5),rb=kitLine(.5-x,.045,px*.6)*(1.-.85*smoothstep(.06,.24,px)),y=u.y;
     float hot=exp(-pow((y-.47)*2.6,2.));
-    c=mix(c,wear,rb*.7);c=mix(c,vec3(1.,.42,.1),hot*.3);gKitGlow*=(.3+1.15*hot)*(1.-rb*.62)*(.82+.36*n.g);gKitH+=x*-2.;
+    c=mix(c,wear,rb*.7);c=mix(c,vec3(1.,.12,.02),hot*.22);gKitGlow*=(.35+.85*hot)*(1.-rb*.62)*(.82+.36*n.g);gKitH+=x*-2.;
   }else if(id==14){
     float a=texture(uKitInk,u).r,dry=.72+.4*n.g;a*=smoothstep(.18,.5,a*dry);
     c=mix(c*(.88+.24*n.g),wear,a);gKitMetal*=a;gKitRough=mix(gKitRough,gKitMetal>.1?.3:.5,a);gKitGlow*=a;
@@ -215,7 +215,7 @@ void kitPattern(int id,vec2 u,float px,vec4 n,vec3 wear,inout vec3 c){
     float l=length(vec2(f.x,(f.y-1.)*.62+.02)),e=smoothstep(.62,.36,l);
     c=mix(c*.62,mix(c,wear,.42+.4*kitHash(floor(v))),e*fade+.4*(1.-fade));gKitH+=e*2.4*fade;gKitRough+=(1.-e)*.3;
   }else if(id==18){
-    vec2 g=floor(u),f=fract(u)-.5;float l=length(f),r=kitHash(g),tw=pow(max(0.,sin(r*40.+dot(vViewPosition,vec3(3.1,4.7,2.3))*2.+uKitTime*.6)),24.);
+    vec2 g=floor(u),f=fract(u)-.5;float l=length(f),r=kitHash(g),tw=pow(max(0.,sin(r*40.+dot(vViewPosition,vec3(3.1,4.7,2.3))*2.+uTime*.6)),24.);
     float d=kitLine(l,.42,px);c=mix(c*.45,c*(.7+.6*r),d);c+=wear*tw*d*1.6*max(fade,.35);gKitH+=(d-l)*1.1*fade;
   }else if(id==19){
     float f2=1.-smoothstep(.1,.26,px),w=sin(u.x*14.)*sin(u.y*14.);c*=(1.+w*.09*f2)*(.94+.12*n.g);gKitH+=w*.2*f2;gKitFuzz=.35;
@@ -247,6 +247,10 @@ void kitPattern(int id,vec2 u,float px,vec4 n,vec3 wear,inout vec3 c){
   }
 }`
 
+// Patterns no relative wears. Leaving them out keeps the hero shader small.
+const UNWORN=['wood','china','brick','roof','lantern','scales','snow','basket','leaf','straw'].map(k=>ID[k])
+const HERO_PARS=PARS.split(/(?=\}else if\(|\}\n\}$)/).filter(b=>!UNWORN.includes(+/^\}else if\(id==(\d+)\)/.exec(b)?.[1])).join('').replace('if(id==1){','if(false){')
+
 const COLOR=`#include <color_fragment>
   vec4 kMat;vec3 kPar,kWear;vec2 kU;
   #ifdef KIT_ATTR
@@ -257,7 +261,13 @@ const COLOR=`#include <color_fragment>
     if(a.y>max(a.x,a.z))kU=uKitAxis<.5?vKitObj.zx:vKitObj.xz;else if(a.x>a.z)kU=uKitAxis>1.5?vKitObj.yz:vKitObj.zy;else kU=uKitAxis<.5?vKitObj.yx:vKitObj.xy;
     kU*=uKitRep; }
   #endif
-  int kId=int(kMat.x);gKitSss=max(0.,(fract(kMat.x)-.05)*1.25);
+  
+  #ifdef KIT_ID
+  const int kId=KIT_ID;
+  #else
+  int kId=int(kMat.x);
+  #endif
+  gKitSss=max(0.,(fract(kMat.x)-.05)*1.25);
   // Tilted lookup: a slice at an odd angle through the volume never visibly repeats.
   vec3 kq=mat3(.36,.48,-.8,-.8,.6,0.,.48,.64,.6)*vKitObj*kPar.x*.25;vec4 kn=texture(uKitNoise,kq);
   #ifndef KIT_LOW
@@ -314,6 +324,8 @@ varying vec3 vKitWear;varying vec4 vKitMat;varying vec3 vKitPar;varying vec2 vKi
 #ifdef KIT_HERO
 varying vec4 uKitHero;
 #endif`
+// A surface with one pattern compiles only that branch: the full list costs a
+// third of the frame on ground and walls.
 const all=new Set()
 function dress(m,k,mode){
   const wear=new THREE.Color(k.wear||'#000'),cover=new THREE.Vector2(k.snow||0,k.wet||0)
@@ -321,8 +333,8 @@ function dress(m,k,mode){
   m.userData.cover=cover
   m.onBeforeCompile=sh=>{
     KIT.noise.value??=volume();inkPad()
-    Object.assign(sh.uniforms,{uKitNoise:KIT.noise,uKitInk:KIT.ink,uKitRim:KIT.rim,uKitTime:KIT.time,uKitCover:{value:cover},uKitWear:{value:wear},uKitMat:{value:mat},uKitPar:{value:par},uKitRep:{value:k.rep||1},uKitAxis:{value:{x:0,y:1,z:2}[k.axis]??1}})
-    const defs=(mode?'#define KIT_ATTR\n':'')+(mode==='hero'?`#define KIT_HERO ${moodBone}\n`:'')+(KIT.quality==='low'?'#define KIT_LOW\n':'')
+    Object.assign(sh.uniforms,{uKitNoise:KIT.noise,uKitInk:KIT.ink,uKitRim:KIT.rim,uTime:KIT.time,uKitCover:{value:cover},uKitWear:{value:wear},uKitMat:{value:mat},uKitPar:{value:par},uKitRep:{value:k.rep||1},uKitAxis:{value:{x:0,y:1,z:2}[k.axis]??1}})
+    const defs=(mode?'':`#define KIT_ID ${ID[k.pat]||0}\n`)+(mode?'#define KIT_ATTR\n':'')+(mode==='hero'?`#define KIT_HERO ${moodBone}\n`:'')+(KIT.quality==='low'?'#define KIT_LOW\n':'')
     sh.vertexShader=defs+sh.vertexShader.replace('#include <common>','#include <common>\n'+VERT)
       .replace('#include <begin_vertex>',`#include <begin_vertex>
         vKitObj=position;vKitObjN=normal;vKitUp=objectNormal;
@@ -336,7 +348,7 @@ function dress(m,k,mode){
         #ifdef KIT_HERO
         uKitHero=getBoneMatrix(float(KIT_HERO))[0];
         #endif`)
-    sh.fragmentShader=defs+sh.fragmentShader.replace('#include <common>','#include <common>\n'+PARS)
+    sh.fragmentShader=defs+sh.fragmentShader.replace('#include <common>','#include <common>\n'+(mode==='hero'?HERO_PARS:PARS))
       .replace('#include <color_fragment>',COLOR)
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(gKitRough,.04,1.);')
       .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=clamp(gKitMetal,0.,1.);')
@@ -345,7 +357,7 @@ function dress(m,k,mode){
       .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.directSpecular*=gKitSheen;')
       .replace('#include <opaque_fragment>',FINISH)
   }
-  m.customProgramCacheKey=()=>'kit'+(mode||'')+(KIT.quality==='low'?'L':'')
+  m.customProgramCacheKey=()=>'kit'+(mode||ID[k.pat]||0)+(KIT.quality==='low'?'L':'')
   m.userData.shared=true;all.add(m)
   return m
 }

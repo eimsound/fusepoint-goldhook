@@ -21,10 +21,16 @@ const shadeM=shared(new THREE.ShaderMaterial({transparent:true,depthWrite:false,
     float on=step(.02,r.r+r.g+r.b),an=atan(q.y,q.x),px=fwidth(d);
     float g=(smoothstep(.045+px,.02,abs(d-.84))*(.72+.28*step(.0,sin(an*12.)))+smoothstep(.2,0.,abs(d-.84))*.25)*on;
     gl_FragColor=vec4(r*1.5,1.);${tail}gl_FragColor=vec4(gl_FragColor.rgb*g,max(a,g*.85));}`}))
+// Without post-processing the halo is added on top of graded colours, so its
+// centre is thinned to keep a red lantern red.
 const haloM=shared(new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
   vertexShader:`varying vec2 q;varying vec3 r;void main(){${matrix}q=position.xy;float s=length(M[0].xyz);vec4 m=viewMatrix*vec4(M[3].xyz,1.);float d=-m.z;m.xyz*=1.-min(.4,s*.45/max(d,.1));
     r=tone*smoothstep(.6,2.5,d)*exp(-max(0.,d-12.)*.018);m.xy+=position.xy*s;gl_Position=projectionMatrix*m;}`,
-  fragmentShader:`varying vec2 q;varying vec3 r;void main(){float d=length(q);float a=pow(max(0.,1.-d),2.6);gl_FragColor=vec4(r,1.);${tail}gl_FragColor.rgb*=a;}`}))
+  fragmentShader:`varying vec2 q;varying vec3 r;void main(){float d=length(q);float a=pow(max(0.,1.-d),2.6);
+    #ifdef TONE_MAPPING
+    a*=.3+.7*smoothstep(.08,.42,d);
+    #endif
+    gl_FragColor=vec4(r,1.);${tail}gl_FragColor.rgb*=a;}`}))
 const poolM=shared(new THREE.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,blending:THREE.AdditiveBlending,
   vertexShader:`varying vec2 q;varying vec3 r;void main(){${matrix}q=position.xz;r=tone;gl_Position=projectionMatrix*viewMatrix*M*vec4(position,1.);}`,
   fragmentShader:`varying vec2 q;varying vec3 r;void main(){float d=length(q);float a=pow(max(0.,1.-d),1.7);gl_FragColor=vec4(r,1.);${tail}gl_FragColor.rgb*=a;}`}))
