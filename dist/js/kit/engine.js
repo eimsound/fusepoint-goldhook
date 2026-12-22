@@ -16,28 +16,30 @@ const TIER={
 export const MOODS={
   night:{top:'#060d26',mid:'#1d2f63',low:'#8a5468',fog:'#2b3a66',near:26,far:120,sun:'#b4caff',sunPower:2.1,sunAt:[-16,30,-14],sky:'#8aa6ee',ground:'#7a4a3a',fill:1.05,exposure:1.12,
     rim:'#7ea6ff',rimPower:.85,stars:1,cloud:.5,hills:'#16224a',env:.55,weather:{snow:.7,fireworks:.22}},
-  dusk:{top:'#27315f',mid:'#c9695a',low:'#ffc27a',fog:'#b47468',near:34,far:150,sun:'#ffc48a',sunPower:3.2,sunAt:[24,20,-16],sky:'#c4b2ea',ground:'#8a5440',fill:1,exposure:1.02,
+  dusk:{top:'#27315f',mid:'#c9695a',low:'#ffc27a',fog:'#b47468',near:34,far:150,sun:'#ffc48a',sunPower:2.7,sunAt:[24,20,-16],sky:'#c4b2ea',ground:'#8a5440',fill:1,exposure:1.02,
     rim:'#ffb98a',rimPower:.8,stars:.25,cloud:.8,hills:'#5c3a58',env:.55,weather:{fireworks:.12}},
   indoor:{top:'#2a1512',mid:'#4a241b',low:'#7a3b22',fog:'#3a1f1a',near:30,far:110,sun:'#ffdcab',sunPower:2.7,sunAt:[9,26,12],sky:'#ffd9ae',ground:'#7a4030',fill:1.15,exposure:1.05,
     rim:'#ffc890',rimPower:.6,stars:0,cloud:0,env:.6}
 }
 
 // One look on every tier: a filmic curve that keeps festive reds saturated, a
-// cool lift in the shadows and warm highlights. Fog is applied in linear light
+// cool lift in the shadows and warm highlights. Pure black stays black, so the
+// empty corners of additive sprites never show. Fog is applied in linear light
 // before the curve, so scenes match with and without post-processing, and it
-// pools near the ground.
+// pools near the ground. Distance is measured per pixel: a ground made of two
+// huge triangles fogs correctly.
 const chunk=THREE.ShaderChunk
 chunk.tonemapping_pars_fragment=chunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',`vec3 CustomToneMapping(vec3 c){
   c*=toneMappingExposure*.82;const vec3 W=vec3(.2126,.7152,.0722);
   vec3 a=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);float l=max(dot(c,W),1e-4),m=(l*(2.51*l+.03))/(l*(2.43*l+.59)+.14);
-  vec3 b=c*(m/l);float over=max(0.,max(b.r,max(b.g,b.b))-1.);b=mix(b,vec3(m),clamp(over*.55,0.,1.));
+  vec3 b=c*(m/l);float over=max(0.,max(b.r,max(b.g,b.b))-1.);b=mix(b,vec3(m),clamp(over*.26,0.,.8));
   c=mix(a,min(b,vec3(1.)),.45);float y=dot(c,W);
   c=max(mix(vec3(y),c,1.1),0.);
-  c+=vec3(-.002,.004,.018)*pow(1.-clamp(y,0.,1.),4.);c*=mix(vec3(1.),vec3(1.025,1.,.965),clamp(y*1.4,0.,1.));
+  c+=vec3(-.002,.004,.018)*pow(1.-clamp(y,0.,1.),4.)*smoothstep(0.,.05,y);c*=mix(vec3(1.),vec3(1.025,1.,.965),clamp(y*1.4,0.,1.));
   return clamp(c,0.,1.);}`)
-chunk.fog_pars_vertex=chunk.fog_pars_vertex.replace('varying float vFogDepth;','varying float vFogDepth;varying float vFogY;')
-chunk.fog_vertex=chunk.fog_vertex.replace('vFogDepth = - mvPosition.z;','vFogDepth=length(mvPosition.xyz);vFogY=dot(viewMatrix[1].xyz,mvPosition.xyz)+cameraPosition.y;')
-chunk.fog_pars_fragment=chunk.fog_pars_fragment.replace('varying float vFogDepth;','varying float vFogDepth;varying float vFogY;')
+chunk.fog_pars_vertex=chunk.fog_pars_vertex.replace('varying float vFogDepth;','varying vec3 vFogEye;varying float vFogY;')
+chunk.fog_vertex=chunk.fog_vertex.replace('vFogDepth = - mvPosition.z;','vFogEye=mvPosition.xyz;vFogY=dot(viewMatrix[1].xyz,mvPosition.xyz)+cameraPosition.y;')
+chunk.fog_pars_fragment=chunk.fog_pars_fragment.replace('varying float vFogDepth;','varying vec3 vFogEye;varying float vFogY;\n#define vFogDepth length(vFogEye)')
 const fogLine=/gl_FragColor\.rgb = mix\( gl_FragColor\.rgb, fogColor, fogFactor \);/
 const fogCode=chunk.fog_fragment.replace(fogLine,`
   #ifndef FOG_EXP2
@@ -155,13 +157,13 @@ export class Stage{
       const n=q==='high'?24:19;Object.assign(c.camera,{left:-n,right:n,top:n,bottom:-n,near:1,far:95});c.camera.updateProjectionMatrix()
       c.bias=-.0004;c.normalBias=.035;c.radius=q==='high'?2.2:1.6;this.texel=n*2/t.shadow
     }
-    this.camera.far=t.far*2;this.camera.updateProjectionMatrix();this.vignette.visible=q!=='low'
+    this.camera.far=t.far*2;this.camera.updateProjectionMatrix();this.vignette.visible=q!=='low';this.vignette.material.uniforms.power.value=t.post?.42:.16
     this.scene.traverse(o=>{if(o.material)for(const m of [].concat(o.material))m.needsUpdate=true})
     this.composer?.dispose();this.bloom?.dispose();this.composer=null
     if(t.post){
       const c=this.composer=new THREE.EffectComposer(r,new THREE.WebGLRenderTarget(2,2,{type:THREE.HalfFloatType,samples:4}))
       c.addPass(new THREE.RenderPass(this.scene,this.camera))
-      this.bloom=new THREE.UnrealBloomPass(new THREE.Vector2(256,256),.34,.62,1);c.addPass(this.bloom)
+      this.bloom=new THREE.UnrealBloomPass(new THREE.Vector2(256,256),.36,.6,1.18);c.addPass(this.bloom)
       c.addPass(new THREE.OutputPass())
     }
     if(this.air)this.weather(this.air)

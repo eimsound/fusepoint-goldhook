@@ -13,10 +13,10 @@ const seg=(n,min=5)=>Math.max(min,Math.round(n*detail()))
 
 export const ball=(r=1,n=16)=>{const [x,y,z]=[].concat(r).length>1?r:[r,r,r];return new THREE.SphereGeometry(1,seg(n),seg(n*.7,4)).scale(x,y,z)}
 export const dome=(r,n=16,span=Math.PI/2)=>new THREE.SphereGeometry(r,seg(n),seg(n*.4,3),0,TAU,0,span)
-export const box=(w,h,d,r=.02,s=2)=>r?new THREE.RoundedBoxGeometry(w,h,d,detail()<.75?Math.max(1,s-2):s,Math.min(r,w/2,h/2,d/2)):new THREE.BoxGeometry(w,h,d)
+export const box=(w,h,d,r=.02,s=r<.045?1:2)=>r?new THREE.RoundedBoxGeometry(w,h,d,detail()<.75?Math.max(1,s-2):s,Math.min(r,w/2,h/2,d/2)):new THREE.BoxGeometry(w,h,d)
 export const cyl=(a,b,h,n=16,open=false)=>new THREE.CylinderGeometry(a,b,h,seg(n,6),1,open)
 export const cone=(r,h,n=12)=>new THREE.ConeGeometry(r,h,seg(n,4))
-export const ring=(R,r,n=24,m=8)=>new THREE.TorusGeometry(R,r,seg(m,4),seg(n,8)).rotateX(Math.PI/2)
+export const ring=(R,r,n=24,m=8)=>new THREE.TorusGeometry(R,r,seg(m,4),Math.max(8,Math.round(n*Math.sqrt(detail())))).rotateX(Math.PI/2)
 export const capsule=(r,l,n=12)=>new THREE.CapsuleGeometry(r,l,seg(n*.4,2),seg(n,6))
 export const plane=(w,h)=>new THREE.PlaneGeometry(w,h)
 // Turned shapes. Points are [radius, height]; `smooth` runs a curve through them.

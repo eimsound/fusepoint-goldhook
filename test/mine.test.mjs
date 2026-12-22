@@ -2,6 +2,9 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {EFFECTS,ORE,RAIL,start,tick,end,hint,summary} from '../dist/js/mine.js'
 import {RUNES,CHANGE} from '../dist/js/runes.js'
+import {readFileSync,readdirSync} from 'node:fs'
+import {S,DIST,REST,wx,wy,seat,frame as framing,clawSize,hookPoint} from '../dist/js/mine3d/space.js'
+import {Watch} from '../dist/js/mine3d/watch.js'
 
 function setup(augments=[],count=1,seed=72){
   const players=Array.from({length:count},(_,i)=>({id:'p'+i,name:'车手'+i,skin:i,bot:false,score:0,augments:i?[]:augments}))
@@ -138,4 +141,48 @@ test('Four stages retain scores and haul count across side switches, even for te
       end(s,api);assert.ok(s.players.every(p=>p.hauled>0&&p.score>0))
     }
   }
+})
+test('A drawn claw reaches exactly as far as the rules grab, with and without the giant card',()=>{
+  for(const giant of [false,true])for(const kind of ['gold','ruby','rock','crown']){
+    const {r}=ORE[kind],grab=(r+10)*(giant?1.35:1),half=10*clawSize(giant,r)
+    assert.ok(Math.abs(r+half-grab)<1e-9)
+    for(const [gap,caught] of [[-2,true],[2,false]]){
+      const g=setup(giant?['giant']:[]),y=400,d=grab+gap
+      g.p.hooks=[out(g.p.x+d,y,{ux:0,uy:0})];g.s.mine.ores.push(ore(kind,g.p.x,y))
+      g.frame();assert.equal(!!g.p.hooks[0]?.cargo,caught,kind+' '+gap)
+    }
+  }
+})
+test('Hooks are drawn on their rule position and depth never shifts anything on screen',()=>{
+  const p={x:300,angle:.4}
+  assert.deepEqual(hookPoint(p,out(380,420)),{x:380,y:420})
+  const rest=hookPoint(p,out(300,RAIL,{mode:'reel'}))
+  assert.ok(Math.abs(Math.hypot(rest.x-p.x,rest.y-RAIL)-REST)<1e-9)
+  const cam={x:2.5,y:-1},v={set(x,y,z){Object.assign(this,{x,y,z});return this}}
+  for(const z of [-4,.42,2]){
+    seat(v,410,350,z,cam);const k=DIST/(DIST-z)
+    assert.ok(Math.abs(cam.x+(v.x-cam.x)*k-wx(410))<1e-9&&Math.abs(cam.y+(v.y-cam.y)*k-wy(350))<1e-9)
+  }
+  assert.equal(S*50,1)
+})
+test('Phones and desktops frame the rail and the deepest ore on screen',()=>{
+  for(const [w,h] of [[390,844],[844,390],[1280,720],[360,640]]){
+    const f=framing(w,h);assert.ok(f.y+(RAIL-90)*f.scale>=0,w+'x'+h);assert.ok(f.y+691*f.scale<=h,w+'x'+h)
+  }
+})
+test('Catch, theft, delivery and a dropped load are each acted out once',()=>{
+  const w=new Watch(),cargo=ore('gold',500,300,8),hook=(id,extra)=>({id,x:500,y:300,mode:'reel',ratio:1,cargo:null,...extra})
+  const see=(a,b,dash=0)=>w.read([{id:'a',hooks:a,dashCd:dash},{id:'b',hooks:b,dashCd:0}]).map(e=>e.type+':'+e.pid+(e.by?'>'+e.by:''))
+  assert.deepEqual(see([],[]),[])
+  assert.deepEqual(see([hook(1)],[]),['cast:a'])
+  assert.deepEqual(see([hook(1,{cargo})],[hook(2)]),['catch:a','cast:b'])
+  assert.deepEqual(see([hook(1,{cargo})],[hook(2)]),[])
+  assert.deepEqual(see([hook(1)],[hook(2,{cargo:{...cargo,stolen:true}})]),['stolen:a>b','catch:b'])
+  assert.deepEqual(see([],[]),['empty:a','bank:b'])
+  see([hook(3,{cargo})],[]);assert.deepEqual(see([],[],2),['drop:a'])
+})
+test('The mine draws itself: no photos, models, sounds or remote files',()=>{
+  const dir=new URL('../dist/js/mine3d/',import.meta.url),files=[...readdirSync(dir).map(f=>new URL(f,dir)),new URL('../dist/js/mine-view.js',import.meta.url),new URL('../dist/js/mine.js',import.meta.url)]
+  assert.ok(files.length>10)
+  for(const f of files)assert.doesNotMatch(readFileSync(f,'utf8'),/\.(jpe?g|png|webp|gltf|glb|mp3|ogg|woff2?)\b|https?:|TextureLoader/,f.pathname)
 })
