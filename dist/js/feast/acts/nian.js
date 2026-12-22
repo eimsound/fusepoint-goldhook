@@ -16,7 +16,9 @@ export const NIAN={
   hearts:4,revive:1.6,rage:20,combo:2.7,outro:4,
   // By number of villagers, tuned by simulation: damage needed, whole-village
   // rescues, and how much sleepier the beast is so it never farms one lone friend.
-  health:[1,95,225,350,500,760,1000,1500,1750,2050],lives:[0,5,4,2,1,1,1,0,0,0],calm:[1,1.8,1.5,1.3,1.15,1.05,1,1,1,1],
+  health:[1,100,208,305,450,860,1220,1570,2000,2420],lives:[0,5,4,2,1,1,1,0,0,0],calm:[1,1.8,1.5,1.3,1.15,1.05,1,1,1,1],
+  // Fireworks and dunks take a share of the whole bar, a smaller one from a crowd.
+  share:[1,1,1.12,1.08,1.16,.89,.78,.93,.78,.71],
   rings:[24.5,19.5,15,11.5],ringAt:[20,44,68],ringMove:7,ringRage:9
 }
 export const PARTS=['fuse','powder','tube']
@@ -306,7 +308,7 @@ function dunk(s,api,b,dt){
     api.fx('crash',b,{who:p.id});api.say(p.name+' 一屁股坐扁了年兽！',p)
     const t=api.rng()*TAU;Object.assign(p,{vx:Math.cos(t)*7,vz:Math.sin(t)*7,vy:11,ground:false,inv:1.2})
     smashNear(s,api,b.x,b.z,4,null);for(const v of standing(s))if(v!==p&&flat(v,b)<9&&v.ground){v.vy=6;v.ground=false}
-    stun(s,api,b,1.25);wound(s,api,a.max*(.035+.065/Math.sqrt(s.players.length-1)),p,'下砸');api.stat(p,'slams')
+    stun(s,api,b,1.25);wound(s,api,a.max*h.share*(.035+.065/Math.sqrt(s.players.length-1)),p,'下砸');api.stat(p,'slams')
   }
 }
 function tryDunk(s,api,b){
@@ -325,7 +327,7 @@ function battery(s,api,dt){
     const {big,crew}=h.shell,b=beastOf(s);h.shell=null
     api.fx('strike',{x:b.x,y:b.y+2,z:b.z},{big})
     if(a.move!=='dunk')toss(s,api,b,big?16:13.5)
-    wound(s,api,a.max*(big?.27:.065+.035/Math.sqrt(s.players.length-1)),crew,big?'超级烟花':'大烟花')
+    wound(s,api,a.max*h.share*(big?.27:.065+.035/Math.sqrt(s.players.length-1)),crew,big?'超级烟花':'大烟花')
     if(big&&!a.over)api.say('年兽被炸得只剩裤衩了，补刀',b)
     return
   }
@@ -533,7 +535,7 @@ export default {
       ring:NIAN.rings[0],ringTo:NIAN.rings[0],load:0,need:5+n*2,fuse:0,shots:0,super:false,spent:false,rage:false,
       lobs:[],burn:[],waves:[],lamps:[],broken:[],lives:NIAN.lives[n],dunker:'',over:''})
     Object.assign(s._.act,{keys:{},want:{key:'',t:0},threat:1,poundCd:0,lock:0,comboT:0,dazzle:0,haunt:0,downs:0,vy:0,px:0,pz:0,
-      calm:NIAN.calm[n],crew:new Map(),loadT:0,supply:0,scorch:0,shell:null,from:NIAN.rings[0]})
+      calm:NIAN.calm[n],share:NIAN.share[n],crew:new Map(),loadT:0,supply:0,scorch:0,shell:null,from:NIAN.rings[0]})
     for(const p of s.players){p.team=p===b?1:0;p.hp=p===b?0:NIAN.hearts}
     api.place(b,{x:0,y:0,z:-11,a:Math.PI/2});b.inv=NIAN.morph+8
     b._.mass=NIAN.mass
