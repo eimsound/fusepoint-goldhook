@@ -297,6 +297,8 @@ function botDark(s,api,p){
   const b=p._.brain,w=secret(s,p),left=s.act.until-s.t
   const plan=b.dark??={wait:.15+api.rng()*.5,flare:api.rng()<.45?left*(.2+api.rng()*.6):-1,want:w.role==='good'?0:w.role==='any'?Math.floor(api.rng()*4):1+Math.floor(api.rng()*3),
     late:api.rng()<.22?.7+api.rng()*.7:api.rng()*.5-.12,shy:w.role==='good'&&api.rng()<.2,spot:{x:(api.rng()-.5)*9,z:-1.5+api.rng()*6}}
+  // Now and then somebody cannot stop eating and is still there when the lights return.
+  if(plan.late>.7&&plan.want&&!plan.glutton){plan.glutton=true;plan.want=9}
   if(s.act.until-s.act.from-left<plan.wait||plan.shy)return {}
   if(w.flare&&plan.flare>0&&left<plan.flare){plan.flare=-1;const t=api.rng()*6.283;return {ax:Math.cos(t),ay:Math.sin(t),fire:true}}
   if(plan.want>p._.bites){
