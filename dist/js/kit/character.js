@@ -1,60 +1,178 @@
-// Ten chubby relatives. Pose is derived from simulation state every frame, so
-// animation needs no clips and stays in sync over the network.
+// Ten relatives. Pose is derived from simulation state every frame, so animation
+// needs no clips and stays in sync over the network.
+//
+//   hero.pose  = 'cheer'      any name in POSES, null returns to normal play
+//   hero.beat  = 12.5         music position in beats, for the dance poses
+//   hero.mood  = 'smug'       face only: happy, smug, angry, scared, dizzy, sad
+//   hero.frost, hero.heat, hero.ghost = 0…1   surface effects
+//   hero.react('angry',1.2)   a face for a moment
+//   hero.hands[0|1], hero.head, hero.back     bones: add props to them
 import * as THREE from '../../vendor/three.js'
-import {material} from './materials.js'
-
+import {heroSurface} from './materials.js'
+import {relative,rig,MOUTHS,MOOD_BONE} from './relatives.js'
+import {POSES,DANCES,DANCE_NAMES,RUNS,FIDGETS,slam,flail} from './poses.js'
+import {shade} from './decals.js'
+import {lantern} from './props.js'
 import {CAST} from '../cast.js'
-export {CAST}
-const mesh=(g,m,x=0,y=0,z=0,s)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);if(s)o.scale.set(...s);o.castShadow=true;return o}
-const ball=(r,w=20)=>new THREE.SphereGeometry(r,w,Math.ceil(w*.7))
-function hat(kind,coat,trim){
-  const g=new THREE.Group()
-  if(kind==='chef')g.add(mesh(new THREE.CylinderGeometry(.24,.22,.22,18),coat,0,.3),mesh(ball(.29),coat,0,.48,0,[1,.7,1]))
-  else if(kind==='wealth')g.add(mesh(new THREE.CylinderGeometry(.27,.3,.26,18),coat,0,.3),mesh(new THREE.BoxGeometry(.06,.07,1.05),trim,0,.34))
-  else if(kind==='bun'||kind==='flower')g.add(mesh(ball(.17),material('rubber',{color:'#2b1c18'}),-.12,.4),mesh(ball(.09),trim,.05,.42,.18))
-  else if(kind==='tiger')g.add(mesh(ball(.36),coat,-.03,.12,0,[1,.8,1.04]),mesh(ball(.11),trim,0,.38,.24),mesh(ball(.11),trim,0,.38,-.24))
-  else g.add(mesh(ball(.36),coat,-.04,.12,0,[1,.82,1.05]),mesh(ball(kind==='pom'?.13:.07),trim,0,.45),mesh(new THREE.TorusGeometry(.31,.07,8,20),trim,.02,.15,0))
-  if(kind!=='bun'&&kind!=='flower')g.children.at(-1).rotation.x=kind==='tiger'||kind==='wealth'||kind==='chef'?0:Math.PI/2
-  return g
+export {CAST,POSES,DANCES,DANCE_NAMES}
+
+const JOINTS=['y','lean','roll','twist','hx','hy','hz','tz','tx','ty','nz','nx','ny','azL','axL','ayL','eL','hL','azR','axR','ayR','eR','hR','lzL','lxL','kL','fL','lzR','lxR','kR','fR','bum','belly','legs','lid','brow','tilt','pupil','px','py','mouthSize','snot','frost','ghost','stiff','flat']
+const REST={bum:1,belly:1,legs:1,pupil:1,mouthSize:1,snot:1}
+const FACES={
+  happy:T=>{T.mouth='laugh';T.eyes='joy'},smug:T=>{T.mouth='smirk';T.lid=.45;T.brow=.7;T.tilt=.1},angry:T=>{T.mouth='grit';T.tilt=1.2;T.lid=.22;T.brow=-.3},
+  scared:T=>{T.mouth='wavy';T.pupil=.6;T.brow=1.1;T.tilt=-1;T.lid=0},dizzy:T=>{T.mouth='wavy';T.eyes='spin'},sad:T=>{T.mouth='wavy';T.tilt=-1;T.lid=.4;T.py=-.6},shocked:T=>{T.mouth='gasp';T.pupil=.5;T.brow=1.2;T.lid=0}
 }
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),near=a=>Math.atan2(Math.sin(a),Math.cos(a)),TAU=Math.PI*2
+let born=0
 export class Hero{
   constructor(skin=0,{ring}={}){
-    const c=CAST[skin]||CAST[0],coat=material('cloth',{color:c.coat,wear:'#2a1512'}),trim=material('cloth',{color:c.trim}),skinM=material('skin'),dark=material('rubber')
-    this.cast=c;this.group=new THREE.Group();this.body=new THREE.Group();this.torso=new THREE.Group();this.head=new THREE.Group()
-    this.torso.add(mesh(ball(.44,24),coat,0,0,0,[.94*c.girth,1,c.girth]),mesh(new THREE.TorusGeometry(.4*c.girth,.055,8,24),trim,0,-.1))
-    this.torso.children[1].rotation.x=Math.PI/2
-    this.head.add(mesh(ball(.33,24),skinM),mesh(ball(.055,10),dark,.29,.05,.12),mesh(ball(.055,10),dark,.29,.05,-.12),mesh(ball(.07,10),material('skin',{color:'#e89a80'}),.33,-.04),hat(c.hat,coat,trim))
-    this.arms=[-1,1].map(s=>{const a=new THREE.Group();a.add(mesh(new THREE.CapsuleGeometry(.105,.24,6,12),coat,0,-.17),mesh(ball(.115,12),skinM,0,-.38));a.position.set(0,.2,s*.42*c.girth);return a})
-    this.legs=[-1,1].map(s=>{const a=new THREE.Group();a.add(mesh(new THREE.CapsuleGeometry(.12,.16,6,12),dark,0,-.13),mesh(ball(.14,12),dark,.06,-.29,0,[1.35,.75,1]));a.position.set(0,.42,s*.18);return a})
-    this.torso.position.y=.78;this.head.position.y=1.36
-    this.body.add(this.torso,this.head,...this.arms.map(a=>{a.position.y+=.78;return a}),...this.legs)
-    this.group.add(this.body);this.phase=0;this.squash=0;this.lean=0
-    if(ring){
-      this.ring=new THREE.Mesh(new THREE.RingGeometry(.58,.7,32),new THREE.MeshBasicMaterial({color:ring,transparent:true,opacity:.85,depthWrite:false}))
-      this.ring.rotation.x=-Math.PI/2;this.ring.position.y=.03;this.group.add(this.ring)
-    }
+    const i=CAST[skin]?skin:0,r=rig(),B=this.bones=r.bone,g=relative(i)
+    this.skin=i;this.cast=CAST[i];this.seed=(born++*.618+i*.37)%1;this.group=new THREE.Group()
+    this.mesh=new THREE.SkinnedMesh(g,heroSurface(MOOD_BONE));this.mesh.castShadow=this.mesh.receiveShadow=true;this.mesh.frustumCulled=true
+    this.mesh.boundingSphere=g.boundingSphere.clone();this.group.add(this.mesh,B.body);this.mesh.bind(r.skeleton,new THREE.Matrix4())
+    // The mood bone is data for the shader. It is never part of the scene graph.
+    this.effect=B.mood;B.mood.matrixAutoUpdate=B.mood.matrixWorldAutoUpdate=false;this.fxData=B.mood.matrixWorld.elements
+    this.body=B.body;this.torso=B.torso;this.head=B.head;this.back=B.back;this.arms=[B.armL,B.armR];this.legs=[B.legL,B.legR];this.hands=[B.handL,B.handR]
+    this.blob=shade(1.5,1.35);if(ring)this.blob.userData.tint.set(ring);this.ring=ring?this.blob:null;this.group.add(this.blob)
+    this.now={};this.T={};for(const k of JOINTS)this.now[k]=REST[k]||0
+    this.mouths=Object.fromEntries(MOUTHS.map(m=>[m,m==='smile'?1:0]));this.spin=0;this.dazed=0;this.eye={joy:0,spin:0}
+    this.phase=this.seed*6;this.turn=0;this.q=1;this.qv=0;this.jig=0;this.jigv=0;this.lag=[0,0];this.lagv=[0,0];this.vx=this.vz=0;this.hat=0;this.hatv=0;this.floor=0
+    this.blink=1+this.seed*3;this.still=0;this.flash=0;this.frost=this.heat=this.ghost=0;this.dashAge=9;this.fireAge=9;this.lastFire=0;this.pose=null;this.mood=null
+    this.pupils=[0,0,0,0]
   }
+  react(mood,seconds=1){this.face=mood;this.faceT=seconds}
   // p is a player state; extra fields are optional.
   update(p,dt,t){
-    const speed=Math.hypot(p.vx||0,p.vz||0),b=this.body
-    this.group.position.set(p.x,p.y||0,p.z);this.group.scale.setScalar(p.size||1)
-    b.rotation.set(0,-p.a,0)
-    this.phase+=speed*dt*2.3
-    const run=Math.min(1,speed/6),swing=Math.sin(this.phase)*run
-    if(this.wasAir&&p.ground)this.squash=.28
-    this.wasAir=!p.ground;this.squash=Math.max(0,this.squash-dt*1.7)
-    const q=1-this.squash+(!p.ground&&!(p.tumble>0)?.07:0)
-    b.scale.set(1/Math.sqrt(q),q,1/Math.sqrt(q));b.position.y=Math.abs(Math.cos(this.phase))*run*.07
-    this.legs[0].rotation.z=swing*.95;this.legs[1].rotation.z=-swing*.95
-    const carry=(p.stack?.length||0)>0
-    for(const [i,a] of this.arms.entries())a.rotation.set(carry?0:(i?-.25:.25),0,carry?2.85:(i?swing:-swing)*.9)
-    this.torso.rotation.z=-run*.16;this.head.rotation.z=run*.05+Math.sin(t*2+this.phase)*.03
-    if(p.dash>0){b.rotation.y+=Math.PI;this.torso.rotation.z=.75;this.arms.forEach(a=>a.rotation.z=-1.4)}
-    if(p.tumble>0){
-      this.spin=(this.spin||0)+dt*(6+speed*1.3);b.position.y=.45
-      b.rotation.set(0,Math.atan2(-(p.vz||0),p.vx||.01),-this.spin,'YZX');this.arms.forEach((a,i)=>a.rotation.z=Math.sin(t*19+i*2)*2)
-    }else this.spin=0
-    this.group.visible=!(p.inv>0&&!(p.tumble>0)&&Math.sin(t*32)>.45)
+    const B=this.bones,T=this.T,N=this.now,g=this.group,vx=p.vx||0,vz=p.vz||0,speed=Math.hypot(vx,vz),size=p.size||1,a=p.a||0
+    const time=t+this.seed*20,tumbling=p.tumble>0,air=p.ground===false,load=p.stack?.length||0,stack=load/8
+    dt=Math.min(dt,.1);for(const k of JOINTS)T[k]=REST[k]||0
+    T.mouth='smile';T.eyes='';T.turn=0;T.squash=0;T.fast=0;T.stride=1
+    g.position.set(p.x,p.y||0,p.z);g.scale.setScalar(size)
+
+    // ---- body
+    const run=Math.min(1,speed/6);this.phase+=speed*dt*2.35/size
+    const s=Math.sin(this.phase),c=Math.cos(this.phase)
+    if(p.dash>0&&!(this.wasDash>0)){this.dashAge=0;this.qv-=5}
+    this.wasDash=p.dash;this.dashAge+=dt
+    const sliding=p.dash>0||this.dashAge<.36&&!tumbling&&!this.pose
+    if((p.fireCd||0)>this.lastFire+.05)this.fireAge=0
+    this.lastFire=p.fireCd||0;this.fireAge+=dt
+    this.still=speed>.4||air||tumbling||this.pose||load?0:this.still+dt
+    if(this.pose&&POSES[this.pose]&&!tumbling)POSES[this.pose](T,this.beat??time*2,time,this)
+    else if(p.down)POSES.flat(T,0,time)
+    else{
+      T.tz=-run*.2;T.nz=run*.12+Math.sin(time*1.9)*.025;T.axL=.2;T.axR=-.2;T.tz+=Math.sin(time*2.4)*.018*(1-run)
+      RUNS[this.skin](T,s,run,c)
+      if(run<.12)T.mouth='smile'
+      const k=T.stride*run;T.lzL=s*1.15*k;T.lzR=-s*1.15*k;T.kL=-Math.max(0,c)*1.35*k-.06;T.kR=-Math.max(0,-c)*1.35*k-.06;T.fL=s*.3*k;T.fR=-s*.3*k
+      T.y+=Math.abs(c)*run*.1;T.hx+=c*.06*run
+      if(load){
+        // Both hands hold the tower. Tall towers make people unbearable, wobbly
+        // ones make them sweat.
+        const w=p.sway||0;T.azL=2.72+Math.sin(time*13)*w*.25;T.azR=2.72+Math.cos(time*12)*w*.25;T.axL=-.05-w*.12;T.axR=.05+w*.12;T.eL=T.eR=.28;T.tx=Math.sin(time*7)*w*.16;T.roll=T.roll*.4-Math.sin(time*7)*w*.12;T.nz=.04;T.tz=-.03+run*-.06
+        if(w>.55)FACES.scared(T);else if(load>=4){FACES.smug(T);T.nz=.16}else T.mouth='smile'
+        T.squash-=stack*.05
+      }
+      if(air&&!sliding){
+        const up=(p.vy||0)>0;if(!load){T.azL=up?2.5:1.9;T.azR=up?2.5:1.9;T.axL=up?-.2:1.05+Math.sin(time*22)*.3;T.axR=up?.2:-1.05-Math.cos(time*22)*.3;T.eL=T.eR=.25}
+        T.lzL=up?.95:.3;T.kL=up?-1.35:-.3;T.lzR=up?-.25:-.2;T.kR=up?-.7:-.35;T.lxL=up?.05:.35;T.lxR=up?-.05:-.35;T.mouth=up?'laugh':'gasp';T.nz=up?.2:-.12;T.brow=up?.3:.9
+      }
+      if(this.fireAge<.42&&!load){const k=Math.max(0,1-this.fireAge/.42),e=k*k;T.azR=1.6+e*.9;T.axR=.05;T.eR=e*.5;T.azL=-.5*e;T.tz=.24*e;T.ty=.32*e;T.nz=-.05;T.lid=.4;T.tilt=.7;T.mouth=e>.3?'laugh':'smirk';T.fast=24}
+      if(this.still>2.6){
+        const n=(this.still-2.6)/2.4+this.seed*5,f=n%1,w=Math.floor(n),k=clamp(Math.sin(f*Math.PI)*2.2,0,1);if(w%2===0)FIDGETS[(Math.floor(w/2)+this.skin)%FIDGETS.length](T,k,time)
+      }
+      if(sliding){slam(T,time);if(!(p.dash>0)){const k=clamp((this.dashAge-.2)/.16,0,1);T.y*=1-k;T.lzL*=1-k*.7;T.lzR*=1-k*.7;T.mouth='smirk'}}
+    }
+    // Hit: spin around the axis across the flight path, whichever way is shorter.
+    if(tumbling){
+      if(!this.wasTumble){this.yaw=Math.atan2(-vz,vx||.01);const face=near(this.yaw+a);this.way=1;if(Math.abs(face)>Math.PI/2){this.yaw+=Math.PI;this.way=-1}this.flash=1;this.hatv=7;this.qv-=6;this.airT=p.tumble}
+      this.spin-=dt*(5+Math.max(speed,3)*1.35)*this.way*(p.tumble<.22?.6:1);flail(T,time,clamp(speed/6,.45,1));this.dazed=p.tumble>.3||this.dazed>0?1.15:0
+      T.y=air?-.06:-.3;this.turn=0
+    }else{
+      if(this.wasTumble)this.spin=near(this.spin)
+      this.spin*=Math.exp(-dt*11);this.dazed=Math.max(0,this.dazed-dt)
+      if(this.dazed>0&&!this.pose&&!sliding){FACES.dizzy(T);const k=Math.min(1,this.dazed*2);T.nx=Math.sin(time*6.5)*.3*k;T.nz+=Math.cos(time*6.5)*.24*k;T.roll+=Math.sin(time*5)*.12*k;if(!load&&speed<2){T.axL=.75;T.axR=-.75;T.azL=.3+Math.sin(time*6)*.3;T.azR=.3-Math.sin(time*6)*.3}}
+    }
+    this.wasTumble=tumbling
+    const face=(this.faceT=(this.faceT||0)-dt)>0?this.face:this.mood;if(face&&FACES[face]&&!tumbling)FACES[face](T)
+
+    // ---- blending. Quick in for slams and hits, soft everywhere else.
+    const fast=1-Math.exp(-dt*(T.fast||(T.stiff?30:15)))
+    for(const k of JOINTS)N[k]+=(T[k]-N[k])*fast
+    this.turn+=((sliding&&(p.dash>0||this.dashAge<.27)?Math.PI:0)-this.turn)*(1-Math.exp(-dt*(sliding?38:20)))
+
+    // ---- springs: squash, jiggle and everything loose
+    if(this.wasAir&&!air){const f=clamp(-(this.fall||0)/14,.15,1);this.qv-=9*f;this.jigv-=7*f;this.floor=p.y||0}
+    if(!this.wasAir&&air&&!tumbling)this.qv+=5.5
+    this.wasAir=air;this.fall=air?p.vy||0:this.fall*.8;if(!air)this.floor=p.y||0
+    const aim=1+T.squash+(air&&!tumbling?clamp(Math.abs(p.vy||0)*.012,0,.12):0)
+    const n=dt>.034?3:2,h=dt/n,ca=Math.cos(a),sa=Math.sin(a),ax=clamp((vx-this.vx)/Math.max(dt,.008),-70,70),az=clamp((vz-this.vz)/Math.max(dt,.008),-70,70);this.vx=vx;this.vz=vz
+    const back=(ax*ca+az*sa)*.02+run*.32,across=(-ax*sa+az*ca)*.02
+    for(let i=0;i<n;i++){
+      this.qv+=((aim-this.q)*330-this.qv*15)*h;this.q+=this.qv*h
+      this.jigv+=(-this.jig*260-this.jigv*9-Math.abs(s)*run*Math.sign(c)*14)*h;this.jig+=this.jigv*h
+      this.lagv[0]+=((back-this.lag[0])*120-this.lagv[0]*8)*h;this.lag[0]+=this.lagv[0]*h;this.lagv[1]+=((across-this.lag[1])*120-this.lagv[1]*8)*h;this.lag[1]+=this.lagv[1]*h
+      this.hatv+=(((tumbling?.55:0)-this.hat)*150-this.hatv*(tumbling?9:13))*h;this.hat+=this.hatv*h
+    }
+    this.q=clamp(this.q,.55,1.4);const q=this.q,w=1/Math.sqrt(q),jig=clamp(this.jig,-.35,.35),lx=clamp(this.lag[0],-1.1,1.1),lz=clamp(this.lag[1],-1,1)
+
+    // ---- apply
+    B.body.rotation.set(0,(Math.abs(this.spin)>.05&&this.yaw!==undefined?this.yaw*1:-a)+this.turn+(T.turn||0)+N.twist,0)
+    if(!tumbling&&Math.abs(this.spin)>.05)B.body.rotation.y=-a+this.turn
+    B.body.scale.set(w,q,w);B.body.position.y=N.y
+    B.pivot.rotation.set(N.roll,0,N.lean+this.spin,'ZXY')
+    B.hips.rotation.set(N.hx,N.hy,N.hz);B.torso.rotation.set(N.tx,N.ty,N.tz);B.head.rotation.set(N.nx,N.ny,N.nz)
+    B.armL.rotation.set(N.axL,N.ayL,N.azL);B.armR.rotation.set(N.axR,N.ayR,N.azR);B.foreL.rotation.z=N.eL;B.foreR.rotation.z=N.eR;B.handL.rotation.z=N.hL;B.handR.rotation.z=N.hR
+    B.legL.rotation.set(N.lxL,0,N.lzL);B.legR.rotation.set(N.lxR,0,N.lzR);B.shinL.rotation.z=N.kL;B.shinR.rotation.z=N.kR;B.footL.rotation.z=N.fL;B.footR.rotation.z=N.fR
+    // Cartoon arms: they stretch when they reach up, so hands clear the big heads.
+    for(const [b,a] of [[B.armL,N.azL],[B.armR,N.azR]]){const e=clamp((Math.abs(a)-1.7)/.9,0,1)*.42;b.scale.set(1-e*.16,1+e,1-e*.16)}
+    const L=Math.max(.02,N.legs);B.legL.scale.set(L,L,L);B.legR.scale.set(L,L,L)
+    const bum=Math.max(.6,N.bum+jig*.9);B.butt.scale.set(bum,1+(bum-1)*.72-jig*.5,1+(bum-1)*.85);B.belly.scale.set(1+(N.belly-1)+jig*.35,N.belly-jig*.5,N.belly+jig*.2);B.belly.position.y=B.belly.userData.rest.y+jig*.1
+    B.head.scale.set(1-jig*.12,1+jig*.2,1-jig*.12)
+    // Hats jump off in a tumble, sag under goods and lag behind the head.
+    const hat=Math.max(0,this.hat),press=load&&!tumbling?1:0;this.press=(this.press||0)+(press-(this.press||0))*(1-Math.exp(-dt*12))
+    B.hat.position.y=B.hat.userData.rest.y+hat+Math.max(0,-jig)*.12;B.hat.rotation.set(hat*2.1*Math.sin(time*7)-lz*.06,hat*5,hat*1.5+lx*.05);B.hat.scale.set(1+this.press*.07,1-this.press*.34-Math.min(0,this.hat)*-1.2,1+this.press*.07)
+    B.tip.rotation.set(-lz*.5+Math.sin(time*2.1)*.02,0,lx*.55+jig*.9);B.tip.scale.y=1-this.press*.35+jig*.9
+    const flap=lx*.55+Math.max(0,-(p.vy||0))*(air?.05:0)+Math.abs(jig)*1.6+Math.abs(c)*run*.12
+    B.earL.rotation.set(clamp(flap,-.2,1.5),0,lx*.5);B.earR.rotation.set(-clamp(flap,-.2,1.5),0,lx*.5)
+    const wind=run*.12*Math.sin(time*15);B.scarf.rotation.set(-lz*.5,0,-lx*.75-jig+wind-N.tz*.6);B.scarf2.rotation.set(-lz*.4,0,-lx*.8-jig*1.5+wind*1.6)
+    B.beard.rotation.set(-lz*.45,0,-lx*.6-N.nz*.55-N.tz*.5+jig*.6);B.beard2.rotation.set(-lz*.4,0,-lx*.6+jig*.9+Math.sin(time*2.6)*.04)
+    B.back.rotation.set(lz*.12,0,lx*.1-jig*.35);B.back.position.y=B.back.userData.rest.y+jig*.12+Math.abs(s)*run*.02;B.tail.rotation.set(Math.sin(time*(4+run*9))*(.28+run*.3),0,-lx*.6+jig);B.tail.scale.setScalar(this.skin===0?1:1+Math.max(0,Math.sin((this.beat??time*2)*Math.PI*2))*.12)
+
+    this.express(T,N,dt,time,jig)
+    // ---- effects
+    this.flash=Math.max(0,this.flash-dt*7);const ghost=Math.max(this.ghost,N.ghost);this.fxData[0]=Math.max(this.frost,N.frost);this.fxData[1]=this.flash*.75;this.fxData[2]=ghost;this.fxData[3]=this.heat
+    this.mesh.castShadow=ghost<.4
+    if(ghost>.5&&!this.lamp){this.lamp=lantern(.62);this.lamp.position.set(.05,-.36,0);B.handR.add(this.lamp)}
+    if(this.lamp){this.lamp.visible=ghost>.5;this.lamp.rotation.set(-N.axR,0,-N.azR-N.eR-N.hR-N.tz-N.lean+lx*.3)}
+    const lift=Math.max(0,(p.y||0)-this.floor);this.blob.position.y=(this.floor-(p.y||0))/size+.025;this.blob.visible=(p.y||0)>this.floor-.4
+    const near01=1/(1+lift*.7),wide=(tumbling?1.15:1)*(1+lift*.12);this.blob.scale.set(1.08*wide,Math.max(.05,near01*(1-ghost*.7)),.97*wide)
+    g.visible=!(p.inv>0&&!tumbling&&Math.sin(t*32)>.45)
   }
-  dispose(){this.group.traverse(o=>{o.geometry?.dispose();if(o.material&&!o.material.userData.shared)o.material.dispose()});this.group.removeFromParent()}
+  express(T,N,dt,time,jig){
+    const B=this.bones,k=1-Math.exp(-dt*22),E=this.eye
+    this.blink-=dt;if(this.blink<-.13)this.blink=1.4+Math.random()*3.4
+    const shut=this.blink<0?Math.sin(clamp(-this.blink/.13,0,1)*Math.PI):0
+    E.joy+=((T.eyes==='joy'?1:0)-E.joy)*k;E.spin+=((T.eyes==='spin'||this.wasTumble&&this.airT>.6&&T.pupil>.9?1:0)-E.spin)*k
+    const lid=Math.max(N.lid,shut,E.joy>.5?1:0),open=1-E.spin
+    // 0 is tucked behind the brow, 1 meets the cheek.
+    const turn=.62-lid*2.02
+    B.lidL.rotation.z=B.lidR.rotation.z=turn;for(const b of [B.lidL,B.lidR])b.scale.setScalar(E.spin>.5?.7:E.joy>.5?.94:1)
+    // Loose pupils: they lag behind the head, more so when frightened.
+    const P=this.pupils,gx=N.px*.5-this.lag[1]*.9,gy=N.py*.5+jig*1.6-(this.wasTumble?Math.sin(time*17)*.5:0)
+    P[2]+=((gx-P[0])*190-P[2]*12)*dt;P[3]+=((gy-P[1])*190-P[3]*12)*dt;P[0]=clamp(P[0]+P[2]*dt,-.62,.62);P[1]=clamp(P[1]+P[3]*dt,-.55,.55)
+    const size=Math.max(.01,N.pupil*open);for(const [b,o] of [[B.eyeL,-1],[B.eyeR,1]]){b.rotation.set(0,-P[0]+o*.06,P[1]);b.scale.set(1,size,size)}
+    for(const [b,o] of [[B.spinL,1],[B.spinR,-1]]){b.scale.setScalar(Math.max(.001,E.spin));b.rotation.x=time*7*o}
+    for(const b of [B.joyL,B.joyR])b.scale.setScalar(Math.max(.001,E.joy))
+    const up=N.brow*.045;B.browL.position.y=B.browL.userData.rest.y+up;B.browR.position.y=B.browR.userData.rest.y+up+(T.mouth==='smirk'?.028:0);B.browL.rotation.x=N.tilt*.42;B.browR.rotation.x=-N.tilt*.42
+    for(const m of MOUTHS){
+      const v=this.mouths[m]+=((T.mouth===m?1:0)-this.mouths[m])*k,b=B[m],z=v<.04?.001:v*(m==='gasp'||m==='laugh'?N.mouthSize:1)
+      b.scale.set(Math.max(.001,Math.min(1,z*1.3)),z*(m==='laugh'?1+Math.sin(time*16)*.07:1),z)
+    }
+    const drip=.75+.35*Math.sin(time*1.7)+Math.max(0,Math.sin(time*.43))*.8;B.snot.scale.setScalar(this.wasTumble?.05:Math.max(.05,drip*N.snot*.62))
+    B.specs.position.y=B.specs.userData.rest.y-(this.wasTumble?.1:0)+jig*.12-(T.mouth==='gasp'?.05:0);B.specs.rotation.x=this.wasTumble?.35:0
+    const stars=this.dazed>0&&!this.wasTumble?Math.min(1,this.dazed*2.5):0;B.halo.rotation.y=time*5;B.halo.position.y=B.halo.userData.rest.y+Math.sin(time*4)*.02
+    for(const b of [B.star0,B.star1,B.star2]){b.scale.setScalar(Math.max(.001,stars));b.rotation.y=time*4}
+  }
+  dispose(){this.group.traverse(o=>{if(o!==this.mesh&&!o.geometry?.userData.shared)o.geometry?.dispose();if(o.material&&!o.material.userData.shared)o.material.dispose()});this.mesh.skeleton.dispose();this.group.removeFromParent()}
 }
