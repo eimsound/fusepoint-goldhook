@@ -1,5 +1,6 @@
 import {CLASSICS,poolFor} from './relay.js'
 import {mapChoice} from './fuse-map.js'
+import {ruleRounds} from './fuse-arms.js'
 // Shared by the Node room server and browser-hosted matches.
 import { MODES } from './sim.js';
 import { sanitizeCourse } from './course.js';
@@ -22,6 +23,8 @@ export function settings(raw, previous = DEFAULTS) {
   return {
     modes:list,
     ...(['relay','fuse'].includes(list[0])?{map:mapChoice(raw?.map??previous.map)}:{}),
+    ...(list[0]==='fuse'?{rounds:ruleRounds(raw?.rounds??previous.rounds),
+      teams:Object.fromEntries(Object.entries(raw?.teams??previous.teams??{}).filter(([id,v])=>/^[a-z0-9_-]{1,64}$/i.test(id)&&(v===0||v===1)).slice(0,10))}:{}),
     ...(list[0]==='relay'?{pool:poolFor(raw?.pool??previous.pool),order:(raw?.order??previous.order)==='random'?'random':'vote'}:{}),
     course: sanitizeCourse(raw?.course === undefined ? previous.course : raw.course),
     difficulty: ['easy','normal','hard'].includes(raw?.difficulty) ? raw.difficulty : previous.difficulty,
@@ -46,12 +49,18 @@ export function receiveInput(room,id,v) {
   const prev = room.inputs[id];
   // Preserve quick button taps even when press and release arrive in the same tick.
   const latch = prev?.pending;
+  const ops=latch&&prev.deal===v.deal?(prev.ops||[]):[]
+  if(Array.isArray(v.ops))for(const cmd of v.ops.slice(0,8)){
+    if(ops.length<8&&typeof cmd==='string'&&/^[a-z0-9:]{1,24}$/.test(cmd))ops.push(cmd)
+  }
   room.inputs[id] = {
     x:axis(v.x), y:axis(v.y), ax:axis(v.ax), ay:axis(v.ay),
     pitch:Number.isFinite(v.pitch)?limit(v.pitch,-1.15,1.15):0, ads:v.ads===true,
     fire:v.fire === true || !!(latch && prev.fire), dash:v.dash === true || !!(latch && prev.dash),
     jump:v.jump === true || !!(latch && prev.jump),
+    walk:v.walk===true,crouch:v.crouch===true,use:v.use===true,ops,
     deploy:v.deploy === 1 || v.deploy === 2 ? v.deploy : latch ? prev.deploy : 0,
+    accuse:Number.isInteger(v.accuse)&&v.accuse>=0&&v.accuse<10?v.accuse:latch?prev.accuse:-1,
     nextVote:Number.isInteger(v.nextVote)&&v.nextVote>=0&&v.nextVote<3?v.nextVote:-1,
     turn:Number.isInteger(v.turn)?v.turn:0,
     deal:Number.isInteger(v.deal)?v.deal:0,
@@ -74,6 +83,8 @@ export function consumeInputs(room) {
     input.dash = input.heldDash;
     input.jump = input.heldJump;
     input.deploy = 0;
+    input.accuse = -1;
+    input.ops = [];
     input.choice = -1;
     input.reroll = -1;
   }

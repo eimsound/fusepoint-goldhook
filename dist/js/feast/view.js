@@ -74,7 +74,7 @@ export class FeastView{
     }
     for(const [id,h] of this.heroes)if(!seen.has(id)){h.dispose();this.heroes.delete(id)}
     if(!this.act.batchesItems)this.sync(this.items,s.items,o=>this.goods(o.kind),(m,o)=>{m.position.set(o.x,o.y+Math.sin(t*3+o.id)*.05+.05,o.z);m.rotation.y=t+o.id})
-    this.sync(this.shots,s.shots,()=>rocket(),(m,o)=>{m.position.set(o.x,o.y,o.z);m.rotation.y=-o.a})
+    if(!this.act.batchesShots)this.sync(this.shots,s.shots,()=>rocket(),(m,o)=>{m.position.set(o.x,o.y,o.z);m.rotation.y=-o.a})
     this.act?.update(s,me,dt)
     this.camera(this.heroes.get(self.id)?.at||self,dt,cam)
     this.fx.update(dt,this.stage.h*this.stage.renderer.getPixelRatio())

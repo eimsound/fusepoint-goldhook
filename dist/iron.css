@@ -1,0 +1,126 @@
+/* Fusepoint · graphite, brushed steel and a single cyan signal. */
+body[data-game=fuse]{--paper:#e9eff5;--muted:#a0aeba;--brass:#a5dfe6;--edge:#a5b9c83b;--panel:#171d26;--ink:#0b0e12}
+[data-game=fuse] #stage .view{filter:saturate(.33) contrast(1.06)}
+[data-game=fuse] #phase.augment{background:radial-gradient(ellipse at 60% 0,#253441,transparent 65%),#0c1016}
+[data-game=fuse] :is(.rune,.badge){--brass:#bed0da}
+[data-game=fuse] .t2{--brass:#9cd9e2}
+[data-game=fuse] .t3{--brass:#e5faff}
+[data-game=fuse] .rCard{border-radius:3px;background:linear-gradient(133deg,#29343f,#1b222b 70%,#1f2931);box-shadow:inset 0 2px #ffffff10}
+[data-game=fuse] :is(.rCard strong,.rGem,.rCard small i,.rChange.up){color:var(--brass)}
+[data-game=fuse] .rChange.up{background:#1d2e36;border-color:#557480}
+[data-game=fuse] .rGem{filter:none}
+[data-game=fuse] .draftShell footer{max-height:13vh;overflow:auto}
+[data-game=fuse] .matchSide{max-width:34vw}
+[data-game=fuse] .matchCenter{white-space:normal}
+[data-game=fuse] .matchCenter b{max-width:43vw}
+[data-game=fuse] .btn:not(.blue){background:#bedde4;color:#10191f;border-color:transparent}
+[data-game=fuse] :is(.group,.mapCards) button:is(.selected,[aria-pressed=true]){background:#253844;border-color:#a1ced6;color:#e5f8fa}
+[data-game=fuse] #mobile #fireKey{background:#425465b3;border-color:#b9ccd7}
+#battle:has(.buyScreen){touch-action:pan-y}
+#phase.buyScreen{pointer-events:auto;overflow:auto;padding:clamp(9px,3vh,34px) 2.4vw;touch-action:pan-y;background:#080d14df;backdrop-filter:blur(7px)}
+.armory{width:min(1170px,100%);height:min(770px,91vh);min-height:510px;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;color:#e9f1f8;gap:clamp(8px,1.7vh,22px);font:550 15px/1.4 "Microsoft YaHei",system-ui,sans-serif;text-align:left;letter-spacing:0}
+.armory small{font-weight:500;font-size:13px;color:#a4b5c2;line-height:1.5;display:block}
+.armory header,.armActions,.armCard footer{display:flex;justify-content:space-between;align-items:center;gap:14px}
+.armory header{gap:30px}
+.armory h1{font-size:clamp(23px,3.8vh,36px);font-weight:800;letter-spacing:.06em}
+.armory h1 i{font:600 .65em system-ui;letter-spacing:0;margin-left:16px;color:#9bb9c7}
+.armory .balance{text-align:right;margin-left:auto}
+.armory header strong{font:650 clamp(22px,3.7vh,38px)/1.14 system-ui;font-variant-numeric:tabular-nums}
+.armory .balance strong{color:#b2e5ec}
+.armTime{text-align:center;padding-left:30px;border-left:1px solid #51606a}
+.armory nav{display:flex;gap:2px;border-bottom:1px solid #586574}
+.armory nav button{flex:1;min-width:0;padding:clamp(8px,1.55vh,18px) 0;background:#242d36a3;color:#c2ceda;border-radius:0;border-bottom:2px solid transparent;touch-action:manipulation}
+.armory nav [aria-pressed=true]{background:#394b58;color:#edfeff;border-color:#a9e7ed}
+.armBody{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(240px,1fr);gap:16px;min-height:0}
+.armList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(93px,1fr);gap:8px;overflow-y:auto;touch-action:pan-y}
+.armCard{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);text-align:left;padding:clamp(7px,1.4vh,16px) 15px;gap:3px;border:1px solid #3e4b56;border-radius:2px;background:linear-gradient(133deg,#28333e,#19202a);align-content:stretch;touch-action:pan-y}
+.armCard span{font:650 clamp(14px,1.7vh,18px)/1.2 system-ui,sans-serif;text-overflow:ellipsis;overflow:hidden}
+.armCard img,.armHero img,.storeHero img{width:100%;height:100%;max-height:138px;min-height:0;object-fit:contain;filter:drop-shadow(0 5px 4px #0007)}
+.armCard footer{font:600 15px/1.2 system-ui}
+.armCard b{color:#b4e5e9}
+.armCard[aria-disabled=true]{cursor:default}
+.armCard[aria-disabled=true]:not([data-own=true]){background:#141a21;color:#95a3b2}
+.armCard[aria-disabled=true]:not([data-own=true]) b{color:#96a2ac}
+.armCard[data-own=true]{border-color:#7fa8b2;background:#21353d}
+.armCard[data-own=true] small{color:#c2f6ff}
+.armCard:not([aria-disabled=true]):hover{background:#354552;border-color:#bbf0fa}
+.armCard em,.storeHero em{align-self:center;justify-self:center;color:#c0d1dc;font:700 40px/1 system-ui}
+.armBody aside{display:flex;flex-direction:column;justify-content:space-between;gap:9px;background:#131b24;border:1px solid #3d4853;padding:clamp(13px,2.5vh,27px);overflow:auto}
+.storeHero{height:clamp(75px,17vh,160px);display:grid;place-items:center;margin-bottom:9px;background:repeating-linear-gradient(135deg,#99b7da05 0 1px,transparent 1px 9px),radial-gradient(ellipse,#54687b6b,transparent 70%)}
+#itemInfo>b{font:670 clamp(19px,3vh,28px)/1.3 system-ui}
+.armStats{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-top:18px;font-size:12px;color:#9cabb8}
+.armStats strong{display:block;color:#dce7f0;font:600 16px/1.3 system-ui}
+.armLoad{padding-top:12px;border-top:1px solid #46515a;font-size:14px;line-height:1.65}
+.armActions{justify-content:flex-end;border-top:1px solid #42505e;padding-top:14px}
+.armActions>div{margin-right:auto}
+.armActions button{background:#212c37;border:1px solid #3c4c57;padding:0 22px;height:49px;border-radius:3px;touch-action:manipulation}
+.armActions .go{background:#b5e3e9;color:#141f27;min-width:138px}
+#liveScores.armyScores{width:min(570px,96%);font-size:14px;line-height:1.3;background:#101822f2;color:#e6edf5}
+.armyRow{display:grid;grid-template-columns:minmax(0,1fr) 121px 70px 45px;gap:5px;padding:4px 10px;text-align:right}
+.armyRow>:first-child{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.armyRow.head{color:#b0bfcb;border-bottom:1px solid #384653}
+.armyRow.self{background:#30444f;color:#d5f6ff}
+.armHistory{display:flex;gap:4px;flex-wrap:wrap}
+.armHistory span{font-size:12px;padding:3px 6px;background:#2c3540;color:#9faebe}
+.armHistory .won{background:#345361;color:#e6faff}
+#mobile .armPad{display:flex;gap:4px;position:absolute;bottom:var(--bottom);left:50%;transform:translateX(-50%)}
+#mobile .armPad button{position:relative;bottom:auto;border-radius:5px;width:42px;height:34px;font-size:12px;z-index:1}
+@media(max-width:780px),(max-height:550px){
+  #phase.buyScreen{padding:8px 2vw}
+  .armory{font-size:13px;min-height:320px;height:96dvh;gap:7px}
+  .armory header{gap:11px}.armory header strong{font-size:20px}.armory h1{font-size:20px}.armTime{padding-left:11px}
+  .armory small{font-size:11px}.armory nav button{font-size:12px;padding:7px 0}
+  .armList{grid-auto-rows:minmax(78px,1fr);gap:4px}
+  .armBody{grid-template-columns:1fr 185px;gap:6px}.armBody aside{padding:9px}
+  .armCard{padding:5px 9px}.armCard footer,.armCard span{font-size:12px}.armActions{padding-top:6px;gap:5px}
+  .armActions button,.armActions .go{min-width:0;padding:0 11px;height:35px}
+  .armStats{gap:3px;margin-top:6px}.armStats strong,.armLoad{font-size:12px}.armLoad{padding-top:5px}
+  .storeHero{height:55px;margin-bottom:2px}#itemInfo>b{font-size:16px}
+  .armyRow{font-size:12px;grid-template-columns:1fr 100px 54px 35px;padding:1px 4px}
+  #mobile .armPad button{width:34px;height:27px;font-size:11px}
+}
+@media(max-width:600px){
+  .armBody{display:flex;flex-direction:column}.armList{grid-template-columns:repeat(2,minmax(0,1fr));flex:1}
+  .armBody aside{max-height:17vh;gap:3px}.storeHero,.armStats,.armory h1 i{display:none}
+  #itemInfo>b,#itemInfo small{display:inline;margin-right:6px}.armLoad{padding:2px}.armLoad small{display:none}
+  .armory header small{font-size:10px}.armory header>div:first-child{max-width:51%}
+  .armActions{flex-wrap:wrap}.armActions>div{width:100%}.armActions button{flex:1}
+  #mobile .armPad{bottom:calc(var(--bottom) + 128px)}
+}
+
+body[data-game=fuse] #phase.augment{--brass:#c2e3ef;--muted:#a9b9c4;color:#f1f5fb}
+body[data-game=fuse] #phase.augment .rune{--rim:#a5b6c4}
+body[data-game=fuse] #phase.augment .t2{--rim:#96cfdb}
+body[data-game=fuse] #phase.augment .t3{--rim:#c3f8ff}
+body[data-game=fuse] #phase.augment .rCard{border:1px solid #465363;border-top:3px solid var(--rim);border-radius:3px;background:linear-gradient(135deg,#2a3642,#1a232e 68%,#151c24);color:#f1f6ff;box-shadow:none}
+body[data-game=fuse] #phase.augment .rCard:is(:hover,:focus-visible),body[data-game=fuse] #phase.augment .picked .rCard{border-color:var(--rim);box-shadow:0 5px 24px #04090c9a;outline:1px solid var(--rim)}
+body[data-game=fuse] #phase.augment .rInfo em{color:#cad6e1}
+body[data-game=fuse] #phase.augment :is(.rChange,.phasePause){color:var(--rim,#c2d4e7);background:#19222b;border:1px solid #516273;border-radius:3px}
+body[data-game=fuse] #phase.augment .rChange.up{background:#293b47;color:#b7f2fa}
+body[data-game=fuse] #phase.augment .rChange:enabled:hover{background:#314350}
+body[data-game=fuse] #hud .matchBar :is(.matchSide,.matchCenter,.matchTools button),body[data-game=fuse] #liveScores{color:#e3eaf3;border-radius:3px;background:#0c1119e8;border:1px solid #798ea077;box-shadow:0 2px 8px #090f1819;--brass:#b3e5ef}
+body[data-game=fuse] #hud .matchBar .matchCenter{padding:6px 20px;top:0;max-width:46vw}
+body[data-game=fuse] #hud .matchBar :is(.matchSide span,.matchCenter strong){color:#bfe4ed}
+body[data-game=fuse] #hud .matchBar #timer.urgent{color:#ff947c}
+body[data-game=fuse] #mobile #fireKey{background:#374857bf;border-color:#c3dfea}
+@media(max-width:760px) and (orientation:portrait){
+ body[data-game=fuse] #hud .matchBar .matchCenter{top:49px;padding:4px 11px;max-width:90vw}
+ body[data-game=fuse] .matchBar .matchSide{max-width:56vw;flex-direction:column;gap:1px;align-items:start;font-size:11px}
+ body[data-game=fuse] .matchBar .matchCenter b{max-width:82vw}
+}
+
+.armCard .pairThumb,.storeHero .pairThumb{display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-height:0;overflow:visible}
+.pairThumb img{width:50%;height:88%}.pairThumb img:first-child{transform:translate(12%,-7%)}.pairThumb img+img{transform:translate(-12%,7%)}
+@media(min-width:601px){
+ .armList.shortList{grid-template-columns:1fr}
+ .shortList .armCard{display:grid;grid-template-columns:minmax(76px,1fr) minmax(0,3fr) minmax(60px,1fr);grid-template-rows:minmax(0,1fr);padding-inline:5%;gap:10px}
+ .shortList .armCard footer{flex-direction:column;gap:2px;align-items:end}
+ .shortList .armCard img{max-height:105px}
+}
+@media(max-width:600px) and (orientation:portrait){
+ #mobile .armPad{left:var(--side);transform:none;bottom:calc(var(--bottom) + 100px);display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+ #mobile .armPad button{width:clamp(34px,10vw,43px);height:29px}
+}
+@media(max-width:735px) and (orientation:landscape){
+ #mobile .armPad{display:grid;grid-template-columns:repeat(3,1fr);left:30%}
+}

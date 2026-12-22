@@ -64,7 +64,7 @@ test('a slam throws dumplings and shakes flour out of a relative',()=>{
   assert.ok(seen.some(e=>e.type==='slam'&&e.pid===q.id));
   assert.ok(s.items.some(i=>i.kind==='flour'));assert.ok(A.flour[1]<9.5);
 });
-test('a charge fires your own dumplings ahead of you',()=>{
+test('a ladle sweep throws your own dumplings without launching the cook',()=>{
   const {s,A}=war();quiet(A);const [p]=sides(s),o=s.players.indexOf(p);stand(p,-6,-7);
   for(let i=0;i<3;i++)unit(A,o,0,i,-7,-8+i);
   run(s,.2,{[p.id]:{x:1,y:0,ax:1,ay:0,dash:true}});
@@ -104,13 +104,13 @@ for(const n of [2,5,10])test(`${n} bots capture, recruit, merge and push within 
   for(const seed of [11,29]){
     const {s,A}=war(n,{bot:true,seed}),seen={};let largest=0,most=0,last=0;
     for(let i=0;s.phase==='play';i++){
-      stepFeast(s,{},DT);if(s.phase!=='play')break;
+      stepFeast(s,{},DT);assert.equal(s.shots.length,0);if(s.phase!=='play')break;
       for(const e of s.events)if(e.id>last){last=e.id;seen[e.type]=(seen[e.type]||0)+1}
       most=Math.max(most,s.act.u.length);
       for(const u of A.units)assert.ok([u.x,u.y,u.z,u.hp].every(Number.isFinite));
       if(i%5===0)largest=Math.max(largest,Buffer.byteLength(JSON.stringify(snapshotFeast(s,'p0'),trimFloats)));
     }
-    for(const k of ['stove','recruit','general','clang','ping','show'])assert.ok(seen[k]>0,k+' with '+n);
+    for(const k of ['stove','recruit','general','clang','show'])assert.ok(seen[k]>0,k+' with '+n);
     assert.ok(most<=MAX_UNITS+2,'units '+most);assert.ok(largest<12000,'bytes '+largest);
     assert.ok(Math.min(...s.act.hp)<75,'a pot is in real danger: '+s.act.hp);
     assert.ok(s.players.every(p=>p.score>0),'everybody earns something');

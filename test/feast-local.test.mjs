@@ -52,14 +52,14 @@ test('practice clones a filtered layout once per act and skips it during drafts'
   assert.equal(s.phase,'result')
 })
 
-test('market reports dash, jump and pickup immediately on a map refresh tick',()=>{
+test('market reports a sweep, jump and pickup immediately on a map refresh tick',()=>{
   const s=createFeast(roster,{seed:4,acts:['market']})
   advance(s);advance(s)
   const p=s.players[0]
   s._.api.item('fish',p.x,p.y,p.z)
-  stepFeast(s,{p0:{dash:true,jump:true,ax:1}})
+  stepFeast(s,{p0:{fire:true,jump:true,ax:1}})
   const local=structuredClone(snapshotLocalFeast(s,p.id,s.levelId))
-  for(const type of ['dash','jump','pick'])assert.ok(local.events.some(e=>e.pid===p.id&&e.type===type),type)
+  for(const type of ['shine','jump','pick'])assert.ok(local.events.some(e=>e.pid===p.id&&e.type===type),type)
   const network=snapshotFeast(s,p.id)
   assert.ok(network.level)
   assert.deepEqual(network.events,[])

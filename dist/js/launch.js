@@ -15,6 +15,7 @@ import {RUNES} from './runes.js'
 import {icon} from './icons.js'
 import {scene,SCENE_CSS} from './shell/scenes.js'
 import {buzz,canBuzz,canFull,guard,isFull,keepAwake,toggleFull} from './shell/device.js'
+import {protectMatch} from './shell/match-navigation.js'
 const game=document.body.dataset.game,fps=game==='fuse',info=GAMES[game]
 const $=id=>document.getElementById(id)
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -55,6 +56,11 @@ let transport=query.get('peer')==='1'||!hosted?'peer':'server',afar=false
 const settled=hosted?served().then(ok=>{if(!ok){afar=true;if(transport==='server')transport='peer'}}):Promise.resolve()
 let config={bots:info.bots,difficulty:'normal',modes:[...modes],...read('config',{})}
 if(!Array.isArray(config.modes)||!config.modes.length||config.modes.some(k=>!modes.includes(k)))config.modes=[...modes]
+if(fps){
+  const n=Number(query.get('rounds')||config.rounds)
+  config.rounds=[4,12,24].includes(n)?n:12
+  config.teams=config.teams||{}
+}
 if(fps||game==='party')config.map=mapChoice(query.get('map')||config.map)
 if(game==='party'){
   config.pool=single?[single]:poolFor(config.pool)
@@ -68,9 +74,11 @@ let battle=null,backdrop=null,set=null,mounted=false,controls=()=>'',waiting=nul
 const host=()=>!!room&&me===room.host
 const solo=()=>!room
 const botNames=SKINS.map(s=>s.name)
+const syncMatch=protectMatch({current:()=>screen==='battle'?battle:null,dialog:()=>dialog,pause,resume:hide,toast})
 const services={sound,esc,portrait,send:input=>net?.send({type:'input',input}),touch:()=>prefs.touch,prefs,buzz:p=>{if(prefs.buzz)buzz(p)},
   results:finish,onToast:toast,onCrash:crashed,onPhase:s=>{
     if(dialog==='pause'&&room)hide()
+    syncMatch()
     if(info.runes&&(s.phase==='draft'||s.phase==='result')){
       const own=s.lastModeResult.find(v=>v.id===me)
       if(own){
@@ -130,7 +138,7 @@ function show(which){
   $('stage').hidden=which==='battle'
   stage(which!=='battle');poseStage()
   keepAwake(which!=='home')
-  if(which!=='battle'){battle?.stop();sound.scene(which==='room'?'lobby':'menu')}
+  if(which!=='battle'){battle?.stop();syncMatch();sound.scene(which==='room'?'lobby':'menu')}
 }
 function panel(title,body,wide=false,close='close'){
   return `<section class="panel ${wide?'wide':''}"><header><h2>${title}</h2>${close?`<button class="close" aria-label="关闭" data-act="${close}">${icon('x')}</button>`:''}</header><div class="content">${body}</div></section>`
@@ -148,7 +156,8 @@ function hide(){
   clearInterval(queueTimer);waiting=null
   $('overlay').hidden=true;$('overlay').replaceChildren()
   for(const id of ['home','room','battle'])$(id).inert=false
-  if(dialog==='pause')battle?.pause(false)
+  // Quit also closes the pause panel. Wait for the destination screen before rearming.
+  if(dialog==='pause'){battle?.pause(false);queueMicrotask(syncMatch)}
   const mirror=['profile','door'].includes(dialog)
   dialog='';if(mirror)backdrop?.wear?.(user.skin)
   poseStage()
@@ -163,6 +172,7 @@ function updateAudio(){
 function identity(){
   $('identity').innerHTML=button('profile',`<span class="avatar">${portrait(user.skin)}</span><span>${esc(user.name)}</span><small class="lv">Lv.${level().n}</small>${icon('edit',17)}`,'profile')
 }
+import {VERBS} from './verbs.js'
 function home(){
   hide();show('home');identity()
   if(single){
@@ -171,7 +181,7 @@ function home(){
     document.title=title+' · 年味派对'
     document.querySelector('.wordmark small').textContent=selected?'年味派对 · 单项玩法':'年味派对 · 自选玩法'
     document.querySelector('.wordmark h1').innerHTML=[...title].map(c=>'<i>'+esc(c)+'</i>').join('')
-    document.querySelector('.wordmark p').textContent=selected?'单独开局，最多 10 人同玩':'已选 '+config.pool.length+' 个玩法'
+    document.querySelector('.wordmark p').textContent=selected?VERBS[config.pool[0]]:'已选 '+config.pool.length+' 个玩法'
   }
   $('menu').innerHTML=button('create',info.host,'btn primary','plus')+button('join','输房间号','btn secondary','join')+button('quick',info.quick,'btn secondary',info.icon)+button('custom','练习设置','custom','sliders')
   $('extras').innerHTML=button('guide',info.guide,'glass','book')+button('records','我的战绩','glass','medal')
@@ -205,8 +215,10 @@ function guide(){
     <h3>${MODES[game].name}</h3><div>${MODES[game].desc}</div>
     <div><b>电脑　</b>${controls(false)}。按住 Tab 查看排名。</div>
     <div><b>手机　</b>${controls(true)}</div>
-    <div>每局四轮，分别对应 3、7、11、15 级。全场同阶三选一，每格可刷新一次，金色刷新会升一阶。已见过的选项不再发出。</div>
-    <div>${fps?'射击视作普攻和主技能，冲刺是位移。双方累计引爆和防守成功次数决定队伍胜负，个人按作战分排名。':'下钩视作普攻和主技能，召回是位移。用矿石价值结算伤害类强化，入库触发击倒类强化。总分最高者获胜。'}</div>
+    ${game==='mine'?'<div><b>看准星</b>　金色圈标出先碰到的矿，青色圈提示截胡或拦截。金块 11 分，红宝石 19 分，铂金矿 29 分，勘探器 44 分。带星的虚线圈会提前 1 秒预告新矿。</div><div><b>敲原石</b>　直接拉回得 2 分，绿区敲开能取金，第三轮能取红宝石。连抓每件多加 2 分，最多加 8 分。最后一钩只要在倒计时结束前出手就能拉完。</div>':''}
+    <div>${fps?'快局 4 轮，每轮换边。标准和竞技分别为 12 轮抢 7、24 轮抢 13，平分加赛 6 轮。每轮三选一，可逐格刷新。强化跨半场叠加，重复时按图鉴说明生效。':'首轮用基础钩。第 2 至 6 轮开挖前各选一次海克斯，每格可刷新一次，金色刷新会升一阶。海克斯持续到终局。商店每次可买两件单轮装备，转轮免费，余票保留。第 3、6 轮开挖前有竞拍，只有赢家付款。'}</div>
+    <div>${fps?'标准与竞技每半场以 $800 开局，连败补偿逐轮提高，资金上限 $16000。存活保留装备，阵亡可由队友拾枪。进圈停稳按住 E 安装，40 秒后引爆。拆除 10 秒，有工具减半。快局自动装拆，8 秒引爆。':'下钩视作普攻和主技能，召回是位移。用矿石价值结算伤害类强化，入库触发击倒类强化。总分最高者获胜。'}</div>
+    ${fps?'':'<div><b>我的装备</b>　电脑悬停图标看效果，按 E 展开全部。手机点图标查看，点书本打开清单。查看时比赛继续。准星分数包含装备与连击，快收和暴击另算。</div><div><b>商店操作</b>　再次点按已购装备可退货。键盘 1 至 4 选购，R 转轮，B 出价，回车准备或返回修改。</div>'}
     <div class="note">${fps?'射程和移速按场内距离计算。':'距离和速度按矿区坐标计算。'}100 技能急速可让基础冷却时间减半。</div>
   </div>`
   modal('guide',info.guideTitle,`<div class="group">${button('guideTab:modes','规则',fieldGuide==='modes'?'selected':'')}${[1,2,3].map(t=>button('guideTab:'+t,TIERS[t],+fieldGuide===t?'selected':'')).join('')}</div>${fieldGuide==='modes'?explanation:'<div class="modeGrid">'+effects+'</div>'}`,true)
@@ -219,11 +231,14 @@ function records(){
     <div class="mastery">${(info.runes?modes:[]).map(k=>{const v=stats.mastery[k];return `<div class="row ${v?.wins?'won':''}">${badge(k)}<div><b>${MODES[k].name}</b><small>${v?v.wins+' 胜 / '+v.played+' 场':'待挑战'}</small></div></div>`}).join('')}</div></div>
     <div class="soft stack">${stats.recents.length?stats.recents.map(r=>`<div class="setting"><span>${r.room?'房间赛':'练习赛'} · ${r.total} 轮</span><span>第 ${r.rank} 名　${r.points} 分</span></div>`).join(''):'还没打完一局。先练练手，亲戚来了好显摆。'}</div><p class="center note">战绩只存在这台设备上</p>${button('close','知道了','btn')}`)
 }
-// Draw the selection diagrams from the very same footprints used for shots.
+// Use the supplied district thumbnails and keep diagrams for the original arenas.
 function mapSelector(){
   const notes={deck:'双侧通道 · 集装箱',oasis:'交错小巷 · 集市',bells:'中庭绕后 · 拱廊'}
   const random=edit.map==='random'
   const cards=Object.entries(MAPS).map(([id,m])=>{
+    if(m.imported)return `<button class="districtCard" data-act="map:${id}" aria-pressed="${edit.map===id}">
+      <img src="data:image/webp;base64,${m.preview}" alt=""><b>${m.name}</b>
+      <small>${id==='de_dust2'?'DUST II':id.slice(3).toUpperCase()}</small></button>`
     const walls=m.walls.map(o=>`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="12" fill="${o.kind==='crate'?'#c78759':'#ffdd99'}"/>`).join('')
     const sites=m.sites.map(({x,y,r,name})=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${name==='A'?'#f7b938':'#59dbc8'}"/><text x="${x}" y="${y+34}" text-anchor="middle" fill="#341825" font-size="101" font-weight="900">${name}</text>`).join('')
     return `<button data-act="map:${id}" aria-pressed="${edit.map===id}">
@@ -232,11 +247,17 @@ function mapSelector(){
     </button>`
   }).join('')
   return `<div class="setting"><span>爆破地图</span><button class="randomMap" data-act="map:random" aria-pressed="${random}">${icon('random',18)} 随机选图</button></div>
-    <div class="mapCards">${cards}</div>`
+    <div class="mapCards">${cards}</div>
+    <small class="mapCredit">九图适配版 · 地形参考 ETO-ze / dust2-web · 原地图归 Valve 及各创作者所有</small>`
 }
 function gameOptions(){
   const group=(action,items,key)=>'<div class="group wrap">'+items.map(([id,label])=>button(action+':'+id,label,key===id?'selected':'')).join('')+'</div>'
-  if(fps)return mapSelector()
+  if(fps){
+    const roster=room?room.players.filter(p=>!p.bot):[{id:'you',name:'我的队伍'}]
+    const teams=roster.map((p,i)=>`<div class="setting"><span>${esc(p.name)}</span>${group('squad'+i,[[-1,'自动'],[0,'一队 · 先攻'],[1,'二队 · 先守']],edit.teams?.[p.id]??-1)}</div>`).join('')
+    return `<div class="setting"><span>赛制</span>${group('rounds',[[4,'快局 4 轮'],[12,'标准 12 轮'],[24,'竞技 24 轮']],edit.rounds||12)}</div>
+      <small class="note">${edit.rounds===4?'每轮换边，进圈自动装拆。':'半场换边，平分加赛 6 轮，换边保留海克斯。'} 队伍满员后自动平衡。</small>${teams}${mapSelector()}`
+  }
   const maps=edit.pool?.includes('fuse')?`<div class="poolLine"><b>爆破地图</b>${group('map',[['random','随机'],...Object.entries(MAPS).map(([id,m])=>[id,m.name])],edit.map||'random')}</div>`:''
   if(game!=='party')return maps
   return `<div class="poolLine"><b>下一局</b>${group('order',[['vote','大家投票'],['random','随机抽取']],edit.order)}</div>
@@ -246,7 +267,7 @@ function gameOptions(){
 function setup(){
   const maxBots=room?10-room.players.filter(p=>!p.bot).length:9
   edit.bots=Math.max(room?0:1,Math.min(maxBots,edit.bots))
-  modal('custom',room?'房间规则':'练习设置',`<div class="soft"><h3>${info.name} · ${info.rounds||edit.pool?.length||0} ${info.runes?'轮':info.rounds?'幕':'局'}</h3><p class="note">${info.desc}</p></div>
+  modal('custom',room?'房间规则':'练习设置',`<div class="soft"><h3>${info.name} · ${fps?edit.rounds||12:info.rounds||edit.pool?.length||0} ${info.runes?'轮':info.rounds?'幕':'局'}</h3><p class="note">${info.desc}</p></div>
     ${gameOptions()}
     <div class="setting"><span>${info.festive?'电脑亲戚':'电脑玩家'}</span><div class="row">${button('bots:-1','','smallbtn','minus')}<b class="amount">${edit.bots} 位</b>${button('bots:1','','smallbtn','add')}</div></div>
     <div class="setting"><span>电脑脾气</span><div class="group">${Object.keys(diff).map(k=>button('difficulty:'+k,diff[k],edit.difficulty===k?'selected':'')).join('')}</div></div>
@@ -356,7 +377,7 @@ const shareable=()=>!!room?.shareUrl&&/^https?:\/\//.test(room.shareUrl)
 function lobby(){
   const r=room,local=host(),people=r.players.filter(p=>!p.bot),bots=r.players.length-people.length,link=shareable()
   const slots=Array.from({length:10},(_,i)=>r.players[i])
-  const playlist=r.settings.pool?r.settings.pool.length+' 局 · '+(r.settings.order==='random'?'随机抽取':'投票选关'):fps?(MAPS[r.settings.map]?.name||'随机地图'):r.settings.modes.map(k=>MODES[k]?.name||info.name).join(' · ')
+  const playlist=r.settings.pool?r.settings.pool.length+' 局 · '+(r.settings.order==='random'?'随机抽取':'投票选关'):fps?(MAPS[r.settings.map]?.name||'随机地图')+' · '+(r.settings.rounds||4)+' 轮':r.settings.modes.map(k=>MODES[k]?.name||info.name).join(' · ')
   const owner=r.players.find(p=>p.id===r.host)
   show('room')
   $('room').innerHTML=`<section class="lobby">
@@ -409,13 +430,13 @@ function pause(){
   if(dialog||screen!=='battle'||!battle.state||battle.state.phase==='result')return
   if(!room)battle.pause(true);else battle.reset()
   const s=battle.state,now=PLAY[s.relay?.id]||MODES[s.mode]||info
-  modal('pause',room?'歇口气':'已暂停',`<div class="soft"><b>${now.name}</b><p class="note">${controls(battle.touchMode,s.mode)}${room?'<br>大家还在打，歇完赶紧回来。':''}</p></div>
+  modal('pause',room?'歇口气':'已暂停',`<div class="soft"><b>${now.name}</b><p class="note">${controls(battle.touchMode,s.mode,s,battle.person)}${room?'<br>大家还在打，歇完赶紧回来。':''}</p></div>
     ${toggle('music','音乐')}${toggle('sfx','音效')}${s.mode==='mine'?'':slider()+toggle('invert','上下视角反过来')}${toggle('steady','减少镜头晃动')}
     ${button('close','接着玩','btn','forward')}
     <div class="actions">${button('quit','不玩了','pill')}${!room?button('again','重新开始','pill'):''}</div>`)
 }
 function crashed(kind){
-  battle?.stop();rememberSeat()
+  battle?.stop();syncMatch();rememberSeat()
   modal('crash',kind==='lost'?'显卡打了个盹':'画面卡住了',`<p class="center">${room?'座位给你留着，电脑先替你打。':'这局没法接着画了。'}<br>点一下，马上回来。</p>${button('reload','重新入席','btn','random')}`,false,null)
 }
 function finish(s){
@@ -427,21 +448,27 @@ function finish(s){
   const win=fps?tally[self.team]>tally[1-self.team]:rank(self)===1
   const headline=fps?(tied?'平局':win?'我方胜利':'我方失利')+'　一队 '+tally[0]+' 比 '+tally[1]+' 二队':win?'今天你最大！':'你拿了第 '+rank(self)+' 名'
   const before=level()
-  stats.games++;stats.wins+=+win;stats.rounds+=s.total*(info.runes?4:1);stats.xp+=self.points;stats.best=Math.max(stats.best,self.points)
-  stats.recents.unshift({room:!!room,total:info.runes?4:s.total,points:info.total(self),rank:rank(self)})
+  stats.games++;stats.wins+=+win;stats.rounds+=info.runes?s.stage:s.total;stats.xp+=self.points;stats.best=Math.max(stats.best,self.points)
+  stats.recents.unshift({room:!!room,total:info.runes?s.stage:s.total,points:info.total(self),rank:rank(self)})
   stats.recents.length=Math.min(6,stats.recents.length)
   write('stats',stats)
   const actions=`<div class="actions">${room&&host()?button('lobby','返回房间','btn blue'):button('quit',room?'离开房间':'返回主页','btn blue')}${room&&!host()?'<b class="wait"><span class="dots" aria-hidden="true"></span>等房主再开</b>':button('again','再来一局','btn','forward')}</div>`
   if(battle.banquet)return battle.banquet(s,actions)
   sound.play(win?'win':'lose')
   const body=`<div class="setting"><h3>${headline}</h3><b>个人第 ${rank(self)} 名 · ${info.total(self)} 分</b></div>
+    ${fps&&s.raid?.history?`<div class="armHistory">${s.raid.history.map((r,i)=>`<span class="${r.team===self.team?'won':''}" title="${r.reason}">${i+1} ${r.team===self.team?'胜':'负'}</span>`).join('')}</div><small>击倒 / 阵亡 / 助攻　·　爆头 ${self.headshots}　安装 ${self.plants}　拆除 ${self.defuses}</small>`:''}
     <div class="reward">+${self.points} 经验　·　${level().n>before.n?'升级！':''}${info.runes?self.augments.map(id=>RUNES[id].name).join(' · '):esc(self.title||'')}</div>
-    <div class="scoreList">${sorted.map(p=>`<div class="scoreRow ${p===self?'self':''}"><strong>${rank(p)===1?icon('medal'):rank(p)}</strong>${portrait(p.skin)}<b>${esc(p.name)}${p===self?' · 我':''}</b><small>${!info.runes?esc(p.title||''):fps?(p.team?'二队':'一队')+' · '+p.kills+' 击倒':p.hauled+' 件 · 截胡 '+p.snatches}</small><strong>${info.total(p)}</strong></div>`).join('')}</div>${actions}`
+    <div class="scoreList">${sorted.map(p=>`<div class="scoreRow ${p===self?'self':''}"><strong>${rank(p)===1?icon('medal'):rank(p)}</strong>${portrait(p.skin)}<b>${esc(p.name)}${p===self?' · 我':''}</b><small>${!info.runes?esc(p.title||''):fps?(p.team?'二队':'一队')+' · '+p.kills+' / '+p.deaths+' / '+p.assists:p.hauled+' 件 · 截胡 '+p.snatches}</small><strong>${info.total(p)}</strong></div>`).join('')}</div>${actions}`
   $('phase').innerHTML=panel('本场战绩',body,true,null)
 }
+// Leaving a live match restores its menu entry asynchronously. Neither entry
+// should rejoin the old room when the player refreshes the menu.
+function clearRoomLink(){
+  if(screen==='home'&&query.has('room')&&location.search)try{history.replaceState(null,'',location.pathname)}catch{}
+}
+if(query.has('room'))addEventListener('popstate',clearRoomLink)
 function quit(){
-  hide();disconnect();home()
-  if(query.has('room'))try{history.replaceState(null,'',location.pathname)}catch{}
+  hide();disconnect();home();clearRoomLink()
 }
 function action(act,arg,el){
   switch(act){
@@ -476,6 +503,16 @@ function action(act,arg,el){
       setup();break
     }
     case 'bots':edit.bots+=+arg;setup();break
+    case 'rounds':edit.rounds=+arg;setup();break
+    case 'squad0':case 'squad1':case 'squad2':case 'squad3':case 'squad4':
+    case 'squad5':case 'squad6':case 'squad7':case 'squad8':case 'squad9':{
+      const id=room?room.players.filter(p=>!p.bot)[Number(act.slice(5))]?.id:'you'
+      if(!id)break
+      edit.teams={...edit.teams}
+      if(+arg<0)delete edit.teams[id]
+      else edit.teams[id]=+arg
+      setup();break
+    }
     case 'map':edit.map=arg;setup();break
     case 'order':edit.order=arg;setup();break
     case 'preset':edit.pool=arg==='clear'?[]:arg==='classic'?[...CLASSICS]:[...PROGRAM];setup();break
@@ -534,6 +571,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{
   if(e.repeat)return
   sound.unlock()
+  if(e.key==='Escape'&&!dialog&&$('kitPage')){$('kitPage').remove();return}
   if(e.key==='Escape'){if(dialog&&!['crash','loading'].includes(dialog))hide();else if(screen==='battle')pause();else if(screen==='room')action('quit')}
   if(e.key==='Enter'&&e.target.tagName==='INPUT'){
     if(dialog==='profile')action('saveProfile')

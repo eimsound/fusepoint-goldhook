@@ -11,7 +11,7 @@ export const PHRASES=[['过年好！','laugh'],['红包拿来','smug'],['吃了�
 // Every line is chosen by event number, so all ten screens tell the same joke.
 const SHOVE=['撞飞','拱翻','坐飞','顶翻','一屁股送走'],OUCH=['哎哟','谁啊！','我的腰','有没有王法','新衣服！','飞喽'],GLOAT=['让让','没看见','不好意思啊','借过']
 const COMBO=['','撞飞！','双响炮！','三连撞！','四喜丸子！','五福临门！','全村最强！']
-const STEPS=[['move','走两步','WASD'],['dash','冲过去撞人','右键'],['fire','放窜天猴','左键'],['jump','跳','空格']]
+import {steps,response} from '../actions.js'
 const CROWN='<svg class="crown" viewBox="0 0 24 24"><path d="M3 19 1.500 7l6 4.500L12 4l4.500 7.500 6-4.500L21 19z" fill="#ffd34d" stroke="#6b2c0c" stroke-width="1.800" stroke-linejoin="round"/></svg>'
 const WHERE={home:'home',order:'star',fire:'fire'}
 
@@ -19,17 +19,19 @@ export class PlayHud{
   constructor(battle){this.b=battle;this.v=new THREE.Vector3();this.tags=new Map();this.pops=[];this.marks=new Map();this.known=new Set()}
   open(s,p,act){
     this.close();const b=this.b,touch=b.touchMode
+    this.steps=steps(s,p);this.keyNames=''
     this.act=s.actId;this.rank=0;this.hits=[];this.said=0;this.passed=0;this.sec=null;this.scores=[];this.progress={}
     $('hud').innerHTML=`<div class="matchBar"><button class="matchSide" data-act="scores" aria-label="排行榜"><span class="rankBig"><b id="rank">1</b><i>名</i></span><span class="mine"><b id="personal">0</b><small>分</small></span></button>
-      <div class="matchCenter"><strong id="timer"></strong><b id="hint"></b></div>
+      <div class="matchCenter"><strong id="timer"></strong><b id="hint"></b><i id="answerBar" hidden></i></div>
       <div class="matchTools"><button data-act="emotes" aria-label="喊话">${icon('emote')}</button><button data-act="pause" aria-label="暂停">${icon('pause')}</button></div></div>
       <div id="ladder" aria-hidden="true"></div><div id="feed" aria-live="off"></div>
       <div id="talk" hidden>${PHRASES.map(([t],i)=>`<button data-act="emote:${i}">${touch?'':`<kbd>${i+1}</kbd>`}${t}</button>`).join('')}</div>
-      <div id="liveScores" hidden></div>${touch?'':`<div id="keys">${STEPS.map(([k,,key])=>`<span data-key="${k}"><kbd>${key}</kbd>${{move:'走',dash:'冲撞',fire:'放炮',jump:'跳'}[k]}</span>`).join('')}</div>`}`
+      <div id="liveScores" hidden></div>${touch?'':`<div id="keys">${this.steps.map(([k,name,key])=>`<span data-key="${k}"><kbd>${key}</kbd>${name}</span>`).join('')}</div>`}`
     this.layer=el('div','world');this.sub=el('div','subtitle');this.sub.hidden=true;this.layer.append(this.sub);$('hud').prepend(this.layer)
     // data-act is reserved for clickable commands. A command on a parent
     // swallows all pointer presses on the joystick and action pads.
     $('hud').classList.toggle('touch',touch);$('hud').classList.remove('beast');$('hud').dataset.scene=s.actId
+    this.answer='';this.answerBar=$('answerBar')
     this.nodes={timer:$('timer'),hint:$('hint'),rank:$('rank'),personal:$('personal'),ladder:$('ladder'),feed:$('feed')};this.rows=new Map()
     this.keys=Object.fromEntries([...document.querySelectorAll('#keys [data-key],#mobile [data-pad]')].map(e=>[e.dataset.key||e.dataset.pad,e]))
     if(s.round===1&&s.t<3&&s.actId!=='dance'&&!this.taught)this.coach={done:new Set(),x:p.x,z:p.z,until:10}
@@ -52,7 +54,9 @@ export class PlayHud{
     for(const m of [this.tags,this.marks])m.clear()
     this.coach?.tip?.remove()
     this.pops=[];this.coach=null;this.layer?.remove();this.layer=null
+    this.keyGlow?.classList.remove('answerNow');this.keyGlow=null
     delete $('hud').dataset.scene
+    $('hud').classList.remove('sneak')
   }
   text(k,v){const e=this.nodes[k];v=String(v);if(e.textContent!==v){e.textContent=v;return true}}
   // Let bursts of points play one full pulse instead of restarting it on each tick.
@@ -69,11 +73,34 @@ export class PlayHud{
       this.sec=sec;this.text('timer',sec);n.timer.classList.toggle('urgent',sec<=15)
       if(sec<=5&&sec>0){this.b.sound.play('count',{pitch:sec===1?1.4:1});this.b.buzz(12);const big=el('div','last',String(sec));this.layer.append(big);setTimeout(()=>big.remove(),900)}
     }
-    this.text('hint',hint)
+    const next=steps(s,p),sig=next.map(row=>row[1]).join()
+    const [answer,remaining]=response(s,p)
+    if(s.actId==='dance')$('hud').classList.toggle('sneak',s.act.step==='dark'||s.act.step==='vote')
+    if(answer!==this.answer){
+      this.answer=answer
+      this.keyGlow?.classList.remove('answerNow')
+      this.keyGlow=this.keys[answer]
+      this.keyGlow?.classList.add('answerNow')
+      this.answerBar.hidden=!answer
+      if(answer){this.b.sound.play('alert');this.b.buzz(16)}
+    }
+    if(answer)this.answerBar.style.transform='scaleX('+clamp(remaining,0,1)+')'
+    this.text('hint',answer&&!this.b.touchMode?next.find(row=>row[0]===answer)[2]+' · '+hint:hint)
+    if(sig!==this.keyNames){
+      this.keyNames=sig;this.steps=next
+      for(const [k,name] of next){
+        if(k==='move')continue
+        const e=this.b.touchMode?document.getElementById(k+'Key'):this.keys[k]
+        if(!e)continue
+        this.keys[k]=e
+        if(this.b.touchMode)e.textContent=name
+        else if(e.lastChild)e.lastChild.textContent=name
+      }
+    }
     $('hud').classList.toggle('beast',!!p.down||this.act==='nian'&&s.act.beast===p.id)
     this.standings(s,p)
     for(const k of ['dash','fire']){
-      const value=Math.round(Math.min(1,p[k+'Cd']/(p[k+'Max']||1))*360)
+      const value=k==='fire'&&next[1][1]==='塞嘴'?0:Math.round(Math.min(1,p[k+'Cd']/(p[k+'Max']||1))*360)
       if(this.progress[k]!==value){
         this.progress[k]=value
         if(this.b.touchMode)this.keys[k]?.style.setProperty('--progress',value+'deg')
@@ -140,9 +167,34 @@ export class PlayHud{
     if(!this.layer)return
     const me=this.b.me,find=id=>s.players.find(q=>q.id===id),victim=find(e.pid),by=find(e.by)
     if(e.type==='notice')this.subtitle(e.text)
+    if(e.type==='trick'&&victim&&by){
+      const cue={
+        serve:['给','退菜','退回去！'],splat:['把飞饺扣在','头上','馅儿都出来了！'],
+        hitch:['扒住了','的箱子','有人扒箱！'],shake:['甩掉了','','甩掉啦！'],pass:['借着','的箱子反超','借个车！'],
+        stuff:['给','塞了炮料','呜呜呜！'],burp:['让','打了个响嗝','嗝！'],spit:['把炮料吐回','脚下','小心脚下！']
+      }[e.move]
+      if(cue){
+        const [verb,end,bubble]=cue
+        this.line(this.who(by)+' <u>'+verb+'</u> '+this.who(victim)+end,by.id===me?'good':victim.id===me?'bad':'')
+        this.say(['serve','pass','shake'].includes(e.move)?by.id:victim.id,bubble,e.move==='hitch'?.85:1.12,true)
+        if(victim.id===me||by.id===me)this.b.sound.play(['serve','pass','shake'].includes(e.move)?'bell':'bonk')
+      }
+    }
+    if(e.type==='tug'&&victim&&by){
+      if(e.outcome==='warn'){
+        this.say(victim.id,'有人偷货！',.58,true)
+        if(victim.id===me)this.hurt()
+      }else{
+        const line={take:'偷了',block:'护货弹开',escape:'带货甩开'}[e.outcome]
+        const [a,b]=e.outcome==='take'?[by,victim]:[victim,by]
+        if(e.outcome==='tie')this.say(a.id,'都没抢到！',1.1,true)
+        else this.line(this.who(a)+' <u>'+line+'</u> '+this.who(b)+(e.outcome==='take'?' 一件货':''),a.id===me?'good':b.id===me?'bad':'')
+        if(e.outcome==='block'||e.outcome==='take')this.say(a.id,e.outcome==='block'?'护住了！':'借我一件！',1.15,true)
+      }
+    }
     if(e.type==='slam'&&victim){
       if(by){
-        this.line(`${this.who(by)} <u>${from(SHOVE,e.id)}</u> ${this.who(victim)}`,by.id===me?'good':victim.id===me?'bad':'')
+        if(!s.events.some(q=>q.move==='splat'&&q.by===e.by&&q.pid===e.pid))this.line(`${this.who(by)} <u>${from(SHOVE,e.id)}</u> ${this.who(victim)}`,by.id===me?'good':victim.id===me?'bad':'')
         if(by.id===me){
           this.hits=this.hits.filter(t=>s.t-t<5);this.hits.push(s.t);const n=Math.min(6,this.hits.length)
           this.pop(COMBO[n],e.x,e.y+1.2,e.z,'combo c'+n,1.1)
@@ -209,7 +261,11 @@ export class PlayHud{
   beacons(s,p){
     let list=s.act?.beacons
     if(this.act==='market'&&p?.stack?.length){
-      const i=s.act.homes?.findIndex(h=>h[0]===p.id),h=this.b.level?.homes?.[i];if(h)list=[...list||[],{key:'home',x:h.x,y:2.2,z:h.z,icon:'home',label:'你家'}]
+      const i=s.act.homes?.findIndex(h=>h[0]===p.id),h=this.b.level?.homes?.[i]
+      if(h){
+        const metres=Math.ceil(Math.hypot(h.x-p.x,h.z-p.z))
+        list=[...list||[],{key:'home',x:h.x,y:2.2,z:h.z,icon:'home',label:Number.isFinite(metres)?'你家 '+metres+' 米':'你家'}]
+      }
     }
     if(!list?.length&&!this.marks.size)return
     const seen=new Set()
@@ -238,9 +294,9 @@ export class PlayHud{
   teach(s,p){
     const c=this.coach;if(!c)return
     if(Math.hypot(p.x-c.x,p.z-c.z)>2)c.done.add('move')
-    if(p.dash>0||p.dashCd>.1)c.done.add('dash');if(p.fireCd>0)c.done.add('fire');if(!p.ground&&p.vy>1)c.done.add('jump')
-    for(const [k] of STEPS)if(c.done.has(k)&&!this.known.has(k)){this.known.add(k);this.keys[k]?.classList.add('learnt');this.keys[k]?.classList.remove('learn');if(s.t<c.until)this.b.sound.play('card',{gain:.6})}
-    const next=s.t<c.until&&STEPS.find(([k])=>!c.done.has(k))
+    if(this.b.dash||this.b.mouseDash||p.dash>0||p.dashCd>.1)c.done.add('dash');if(this.b.fire||this.b.mouseFire||p.fireCd>0)c.done.add('fire');if(!p.ground&&p.vy>1)c.done.add('jump')
+    for(const [k] of this.steps)if(c.done.has(k)&&!this.known.has(k)){this.known.add(k);this.keys[k]?.classList.add('learnt');this.keys[k]?.classList.remove('learn');if(s.t<c.until)this.b.sound.play('card',{gain:.6})}
+    const next=s.t<c.until&&this.steps.find(([k])=>!c.done.has(k))
     if(next?.[0]===c.now)return
     c.now=next?.[0];c.tip?.remove();for(const e of Object.values(this.keys))e.classList.remove('learn')
     if(!next){this.coach=null;this.taught=true;for(const e of Object.values(this.keys))e.classList.remove('learnt');return}

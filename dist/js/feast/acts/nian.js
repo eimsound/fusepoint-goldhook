@@ -5,20 +5,21 @@
 //   beast id · hp,max · morph 0..1 · move,mt,ml what the beast is doing and for how
 //   long · dir its locked aim · combo · ring,ringTo · load,need,fuse,super · lobs,
 //   burn,waves hazards · lamps fallen villagers · broken scenery ids · lives · over
+import {canStuff} from '../actions.js'
 import {TUNE,clamp,flat,unit} from '../core.js'
 
 const TAU=Math.PI*2
 export const NIAN={
   size:3.5,mass:60,morph:2.2,speed:.95,
   brace:.52,charge:.72,chargeSpeed:17.5,chargeCd:3.4,
-  inhale:.45,roarRange:7.6,roarCd:1.9,spit:.36,lobTime:.95,lobSize:2.3,
+  inhale:.74,roarRange:7.6,roarCd:1.9,spit:.36,lobTime:.95,lobSize:2.3,
   leap:14.6,poundCd:4.2,wave:6.4,waveSpeed:13,core:2.7,
   hearts:4,revive:1.6,rage:20,combo:2.7,outro:4,
   // By number of villagers, tuned by simulation: damage needed, whole-village
   // rescues, and how much sleepier the beast is so it never farms one lone friend.
-  health:[1,100,208,305,450,860,1220,1570,2000,2420],lives:[0,5,4,2,1,1,1,0,0,0],calm:[1,1.8,1.5,1.3,1.15,1.05,1,1,1,1],
+  health:[1,100,230,392,590,990,1380,1770,2260,2760],lives:[0,5,4,2,1,1,1,0,0,0],calm:[1,1.8,1.4,1.15,1,.96,.92,.92,.92,.92],
   // Fireworks and dunks take a share of the whole bar, a smaller one from a crowd.
-  share:[1,1,1.12,1.08,1.16,.89,.78,.93,.78,.71],
+  share:[1,1,1.05,.93,.94,.78,.70,.81,.68,.60],
   rings:[24.5,19.5,15,11.5],ringAt:[20,44,68],ringMove:7,ringRage:9
 }
 export const PARTS=['fuse','powder','tube']
@@ -37,7 +38,7 @@ export function pickBeast(players,rng){
 const beastOf=s=>s.players.find(p=>p.id===s.act.beast)
 const villagers=s=>s.players.filter(p=>p.id!==s.act.beast)
 const standing=s=>villagers(s).filter(p=>!p.down)
-const go=(a,h,move,ml=0)=>{a.move=move;a.mt=0;a.ml=ml;h.threat++}
+const go=(a,h,move,ml=0)=>{delete a.snack;a.move=move;a.mt=0;a.ml=ml;h.threat++}
 
 function solidLayout(rng){
   const solids=[],add=(kind,x,z,w,h,d,extra)=>solids.push({id:solids.length,kind,x,y:0,z,w,h,d,...extra})
@@ -179,6 +180,34 @@ function spit(s,api,b){
   }
   api.fx('spit',{x:b.x,y:3,z:b.z})
 }
+// One ingredient per breath. Resolve after all controllers have moved so
+// the closest cook spends the part even if two people press together.
+function feedBeast(s,api,b){
+  const a=s.act
+  const p=api.near(b,s.players,q=>q._.offer===s.t&&canStuff(s,q))
+  if(!p)return
+  p.stack.pop();p._.feedUntil=0
+  a.snack=p.id;a.ml=a.mt+.62
+  api.fx('trick',b,{by:p.id,pid:b.id,move:'stuff'})
+}
+function choke(s,api,b){
+  const a=s.act,h=s._.act,p=s.players.find(v=>v.id===a.snack)
+  if(h.want.key==='dash'&&b.dashCd<=.045){
+    h.want.key='';b.dashCd=b.dashMax
+    // A stolen ingredient fuels the beast. A last-second spit can buy
+    // enough health to survive the next firework.
+    a.hp=Math.min(a.max,a.hp+a.max*.015)
+    a.lobs.push({id:++s._.seq,x:p.x,z:p.z,fx:b.x+Math.cos(a.dir)*2.6,fz:b.z+Math.sin(a.dir)*2.6,t:0,T:.75})
+    api.fx('spit',b);api.fx('trick',p,{by:b.id,pid:p.id,move:'spit'})
+    go(a,h,'puff',.28)
+  }else if(a.mt>=a.ml){
+    api.fx('trick',b,{by:p.id,pid:b.id,move:'burp'})
+    stun(s,api,b,1.05)
+    shove(b,-Math.cos(a.dir),-Math.sin(a.dir),8,6,1.05)
+    wound(s,api,Math.min(14,a.max*.025),p,'打嗝')
+    api.stat(p,'burps')
+  }
+}
 function roar(s,api,b){
   const a=s.act,range=NIAN.roarRange*(a.rage?1.2:1)
   api.fx('roar',{x:b.x+Math.cos(b.a)*2,y:3,z:b.z+Math.sin(b.a)*2},{a:b.a,r:range})
@@ -249,8 +278,11 @@ function brain(s,api,b,dt){
       api.fx('charge',b)
     }
   }else if(a.move==='inhale'){
-    slow=.35;if(a.mt<a.ml*.6)a.dir=b.a;else b.a=a.dir
-    if(a.mt>=a.ml){roar(s,api,b);go(a,h,'roar',.5)}
+    slow=.35
+    if(!a.snack&&a.mt<a.ml*.6)a.dir=b.a;else b.a=a.dir
+    if(!a.snack)feedBeast(s,api,b)
+    if(a.snack)choke(s,api,b)
+    else if(a.mt>=a.ml){roar(s,api,b);go(a,h,'roar',.5)}
   }else if(a.move==='spit'){
     slow=.5;if(a.mt>=a.ml){spit(s,api,b);go(a,h,'puff',.22)}
   }else if(a.move==='crouch'){
@@ -341,7 +373,8 @@ function battery(s,api,dt){
   }
   h.loadT-=dt
   for(const p of standing(s)){
-    if(h.loadT>0||a.load>=a.need||!p.stack.length||p.tumble>0||Math.hypot(p.x,p.z)>DAIS)continue
+    if(h.loadT>0||a.load>=a.need||!p.stack.length||p.tumble>0||Math.hypot(p.x,p.z)>(p._.feedUntil>s.t?8:DAIS))continue
+    p._.feedUntil=0
     p.stack.pop();a.load++;h.loadT=.09;h.crew.set(p.id,(h.crew.get(p.id)||0)+1)
     points(s,api,p,2,'装弹');api.fx('load',{x:0,y:2.2,z:0},{who:p.id,n:a.load,fx:p.x,fz:p.z})
     if(a.load>=a.need){a.fuse=a.super?2.2:1.5;api.fx('fuse',{x:0,y:2.4,z:0});api.say(a.super?'超级烟花点着了，全都趴下！':'装满了，点火！',{x:0,z:0})}
@@ -470,9 +503,10 @@ function villagerBot(s,api,p){
   if(a.over){m.party=(m.party||rng()*9)+.05;return {x:Math.cos(m.party),y:Math.sin(m.party),jump:rng()<.06,fire:rng()<.03}}
   const r=Math.hypot(p.x,p.z)
   if(r>Math.min(a.ring-1,a.ringTo+.5))return api.steer(p,{x:0,z:0},{jump:hop})
+  if(a.mt>.2&&!p._.fire&&canStuff(s,p)&&rng()<.05*skill.wit)return {fire:true,ax:bx,ay:bz}
   const run=a.morph>=1&&escape(s,p,m)
   if(run){const out=r>a.ring-2.5;return {x:run[0]-(out?p.x/r:0),y:run[1]-(out?p.z/r:0),jump:hop}}
-  const fire=a.morph>=1&&d<18&&b.y<9&&rng()<skill.fire
+  const fire=!canStuff(s,p)&&(p.stack.length>0&&r<8||a.morph>=1&&d<9&&b.y<9&&rng()<skill.fire)
   if(a.move==='air'&&d<10){
     if(m.air!==s._.act.threat){m.air=s._.act.threat;m.brave=rng()<.3*skill.wit}
     if(m.brave)return {x:bx,y:bz,ax:bx,ay:bz,jump:p.ground&&d<8,dash:!p.ground&&p.vy<5&&d<8&&rng()<.4}
@@ -499,6 +533,7 @@ function villagerBot(s,api,p){
 function beastBot(s,api,b){
   const a=s.act,m=b._.brain,rng=api.rng,wit=SKILL[s.difficulty].wit,out={x:0,y:0}
   if(a.over||a.morph<1)return out
+  if(a.snack&&a.ml-a.mt<.37&&b.dashCd<=.045&&!s._.act.keys.dash&&rng()<.08*wit)return {dash:true}
   if(s.t>=(m.think||0)||!m.prey||m.prey.down){
     m.think=s.t+.5+rng()*.5
     let best=Infinity;m.prey=null
@@ -524,7 +559,7 @@ function ghostBot(s,api,p){
 }
 
 export default {
-  id:'nian',name:'年兽来了',line:'垫底的变年兽。村民捡零件装满大炮台，一起把它轰上天',seconds:110,
+  id:'nian',name:'年兽来了',line:'投料装炮，三撞抛飞年兽。吸气时用炮料塞嘴，年兽能吐回去',seconds:110,
   level(rng,count){
     const spawns=Array.from({length:Math.max(10,count)},(_,i)=>{const t=Math.PI*(.06+.88*i/9),r=i%2?10.4:8.4;return {x:Math.cos(t)*r,y:0,z:Math.sin(t)*r,a:-Math.PI/2}})
     return {w:52,d:52,floor:0,solids:solidLayout(rng),spawns}
@@ -614,23 +649,47 @@ export default {
     return false
   },
   onPick(s,api,p,o){return p.id===s.act.beast||s.act.over?false:undefined},
+  canDash(s,p){
+    return p.down||p.id===s.act.beast||flat(p,beastOf(s))<8
+  },
+  prepare(s,api,p,k){
+    // A held gong is not consent to spend a part. A new tap can answer
+    // the inhale even while the normal gong is cooling down.
+    if(k.fire&&!p._.fire&&s.act.mt>0&&canStuff(s,p)){
+      p._.offer=s.t
+      p.fireCd=Math.max(p.fireCd,.42)
+    }
+  },
   onFire(s,api,p,dir){
     const a=s.act,h=s._.act,b=beastOf(s)
     if(p===b){
       if(a.morph<1||a.over||a.move&&!['puff','skid','land','roar'].includes(a.move)){p.fireCd=.06;return true}
       const near=aimAt(s,b,NIAN.roarRange-.8,.25)
-      if(near){a.dir=b.a;go(a,h,'inhale',NIAN.inhale*(a.rage?.85:1));api.fx('inhale',b)}
+      if(near){
+        a.dir=b.a
+        go(a,h,'inhale',NIAN.inhale*(a.rage?.82:1))
+        // Only hold the mouth open longer if a villager has a part in reach.
+        if(!standing(s).some(q=>canStuff(s,q)))a.ml=.45*(a.rage?.85:1)
+        api.fx('inhale',b)
+      }
       else{go(a,h,'spit',NIAN.spit);p.fireCd*=.85}
       if(a.rage)p.fireCd*=.7
       return true
     }
-    // Rockets climb towards the beast's chest, also while it is in the air.
-    const k=p._.input||{},free=Math.hypot(k.ax||0,k.ay||0)<.05,d=flat(p,b),[bx,bz]=unit(b.x+b.vx*d/TUNE.shotSpeed*.7-p.x,b.z+b.vz*d/TUNE.shotSpeed*.7-p.z)
-    let [dx,dz]=dir,vy=0
-    if(d<26&&(free||dx*bx+dz*bz>.95)){dx=bx;dz=bz;vy=clamp((b.y+1.8-p.y-1)/Math.max(.12,(d-1)/TUNE.shotSpeed),-6,24)}
-    const n=p._.mods.volley
-    for(const t of n>1?[-.13,0,.13]:[0]){const c=Math.cos(t),z=Math.sin(t);api.shoot(p,dx*c-dz*z,dz*c+dx*z,{vy,power:n>1?.5:1})}
-    api.fx('fire',p,{pid:p.id})
+    p.fireMax=1.25*p._.mods.fireCd
+    if(p.stack.length&&Math.hypot(p.x,p.z)<=8&&a.load<a.need&&!a.fuse){
+      p._.feedUntil=s.t+.6;p.fireCd=.42
+      return true
+    }
+    // A second villager can answer a gong while its echo is still audible.
+    const echo=h.gong&&h.gong.id!==p.id&&s.t-h.gong.t<.8
+    p.fireCd=p.fireMax
+    api.fx('clang',p,{pid:p.id})
+    if(flat(p,b)<9&&b.y<9){
+      h.gong={id:p.id,t:s.t}
+      wound(s,api,(echo?2.8:1.55)*Math.sqrt(p._.mods.knock),p,echo?'合奏':'敲锣')
+      if(echo)api.fx('butt',b,{who:p.id,n:2})
+    }
     return true
   },
   bot(s,api,p){return p.id===s.act.beast?beastBot(s,api,p):p.down?ghostBot(s,api,p):villagerBot(s,api,p)},
@@ -639,15 +698,20 @@ export default {
     const a=s.act
     if(!a.beast)return ''
     if(a.over)return a.over==='village'?'年兽被炸回原形了':'年兽称王了'
+    if(a.snack&&p.id===a.beast)return p.dashCd>.05?'冲撞没好，要打嗝了！':'按吐回，把炮料喷回去！'
+    if(a.snack===p.id)return '塞进去了，快跑开防它吐回来！'
+    if(canStuff(s,p))return '它吸气了！点塞嘴喂它一份炮料'
+    if(p.id===a.beast&&a.move==='inhale')return '提防塞嘴！留着冲撞能吐回去'
     if(p.id===a.beast)return a.morph<1?'你垫底了，恭喜变年兽':a.move==='stun'||a.move==='air'?'晕了，等一下':a.fuse>0?'快去踩灭炮台引线':a.rage?'暴怒！拆了超级烟花':a.load>a.need*.6?'炮台快满了，去撞它':'近吼远喷，冲撞碾人'
-    if(p.down)return '你是灯笼鬼，开火晃它眼睛'
+    if(p.down)return '你是灯笼鬼，靠近年兽晃眼'
     if(a.morph<1)return '垫底的要变年兽了'
     if(Math.hypot(p.x,p.z)>a.ring-1||a.ringTo<a.ring&&Math.hypot(p.x,p.z)>a.ringTo)return '快进鞭炮圈'
     if(a.move==='air')return '跳起来，再冲撞下砸'
     if(a.fuse>0)return '点火了，护住炮台'
+    if(p.stack.length&&Math.hypot(p.x,p.z)<=8)return '按投料，隔空把零件送进炮台'
     if(p.stack.length>=3||p.stack.length&&p.stack.length>=a.need-a.load)return '送去中间炮台'
     if(a.move==='stun')return '它晕了，用屁股撞'
     if(a.lamps.length&&a.lamps.some(l=>flat(l,p)<9))return '站到灯笼旁边救人'
-    return a.super?'捡零件，装超级烟花':'捡零件 '+a.load+'/'+a.need+'，顺手打它'
+    return a.super?'捡零件，装超级烟花':'捡零件 '+a.load+'/'+a.need+'，近身敲锣合奏'
   }
 }

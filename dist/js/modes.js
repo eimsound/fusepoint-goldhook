@@ -1,15 +1,16 @@
 // One set of round rules powers practice, rooms and the bot tournament tests.
 // All distances are world pixels. Clocks are simulation seconds.
 import {SPECIAL,SPECIAL_MODES} from './expansion.js'
+import {FESTIVAL,beatName,canCut,stealTower} from './classic/rules.js'
 export const MODES = {
   ...SPECIAL_MODES,
-  loot:   { name:'年货夺金', duration:38, desc:'捡红包，进金圈翻倍存分。一次交 5 个额外得 3 分，冲撞能抢走别人的红包。' },
-  bomb:   { name:'烫手鞭炮', duration:38, desc:'躲在安全圈里得分。拿到鞭炮就击中别人传出去，爆炸前离它远点。' },
-  ball:   { name:'元宵足球', duration:40, desc:'把元宵送进对方球门。跑动、冲刺、烟花都能击球。少人方守小门。' },
-  boss:   { name:'年兽疑云', duration:42, desc:'躲开红圈，合力击败年兽。4 人起有内鬼，能打队友给年兽回血。最后击中嫌疑人投票。' },
-  zone:   { name:'炮塔争夺', duration:38, desc:'站圈占塔，每秒得分。派护卫挡弹守近塔，或派快攻抢新塔。每 7 秒可换兵。' },
-  race:   { name:'花灯竞速', duration:36, desc:'按顺序穿过亮起的花灯。过门能缩短冲刺冷却，跑得最远的人赢。' },
-  rhythm: { name:'节拍擂台', duration:37, desc:'光圈合拢时站在鼓面上得分。踩点发射或冲刺有额外奖励，连击再加分。' }
+  loot: {name:'年货夺金',duration:38,desc:FESTIVAL.loot.desc},
+  bomb: {name:'烫手鞭炮',duration:38,desc:FESTIVAL.bomb.desc},
+  ball: {name:'元宵足球',duration:40,desc:FESTIVAL.ball.desc},
+  boss: {name:'年兽疑云',duration:42,desc:FESTIVAL.boss.desc},
+  zone: {name:'炮塔争夺',duration:38,desc:FESTIVAL.zone.desc},
+  race: {name:'花灯竞速',duration:36,desc:FESTIVAL.race.desc},
+  rhythm: {name:'节拍擂台',duration:37,desc:FESTIVAL.rhythm.desc}
 };
 
 const TAU = 2 * Math.PI;
@@ -61,7 +62,18 @@ function warnings(s,api,dt,power) {
     z.progress=clamp(1-z.time/z.duration,0,1);
     if(z.time>0) continue;
     api.fx('burst',z.x,z.y);
-    for(const p of s.players) if(inside(p,z) && !p.dashing) {
+    if(z.caller){
+      const p=getPlayer(s,z.caller)
+      if(p&&s.boss&&dist(s.boss,z)<s.boss.r+z.r){
+        const m=data(s),duet=m.lastCaller!==p.id&&s.t-m.lastStrike<.55
+        hurtBoss(s,api,p,duet?4:3)
+        m.lastCaller=p.id;m.lastStrike=s.t
+        api.fx('score',z.x,z.y,p,duet?'合奏 −4':'雷中 −3')
+      }
+      s.zones.splice(i,1)
+      continue
+    }
+    for(const p of s.players) if(inside(p,z) && !p.hop) {
       api.hit(null,p,'hazard',p.x-z.x,p.y-z.y,power);
     }
     s.zones.splice(i,1);
@@ -110,13 +122,22 @@ function startLoot(s,api) {
   m.nextDrop=.4;
   m.bonus=7;
   s.zones.push(zone('bank',600,360,90));
-  for(const p of s.players) p.bag=0;
+  for(const p of s.players){p.bag=0;p.magnet=0}
   for(let i=0;i<9+3*s.players.length;i++) scatter(s,api);
 }
 function tickLoot(s,api,dt) {
   const m=data(s),z=s.zones[0];
   z.x=600+Math.sin(s.t*.39)*222*m.side;
   z.y=360+Math.sin(s.t*.76)*125;
+  for(const p of s.players)if(p.magnet>0){
+    p.magnet=max(0,p.magnet-dt)
+    for(const q of s.items){
+      const d=dist(q,p)
+      if(d>210||d<1)continue
+      const f=min(1,dt*540/d)
+      q.x+=(p.x-q.x)*f;q.y+=(p.y-q.y)*f
+    }
+  }
   for(const p of s.players) if(p.bag>0 && inside(p,z)) {
     const n=p.bag;
     api.score(p,cashValue(n));
@@ -144,7 +165,8 @@ function hitLoot(s,api,a,v,type) {
   if(type==='dash') {
     const n=min(2,v.bag);
     v.bag-=n; a.bag+=n;
-    api.fx('score',a.x,a.y,a,'抢到 '+n);
+    api.fx('score',a.x,a.y,a,'抢到 '+n).duel='从 '+v.name+' 那儿掏到 '+n+' 包'
+    api.fx('score',v.x,v.y,v,'丢了 '+n+' 包').duel=a.name+' 掏走了 '+n+' 包'
   } else if(type==='fire') {
     const angle=api.rng()*TAU;
     const q=field(v.x+Math.cos(angle)*76,v.y+Math.sin(angle)*76);
@@ -157,13 +179,14 @@ function lootTarget(s,api,p) {
   const z=s.zones[0];
   if (p.bag>=5+u.style%3 || (p.bag>=2 && dist(z,p)<130) || s.left<3.7) u.deposit=true;
   if(!p.bag) u.deposit=false;
-  if(u.deposit) return {x:z.x,y:z.y,dash:dist(p,z)>202};
+  const scoop=s.items.some(q=>dist(q,p)<158)
+  if(u.deposit) return {x:z.x,y:z.y,fire:scoop};
   const coin=nearest(s.items,p,q=>q.type==='coin'?dist(q,p)/(q.value**.58):Infinity);
   const foe=nearest(s.players,p,q=>q!==p && q.bag>1?dist(q,p):Infinity);
-  if (foe && dist(foe,p)<180 && p.dashCd<.25 && (u.style%2 || !coin)) {
+  if (foe && dist(foe,p)<140 && p.dashCd<.25 && (u.style%2 || !coin)) {
     return {...at(foe,foe),dash:true};
   }
-  return coin?{x:coin.x,y:coin.y,dash:dist(p,coin)>235}:z;
+  return coin?{x:coin.x,y:coin.y,fire:scoop}:z;
 }
 
 // A countdown makes early handoffs safe, late ones powerful. No one sits out.
@@ -182,11 +205,18 @@ function startBomb(s,api) {
   data(s).reward=1;
   data(s).wind=api.rng()*TAU;
   s.zones.push(zone('safe',600,360,384));
+  for(const p of s.players)p.parry=0
   lightFuse(s,api);
 }
 function hitBomb(s,api,a,v,type) {
   const m=data(s);
   if(a.id!==s.holder || type==='pet' || s.t<m.passAfter) return;
+  if(v.parry>0){
+    v.parry=0;m.passAfter=s.t+.48
+    api.fx('shield',v.x,v.y,v);api.score(v,2)
+    api.event(v.name+' 把鞭炮拍回去了！',v)
+    return
+  }
   m.thrower=a.id; m.passAfter=s.t+.62;
   a.mult=1; v.mult=1.12;
   s.holder=v.id;
@@ -194,6 +224,7 @@ function hitBomb(s,api,a,v,type) {
 }
 function tickBomb(s,api,dt) {
   const z=s.zones[0], m=data(s), f=clamp(s.t/MODES.bomb.duration,0,1);
+  for(const p of s.players)p.parry=max(0,p.parry-dt)
   z.r=388-233*f;
   z.x=600+Math.sin(s.t*.33+m.wind)*174*f;
   z.y=360+Math.sin(s.t*.53+m.wind)*114*f;
@@ -226,7 +257,7 @@ function bombTarget(s,api,p) {
   if(carrier===p) {
     const q=nearest(s.players,p,o=>o===p?Infinity:dist(p,o));
     if(!q) return z;
-    return {...at(q,q),fire:true,dash:dist(q,p)<211 && dist(q,p)>62};
+    return {...at(q,q),fire:dist(q,p)<160};
   }
   const m=local(s,p), a=m.style*2.4+Math.cos(s.t*.5+m.style)*.52;
   let x=z.x+Math.cos(a)*z.r*.65;
@@ -241,7 +272,7 @@ function bombTarget(s,api,p) {
       y=z.y+(y-z.y)*z.r*.88/len;
     }
   }
-  return { ...field(x,y),aimX:carrier.x,aimY:carrier.y,dash:d<137 && s.fuse<1.6 };
+  return { ...field(x,y),aimX:carrier.x,aimY:carrier.y,dash:d<175&&api.rng()<(s.difficulty==='hard'?.55:.26) };
 }
 
 // Giant tangyuan football. A kick has a minimum impulse for mobile players.
@@ -255,8 +286,9 @@ function startBall(s,api) {
   s.zones.push(zone('goal',68,360,radius(0),{team:0}),zone('goal',1132,360,radius(1),{team:1}));
   s.ball={...center,r:34,vx:0,vy:0,last:null};
   data(s).kickoff=0;
+  for(const p of s.players)p.charge=0
 }
-function kick(s,p,x,y,force) {
+function kick(s,api,p,x,y,force) {
   const b=s.ball, m=data(s);
   if(s.t<m.kickoff) return;
   const [nx,ny]=norm(x,y);
@@ -264,7 +296,11 @@ function kick(s,p,x,y,force) {
   b.vx=b.vx*.32+nx*force*factor;
   b.vy=b.vy*.32+ny*force*factor;
   if(p.id!==b.last) {
-    m.assist=b.last; b.last=p.id;
+    const from=getPlayer(s,b.last)
+    if(m.pass===b.last&&from?.team===p.team&&s.t<m.passUntil){
+      api.score(from,2);api.score(p,1);api.fx('score',p.x,p.y,p,'好传！')
+    }
+    m.pass=null;m.assist=b.last; b.last=p.id;
   }
   const u=local(s,p);
   if(s.t>=(u.dribble||0)) {
@@ -285,11 +321,16 @@ function tickBall(s,api,dt) {
   }
   for(const p of s.players) {
     const d=dist(p,b), u=local(s,p);
-    if(d>=b.r+24 || s.t<(u.touch||0)) continue;
+    if(d>=b.r+24 || s.t<(u.touch||0)||s.t<b.trapUntil) continue;
+    if(p.charge>0&&Math.hypot(b.vx,b.vy)<450){
+      const [dx,dy]=norm(b.x-p.x,b.y-p.y)
+      b.x=p.x+dx*55;b.y=p.y+dy*55;b.vx=p.vx;b.vy=p.vy
+      continue
+    }
     const [nx,ny]=norm(b.x-p.x,b.y-p.y);
-    if(!p.dashing && (b.vx-p.vx)*nx+(b.vy-p.vy)*ny>50) continue;
+    if((b.vx-p.vx)*nx+(b.vy-p.vy)*ny>50) continue;
     const intention=clamp((p.vx*nx+p.vy*ny)/205,0,1);
-    kick(s,p,nx,ny,p.dashing?800:298+intention*167);
+    kick(s,api,p,nx,ny,298+intention*167);
     u.touch=s.t+.22;
   }
   const net=s.zones.find(g=>inside(b,g));
@@ -304,7 +345,7 @@ function tickBall(s,api,dt) {
     api.fx('burst',b.x,b.y);
     api.event((scorer?.team===winning?scorer.name:teamName[winning]+'队')+' 进球！ '+s.teams.join(' : '));
     move(b,600,360+(api.rng()-.5)*172);
-    m.assist=b.last=null; m.kickoff=s.t+.55;
+    m.assist=b.last=null; m.kickoff=s.t+.55;delete b.trapUntil;
     s.shots.length=0;
   }
 }
@@ -328,21 +369,21 @@ function ballTarget(s,api,p) {
   } else {
     target=field(b.x+nx*85,b.y+ny*85);
   }
-  const lead=clamp(d/635,0,.62);
-  return {...target,aimX:b.x+b.vx*lead*.62,aimY:b.y+b.vy*lead*.62,
-    fire:aligned && d<570, dash:!defend && aligned && d>74 && d<221};
+  const pass=aligned&&d<90&&s.players.some(q=>q!==p&&q.team===p.team&&(q.x-p.x)*dir>145)&&api.rng()<.26
+  const cut=canCut(s,p)&&p.dashCd<=0&&(goalie||api.rng()<.36)
+  return {...target,aimX:goal.x,aimY:goal.y,fire:!cut&&!pass&&aligned&&d<110&&p.charge<.5,dash:pass||cut};
 }
 
 // The monster is a public target. A traitor can secretly trade damage for healing.
-// Players see a short suspicious flash on all friendly hits, including accidents.
+// Medicine can rub off on a bystander. A single flash is inconclusive.
 function startBoss(s,api) {
   const n=s.players.length, m=data(s);
   s.spy=n>=4?api.pick(s.players).id:null;
   const fighters=n-(s.spy?1:0);
   // Account for previously drafted damage cards without cancelling their advantage.
-  const gear=s.players.reduce((n,p)=>n+(p.cards.includes('rapid')?10:0)
-    +(p.cards.includes('barrage')?26:0)+(p.cards.includes('turret')?4:0),0);
-  const challenge=s.difficulty==='easy'?38:s.difficulty==='hard'?49:45;
+  const gear=s.players.reduce((n,p)=>n+(p.cards.includes('rapid')?12:0),0);
+  const challenge=s.spy?(s.difficulty==='easy'?55:s.difficulty==='hard'?86:78)
+    :(s.difficulty==='easy'?34:s.difficulty==='hard'?48:41);
   const hp=(s.spy?challenge:challenge+6)*fighters+gear;
   m.gearBonus=Math.round(.74*gear/fighters);
   s.boss={...center,r:73,hp,maxHp:hp};
@@ -376,12 +417,15 @@ function hitBoss(s,api,a,v,type) {
   if(!b || b.hp<=0) return;
   const u=local(s,a);
   if(s.t<(u.nextFriendly||0)) return;
-  a.suspect=.75;
-  // An observer can only remember suspicious shots they were near enough to see.
-  // There is no privileged access to the spy identity in the voting AI.
-  for(const observer of s.players) if(observer.bot && observer!==a && dist(observer,a)<314) {
-    const seen=local(s,observer).clues;
-    seen.set(a.id,(seen.get(a.id)||0)+1);
+  // The medicine splashes on both neighbours. Repeated contact is evidence.
+  const pair=dist(a,v)<115?[a,v]:[a]
+  for(const q of pair){
+    q.suspect=.86
+    local(s,q).scentUntil=s.t+1.8
+    for(const observer of s.players)if(observer.bot&&observer!==q&&dist(observer,q)<192){
+      const seen=local(s,observer).clues
+      seen.set(q.id,(seen.get(q.id)||0)+1)
+    }
   }
   u.nextFriendly=s.t+.42;
   if(a.id===s.spy && b.hp<b.maxHp) {
@@ -404,7 +448,7 @@ function revealVote(s,api) {
   const spy=getPlayer(s,s.spy);
   for(const p of s.players) {
     if (p===spy) {
-      if(!s.caught) api.score(p,26);
+      if(!s.caught)api.score(p,22+min(6,local(s,p).sabotage||0)*8);
     } else {
       const bonus=(s.caught?10:0)+(p.vote===s.spy?6:0);
       if(bonus) api.score(p,bonus);
@@ -436,7 +480,8 @@ function tickBoss(s,api,dt) {
     }
     if(s.spy) {
       s.voteTime=true; s.left=min(s.left,9);
-      api.event((won?'年兽已击败':'年兽逃脱')+' · 击中嫌疑人投票');
+      for(const p of s.players){p.fireCd=0;p._.brain.think=0}
+      api.event((won?'年兽已击败':'年兽逃脱')+' · 点名字投票');
     } else {
       s.left=min(s.left,1);
       api.event(won?'年兽已击败':'年兽逃脱');
@@ -449,9 +494,7 @@ function tickBoss(s,api,dt) {
   for(const p of s.players) {
     const u=local(s,p);
     if(dist(p,b)>b.r+23) continue;
-    if(p.dashing && s.t>=(u.ram||0)) {
-      hurtBoss(s,api,p,3); u.ram=s.t+.42;
-    } else if(!p.dashing && s.t>=(u.bounce||0)) {
+    if(s.t>=(u.bounce||0)) {
       api.hit(null,p,'hazard',p.x-b.x,p.y-b.y,103); u.bounce=s.t+.75;
     }
   }
@@ -468,7 +511,7 @@ function bossTarget(s,api,p) {
   if(s.voteTime) {
     if(!u.accuse) {
       const rivals=s.players.filter(q=>q!==p);
-      const noise=s.difficulty==='easy'?23:s.difficulty==='hard'?8:15;
+      const noise=s.difficulty==='easy'?14:s.difficulty==='hard'?6:10;
       u.accuse=nearest(rivals,p,q=>-(u.clues.get(q.id)||0)+api.rng()*noise);
     }
     const q=u.accuse;
@@ -476,17 +519,17 @@ function bossTarget(s,api,p) {
   }
   const angle=u.style*2.4+s.t*.33;
   let target=field(b.x+Math.cos(angle)*254,b.y+Math.sin(angle)*220);
-  const threat=nearest(s.zones,p,z=>dist(p,z)-z.r);
+  const threat=nearest(s.zones,p,z=>z.caller?Infinity:dist(p,z)-z.r);
   if(threat && dist(p,threat)<threat.r+12) {
     const dx=p.x-threat.x,dy=p.y-threat.y;
     const [nx,ny]=norm(dx||Math.cos(angle),dy||Math.sin(angle));
     target=field(threat.x+nx*(threat.r+81),threat.y+ny*(threat.r+81));
   }
-  if(p.id===s.spy && b.hp<b.maxHp-3 && api.rng()<.8) {
+  if(p.id===s.spy && b.hp<b.maxHp-3 && api.rng()<.78) {
     const q=nearest(s.players,p,q=>q===p?Infinity:dist(p,q));
-    if(q) return {...at(q,target),fire:true,dash:dist(p,q)<165 && api.rng()<.2};
+    if(q)return {...at(q,q),fire:s.t%3>1,dash:dist(p,q)<112||dist(p,q)<185&&s.t%4<.5};
   }
-  return {...at(b,target),fire:true,dash:!!threat && inside(p,threat) && threat.time<.52};
+  return {...at(b,target),fire:true,dash:s.players.length<4?!!threat&&dist(p,threat)<175:s.players.some(q=>q.suspect>0&&dist(p,q)<195)};
 }
 
 export function startMode(s,api) {
@@ -503,6 +546,215 @@ export function startMode(s,api) {
     case 'rhythm': return startRhythm(s,api);
   }
 }
+// Settle a contested ball before either striker can release. The closest
+// defender gets one short protected touch, then normal ball physics resume.
+function cutBall(s,api,commands){
+  const b=s.ball,m=data(s)
+  if(s.t<m.kickoff||s.t<b.trapUntil)return
+  const eligible=s.players.filter(p=>commands.get(p).dash&&!local(s,p).right&&p.stun<=0&&
+    p.dashCd<=1e-6&&s.players.some(q=>q!==p&&q.team===p.team)&&canCut(s,p))
+  const p=nearest(eligible,b)
+  if(!p)return
+  const from=nearest(s.players,b,q=>q.team!==p.team&&q.charge>0&&dist(q,b)<107?dist(q,b):Infinity)||getPlayer(s,b.last)
+  for(const q of s.players)if(q!==p&&q.team!==p.team&&dist(q,b)<107){
+    q.charge=0;local(s,q).touch=s.t+.32
+  }
+  const [nx,ny]=norm(s.zones[1-p.team].x-p.x,360-p.y)
+  move(b,clamp(p.x+nx*54,b.r,1200-b.r),clamp(p.y+ny*54,b.r,720-b.r))
+  b.last=p.id;b.trapUntil=s.t+.32;m.assist=m.pass=null
+  p.dashCd=.32;p.charge=0;p.fireCd=0
+  api.fx('shield',p.x,p.y,p,'断球！').duel='抢断成功，快反击！'
+  if(from&&from.team!==p.team)api.fx('score',from.x,from.y,from,'被断了').duel=p.name+' 断走了球'
+}
+// Resolve non-projectile actions after everyone has supplied their input.
+export function modeActions(s,api,commands,dt){
+  const m=data(s),mode=s.mode
+  const hands=[]
+  if(mode==='ball')cutBall(s,api,commands)
+  for(const p of s.players){
+    const k=commands.get(p),u=local(s,p)
+    const left=!!k.fire,right=!!k.dash,tap=left&&!u.left,alt=right&&!u.right
+    const release=u.left&&!left
+    u.left=left;u.right=right
+    const cool=FESTIVAL[mode].cd
+    p.fireMax=cool[0]*(p.cards.includes('rapid')?.7:1)
+    p.dashMax=cool[1]*(p.cards.includes('charge')?.68:1)
+    const ready=p.stun<=0
+    const primary=left&&ready&&p.fireCd<=1e-6
+    const secondary=right&&ready&&p.dashCd<=1e-6
+    const dx=Math.cos(p.angle),dy=Math.sin(p.angle)
+    const rival=(range,aim=false)=>nearest(s.players,p,q=>{
+      const d=dist(q,p)
+      if(q===p||d>range)return Infinity
+      return aim?1-((q.x-p.x)*dx+(q.y-p.y)*dy)/(d||1)+d*.000001:d
+    })
+    switch(mode){
+      case 'loot':{
+        if(primary){
+          p.fireCd=p.fireMax;p.magnet=.84
+          api.fx('score',p.x,p.y,p,'财来！')
+        }
+        if(secondary){
+          p.dashCd=p.dashMax
+          const other=k.ax||k.ay?rival(145,true):nearest(s.players,p,q=>
+            q===p||dist(p,q)>145?Infinity:dist(p,q)+(q.bag?0:150))
+          if(other)hands.push([p,other])
+          else api.fx('score',p.x,p.y,p,'够不着！')
+        }
+        break
+      }
+      case 'bomb':{
+        if(secondary&&alt&&p.id!==s.holder){
+          p.parry=.52;p.dashCd=p.dashMax
+          api.fx('shield',p.x,p.y,p)
+        }
+        if(primary&&p.id===s.holder&&s.t>=m.passAfter){
+          const q=rival(176,!!(k.ax||k.ay))
+          if(q){p.fireCd=p.fireMax;hands.push([p,q])}
+        }
+        break
+      }
+      case 'ball':{
+        const b=s.ball,d=dist(p,b),goal=s.zones[1-p.team]
+        if(!ready||s.t<m.kickoff||s.t<b.trapUntil&&b.last!==p.id){p.charge=0;break}
+        if(primary){
+          p.charge=min(1,p.charge+dt/.76)
+          u.aim=k.ax||k.ay?[dx,dy]:null
+        }
+        if((secondary&&alt||release&&p.charge>0||p.charge>=1)&&d<107){
+          const to=secondary&&alt?nearest(s.players,p,q=>q!==p&&q.team===p.team?
+            dist(q,p)*.32+dist(q,goal)*.55:Infinity):null
+          if(secondary&&alt&&!to){
+            const [nx,ny]=norm(b.x-p.x,b.y-p.y)
+            b.x=p.x+nx*55;b.y=p.y+ny*55
+            b.vx=b.vy=0;u.touch=s.t+.48;m.pass=null
+            p.dashCd=p.dashMax;p.charge=0
+            api.fx('score',p.x,p.y,p,'稳稳接住！')
+            break
+          }
+          const dir=k.ax||k.ay?[dx,dy]:u.aim
+          const x=to?to.x+to.vx*.16-b.x:dir?dir[0]:goal.x-b.x
+          const y=to?to.y+to.vy*.16-b.y:dir?dir[1]:goal.y-b.y
+          kick(s,api,p,x,y,to?620:490+560*p.charge)
+          u.touch=s.t+.26;p.fireCd=p.fireMax
+          if(secondary)p.dashCd=p.dashMax
+          if(to){m.pass=p.id;m.passUntil=s.t+1.7}
+          api.fx('score',p.x,p.y,p,to?'接球！':p.charge>.65?'大力抽射！':'推射')
+          p.charge=0
+        }else if(release)p.charge=0
+        break
+      }
+      case 'boss':{
+        if(s.voteTime){
+          // A long lightning press that spans the phase change isn't a ballot.
+          const selected=Number.isInteger(k.accuse)&&s.players[k.accuse]
+          if(left&&selected&&selected!==p)hitBoss(s,api,p,selected,'vote')
+          else if(tap||p.bot&&left){
+            const q=rival(Infinity,true)
+            if(q)hitBoss(s,api,p,q,'vote')
+          }
+          break
+        }
+        if(!s.boss||s.reveal)break
+        if(primary){
+          p.fireCd=p.fireMax
+          const b=s.boss,d=dist(p,b)
+          const reach=min(1,225/max(1,d))
+          const x=p.x+(b.x-p.x)*reach,y=p.y+(b.y-p.y)*reach
+          s.zones.push(zone('warning',x,y,96,{caller:p.id,time:.68,duration:.68,progress:0}))
+          api.fx('score',p.x,p.y,p,d<318?'轰隆隆':'走近点！')
+        }
+        if(secondary){
+          if(s.players.length<4){
+            const red=nearest(s.zones,p,z=>!z.caller&&z.type==='warning'&&dist(p,z)<210?dist(p,z):Infinity)
+            if(red){
+              s.zones.splice(s.zones.indexOf(red),1);p.dashCd=p.dashMax
+              api.fx('shield',red.x,red.y,p);api.score(p,2)
+            }
+            break
+          }
+          const q=rival(200)
+          if(!q)break
+          p.dashCd=p.dashMax
+          if(p.id===s.spy){
+            hitBoss(s,api,p,q,'dash')
+          }else{
+            const clue=s.t<local(s,q).scentUntil
+            if(clue){
+              q.suspect=1.5;api.score(p,3);api.event(q.name+' 身上有药味！',q)
+              for(const observer of s.players)if(observer.bot&&dist(q,observer)<192){
+                const seen=local(s,observer).clues
+                seen.set(q.id,(seen.get(q.id)||0)+2)
+              }
+            }else api.fx('score',q.x,q.y,q,'没闻到药味')
+          }
+        }
+        break
+      }
+      case 'zone':{
+        const order=k.deploy||((tap||alt)?(alt?2:1):0)
+        if(order!==1&&order!==2||p.bot)break
+        u.trickOrder=order
+        if(p.deployCd<=.100001)u.deploy=order
+        else if(p.fireCd<=0)rally(s,api,p,order===1)
+        break
+      }
+      case 'race':{
+        p.hop=max(0,(p.hop||0)-dt)
+        p.tailwind=max(0,(p.tailwind||0)-dt)
+        const moving=Math.hypot(p.vx,p.vy)>80
+        if(secondary&&alt){p.hop=.62;p.dashCd=p.dashMax;api.fx('score',p.x,p.y,p,'起！')}
+        if(primary&&moving){
+          const slip=s.players.some(q=>q!==p&&dist(q,p)<155&&(q.x-p.x)*p.vx+(q.y-p.y)*p.vy>1)
+          p.wind=min(1,p.wind+dt*(slip?1.9:.98))
+          if(slip&&!p.draft)api.fx('score',p.x,p.y,p,'借个风！')
+          p.draft=slip
+        }else p.draft=false
+        if(release&&p.wind>.05){
+          if(p.wind>=.85&&ready&&moving&&!(p.ribbonReadyAt>s.t)){
+            p.ribbonReadyAt=s.t+3.4
+            const [nx,ny]=norm(p.vx,p.vy)
+            const {x,y}=field(p.x-nx*25,p.y-ny*25)
+            s.zones.push(zone('ribbon',x,y,48,{owner:p.id,angle:Math.atan2(ny,nx),start:s.t}))
+          }
+          p.tailwind=max(p.tailwind,p.wind*1.12);p.fireCd=p.fireMax
+          api.fx('score',p.x,p.y,p,p.wind>.8?'一骑绝尘！':'顺风！')
+          p.wind=0
+        }
+        break
+      }
+      case 'rhythm':{
+        if(!ready)break
+        if(tap){p.fireCd=p.fireMax;onAction(s,api,p,'fire')}
+        if(alt){p.dashCd=p.dashMax;onAction(s,api,p,'dash')}
+        break
+      }
+    }
+  }
+  for(const [p,q] of hands){
+    if(mode==='bomb'){
+      hitBomb(s,api,p,q,'pass')
+      if(s.holder===q.id){
+        p._.stats.pass++
+        if(s.fuse<1)api.event(p.name+' 压秒甩锅！',p)
+      }
+    }else if(hands.some(([a,b])=>a===q&&b===p)){
+      api.fx('score',p.x,p.y,p,'两手空空')
+    }else if(q.bag&&q.magnet>.48){
+      api.fx('shield',q.x,q.y,q,'护住了！').duel='挡住了 '+p.name+' 的掏包'
+      api.fx('score',p.x,p.y,p,'扑空！').duel=q.name+' 护住了红包'
+    }else if(q.bag){
+      api.hit(p,q,'dash',q.x-p.x,q.y-p.y,55)
+    }else api.fx('score',p.x,p.y,p,'空口袋！')
+  }
+  if(mode==='zone')for(const p of s.players){
+    const u=local(s,p)
+    if(u.deploy&&!p.bot&&p.deployCd<=1e-6){
+      onDeploy(s,api,p,u.deploy);u.deploy=0
+    }
+  }
+}
+
 export function tickMode(s,api,dt) {
   switch(s.mode) {
     case 'loot': return tickLoot(s,api,dt);
@@ -526,7 +778,7 @@ export function onShot(s,api,q) {
   if(s.squads) return intercept(s,api,q);
   if(s.ball && dist(q,s.ball)<=s.ball.r+12) {
     const p=getPlayer(s,q.owner);
-    if(p) kick(s,p,q.vx,q.vy,q.type==='pet'?335:566);
+    if(p) kick(s,api,p,q.vx,q.vy,q.type==='pet'?335:566);
     return true;
   }
   if(s.boss && dist(q,s.boss)<=s.boss.r+12) {
@@ -542,9 +794,13 @@ export function onPickup(s,api,p,item) {
   }
 }
 export function onAction(s,api,p,type) {
-  if(s.mode==='rhythm' && s.beat && Math.abs(s.beat.time)<=s.beat.perfect && s.zones.some(z=>inside(p,z))) {
-    local(s,p).perfect=true;
-  }
+  if(s.mode!=='rhythm'||!s.beat||!inside(p,s.zones[0]))return
+  const u=local(s,p),b=s.beat
+  if(Math.abs(b.time)>b.perfect||u.miss)return
+  u.taps=(u.taps||0)|(type==='fire'?1:2)
+  u.miss=!!(u.taps&~b.note)
+  u.perfect=u.taps===b.note
+  if(u.miss)api.fx('score',p.x,p.y,p,'敲错鼓了')
 }
 export function botTarget(s,api,p) {
   switch(s.mode) {
@@ -580,16 +836,16 @@ export function modeHint(s,p) {
   if(SPECIAL[s.mode]) return s.phase==='augment'?'选择你的专属强化':SPECIAL[s.mode].hint(s,p);
   switch(s.mode) {
     case 'loot': return p.bag?'携带 '+p.bag+' · 进金圈存 '+cashValue(p.bag)+' 分':'拾取红包 · 进金圈存分';
-    case 'bomb': return s.holder===p.id?'你拿着鞭炮！击中别人传走':'留在圈里，远离鞭炮';
+    case 'bomb': return s.holder===p.id?'你拿着鞭炮！靠近甩锅':'留在圈里，远离鞭炮';
     case 'ball': return teamName[p.team]+'队 · 红 '+s.teams[0]+' : '+s.teams[1]+' 蓝 · 攻'+(p.team?'左':'右')+'门';
     case 'boss': {
       if(s.reveal) return '内鬼 '+getPlayer(s,s.spy)?.name+(s.caught?' 被揪出':' 逃脱');
-      if(s.voteTime) return p.vote?'已投 '+getPlayer(s,p.vote)?.name+' · 可改票':'击中你怀疑的人投票';
-      return p.id===s.spy?'你是内鬼 · 打队友给年兽回血':s.players.length>=4?'打年兽 · 留意谁在攻击队友':'集火年兽，躲开红圈';
+      if(s.voteTime) return p.vote?'已投 '+getPlayer(s,p.vote)?.name+' · 可改票':'点你怀疑的人投票';
+      return p.id===s.spy?'你是内鬼 · 靠近亲戚偷补':s.players.length>=4?'引雷劈年兽，靠近照妖':'集火年兽，躲开红圈';
     }
     case 'zone': return teamName[p.team]+'队 · 红 '+s.teams[0]+' : '+s.teams[1]+' 蓝 · '+(p.deployCd>0?'站圈占塔':'派兵占塔');
     case 'race': return '第 '+p.lap+' 圈 · 前往 '+p.next+' 号花灯';
-    case 'rhythm': return '连击 '+p.streak+' · 光圈合拢时开火';
+    case 'rhythm': return '连击 '+p.streak+' · '+beatName(s.beat.note);
     default: return '';
   }
 }
@@ -607,7 +863,7 @@ export function onDeploy(s,api,p,type) {
   s.squads.push({...pos,owner:p.id,team:p.team,type,vx:0,vy:0,r:guard?19:15,hp,maxHp:hp,
     ttl:13,attack:0,targetX:goal.x,targetY:goal.y});
   const u=local(s,p);
-  u.base=goal; u.swing=s.t+.22; u.rammed=new Map();
+  u.base=goal;u.hold=guard;u.rally=0;u.swing=s.t+.22;
   p.deployCd=p.deployMax;
   return true;
 }
@@ -626,15 +882,29 @@ function intercept(s,api,q) {
   }
   return false;
 }
+function rally(s,api,p,guard){
+  const unit=s.squads.find(q=>q.owner===p.id)
+  if(!unit)return
+  const u=local(s,p)
+  u.base=squadGoal(s,p,guard);u.rally=s.t+1.3;u.hold=guard
+  unit.hp=min(unit.maxHp,unit.hp+(guard?2:1))
+  p.dashCd=p.fireCd=guard?p.fireMax:p.dashMax
+  if(!p.bot)api.fx('score',unit.x,unit.y,p,guard?'回防！':'抢塔！')
+}
 function tickSquads(s,api,dt) {
   for(const p of s.players) {
     p.deployCd=max(0,p.deployCd-dt);
     const u=local(s,p);
+    if(p.bot&&p.deployCd>1&&p.fireCd<=0&&s.t>=u.nextRally){
+      const unit=s.squads.find(q=>q.owner===p.id)
+      if(unit)rally(s,api,p,unit.hp<unit.maxHp&&unit.type===1)
+      u.nextRally=s.t+3.4
+    }
     if(p.bot && !p.deployCd && s.t>=u.orderAt) {
       const z=nearest(s.zones,p);
       const hold=dist(p,z)<155 && (z.team!==p.team || z.progress>0);
       onDeploy(s,api,p,api.rng()<(hold ? .64 : .28)?1:2);
-      u.orderAt=s.t+p.deployMax+api.rng()*1.3;
+      u.orderAt=s.t+p.deployMax+api.rng()*1.3;u.nextRally=s.t+2.6;
     }
   }
   const strikes=[];
@@ -644,20 +914,14 @@ function tickSquads(s,api,dt) {
     q.attack=max(0,q.attack-dt);
     if(!owner || q.hp<=0 || q.ttl<=0) continue;
     const u=local(s,owner);
-    for(const p of s.players) {
-      if(p.team===q.team || !p.dashing || dist(p,q)>24+q.r || s.t<(u.rammed.get(p.id)||0)) continue;
-      q.hp-=2; u.rammed.set(p.id,s.t+.32);
-      api.fx('hit',q.x,q.y);
-    }
-    if(q.hp<=0) continue;
-    if(!guard && u.base.team===q.team) u.base=squadGoal(s,q,false);
+    if(!u.hold && u.base.team===q.team) u.base=squadGoal(s,q,false);
     const z=u.base;
     const enemy=nearest(s.squads,q,v=>v.team!==q.team && v.hp>0?dist(v,q):Infinity);
     const duel=enemy && dist(q,enemy)<(guard?125:84);
     const angle=TAU*u.index/u.teamSize+(q.team?Math.PI:0);
     const target=duel?enemy:{x:z.x+Math.cos(angle)*65,y:z.y+Math.sin(angle)*65};
     const [nx,ny]=norm(target.x-q.x,target.y-q.y);
-    const speed=clamp((dist(q,target)-(duel?35:0))/dt,0,guard?106:242);
+    const speed=clamp((dist(q,target)-(duel?35:0))/dt,0,(guard?106:242)*(u.rally>s.t?1.75:1));
     q.vx=nx*speed;q.vy=ny*speed;
     q.x+=q.vx*dt;q.y+=q.vy*dt;
     const opponent=duel?enemy:nearest(s.players,q,v=>v.team!==q.team?dist(q,v):Infinity);
@@ -701,12 +965,57 @@ function startZone(s,api) {
   }
   m.guns=s.zones.map(()=>0);
 }
+// The flag still pays the occupying side while the hijacked gun fires
+// for the other. Read all taps together, including a same-tick defense.
+function sabotage(s,api,z,i){
+  const m=data(s)
+  const order=p=>local(s,p).trickOrder
+  if(z.gunner&&s.t>=z.restore)delete z.gunner
+  if(!z.raider&&!z.gunner&&!(z.sealed>s.t)){
+    const thief=nearest(s.players,z,p=>{
+      if(stealTower(s,p)!==z)return Infinity
+      if(p.bot?api.rng()>.043:order(p)!==2)return Infinity
+      return dist(z,p)
+    })
+    if(thief){
+      z.raider=thief.id;z.trigger=s.t+1.05
+      api.fx('score',z.x,z.y,thief,'偷炮中').duel='留在塔圈里，等炮口转向！'
+    }
+  }
+  if(!z.raider)return
+  const p=getPlayer(s,z.raider)
+  const guard=nearest(s.players,z,q=>{
+    if(q.team!==z.team||dist(q,z)>216)return Infinity
+    if(q.bot?(s.t<z.trigger-.65||api.rng()>(s.difficulty==='easy'?.018:s.difficulty==='hard'?.09:.041)):order(q)!==1)return Infinity
+    return dist(q,z)
+  })
+  if(!p||!inside(p,z)){
+    if(p)api.fx('score',z.x,z.y,p,'断开').duel='离开了塔圈，偷炮失败'
+    z.sealed=s.t+.85
+  }else if(guard){
+    const [dx,dy]=norm(p.x-z.x,p.y-z.y)
+    const away=dx||dy?dx:guard.team?-1:1
+    const hit=api.hit(guard,p,'pet',away,dy,167)
+    api.fx('shield',z.x,z.y,guard,'抓贼！').duel='抓到 '+p.name+'！炮口保住了'
+    api.fx('score',p.x,p.y,p,'被逮住').duel=guard.name+(hit?' 把你弹出了塔圈':' 拆穿了你的把戏')
+    z.sealed=s.t+3
+    api.score(guard,2)
+  }else if(s.t>=z.trigger){
+    z.gunner=p.id;z.restore=s.t+3.2;z.sealed=z.restore+1.4
+    m.guns[i]=s.t
+    api.fx('burst',z.x,z.y,p,'炮口掉头！').duel='炮口掉头！让他们吃自己的炮'
+    api.score(p,2)
+    for(const q of s.players)if(q.team===z.team&&dist(q,z)<328)api.fx('score',q.x,q.y,q,'当心！').duel=p.name+' 偷换了炮口！'
+  }else return
+  delete z.raider;delete z.trigger
+}
 function tickZone(s,api,dt) {
   tickSquads(s,api,dt);
   const m=data(s);
   const payout=s.t+1e-6>=m.income;
   if(payout) m.income++;
   for(const [i,z] of s.zones.entries()) {
+    if(z.team!==-1)sabotage(s,api,z,i)
     const occupants=s.players.filter(p=>inside(p,z));
     const units=s.squads.filter(q=>inside(q,z));
     const present=occupants.length+units.length;
@@ -727,6 +1036,7 @@ function tickZone(s,api,dt) {
       } else z.progress+=amount;
       if(z.progress>=1) {
         z.team=leader; z.capturing=-1; z.progress=0;
+        delete z.raider;delete z.trigger;delete z.gunner;delete z.sealed;delete z.restore
         const winners=new Set(occupants.filter(p=>p.team===leader));
         for(const unit of units) if(unit.team===leader) winners.add(getPlayer(s,unit.owner));
         z.owner=winners.values().next().value.id;
@@ -743,15 +1053,16 @@ function tickZone(s,api,dt) {
       s.teams[z.team]++;
       for(const p of s.players) if(p.team===z.team) p.score++;
     }
-    if(s.t>=m.guns[i]) {
-      const q=nearest(s.players.concat(s.squads),z,p=>p.team===z.team?Infinity:dist(z,p));
-      const owner=getPlayer(s,z.owner);
+    if(!z.raider&&s.t>=m.guns[i]) {
+      const owner=getPlayer(s,z.gunner||z.owner);
+      const q=nearest(s.players.concat(s.squads),z,p=>p.team===owner?.team?Infinity:dist(z,p));
       if(q && owner && dist(z,q)<328) {
         api.shot(owner,z.x,z.y,q.x-z.x+q.vx*.15,q.y-z.y+q.vy*.15);
-        m.guns[i]=s.t+(m.minority===z.team && m.size<3 ? .85 : 1.55);
+        m.guns[i]=s.t+(z.gunner?.8:m.minority===z.team && m.size<3 ? .85 : 1.55);
       }
     }
   }
+  for(const p of s.players)local(s,p).trickOrder=0
 }
 function zoneTarget(s,api,p) {
   const u=local(s,p);
@@ -777,7 +1088,7 @@ function zoneTarget(s,api,p) {
 }
 
 // Short alternating circuits. The next gate is personal; crossing it refreshes
-// part of the dash, so chaining a racing line matters more than farming hits.
+// part of the jump cooldown so racers can clear the danger ahead.
 function startRace(s,api) {
   const nodes=[[160,385],[395,134],[820,117],[1040,356],[780,596],[407,571]];
   const start=Math.floor(api.rng()*nodes.length);
@@ -798,14 +1109,48 @@ function startRace(s,api) {
     const back=(custom?dist(first,last):215)+Math.floor(i/5)*48;
     const q=field(first.x-nx*back-ny*lane,first.y-ny*back+nx*lane);
     move(p,q.x,q.y);
-    p.angle=Math.atan2(ny,nx); p.next=p.lap=1;
+    p.angle=Math.atan2(ny,nx);p.next=p.lap=1;p.wind=p.tailwind=p.hop=0;
   }
   data(s).hazard=4.5;
 }
+// A streamer stays across the road for one pursuer. A clean jump turns the
+// leader's trap into a slingshot. Brief grace covers a pile-up at one gate.
+function ribbons(s,api){
+  for(let i=s.zones.length-1;i>=6;i--){
+    const z=s.zones[i]
+    if(z.type!=='ribbon')continue
+    const age=s.t-z.start
+    if(age>3.25){s.zones.splice(i,1);continue}
+    if(age<.23)continue
+    const p=nearest(s.players,z,q=>q.id===z.owner||local(s,q).clear>s.t||!inside(q,z)?Infinity:dist(q,z))
+    if(!p)continue
+    const maker=getPlayer(s,z.owner)
+    local(s,p).clear=s.t+1.25
+    if(p.hop>0){
+      p.tailwind=max(p.tailwind,1.02);p.dashCd=max(0,p.dashCd-.65)
+      api.fx('shield',p.x,p.y,p,'越带借风！').duel='跳过 '+maker.name+' 的彩带，借风反超！'
+      api.fx('score',maker.x,maker.y,maker,'被借风了')
+    }else{
+      p.tailwind=0;p.snag=.54
+      api.fx('hit',p.x,p.y,p,'绊住啦！').duel=maker.name+' 绊了你一下，腾跳能借风'
+      api.fx('score',maker.x,maker.y,maker,'绊到 '+p.name)
+    }
+    s.zones.splice(i,1)
+  }
+}
 function tickRace(s,api,dt) {
+  ribbons(s,api)
+  const front=max(...s.players.map(p=>p.lap*6+p.next))
   for(const p of s.players) {
+    if(p.snag>0)p.snag=max(0,p.snag-dt)
     const gate=s.zones[p.next-1];
     if(inside(p,gate)) {
+      // A missed gate still needs to be taken in order. Give a distant
+      // chaser a gust on the way out, without awarding any free gates.
+      if(front-(p.lap*6+p.next)>=2){
+        p.tailwind=max(p.tailwind,.67)
+        api.fx('score',p.x,p.y,p,'过门借风！')
+      }
       const lap=p.next===6;
       p.next=lap?1:p.next+1;
       if(lap) p.lap++;
@@ -828,7 +1173,10 @@ function raceTarget(s,api,p) {
   const [nx,ny]=norm(nxt.x-z.x,nxt.y-z.y);
   const cutting=s.difficulty==='hard'?43:s.difficulty==='easy'?4:24;
   const d=dist(p,z);
-  return {x:z.x+nx*cutting,y:z.y+ny*cutting,dash:d>195 && (s.difficulty!=='easy' || api.rng()<.28)};
+  const warning=s.zones.some(q=>q.type==='warning'&&q.time<.45&&dist(q,p)<150||
+    q.type==='ribbon'&&q.owner!==p.id&&s.t-q.start>.1&&dist(q,p)<130&&
+    (q.x-p.x)*p.vx+(q.y-p.y)*p.vy>0&&api.rng()<(s.difficulty==='hard'?.9:s.difficulty==='easy'?.12:.42))
+  return {x:z.x+nx*cutting,y:z.y+ny*cutting,fire:d<235&&!p.tailwind&&p.wind<.86,dash:warning};
 }
 
 // At 120 BPM a bar lasts two seconds. A small late window absorbs ordinary
@@ -843,15 +1191,15 @@ function newPad(s,api) {
   }
   z.x=clamp(q.x,134,1066); z.y=clamp(q.y,144,576); z.progress=0;
   s.beat.time+=s.beat.duration;
-  s.beat.n++;
+  s.beat.n++;s.beat.note=s.beat.n%4===0?3:api.rng()<.5?1:2;
   for(const p of s.players) {
     const u=local(s,p);
-    u.perfect=u.onPad=false;
+    u.perfect=u.onPad=u.miss=false;u.taps=0;
     u.tap=api.rng()<(s.difficulty==='easy' ? .25 : s.difficulty==='hard' ? .88 : .57);
   }
 }
 function startRhythm(s,api) {
-  s.beat={duration:2,perfect:.22,time:2,n:1};
+  s.beat={duration:2,perfect:.22,time:2,n:1,note:1};
   s.zones.push(zone('drum',600,360,105+min(10,s.players.length)*3,{progress:0}));
   for(const p of s.players) {
     p.streak=0;
@@ -866,14 +1214,25 @@ function tickRhythm(s,api,dt) {
     for(const p of s.players) if(inside(p,z)) local(s,p).onPad=true;
   }
   if(b.time>-b.perfect) return;
+  // Wait out the late window. One shared pulse regardless of player count,
+  // so the first tap can never push a second player off before judging them.
+  const leaders=s.players.filter(p=>local(s,p).perfect)
   for(const p of s.players) {
     const u=local(s,p);
-    if(u.onPad || u.perfect) {
+    if(!u.miss&&(u.onPad||u.perfect)) {
       p.streak++;
-      const bonus=2+min(3,Math.floor(p.streak/3))+(u.perfect?3:0);
-      p.score+=bonus;
-      api.fx('score',p.x,p.y,p,(u.perfect?'完美 ':'')+'+'+bonus);
+      const duet=u.perfect&&leaders.length>1
+      const bonus=2+min(3,Math.floor(p.streak/3))+(u.perfect?3:0)+(duet?1:0)
+      p.score+=bonus
+      api.fx('score',p.x,p.y,p,(duet?'合拍 ':u.perfect?'完美 ':'')+'+'+bonus)
     } else p.streak=0;
+    if(!leaders.length||u.perfect||!u.onPad&&!inside(p,z))continue
+    const nearestHit=nearest(leaders,p)
+    if(api.hit(null,p,'hazard',p.x-nearestHit.x,p.y-nearestHit.y,b.note===3?105:61)){
+      api.fx('score',p.x,p.y,p,b.note===3?'金鼓震飞！':'被震开了！')
+      // Allow a clean recovery before the next downbeat.
+      p.recover=s.t+.82
+    }
   }
   if(s.left>1) newPad(s,api);
   else {s.beat.n++;s.beat.time=s.beat.duration;}
@@ -884,5 +1243,5 @@ function rhythmTarget(s,api,p) {
   const u=local(s,p), a=u.style*2.4;
   const fire=u.tap && s.beat.time<=.075 && s.beat.time>-.1;
   return {x:z.x+Math.cos(a)*54,y:z.y+Math.sin(a)*54,
-    dash:dist(p,z)>264 && s.beat.time<1.46,fire};
+    dash:fire&&!!(s.beat.note&2),fire:fire&&!!(s.beat.note&1)};
 }

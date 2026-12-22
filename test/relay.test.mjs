@@ -7,7 +7,7 @@ import {settings,edition,roomPath,receiveInput,consumeInputs} from '../dist/js/r
 const seats=(n,humans=0)=>Array.from({length:n},(_,i)=>({id:'p'+i,skin:i,name:'玩家'+i,bot:i>=humans}))
 const start=(pool,order='vote',humans=2)=>createGame(seats(6,humans),{modes:['relay'],pool,order,seed:23})
 function until(s,done,inputs={}){
-  for(let i=0;i<12000&&!done(s);i++)step(s,inputs)
+  for(let i=0;i<15000&&!done(s);i++)step(s,inputs)
   assert.ok(done(s),s.current+' stuck in '+s.phase)
 }
 const breakTime=s=>s.phase==='intermission'
@@ -69,6 +69,11 @@ test('equal votes draw from the leaders, abstentions and random order use the ma
 test('individual game snapshots in a party keep private cards and roles private',()=>{
   for(const id of ['fuse','mine','market','boss']){
     const game=start([id])
+    if(id==='mine'){
+      assert.equal(isPrivate(game),false)
+      assert.equal(snapshot(game,'p0').phase,'intro')
+      until(game,g=>g.phase==='augment')
+    }
     if(id==='boss')until(game,g=>g.phase==='play')
     const s=snapshot(game,'p0')
     assert.equal(isPrivate(game),true)

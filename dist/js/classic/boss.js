@@ -39,7 +39,10 @@ export default class Boss extends Arena{
       if(angry&&(this.steam=(this.steam||0)-dt)<0){this.steam=.16;const a=this.beast.a;this.fx.burst('spark',this.b.x+Math.cos(a)*2.9,2.7,this.b.z+Math.sin(a)*2.9,.45)}
       this.under.at(this.b.x,this.b.z,o.r/40,angry?1:0)
     }else{this.under.hide();if(this.b){if(!this.beast.away){this.fx.burst(s.bossWon?'boom':'dust',this.b.x,2,this.b.z,3);this.fx.burst('gold',this.b.x,3,this.b.z,3);this.stage.kick(1);this.cheer=2}this.beast.leave(dt,s.bossWon)}}
-    const list=s.zones.filter(z=>z.type==='warning'),pool=this.pool('warn',list.length,()=>this.decal(7,WARNING))
+    for(const z of s.zones)if(z.caller){
+      this.actors.marks.put(3,mx(z.x),mz(z.y),z.r/40,{a:z.progress,b:1,c:'#ffe360',y:.07})
+    }
+    const list=s.zones.filter(z=>z.type==='warning'&&!z.caller),pool=this.pool('warn',list.length,()=>this.decal(7,WARNING))
     list.forEach((z,i)=>pool[i].at(mx(z.x),mz(z.y),z.r/40,z.progress))
     // The square dims for the vote, leaving everyone in a pool of light.
     this.dim=mix(this.dim,s.voteTime?.28:s.reveal?.5:1,near(3,dt));const m=this.constructor.mood;this.stage.sun.intensity=m.sunPower*this.dim;this.stage.mood={...m,fill:m.fill*(.3+.7*this.dim)};this.stage.scene.environmentIntensity=(m.env??.5)*this.dim;this.ground.level.value=.35+.65*this.dim

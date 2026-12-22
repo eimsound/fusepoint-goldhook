@@ -149,5 +149,5 @@ export class PartyBattle{
     })
   }
 }
-const guide=(touch,mode)=>mode==='feast'?feastGuide(touch):category(mode)==='duel'?controlGuide(mode==='fuse',touch):classicGuide(touch)
+const guide=(touch,mode,s,p)=>mode==='feast'?feastGuide(touch,mode,s,p):category(mode)==='duel'?controlGuide(mode==='fuse',touch):classicGuide(touch,mode,s,p)
 attach({make:svc=>new PartyBattle(svc),controls:guide,backdrop:village})

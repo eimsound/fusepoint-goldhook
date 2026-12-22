@@ -1,7 +1,8 @@
 // Rule space is a 1200 x 720 plane with y pointing down. One metre is 50 units.
 // Everything the rules can touch is drawn so that it projects onto that plane.
 import {RAIL} from '../mine.js'
-export const S=.02,DIST=25,EDGE={left:22,right:1178,bottom:691}
+export {EDGE} from '../mine-field.js'
+export const S=.02,DIST=25
 export const wx=x=>(x-600)*S,wy=y=>(360-y)*S
 export const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v))
 export const mix=(a,b,f)=>a+(b-a)*f
@@ -29,7 +30,7 @@ export class Spring{
 }
 // Screen framing in rule units. Same scale and offsets the mine always used.
 export function frame(w,h){
-  const portrait=h>w,short=h<530,top=portrait?112:short?56:85,bottom=portrait?152:short?14:56
+  const portrait=h>w,short=h<530,top=portrait?134:short?56:85,bottom=portrait?130:short?14:56
   const room=Math.max(160,h-top-bottom),scale=portrait?Math.min(room/720,w/528):Math.min(room/720,w/734)
   return {portrait,scale,y:top+Math.max(0,(room-720*scale)*.46)}
 }

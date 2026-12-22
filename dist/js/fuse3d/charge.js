@@ -37,21 +37,26 @@ export class Charge{
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`});this.junk.push(m)
-      const o=new THREE.Mesh(g,m);o.position.set(spot.x,5.95,spot.z);o.updateMatrix();scene.add(o);return o})
+      const o=new THREE.Mesh(g,m);o.position.set(spot.x,(spot.height||0)+5.95,spot.z);o.updateMatrix();scene.add(o);return o})
     this.rise=0;this.site=-1;this.shown=''
   }
   // Returns the flame position while the fuse burns.
   update(raid,dt,now,ground,fx){
     const on=raid.planted,alarm=this.shared.uAlarm.value,plant=ground.u.uPlant.value
     raid.sites.forEach((z,i)=>{const live=on===i&&raid.winner<0;plant[i].set(on<0?z.plant||0:0,live?1:0,raid.defuse||0,raid.fuse<3?15:7);const h=this.cubes[i].material.uniforms.heat;h.value+=((live?1:min(.6,(z.plant||0)*.6))-h.value)*(1-Math.exp(-dt*6))})
-    const show=on>=0&&!(raid.winner>=0&&raid.fuse<=.05);if(show&&this.site!==on){this.site=on;this.rise=0;this.root.position.set(this.spots[on].x,0,this.spots[on].z)}
+    const show=on>=0&&!(raid.winner>=0&&raid.fuse<=.05)
+    const point=raid.charge?{x:raid.charge.x/20,height:raid.charge.elev/20,z:raid.charge.y/20}:this.spots[on]
+    if(show){
+      if(this.site!==on){this.site=on;this.rise=0}
+      this.root.position.set(point.x,point.height||0,point.z)
+    }
     if(!show)this.site=-1;this.rise=min(1,this.rise+dt*3.4);const pop=1-(1-this.rise)**3+sin(this.rise*PI)*.16;this.root.visible=show;alarm.w=0
     if(!show)return
     const hot=raid.winner<0,shake=hot&&raid.fuse<3?(3-raid.fuse)*.006:0;this.root.scale.setScalar(max(.01,pop));this.root.rotation.set(sin(now*71)*shake,0,sin(now*83)*shake)
-    const beat=.5+.5*sin(now*(raid.fuse<3?15:7));alarm.set(this.spots[on].x,1.5,this.spots[on].z,hot?.35+.65*beat:0)
-    const t=raid.fuse.toFixed(1).padStart(3,'0'),text=t[0]+t[2];if(text!==this.shown){this.shown=text;const v=this.panel.uniforms.on.value;[...text].forEach((c,k)=>[...'abcdefg'].forEach((s,i)=>{v[k*7+i]=SEG[+c]?.includes(s)?1:0}))}
+    const beat=.5+.5*sin(now*(raid.fuse<3?15:7));alarm.set(this.spots[on].x,(this.spots[on].height||0)+1.5,this.spots[on].z,hot?.35+.65*beat:0)
+    const text=String(Math.ceil(raid.fuse)).padStart(2,'0');if(text!==this.shown){this.shown=text;const v=this.panel.uniforms.on.value;[...text].forEach((c,k)=>[...'abcdefg'].forEach((s,i)=>{v[k*7+i]=SEG[+c]?.includes(s)?1:0}))}
     if(!hot)return
-    const p=cord(1-raid.fuse/8),x=this.spots[on].x+p[0],z=this.spots[on].z+p[2]
+    const p=cord(1-raid.fuse/(raid.charge?40:8)),x=point.x+p[0],z=point.z+p[2];p[1]+=point.height||0
     fx.sprites.put(5,x,p[1],z,.9,0,0,0,.42+.1*sin(now*50),4,2,.6);fx.sprites.put(2,x,p[1],z,1,now*20,0,0,.12+.04*sin(now*60),8,4.5,1.6,(now*7)%1)
     if(Math.random()<dt*70)fx.spark(1,x,p[1],z,(Math.random()-.5)*2.6,1+Math.random()*2.4,(Math.random()-.5)*2.6,.35,.008,[6,3.4,1.1],{gravity:7,stretch:.02})
     if(Math.random()<dt*9)fx.spark(0,x,p[1],z,(Math.random()-.5)*.2,.9,(Math.random()-.5)*.2,1.3,.07,[.4,.36,.33],{grow:.4,alpha:.42})

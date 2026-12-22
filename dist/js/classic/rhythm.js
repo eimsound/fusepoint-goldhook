@@ -59,6 +59,8 @@ export default class Rhythm extends Arena{
   paintOver(s,p,o){
     const z=s.zones[0],b=s.beat;if(!z||!b||s.phase!=='play')return
     const u=this.left(s),inside=Math.hypot(p.x-z.x,p.y-z.y)<=z.r,q=o.at(mx(z.x),.2,mz(z.y)-this.r-.7),n=Math.ceil(u/.5)
+    const cue=['','左 · 红','右 · 蓝','双按！'][b.note]
+    if(u>.22)o.text(cue,q.x,Math.max(96,q.y)+29*o.unit,{size:19,color:['','#ff9980','#85dbff','#ffe568'][b.note]})
     const word=Math.abs(u)<=b.perfect?'敲！':u>0?String(n):'';if(word)o.text(word,q.x,Math.max(96,q.y),{size:word==='敲！'?34:24,color:word==='敲！'?'#ffe27a':'#fff',line:'#6a0f3a',scale:1+.25*Math.pow(1-((u%.5)+.5)%.5*2,2),weight:900})
     if(!inside&&u<1.4){const a=o.at(mx(z.x),.2,mz(z.y));o.text('快上鼓！',a.x,a.y,{size:17,color:'#fff4d0',line:'#7a1410'})}
   }

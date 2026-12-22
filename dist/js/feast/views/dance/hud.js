@@ -100,9 +100,9 @@ export class Prompts{
     this.say.innerHTML=`<span class="dcPop" style="color:${ink}">${text}</span>${q!=='0'&&streak>1?`<em>${streak} 连</em>`:''}`;this.say.hidden=false;this.sayT=.75
   }
   // ---- thumb keys --------------------------------------------------------------
-  keys(hot,dancing,mode=''){
+  keys(hot,dancing,mode='',mine={}){
     if(!this.touch)return
-    const label=mode==='dark'?{fire:'照亮',dash:'冲撞',jump:'跳'}:mode==='vote'?{fire:'欢呼',dash:'就是他',jump:'跳'}:dancing?{fire:'举手',dash:'鞠躬',jump:'跳'}:{fire:'欢呼',dash:'冲撞',jump:'跳'}
+    const label=mode==='dark'?{fire:'照贼',dash:mine.duck?'反抹':'踮脚',jump:mine.oil?'抹油':'跳'}:mode==='vote'?{fire:'欢呼',dash:'指认',jump:'跳'}:{fire:'举手',dash:'鞠躬',jump:'跳'}
     const sig=JSON.stringify([label,hot,dancing,mode]);if(sig===this.labels)return;this.labels=sig
     for(const [code,pad] of Object.entries(PAD)){
       const k=document.querySelector(`#mobile [data-pad=${pad}]`);if(!k)continue

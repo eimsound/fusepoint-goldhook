@@ -3,6 +3,7 @@
 import * as THREE from '../../vendor/three.js'
 import {commitInstances,uploadUsed} from '../kit/buffer.js'
 import {mapFor} from '../fuse-map.js'
+import {floorAt} from '../fuse-terrain.js'
 import {Build,dice} from './build.js'
 import {U,built,HASH} from './surface.js'
 import {SIZE,place} from './yard.js'
@@ -53,6 +54,12 @@ class Sprites{
 // Where a shot met the world: which wall face, or the floor.
 export function surfaceAt(x,y,z,id){
   const WALLS=mapFor(id).walls
+  if(WALLS.cells){
+    const n=floorAt(WALLS,x/U,z/U,y/U)
+    if(n&&Math.abs(n.elev*U-y)<.4)return [0,1,0]
+    const a=x-Math.round(x),b=z-Math.round(z)
+    return Math.abs(a)<Math.abs(b)?[a<0?-1:1,0,0]:[0,0,b<0?-1:1]
+  }
   let best=.32,n=y<.12?[0,1,0]:null
   if(n)return n
   for(const w of WALLS){
@@ -209,17 +216,17 @@ export class Effects{
   dress(list,me,now){
     const m=new THREE.Matrix4(),c=new THREE.Color();let n=0,k=0
     for(const {q,color} of list){
-      if(q.dead)continue;const x=q.x*U,z=q.y*U,g=q.giant||1,self=q.id===me
-      if(!self&&n<12)this.foot.setMatrixAt(n++,m.makeScale(.62*g,1,.62*g).setPosition(x,.012,z))
-      if(!self&&(q.shield>0||q.inv>0)&&k<12){this.bub.setMatrixAt(k,m.makeScale(.86*g,1.17*g,.86*g).setPosition(x,1.04*g,z));this.bub.setColorAt(k++,q.inv>0?c.setRGB(1.6,1.35,.7):c.set(color).multiplyScalar(1.5))}
-      if(q.burn>0&&!self&&random()<.6)this.spark(0,x+(random()-.5)*.5,.5+random()*1.2,z+(random()-.5)*.5,0,1.6,0,.5,.14,[2.6,.9,.18],{grow:.16,alpha:.8})
-      if(q.rush>0&&!self&&hypot(q.vx,q.vy)>60&&random()<.4)this.spark(6,x,.1,z,(random()-.5),.8,(random()-.5),.5,.03,[2.4,1.7,.4])
+      if(q.dead)continue;const x=q.x*U,z=q.y*U,y=(q.elev||0)*U,g=q.giant||1,self=q.id===me
+      if(!self&&n<12)this.foot.setMatrixAt(n++,m.makeScale(.62*g,1,.62*g).setPosition(x,y+.012,z))
+      if(!self&&(q.shield>0||q.inv>0)&&k<12){this.bub.setMatrixAt(k,m.makeScale(.86*g,1.17*g,.86*g).setPosition(x,y+1.04*g,z));this.bub.setColorAt(k++,q.inv>0?c.setRGB(1.6,1.35,.7):c.set(color).multiplyScalar(1.5))}
+      if(q.burn>0&&!self&&random()<.6)this.spark(0,x+(random()-.5)*.5,y+.5+random()*1.2,z+(random()-.5)*.5,0,1.6,0,.5,.14,[2.6,.9,.18],{grow:.16,alpha:.8})
+      if(q.rush>0&&!self&&hypot(q.vx,q.vy)>60&&random()<.4)this.spark(6,x,y+.1,z,(random()-.5),.8,(random()-.5),.5,.03,[2.4,1.7,.4])
     }
     commitInstances(this.foot,n);commitInstances(this.bub,k)
   }
   trail(t,now){
     const x=t.x*U,z=t.y*U,X=t.tx*U,Z=t.ty*U,L=hypot(X-x,Z-z),n=min(9,Math.ceil(L*1.4)),a=min(1,t.ttl*2)
-    for(let i=0;i<=n;i++){const k=i/max(1,n),w=now*3+i*1.7;this.sprites.put(5,x+(X-x)*k,.16,z+(Z-z)*k,.8*a,0,0,0,.42+sin(w*2)*.06,2.2,.8,.16);if(random()<.12)this.spark(0,x+(X-x)*k,.1,z+(Z-z)*k,(random()-.5)*.3,1.2,(random()-.5)*.3,.55,.13,[2.4,.85,.16],{grow:.16,alpha:.8})}
+    for(let i=0;i<=n;i++){const k=i/max(1,n),w=now*3+i*1.7;this.sprites.put(5,x+(X-x)*k,(t.elev||0)*U+.16,z+(Z-z)*k,.8*a,0,0,0,.42+sin(w*2)*.06,2.2,.8,.16);if(random()<.12)this.spark(0,x+(X-x)*k,.1,z+(Z-z)*k,(random()-.5)*.3,1.2,(random()-.5)*.3,.55,.13,[2.4,.85,.16],{grow:.16,alpha:.8})}
   }
   clear(){this.live=[];this.fuse=[];this.shells=[];this.hole.count=0;this.at=0;this.shared.uBlast.value.w=0}
   dispose(){for(const o of this.junk)o.dispose();for(const o of [this.hole,this.case,this.bub,this.foot,this.cone])o.dispose();this.sprites.dispose()}

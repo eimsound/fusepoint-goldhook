@@ -1,5 +1,6 @@
 // Act one, 抢年货. The nth thing on your head is worth n points, so one more is
 // always tempting. Cold, grandma, a pig and a tricycle keep everyone moving.
+import {withinReach} from '../actions.js'
 import {NEUTRAL} from '../cards.js'
 import {TUNE,clamp,flat,groundAt,hidden,moveBody,shuffled,unit} from '../core.js'
 
@@ -311,6 +312,66 @@ function deliver(s,api,p){
   }
 }
 
+// Tug at the top parcel. Resolve after every player has supplied this tick's
+// input. The victim can brace or break contact, even on the final frame.
+function settleTugs(s,api){
+  for(const q of s.players){
+    if(!q.snatcher)continue
+    const p=s.players.find(v=>v.id===q.snatcher)
+    const close=p&&!p.ice&&!p.tumble&&!p.bench&&!p.down&&withinReach(p,q,3.85)&&open(grid(s),p,q)
+    const guard=q._.input?.dash&&!q.dash
+    if(close&&!guard&&s.t<q._.tugEnd)continue
+    delete q.snatcher
+    q._.safeUntil=s.t+2
+    let outcome='escape'
+    if(close&&guard){
+      const [x,z]=unit(p.x-q.x,p.z-q.z,p.a)
+      api.launch(p,x*7,4.3,z*7,.26)
+      api.fx('boing',p,{pid:p.id})
+      api.stat(q,'guards')
+      outcome='block'
+    }else if(close&&p.stack.length<RULE.cap+p._.mods.stack){
+      const kind=q.stack.pop()
+      p.stack.push(kind)
+      api.fx('pick',p,{pid:p.id,kind})
+      api.stat(p,'picked');api.stat(p,'snatches')
+      outcome='take'
+    }
+    if(p)api.fx('tug',q,{pid:q.id,by:p.id,outcome})
+  }
+}
+function canGrab(s,p,q){
+  return !p.snatcher&&p.stack.length<RULE.cap+p._.mods.stack&&withinReach(p,q)&&
+    !q.snatcher&&!(q._.safeUntil>s.t)&&open(grid(s),p,q)
+}
+function startTugs(s,api){
+  const pairs=[]
+  for(const p of s.players){
+    if(!p._.tug)continue
+    delete p._.tug
+    if(p.tumble||p.ice||p.down||p.bench||p.stack.length>=RULE.cap+p._.mods.stack)continue
+    const q=api.near(p,s.players,v=>canGrab(s,p,v))
+    if(q)pairs.push({p,q,d:flat(p,q)})
+  }
+  // Only one tug at a time per person. Simultaneous grabs cancel each other.
+  pairs.sort((a,b)=>a.d-b.d||String(a.p.id).localeCompare(String(b.p.id)))
+  const busy=new Set()
+  for(const {p,q} of pairs){
+    if(busy.has(p)||busy.has(q)||p.snatcher||q.snatcher)continue
+    busy.add(p);busy.add(q)
+    if(pairs.some(v=>v.p===q&&v.q===p)){
+      p.fireCd=q.fireCd=.75
+      api.fx('clash',p,{pid:p.id})
+      api.fx('tug',q,{pid:q.id,by:p.id,outcome:'tie'})
+      continue
+    }
+    q.snatcher=p.id;q._.tugEnd=s.t+.55
+    q._.brain.braceAt=q.bot&&api.rng()<({easy:.15,normal:.36,hard:.62}[s.difficulty]||.36)?s.t+.38:Infinity
+    p.fireCd=2.25*p._.mods.fireCd
+    api.fx('tug',q,{pid:q.id,by:p.id,outcome:'warn'})
+  }
+}
+
 // ---- relatives run by the computer ------------------------------------------------
 function plan(s,api,p){
   const b=p._.brain,home=s._.level.homes[p._.home.home],tri=s.act.tri,n=p.stack.length
@@ -348,15 +409,17 @@ function bot(s,api,p){
   const b=p._.brain,{rng}=api,level={easy:.55,normal:1,hard:1.5}[s.difficulty]||1
   if(!b.greed)Object.assign(b,{greed:2+Math.floor(rng()*6),chilly:rng()<.3?2:.55+rng()*.35,salt:Math.floor(rng()*90),angle:rng()*6.28,hunt:4+rng()*8,climb:rng()<.35,mean:.4+rng(),seat:[(rng()-.5)*3.4,(rng()-.5)*2],skip:[],think:0})
   if(p.ice>0||p.tumble>0)return {x:0,y:0}
+  if(p.snatcher&&s.t>=b.braceAt)return {dash:true}
   const tri=s.act.tri,riding=aboard(p,tri)
   if(s.t>=b.think||!b.goal){
     const old=b.goal;b.goal=plan(s,api,p);b.think=s.t+.3+rng()*.45/level
     if(old?.id!==b.goal.id)b.since=s.t
     else if(b.goal.id&&s.t-b.since>3){b.skip=[b.goal.id,...b.skip].slice(0,3);b.since=s.t}
   }
-  const foe=api.near(p,s.players,q=>!q.down&&!(q.inv>0)&&Math.abs(q.y-p.y)<1.2,riding?3.4:4.6),k={}
+  const foe=api.near(p,s.players,q=>!q.down&&!(q.inv>0)&&Math.abs(q.y-p.y)<1.2,riding?3.4:4.6),k={dash:p.sway>.54,fire:!p.bench&&p.fireCd<=0&&s.items.some(o=>flat(p,o)<3.6)}
   if(foe){
     const juicy=riding||foe.ice>0?3:foe.stack.length>=5?2.4:foe.stack.length?1:.25,[x,z]=unit(foe.x+foe.vx*.12-p.x,foe.z+foe.vz*.12-p.z)
+    if(withinReach(p,foe)&&!p.bench&&p.fireCd<=0&&rng()<.055*level)return {x,y:z,fire:true}
     if(p.bench&&flat(p,foe)<2.4&&rng()<.09*level)return {x,y:z,ax:x,ay:z,fire:true}
     // In a crowd each one picks fewer fights, so a tall tower has a chance.
     if(p.dashCd<=0&&(riding||p.stack.length<4)&&rng()<.016*juicy*b.mean*level*(riding?1:Math.min(1,6/(s.players.length+2)))){
@@ -396,7 +459,7 @@ function bot(s,api,p){
 }
 
 export default {
-  id:'market',name:'抢年货',line:'年货顶回自家桌，一次顶得越多，每件越值钱',seconds:85,
+  id:'market',name:'抢年货',line:'贴近货塔偷一件，按住扶稳弹开贼。上车翻倍',seconds:85,
   level:build,
   start(s,api){
     const m=s._.act,level=s._.level
@@ -417,14 +480,15 @@ export default {
   tick(s,api,dt){
     const m=s._.act
     rideTri(s,api,dt)
+    settleTugs(s,api)
+    startTugs(s,api)
     for(const p of s.players){
       chill(s,api,p,dt)
-      const heavy=p.stack.includes('gold');p._.slow=heavy?.74:1
       if(p.stack.includes('pig')&&api.rng()<dt*.45){p.sway=Math.min(1.15,p.sway+.3);api.fx('oink',p,{pid:p.id})}
       // Cloth roofs are trampolines.
       if(p.ground&&!p.down&&p.y>AWNING-.05&&p.y<AWNING+.05&&!(p.ice>0)&&groundAt(s,p).base?.kind==='awning'){p.vy=10;p.ground=false;api.fx('boing',p,{pid:p.id})}
       deliver(s,api,p)
-      if(p.stack.length>=RULE.cap&&!(m.brag>s.t)&&!p._.bragged){p._.bragged=true;m.brag=s.t+7;api.say(p.name+' 顶了 '+p.stack.length+' 件，快撞他',p)}
+      if(p.stack.length>=RULE.cap&&!(m.brag>s.t)&&!p._.bragged){p._.bragged=true;m.brag=s.t+7;api.say(p.name+' 顶了 '+p.stack.length+' 件，快拦他',p)}
       if(!p.stack.length)p._.bragged=false
     }
     benches(s,api,dt);runPig(s,api,dt);shout(s,api)
@@ -436,6 +500,10 @@ export default {
     }
     for(const o of s.items)if(o.kind==='gold'&&o._.rest&&o.y<3&&api.rng()<dt*1.2){const a=api.rng()*6.28;Object.assign(o._,{rest:false,vx:Math.cos(a)*2,vz:Math.sin(a)*2,vy:4.5})}
     stock(s,api)
+    for(const p of s.players){
+      if(!p.ice&&!p.tumble&&!p.bench&&s.players.some(q=>canGrab(s,p,q)))p.canGrab=true
+      else delete p.canGrab
+    }
   },
   end(s,api){
     for(const p of s.players){
@@ -454,8 +522,35 @@ export default {
     if(!v._.puck&&a)shove(s,api,v,a,a._.dx,a._.dz,a._.mods.knock)
     return false
   },
+  // Only ice blocks and planted benches can be shoved. Otherwise hold the stack steady.
+  canDash(s,p){
+    if(p.snatcher)return false
+    return s.players.some(q=>q!==p&&q.ice>0&&flat(p,q)<2.8)||
+      s.act.benches.some(b=>b.s===1&&flat(b,p)<2.4)
+  },
+  prepare(s,api,p,k,dt){
+    p.fireMax=(p.bench?.4:1.4)*p._.mods.fireCd
+    const brace=k.dash&&!p.dash
+    p._.slow=(p.stack.includes('gold')?.74:1)*(brace?.63:1)
+    if(brace)p.sway=Math.max(0,p.sway-dt*3.5)
+  },
   onFire(s,api,p,[x,z]){
-    if(!p.bench)return false
+    if(!p.bench){
+      const room=RULE.cap+p._.mods.stack-p.stack.length
+      if(room>0&&!p._.input?.dash&&!p.snatcher&&s.players.some(q=>canGrab(s,p,q))){
+        p._.tug=true;p.fireCd=.25
+        return true
+      }
+      const nearby=s.items.filter(o=>!o._.wait&&Math.abs(o.y-p.y)<1.3&&flat(p,o)<4.2&&open(grid(s),p,o))
+        .sort((a,b)=>flat(a,p)-flat(b,p)).slice(0,Math.min(3,Math.max(0,room)))
+      for(const o of nearby){
+        o.x=p.x+(o.x-p.x)*.14;o.z=p.z+(o.z-p.z)*.14
+        Object.assign(o._,{vx:0,vy:0,vz:0,rest:true})
+      }
+      if(!nearby.length)p.fireCd=.18
+      else api.fx('shine',p,{pid:p.id})
+      return true
+    }
     const o=Math.abs(x)>Math.abs(z)?1:0,at={x:p.x+x*1.35,y:0,z:p.z+z*1.35,o}
     at.y=Math.max(0,groundAt(s,{x:at.x,y:p.y,z:at.z},.3).top)
     if(inside(s,benchBox(at)))return false
@@ -474,16 +569,20 @@ export default {
   hint(s,p){
     const {act}=s,n=p.stack.length,v=worth(p.stack)
     if(p.ice>0)return '冻成冰块了，狂按跳！'
+    if(p.snatcher)return '有人偷货！按住护货弹开他'
+    if(s.players.some(q=>q.snatcher===p.id))return '贴紧对方，别让他溜了！'
     if(act.tri){
-      if(aboard(p,act.tri))return n?`站稳！开车得${v*2+RULE.seat}分`:'站稳！把别人撞下去'
+      if(aboard(p,act.tri))return n?`站稳！开车得${v*2+RULE.seat}分`:'站稳！别被挤下去'
       return n?`快上三轮车，${v}分变${v*2}分`:`挤上三轮车，加${RULE.seat}分`
     }
+    if(p.sway>.6)return '快倒了！按住扶稳，慢慢走'
+    if(p.bench)return '拿着长凳，找好位置摆下拦路'
     if(p.cold>.68)return '要冻僵了，快去火堆烤火'
     if(act.order&&p.stack.includes(act.order.k))return `有${GOODS[act.order.k]}！快回家领赏`
+    if(p.canGrab&&!p.fireCd)return '贴近货塔能偷一件，小心被弹开'
     if(n>3)return `顶了${n}件值${v}分，快回家`
-    if(n)return `${n}件值${v}分，再拿更值钱`
+    if(n)return `${n}件值${v}分，送进自家金圈`
     if(act.order)return `姥姥要${GOODS[act.order.k]}，先到加${RULE.order}`
-    if(p.bench)return '板凳在手，开火拍下去'
-    return '去摊位拿年货，走过去就行'
+    return '靠近摊位揽货，最多一次拿三件'
   }
 }

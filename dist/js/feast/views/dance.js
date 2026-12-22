@@ -57,7 +57,7 @@ export default class DanceView{
     if(e.type==='bump'){this.fx.burst('star',e.x,e.y,e.z,.7);this.hud.puff('哎哟','#ffe27a',V(e.x,e.y+1,e.z))}
     if(e.type==='crunch'){this.fx.burst('gold',e.x,e.y,e.z,.5);this.hud.puff('吧唧','#ffd9a0',V(e.x,e.y+.4,e.z))}
     if(e.type==='burp'){this.fx.burst('dust',e.x,e.y,e.z,.6);this.hud.puff('嗝','#a8ff7a',V(e.x,e.y+.3,e.z))}
-    if(e.type==='dark'){this.hud.shout('关灯','有人要去偷吃了','#b9c6ff',1.25);this.stage.kick(.3)}
+    if(e.type==='dark'){this.hud.shout('关灯','贴身跳起抹油，踮脚反抹','#b9c6ff',1.25);this.stage.kick(.3)}
     if(e.type==='lit'){this.hud.shout('灯亮了','都别动','#ffe27a',1);this.stage.kick(.4)}
     if(e.type==='vote')this.hud.shout('谁偷吃了',this.hud.touch?'按红键撞飞你怀疑的人':'按 Shift 撞飞你怀疑的人','#ff8a6a',2)
     if(e.type==='cannon'){
@@ -188,7 +188,7 @@ export default class DanceView{
     if(s.phase==='tally'){hud.role.hidden=true;hud.card.hidden=true}
     if(changedTo(this,'ready')&&a.loop===2)hud.shout('下一首','更快，小偷也换人了','#ffd45c',1.9)
     const hot=hud.beats(a.moves||[],now,mine.res||'',dancing&&!reading)
-    if(!dancing)hud.keys(hot,false,step==='dark'||step==='vote'?step:'')
+    if(!dancing)hud.keys(hot,false,step==='dark'||step==='vote'?step:'',mine)
     hud.countdown(step==='dark'||step==='vote'?1-this.age/this.span:null)
     const out=a.out
     if(changedTo(this,'tally'))hud.shout('开票',out?.tie?'平票，大炮随便挑一个':'','#ffe9b8',1.5)
@@ -205,7 +205,8 @@ export default class DanceView{
       const h=this.heads.get(p.id);if(!h||h.y==null||intro)continue
       if(step==='dark'&&p.id!==me&&!a.seen?.includes(p.id)||step==='fly'&&p.id!==out?.id)continue
       const [x,y,z]=this.project({x:h.x,y:h.y+1.98*(p.size||1),z:h.z});if(z>1||step==='load'&&p.id!==out?.id||x<-20||x>this.stage.w+20)continue
-      hud.tag(p.id,clamp(x,26,this.stage.w-26),y,p.name,{me:p.id===me,big:step==='vote'||step==='lit'||step==='tally',votes:tally[p.id]||0,alpha:step==='dance'||step==='ready'?p.id===me?.95:.62:1})
+      const greasy=(step==='lit'||step==='vote'||step==='tally')&&a.oily?.includes(p.id)
+      hud.tag(p.id,clamp(x,26,this.stage.w-26),y,greasy?'油嘴 · '+p.name:p.name,{me:p.id===me,big:step==='vote'||step==='lit'||step==='tally',votes:tally[p.id]||0,alpha:step==='dance'||step==='ready'?p.id===me?.95:.62:1})
     }
     hud.root.classList.toggle('sky',step==='fly');hud.root.classList.toggle('gun',step==='load'||step==='tally');hud.sweepTags();hud.tick(dt,p=>this.project(p));this.was=step
   }

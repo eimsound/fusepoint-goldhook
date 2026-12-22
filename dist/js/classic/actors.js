@@ -83,22 +83,31 @@ export class Actors{
       const facing=arena?.turn?.(p)??p.angle
       a.a=far?facing:swing(a.a,facing,near(self?36:15,dt))
       const lift=arena?.height?.(p,a)||0;h.base=mix(h.base||0,lift,near(14,dt))
-      a.y=h.base+(h.tum>0?Math.sin(Math.PI*(1-h.tum/h.tumFor))*1.25:0)
+      a.y=h.base+(p.hop>0?Math.sin(Math.PI*p.hop/.62)*2:0)+(h.tum>0?Math.sin(Math.PI*(1-h.tum/h.tumFor))*1.25:0)
       const run=h.tum>0?6:Math.min(speed,p.dashing>0?9:7),d=speed>.2?1/speed:0
       a.vx=h.tum>0?Math.cos(h.throwA)*run:vx*d*run;a.vz=h.tum>0?Math.sin(h.throwA)*run:vz*d*run
       if(p.stun>0&&!h.tum)h.dazed=Math.max(h.dazed,.3)
       arena?.act?.(p,h,t)
-      h.update({...a,ground:!h.tum,vy:0,dash:p.dashing,fireCd:p.fireCd,tumble:h.tum,sway:arena?.sway?.(p)||0,inv:p.inv>0&&!(p.stun>0)?p.inv:0,stack:arena?.stack?.(p)||[],size:SIZE*(1+(h.flinch>0?Math.sin(h.flinch*30)*.12:0))},dt,t)
+      h.update({...a,ground:!h.tum&&!(p.hop>0),vy:0,dash:p.tailwind||0,fireCd:0,tumble:h.tum,sway:arena?.sway?.(p)||0,inv:p.inv>0&&!(p.stun>0)?p.inv:0,stack:arena?.stack?.(p)||[],size:SIZE*(1+(h.flinch>0?Math.sin(h.flinch*30)*.12:0))},dt,t)
       arena?.dress?.(p,h,dt,t)
       const own=p.id===me,by=h.base+.025
       if(p.team!=null&&s.teams)marks.put(1,a.x,a.z,own?1.32:.94,{c:TEAM[p.team],y:by})
       if(own){
         marks.put(2,a.x,a.z,1.12,{c:p.team!=null&&s.teams?'#fff2c0':SELF,a:1-clamp(p.dashCd/(p.dashMax||2)),b:1-clamp(p.fireCd/(p.fireMax||.5)),y:by+.004})
-        const g=this.aim??p.angle;marks.put(5,a.x,a.z,1.62,{c:SELF,turn:Math.atan2(-Math.cos(g),-Math.sin(g)),y:by+.006,alpha:.95})
+        const g=this.aim??p.angle
+        if(s.mode==='bomb'&&p.id===s.holder||s.mode==='loot'&&p.dashCd<=0||s.mode==='ball'&&p.charge>0){
+          const r={bomb:176,loot:145,ball:107}[s.mode]*S
+          marks.put(1,a.x,a.z,r,{c:SELF,y:by+.003,alpha:.38})
+        }
+        if(['ball','bomb','loot','boss'].includes(s.mode))marks.put(5,a.x,a.z,1.62,{c:SELF,turn:Math.atan2(-Math.cos(g),-Math.sin(g)),y:by+.006,alpha:.95})
         if(this.aimLine)streaks.put(a.x+Math.cos(g)*1.5,.25,a.z+Math.sin(g)*1.5,Math.cos(g)*9,0,Math.sin(g)*9,.09,SELF,1.3,{line:1})
       }
       if(p.shield)place(this.bell,bells++,a.x,h.base,a.z,{ry:t*.5,s:1.08+.02*Math.sin(t*4)})
-      if(p.dashing>0)for(const off of [-.3,0,.3])streaks.put(a.x-Math.sin(a.a)*off,.8+Math.abs(off),a.z+Math.cos(a.a)*off,-vx*.09,0,-vz*.09,.26,coat(p),2.2)
+      if(p.parry>0||p.magnet>0||p.charge>0){
+        const r=p.parry>0?1.8:p.magnet>0?5.25:1.52
+        marks.put(3,a.x,a.z,r,{a:p.parry/.52||p.magnet/.84||p.charge,b:.8,c:p.parry>0||p.magnet>.48?'#73fffc':'#ffcc34',y:by+.009})
+      }
+      if(p.tailwind>0)for(const off of [-.3,0,.3])streaks.put(a.x-Math.sin(a.a)*off,.8+Math.abs(off),a.z+Math.cos(a.a)*off,-vx*.09,0,-vz*.09,.26,coat(p),2.2)
     }
     for(const [id,h] of this.heroes)if(!seen.has(id)){h.dispose();this.heroes.delete(id)}
     commit(this.bell,bells)

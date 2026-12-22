@@ -2,10 +2,13 @@
 // Coordinates are CSS pixels. The caller owns device scaling and camera setup.
 import {W,H,mapFor,clear} from './fuse-map.js'
 import {aimTarget} from './fuse.js'
+import {onSite} from './fuse-terrain.js'
+import {GUNS,GRENADES} from './fuse-arms.js'
+import {smokeBetween} from './fuse-round.js'
 
 const {sin,cos,PI,abs,hypot,max,min,round,atan2}=Math
-const TAU=PI*2,INK='#2b1022',GOLD='#ffd378',SITE=['#ffda75','#8bf3df']
-const CHALK='#fff4df',AQUA='#83f8dc',ALERT='#ff9351',BG='#2c1428d9'
+const TAU=PI*2,INK='#0b1119',GOLD='#aed4e0',SITE=['#edf6ff','#8ad2df']
+const CHALK='#eff5fc',AQUA='#9edee8',ALERT='#ff9079',BG='#0d141ee6'
 const hudCache=new WeakMap()
 const clamp=(n,a,b)=>min(b,max(a,n))
 const family='"PingFang SC","Microsoft YaHei",system-ui,sans-serif'
@@ -37,10 +40,15 @@ function hudLabel(c,str,x,y,color=CHALK,size=15){
   text(c,str,x,y,size,color)
 }
 function mapBase(c,s,w,h,walls){
-  const k=w/W
+  const k=w/(walls.w*20||W)
   for(let i=1;i<10;i++)fill(c,i*w/10,0,1,h,'#e9e6de10')
   for(let i=1;i<6;i++)fill(c,0,i*w/10,w,1,'#e9e6de10')
-  for(const b of walls){
+  if(walls.cells){
+    for(const n of walls.cells){
+      const x=(n.x-10)*k,y=(n.y-10)*k,dim=20*k+.4
+      fill(c,x,y,dim,dim,n.site?SITE[n.site-1]+'bb':'#a1b9bd')
+    }
+  }else for(const b of walls){
     fill(c,b.x*k,b.y*k,b.w*k,b.h*k,b.kind==='crate'?'#92787e':'#e5b593')
     fill(c,b.x*k,b.y*k,b.w*k,1,'#d9ddd380')
   }
@@ -52,7 +60,9 @@ function mapBase(c,s,w,h,walls){
   }
 }
 function minimap(c,s,me,angle,x,y,w,halfFov,hud,dpi){
-  const h=H*w/W,k=w/W,{walls}=mapFor(s.map)
+  const {walls}=mapFor(s.map)
+  if(walls.cells)w*=min(1,walls.w/walls.h)
+  const k=w/(walls.w*20||W),h=(walls.h*20||H)*k
   c.save();c.translate(x,y)
   poly(c,'#101416d9','#bcc2bf5a',1,0,0,w-9,0,w,9,w,h,9,h,0,h-9)
   c.clip()
@@ -69,6 +79,25 @@ function minimap(c,s,me,angle,x,y,w,halfFov,hud,dpi){
     }
     c.drawImage(base,0,0,w,h)
   }else mapBase(c,s,w,h,walls)
+  for(const q of s.players)if(q.team===me.team&&q.pulse){
+    const {x,y,dots,until}=q.pulse
+    const age=2.6-until+s.t
+    if(age<.72)oval(c,x*k,y*k,370*k*max(0,age/.72),370*k*max(0,age/.72),null,'#82f6e5',1.4)
+    for(const [tx,ty] of dots){
+      if(q.pulse.back){
+        const d=5+Math.sin(age*8)
+        poly(c,'#ff5a3955','#ffbb9b',1.8,tx*k,ty*k-d,tx*k+d,ty*k,tx*k,ty*k+d,tx*k-d,ty*k)
+        continue
+      }
+      const r=4+Math.sin(age*11)
+      oval(c,tx*k,ty*k,r,r,'#ffbc4455','#ffd766',1.8)
+    }
+  }
+  const cargo=s.raid.charge||s.raid.bomb||s.players.find(p=>p.team===me.team&&p.id===s.raid.carrier)
+  if(cargo){
+    const a=cargo.x*k,b=cargo.y*k
+    fill(c,a-5,b-5,10,10,INK);fill(c,a-3,b-3,6,6,ALERT)
+  }
   const mx=me.x*k,my=me.y*k
   c.beginPath();c.moveTo(mx,my);c.arc(mx,my,w*.44,angle-halfFov,angle+halfFov);c.closePath()
   const cone=c.createRadialGradient(mx,my,1,mx,my,w*.44)
@@ -77,10 +106,13 @@ function minimap(c,s,me,angle,x,y,w,halfFov,hud,dpi){
   for(const p of s.players){
     if(p.id===me.id||p.dead)continue
     if(p.team!==me.team){
-      if(!clear(me,p,0,walls)||(p.x-me.x)*cos(angle)+(p.y-me.y)*sin(angle)<hypot(p.x-me.x,p.y-me.y)*cos(halfFov))continue
+      if(smokeBetween(s,me,p)||!clear(me,p,0,walls)||(p.x-me.x)*cos(angle)+(p.y-me.y)*sin(angle)<hypot(p.x-me.x,p.y-me.y)*cos(halfFov))continue
       const a=p.x*k,b=p.y*k
       poly(c,ALERT,INK,1,a,b-4,a+4,b,a,b+4,a-4,b)
-    }else oval(c,p.x*k,p.y*k,2.75,2.75,AQUA,INK,1)
+    }else{
+      oval(c,p.x*k,p.y*k,2.75,2.75,AQUA,INK,1)
+      if(abs(p.elev-me.elev)>50)text(c,p.elev>me.elev?'▲':'▼',p.x*k,p.y*k-7,8,AQUA,INK)
+    }
   }
   c.translate(mx,my);c.rotate(angle)
   poly(c,CHALK,INK,1.4,8,0,-5,-5,-2,0,-5,5)
@@ -105,14 +137,35 @@ function bars(c,me,w,h,touch,small,port){
   c.restore()
   c.save();c.translate(x2,y);c.scale(k,k)
   poly(c,BG,GOLD,1.35,10,0,147,0,147,48,0,48,0,10)
-  text(c,'锦鳞',14,20,15,'#d0d1ca',null,'left')
+  text(c,me.guns?me.slot===3?'近战':me.slot===4?'投掷':me.burst?'三连发':'弹药':'锦鳞',14,20,13,'#c7d3e1',null,'left')
   text(c,String(me.ammo).padStart(2,'0'),96,19,25,ammo,null,'right')
-  text(c,'/ '+me.mag,134,22,13,'#bdc4c4',null,'right')
+  text(c,'/ '+(me.reserve??me.mag),137,22,13,'#bdc4c4',null,'right')
   const count=me.mag||10,d=121/count
-  for(let i=0;i<count;i++)fill(c,14+i*d,37,d-1.8,3,i<me.ammo?ammo:'#495251')
+  if(count>40){fill(c,14,37,121,3,'#495251');fill(c,14,37,121*me.ammo/count,3,ammo)}
+  else for(let i=0;i<count;i++)fill(c,14+i*d,37,d-Math.min(1.5,d*.33),3,i<me.ammo?ammo:'#495251')
   c.restore()
+  if(me.guns){
+    c.save();c.translate(x,y);c.scale(k,k)
+    fill(c,0,-29,134,25,BG)
+    text(c,'$'+me.money,8,-16,13,AQUA,null,'left')
+    text(c,(me.helmet?'盔':'甲')+' '+me.armor+(me.kit?'  +':''),126,-16,12,CHALK,null,'right')
+    c.restore()
+    c.save();c.translate(x2,y);c.scale(k,k);fill(c,0,-29,147,25,BG)
+    text(c,me.slot+'  '+me.weapon,73,-16,13,AQUA)
+    if(!touch&&!port&&!small){
+      const ord=Object.entries(me.bag).filter(([,n])=>n).map(([id,n])=>GRENADES[id].name.slice(0,2)+(n>1?'×'+n:'')).join(' ')
+      let row=0
+      for(const slot of [5,4,3,2,1]){
+        const name=slot===4?ord:GUNS[me.guns[slot]?.id]?.name
+        if(!name||slot===me.slot)continue
+        fill(c,-12,-31-++row*22,159,21,'#0d141eba')
+        text(c,slot+'   '+name,139,-20-row*22,12,'#d7e3f0',null,'right')
+      }
+    }
+    c.restore()
+  }
   if(touch||small||w<760)return
-  const help=w>1030?'WASD 移动    鼠标转向    左键开火    右键开镜    J 辅助射击    空格冲刺    R 换弹':'WASD 移动    左键开火    右键开镜    空格冲刺    R 换弹'
+  const help=me.guns?(w>1100?'WASD 移动    右键瞄准    1–5 切枪    R 换弹    E 互动    F 声呐 / 反侦    K 冲刺    Tab 战况':'1–5 切枪    R 换弹    E 互动    K 冲刺    Tab 战况'):w>1030?'WASD 移动    鼠标转向    左键开火    右键开镜    J 辅助射击    空格冲刺    R 换弹    F 声呐':'WASD 移动    左键开火    右键开镜    空格冲刺    R 换弹    F 声呐'
   c.save();c.shadowColor=INK;c.shadowBlur=4
   text(c,help,w/2,h-29,w>1150?13:12,'#e1e4e2',INK)
   c.restore()
@@ -147,16 +200,24 @@ function events(hud,s,me){
 function objectives(c,s,me,w,h,angle,top,f,cy,pitch){
   const r=s.raid,active=r.planted
   const pos=[],compact=h<530||w<h
-  for(const [i,z] of r.sites.entries()){
+  const loose=r.bomb&&me.team===r.attacker
+  if(loose){
+    const a=atan2(r.bomb.y-me.y,r.bomb.x-me.x)-angle
+    const delta=atan2(sin(a),cos(a)),d=round(hypot(r.bomb.x-me.x,r.bomb.y-me.y)/20)
+    hudLabel(c,(delta<-1?'◀ ':'')+'晶核 '+d+' m'+(delta>1?' ▶':''),clamp(w/2+delta*f,57,w-57),h*.47,ALERT,12)
+  }
+  for(const [i,site] of r.sites.entries()){
     if(active>=0&&i!==active)continue
+    const z=active===i&&r.charge?{...site,...r.charge}:site
     const a=atan2(z.y-me.y,z.x-me.x)-angle
     const dist=hypot(z.x-me.x,z.y-me.y)
-    if(dist<z.r)continue
-    const dx=sin(a),forward=dist*cos(a),depth=cos(pitch)*forward+sin(pitch)*47
+    if(active>=0&&r.charge?dist<44&&abs((me.elev||0)-z.elev)<30:onSite(me,z))continue
+    const rise=47+(z.elev||0)-(me.elev||0)
+    const dx=sin(a),forward=dist*cos(a),depth=cos(pitch)*forward+sin(pitch)*rise
     const offset=depth<=0?(dx<0?-w:w):dx*dist/depth*f
     const clamped=abs(offset)>w*.5-32
     const x=clamp(w/2+offset,26,w-26)
-    let y=clamp(cy-f*(47*cos(pitch)-forward*sin(pitch))/max(60,depth),max(top+16,h*.245),h*.40)
+    let y=clamp(cy-f*(rise*cos(pitch)-forward*sin(pitch))/max(60,depth),max(top+16,h*.245),h*.40)
     if(x<w*.25||x>w*.75)y=max(y,h*.385)
     if(clamped)y=h*.4
     if(pos.some(p=>abs(p.x-x)<46&&abs(p.y-y)<50))y+=compact?32:41
@@ -165,6 +226,7 @@ function objectives(c,s,me,w,h,angle,top,f,cy,pitch){
     c.save();c.translate(x,y)
     poly(c,BG,color,1,0,-size,size,0,0,size,-size,0)
     text(c,z.name,0,.5,size,color)
+    if(z.district)text(c,(abs(rise-47)>50?(rise>47?'↑ ':'↓ '):'')+round(dist/20)+' m',0,size+9,10,color,INK)
     if(clamped){
       const d=dx<0?-1:1
       poly(c,null,color,1.8,d*(size+2),-4,d*(size+6),0,d*(size+2),4)
@@ -207,6 +269,11 @@ export function renderHUD(c,state,id,w,h,angle,touch=false,dt=1/60,options={}){
   const mw=small?100:port?109:clamp(w*.149,123,196)
   minimap(c,s,me,angle,small?13:port?10:24,top,mw,Math.atan2(cx,f),hud,options.dpi||1)
   if(!me.dead&&r.winner<0){
+    if(me.scan&&me.echoUntil>s.t){
+      const barW=small?97:118,x=small?13:port?10:24
+      fill(c,x,top-3,barW,4,BG)
+      fill(c,x,top-3,barW*clamp((me.echoUntil-s.t)/1.25,0,1),4,'#ff7848')
+    }
     objectives(c,s,me,w,h,angle,top,f,cy,pitch)
     const lock=aimTarget(s,me,angle,pitch)
     const color=lock?ALERT:CHALK
@@ -232,7 +299,23 @@ export function renderHUD(c,state,id,w,h,angle,touch=false,dt=1/60,options={}){
     }
   }
   bars(c,me,w,h,touch,small,port)
+  if(s.hex){
+    let row=0
+    for(const e of r.feed||[]){
+      if(e.at<s.t-5||row>=(small?2:4))continue
+      const killer=s.players.find(p=>p.id===e.k),victim=s.players.find(p=>p.id===e.v)
+      if(!killer||!victim)continue
+      const label=killer.name+'  '+(GUNS[e.gun]?.name||GRENADES[e.gun]?.name||'技能')+(e.head?' · 爆头  ':'  ')+victim.name
+      const y=top+row++*24
+      fill(c,w-267,y,249,22,BG)
+      text(c,label,w-25,y+11,11,killer.team===me.team?AQUA:ALERT,null,'right')
+    }
+    if(me.flash>0)fill(c,0,0,w,h,'rgba(235,243,249,'+min(.97,me.flash*1.8)+')')
+  }
   const status=[]
+  if(me.singe>0)status.push('燃烧')
+  if(me.walk)status.push('静步')
+  if(me.crouch>.5)status.push('蹲伏')
   if(me.burn>0)status.push('灼烧 ×'+me.burn)
   if(me.slow>0)status.push('减速')
   if(me.rush>0)status.push('加速')

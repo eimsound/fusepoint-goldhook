@@ -104,7 +104,7 @@ function merge(s,api,l){
 function fling(u,dx,dz,force,up,by=-1,extra){
   if(u.st===ARRIVE)return
   const heavy=u.k>3?.55:u.k===3?.7:1
-  Object.assign(u,{st:FLY,vx:dx*force*heavy,vz:dz*force*heavy,vy:up*Math.sqrt(heavy),y:Math.max(u.y,ground(u.x,u.z)+.1),by,bomb:false,safe:false,free:.45,tgt:null},extra)
+  Object.assign(u,{st:FLY,vx:dx*force*heavy,vz:dz*force*heavy,vy:up*Math.sqrt(heavy),y:Math.max(u.y,ground(u.x,u.z)+.1),by,bomb:false,returned:false,safe:false,free:.45,tgt:null},extra)
 }
 function hurt(s,api,u,n,o=-1){
   if(u.hp<=0||u.st===ARRIVE)return
@@ -116,10 +116,10 @@ function hurt(s,api,u,n,o=-1){
   if(u.k===6){api.fx('boom',{x:u.x,y:.6,z:u.z},{big:1});blast(s,api,u.x,u.z,3.8,46,u.t,u.o,9)}
 }
 // Damage in a circle. `up` above zero also throws everyone into the air.
-function blast(s,api,x,z,r,dmg,team,o,up=0){
+function blast(s,api,x,z,r,dmg,team,o,up=0,source=null){
   const A=s._.act
   each(A,x,z,r,u=>{
-    if(u.t===team||u.hp<=0)return
+    if(u===source||u.t===team||u.hp<=0||source&&u.returned&&u.bomb)return
     hurt(s,api,u,dmg,o)
     if(up&&u.hp>0){const [nx,nz]=unit(u.x-x,u.z-z,u.id);fling(u,nx,nz,up*.75,up,o)}
   })
@@ -208,6 +208,15 @@ function publish(s){
   a.hp=A.pot.map(n=>Math.ceil(n/A.max*100));a.fl=A.flour.map(Math.floor)
   a.st=A.stoves.map(g=>[g.o,Math.round(g.p*20)]);a.spin=A.spin;a.boil=A.erupt.slice();a.rush=A.rush?1:0
   a.u=A.units.map(pack)
+  for(const p of s.players){
+    let closest=Infinity,warning=0
+    for(const u of A.units){
+      const eta=incoming(u,p)
+      if(eta<closest){warning=u.returned?2:1;closest=eta}
+    }
+    if(warning){p.hotDish=warning;p.impact=Math.ceil(closest*30)}
+    else{delete p.hotDish;delete p.impact}
+  }
   a.gold=A.gold&&[A.gold.x,A.gold.z,A.gold.y,Math.ceil(A.gold.hp/A.gold.max*9)]
 }
 
@@ -317,8 +326,36 @@ function kitchens(s,api,dt){
   }
 }
 
+// A tossed dumpling stays on its own roster. Only this flight's impact
+// changes sides. The original cook can still sidestep the return.
+function incoming(u,p){
+  if(!u.bomb||u.st!==FLY||u.hp<=0||(u.returned?u.t!==p.team:u.t===p.team))return Infinity
+  const t=Math.max(0,(u.vy+Math.sqrt(u.vy*u.vy+2*G*Math.max(0,u.y)))/G)
+  return Math.hypot(u.x+u.vx*t-p.x,u.z+u.vz*t-p.z)<3.9?t:Infinity
+}
+function serveBack(s,api){
+  const A=s._.act
+  for(const p of s.players)if(p.dash>0&&!p._.charging&&p.hotDish===1)p._.catchUntil=s.t+.56
+  for(const u of A.units){
+    if(!u.bomb||u.returned||u.st!==FLY||u.hp<=0)continue
+    const cook=leadOf(A,u.by)?.p
+    if(!cook)continue
+    const p=api.near(u,s.players,q=>q.team!==u.t&&(q.dash>0||q._.catchUntil>=s.t)&&q.tumble<=0&&Math.abs(q.y-u.y)<3.2&&
+      (u.vx*(q.x-u.x)+u.vz*(q.z-u.z)>-6),4.5)
+    if(!p)continue
+    const [x,z]=unit(cook.x-u.x,cook.z-u.z)
+    const time=.72
+    const o=s.players.indexOf(p)
+    fling(u,x,z,Math.min(20,flat(u,cook)/time),G*time/2-(u.y-ground(cook.x,cook.z))/time,o,{bomb:true,returned:true,safe:true})
+    if(p._.lastServe>s.t)continue
+    p._.lastServe=s.t+.35
+    api.stat(p,'returns');api.fx('smack',u,{pid:p.id})
+    api.fx('trick',p,{by:p.id,pid:cook.id,move:'serve'})
+  }
+}
 function people(s,api,dt){
   const A=s._.act
+  serveBack(s,api)
   for(const p of s.players){
     const m=p._,l=leadOf(A,s.players.indexOf(p))
     m.plate=Math.max(0,(m.plate||0)-dt)
@@ -335,19 +372,24 @@ function people(s,api,dt){
     if(p.dash>0){
       if(!m.charging){
         m.charging=true;m.potHit=false
-        // Charge: up to three of your own soldiers fly ahead and land as bombs.
-        const near=A.units.filter(u=>u.o===l.o&&u.k<3&&u.st<FLY&&flat(u,p)<3.6).sort((a,b)=>flat(a,p)-flat(b,p)).slice(0,3)
+        // Sweep the ladle without moving the cook. Only the first sweep hits each rival.
+        for(const q of s.players){
+          if(q.team===p.team||flat(p,q)>4.6||Math.abs(q.y-p.y)>2||m.met.has(q.id))continue
+          if((q.x-p.x)*m.dx+(q.z-p.z)*m.dz<flat(p,q)*.45)continue
+          m.met.add(q.id);api.hit(p,q,'slam',m.dx,m.dz,.85)
+        }
+        const near=m.catchUntil>=s.t?[]:A.units.filter(u=>u.o===l.o&&u.k<3&&u.st<FLY&&flat(u,p)<3.6).sort((a,b)=>flat(a,p)-flat(b,p)).slice(0,3)
         near.forEach((u,i)=>{const t=(i-1)*.2,c=Math.cos(t),n=Math.sin(t);u.x+=(p.x-u.x)*.4;u.z+=(p.z-u.z)*.4;fling(u,m.dx*c-m.dz*n,m.dz*c+m.dx*n,10+i,9+i*.8,l.o,{bomb:true,safe:true})})
       }
-      each(A,p.x+m.dx*.5,p.z+m.dz*.5,1.25*p.size,u=>{
-        if(u.t===p.team||u.free>0||u.st===ARRIVE||Math.abs(u.y-p.y)>2.4)return
+      each(A,p.x+m.dx*1.25,p.z+m.dz*1.25,1.7*p.size,u=>{
+        if(u.t===p.team||u.bomb||u.free>0||u.st===ARRIVE||Math.abs(u.y-p.y)>2.4)return
         const force=(12+api.rng()*6)*m.mods.knock,side=(api.rng()-.5)*.7
         hurt(s,api,u,u.k>3?26:10,l.o)
         if(u.hp>0)fling(u,m.dx-m.dz*side,m.dz+m.dx*side,force,8.5+api.rng()*4.5,l.o)
         api.fx('smack',{x:u.x,y:u.y+.6,z:u.z},{pid:p.id});api.stat(p,'flung')
       })
       const foe=POTS[1-p.team]
-      if(!m.potHit&&flat(p,foe)<POT.r+1.1&&p.y<POT.h){
+      if(!m.potHit&&flat(p,foe)<POT.r+2.5&&p.y<POT.h){
         m.potHit=true;hurtPot(s,api,1-p.team,22,l.o);const [nx,nz]=unit(p.x-foe.x,p.z-foe.z);api.launch(p,nx*8,6,nz*8,.3);api.fx('clang',{x:foe.x+nx*POT.r,y:1.3,z:foe.z+nz*POT.r},{t:1-p.team,pid:p.id})
       }
     }else m.charging=false
@@ -470,8 +512,15 @@ function fly(s,api,u,dt){
   const top=ground(u.x,u.z);if(u.y>top)return
   u.y=top;u.st=DIZZY;u.wait=u.bomb||u.safe?.12:u.k>3?.45:.8;u.vx=u.vz=0
   if(u.bomb){
-    api.fx('plop',{x:u.x,y:top,z:u.z},{t:u.t});blast(s,api,u.x,u.z,1.7,15,u.t,u.by,5.5)
-    if(flat(u,POTS[1-u.t])<POT.r+2)hurtPot(s,api,1-u.t,9,u.by)
+    const side=l?.t??u.t
+    api.fx('plop',{x:u.x,y:top,z:u.z},{t:side})
+    // Exclude the dumpling itself from its returning splash.
+    blast(s,api,u.x,u.z,1.7,15,side,u.by,5.5,u)
+    for(const q of s.players)if(q.team!==side&&q.y<1.45&&flat(q,u)<2.35){
+      const [dx,dz]=unit(q.x-u.x,q.z-u.z,Math.atan2(u.vz,u.vx))
+      if(l?.p&&api.hit(l.p,q,u.returned?'returned':'dish',dx,dz,u.returned?.92:.64))api.fx('trick',q,{by:l.p.id,pid:q.id,move:'splat'})
+    }
+    if(flat(u,POTS[1-side])<POT.r+2)hurtPot(s,api,1-side,9,u.by)
   }else if(!u.safe)hurt(s,api,u,K.hp*.16,u.by)
   u.bomb=u.safe=false
 }
@@ -515,34 +564,22 @@ function hitGold(s,api,n,p){
   api.say(p.name+' 揍爆金饺子，'+TEAMS[p.team]+'全员加兵')
 }
 
-// Without a mouse, rockets look for the closest dumpling, relative or pot.
-function assist(s,p,fx,fz){
-  const A=s._.act;let best=Infinity,at=null
-  const look=(q,far,bias=1)=>{const d=flat(p,q),dot=((q.x-p.x)*fx+(q.z-p.z)*fz)/(d||1);if(d<far&&dot>-.1&&d*(1.6-dot)*bias<best){best=d*(1.6-dot)*bias;at=q}}
-  for(const u of A.units)if(u.t!==p.team&&u.st!==ARRIVE&&u.y<2)look(u,12)
-  for(const q of s.players)if(q.team!==p.team)look(q,14,1.1)
-  if(A.gold)look(A.gold,15,.7)
-  look(POTS[1-p.team],15,1.5)
-  return at?unit(at.x-p.x,at.z-p.z):[fx,fz]
-}
-function onFire(s,api,p,dir){
-  const k=p._.input||{};let [x,z]=dir
-  if(!p.bot&&Math.hypot(k.ax||0,k.ay||0)<.05)[x,z]=assist(s,p,...unit(k.x||0,k.y||0,p.a))
-  const many=p._.mods.volley>1
-  for(const t of many?[-.16,0,.16]:[0]){const c=Math.cos(t),n=Math.sin(t);api.shoot(p,x*c-z*n,z*c+x*n,{power:many?.75:1})}
-  api.fx('fire',p,{pid:p.id});return true
-}
-function onShot(s,api,b){
-  const A=s._.act,p=s.players.find(q=>q.id===b.owner);if(!p)return false
-  const o=s.players.indexOf(p),{vx,vz,power}=b._
-  if(A.gold&&flat(b,A.gold)<1.6&&b.y>A.gold.y-.4&&b.y<A.gold.y+2.8){hitGold(s,api,11*power,p);return true}
-  if(flat(b,POTS[1-p.team])<POT.r+.45&&b.y<POT.h){hurtPot(s,api,1-p.team,3.4*power,o);api.fx('ping',b,{t:1-p.team});return true}
-  let hit=null
-  each(A,b.x,b.z,.35,u=>{if(!hit&&u.t!==p.team&&u.st!==ARRIVE&&b.y>u.y-.2&&b.y<u.y+(u.k>3?3:1.45))hit=u})
-  if(!hit)return false
-  hurt(s,api,hit,11*power,o);api.stat(p,'shots')
-  if(hit.hp>0&&hit.k<3&&hit.st<FLY){const [nx,nz]=unit(vx,vz);fling(hit,nx,nz,4.5,4.6,o)}
-  return true
+function onFire(s,api,p){
+  if(s.act.win>=0)return
+  const A=s._.act,l=leadOf(A,s.players.indexOf(p))
+  p.fireMax=1.8*p._.mods.fireCd;p.fireCd=p.fireMax
+  // Recruit directly at the cook. The plates remain the way to choose a recipe.
+  const mine=squad(A,l.o),k=mine.find(u=>u.k<3)?.k??0
+  if(A.flour[p.team]>=COST&&recruit(s,api,l,k,p,true)){
+    A.flour[p.team]-=COST
+  }else{
+    for(const u of mine)if(u.st<FLY&&flat(p,u)<10){
+      u.hp=Math.min(KINDS[u.k].hp,u.hp+4)
+      u.cd=Math.min(0,u.cd)
+    }
+    api.fx('recruit',p,{k,t:p.team,pid:p.id})
+  }
+  if(A.gold&&flat(p,A.gold)<4.8)hitGold(s,api,20,p)
 }
 
 // A lateral waypoint when a bowl or a soup plate sits on the straight line.
@@ -562,6 +599,8 @@ const SKILL={easy:.5,normal:1,hard:1.7}
 function bot(s,api,p){
   const A=s._.act,b=p._.brain,o=s.players.indexOf(p),t=p.team,skill=SKILL[s.difficulty]||1
   if(s.act.win>=0)return {jump:api.rng()<.08}
+  if(p.hotDish===1&&p.dashCd<=0&&api.rng()<.04*skill)return {dash:true}
+  if(p.hotDish===2&&p.ground&&api.rng()<.055*skill)return {jump:true}
   const mine=squad(A,o)
   if(s.t>=(b.next||0)||b.goal?.g!=null&&A.stoves[b.goal.g].o===t){
     b.next=s.t+2+api.rng()*2.2;b.goal=plan(s,api,p,mine)
@@ -614,16 +653,17 @@ function plan(s,api,p,mine){
 }
 
 export default {
-  id:'dumpling',name:'饺子大战',line:'占灶台，招饺子兵，推倒对面火锅',seconds:100,
-  level,start,tick,bot,onFire,onShot,
+  id:'dumpling',name:'饺子大战',line:'占灶招兵，三只合体。颠勺抛饺砸人，来饺再颠勺打回去',seconds:100,
+  level,start,tick,bot,onFire,stationaryAlt:true,
   end(s,api){if(s.act.win<0)win(s,api,judge(s))},
   // The layout never changes, so clients build it themselves from this file.
   view(state){if(state.level)state.level={...state.level,solids:[],spawns:[]};return state},
   onHit(s,api,a,v,kind){
     if(s.act.win>=0)return
-    drop(s,api,v,kind==='slam'?3:1)
-    if(a&&kind==='slam'){
-      api.score(a,2,'撞飞');if(flat(v,POTS[a.team])<10){api.score(a,1,'护锅');api.stat(a,'saves')}
+    const dish=kind==='returned'||kind==='dish'
+    drop(s,api,v,kind==='slam'||dish?3:1)
+    if(a&&(kind==='slam'||dish)){
+      api.score(a,2,kind==='returned'?'退菜命中':dish?'飞饺砸脸':'撞飞');if(flat(v,POTS[a.team])<10){api.score(a,1,'护锅');api.stat(a,'saves')}
     }
   },
   onPick(s,api,p,item){
@@ -635,13 +675,14 @@ export default {
     if(!a.u||p.team==null)return
     const o=s.players.findIndex(q=>q.id===p.id),mine=a.u.map(unpack).filter(u=>u.o===o),home=POTS[p.team],foe=POTS[1-p.team]
     if(a.ev?.k==='chop'&&Math.hypot(p.x-a.ev.x,p.z-a.ev.z)<4.5)return '头上有筷子，快跑'
+    if(p.hotDish)return p.hotDish===1&&p.dashCd<.12?'飞饺来了！颠勺打回去':p.hotDish===2?'被退菜了！跳开':'飞饺砸脸，快跳'
     if(a.gold)return '快揍金饺子'
     if(a.u.map(unpack).filter(u=>u.t!==p.team&&flat(u,home)<9).length>=3)return '家里的锅被围了'
     if(a.rush)return '全军推锅，快上'
     const g=STOVES.findIndex((c,i)=>a.st[i][0]!==p.team&&flat(c,p)<REACH);if(g>=0)return '站住别动，点火中'
     if(a.fl[p.team]>=COST&&PLATES.some(c=>flat(c,p)<7))return '踩盘子招兵'
-    if(mine.length<2)return '回家踩盘子招兵'
-    if(flat(p,foe)<13)return '冲撞火锅，带兵推'
+    if(mine.length<2)return a.fl[p.team]>=COST?'招兵补队，三只同馅能合体':'抢灶台，攒面粉招兵'
+    if(flat(p,foe)<13)return '靠近锅颠勺，把小兵抛进去'
     return a.st.filter(q=>q[0]===p.team).length<3?'去占灶台得面粉':'带兵推对面火锅'
   }
 }

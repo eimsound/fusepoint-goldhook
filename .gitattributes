@@ -4,3 +4,6 @@
 *.jpg binary
 *.html text eol=lf
 *.csv text eol=crlf
+dist/fuse-maps/*.js binary
+standalone/fuse-maps/*.js binary
+dist/js/art/districts.js -diff

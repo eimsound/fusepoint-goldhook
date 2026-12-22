@@ -1,3 +1,6 @@
+import {ORE,RAIL,REACH,trace,parking,buildField,advanceScout,refill,seam,castSpeed} from './mine-field.js'
+import {equipped} from './mine-shop.js'
+export {ORE,RAIL} from './mine-field.js'
 // Swinging hook arena. Combat-style abilities use ore value as damage, a
 // successful retrieval as a takedown and the cart's recall lever as mobility.
 export const EFFECTS={
@@ -36,23 +39,25 @@ export const EFFECTS={
   earth:'召回留下爆裂轨迹，0.75 秒后引爆沿途矿石赚分。'
 }
 
-export const ORE={
-  gold: {r:28,value:11,speed:355,name:'金块'},
-  ruby: {r:22,value:19,speed:465,name:'红宝石'},
-  rock: {r:33,value:2,speed:176,name:'废石'},
-  crown:{r:39,value:29,speed:250,name:'铂金矿'},
-  koi:  {r:30,value:44,speed:435,name:'勘探器'}
-}
-export const RAIL=127
-const LEFT=22, RIGHT=1178, BOTTOM=691, SWING=1.135
+const SWING=1.135
 const {hypot,min,max,sin,cos,abs,round}=Math
 const clamp=(x,a,b)=>min(b,max(a,x))
 const perk=(p,k)=>p.augments?.includes(k)
 const dist=(a,b)=>hypot(a.x-b.x,a.y-b.y)
 const stashes=new WeakMap()
+// Send only the counters needed for equipped abilities. Timers use tenths
+// of a second so the HUD reads the same on reconnect and during a pause.
+const timers={hex:'hex',inferno:'inferno',home:'hitLock',shadow:'shadow',excite:'excited',beat:'beat'}
+function updatePerks(p,u){
+  for(const id of p.augments){
+    const clock=timers[id]
+    if(clock)p.perkState[id]=Math.ceil(u[clock]*10-1e-6)
+    else if(id==='tempo'||id==='dance')p.perkState[id]=u[id]
+    else if(id==='oil')p.perkState.oil=u.oil.length
+  }
+}
 
-const reach=p=>460+(perk(p,'scope')?75:0)+(perk(p,'scope2')?150:0)
-const grab=(p,q)=>(q.r+10)*(perk(p,'giant')?1.35:1)
+const reach=p=>REACH+(perk(p,'scope')?75:0)+(perk(p,'scope2')?150:0)
 const crit=p=>min(1,(perk(p,'crit')?.5:0)+['tempo','bracelet','glove','double'].filter(k=>perk(p,k)).length*.25)
 const cartSpeed=(p,u)=>{
   const base=300+(perk(p,'leg')?50:0)
@@ -71,56 +76,43 @@ function extra(api,type,x,y,p,text,meta){
   const event=api.fx(type,x,y,p,text)
   if(event&&typeof event==='object')Object.assign(event,meta)
 }
-function spawn(s,api,kind){
-  const m=s.mine,list=m.ores,{rng}=api
-  const r=ORE[kind].r
-  let x,y
-  for(let trial=0;trial<70;trial++){
-    x=LEFT+r+18+rng()*(RIGHT-LEFT-r*2-36)
-    y=RAIL+96+r+rng()*(BOTTOM-RAIL-118-2*r)
-    if(kind==='crown')y=418+rng()*189
-    if(kind==='rock')y=225+rng()*325
-    y=min(y,RAIL+445+r)
-    if(list.every(o=>hypot(o.x-x,o.y-y)>o.r+r+17-trial*.17)
-       &&s.players.every(p=>p.hooks.every(h=>hypot(h.x-x,h.y-y)>r+47))){
-      list.push({id:m.seq++,k:kind,x:round(x),y:round(y),r})
-      return true
-    }
-  }
-  return false
-}
-function addOre(s,api){
-  const m=s.mine,n=m.count
-  const count=k=>m.ores.filter(o=>o.k===k).length
-  if(count('rock')<Math.floor(n*.20))return spawn(s,api,'rock')
-  if(count('crown')<Math.floor(n*.14))return spawn(s,api,'crown')
-  if(count('ruby')<Math.floor(n*(s.half===2?.34:.24)))return spawn(s,api,'ruby')
-  return spawn(s,api,'gold')
-}
+const bias=x=>clamp((600-x)/550,-1,1)*.39
 function sway(p,b,t){
-  const center=clamp((600-p.x)/550,-1,1)*.39
-  p.angle=center+(SWING-abs(center))*sin(t*2.10+b.offset)
+  const center=bias(p.x)
+  p.angle=center+(SWING-abs(center))*sin(max(0,t-.14)*1.85+b.offset)
 }
 
 export function start(s,api){
-  const track={crew:new Map(),nextKoi:s.half===2?1.5:3.5,nextSpawn:.22,turn:0}
+  const track={crew:new Map(),nextKoi:s.stage===4?1.4:3.2,nextSpawn:2.65,turn:0,holes:[],extra:0}
   stashes.set(s,track)
-  s.mine={ores:[],trails:[],seq:1,count:23+s.players.length*2}
+  buildField(s,api.rng)
   for(const [i,p] of s.players.entries()){
-    const u={offset:api.rng()*Math.PI*2,dash:false,home:0,think:.12+api.rng()*.48,
+    const spot=s.half===2?s.players.length-i-1:i
+    p.x=parking(s.players.length,spot)
+    const home=s.mine.ores[spot],center=bias(p.x)
+    const a=Math.atan2(home.x-p.x,home.y-RAIL)
+    const offset=Math.asin((a-center)/(SWING-abs(center)))
+    const u={offset:api.rng()<.5?offset:Math.PI-offset,dash:false,home:p.x,think:.12+api.rng()*.48,
       decision:.26+api.rng()*.55,turn:0,wait:0,shadow:0,beat:0,excited:0,hitLock:0,tempo:0,
       dance:0,hex:0,inferno:0,oil:[],crit:crit(p)}
     track.crew.set(p,u)
-    const spot=s.half===2?s.players.length-i-1:i
-    p.x=600+(spot-(s.players.length-1)/2)*min(111,880/max(1,s.players.length-1))
-    u.home=p.x
     p.y=RAIL;p.vx=p.vy=0;p.hooks=[];p.fireCd=p.dashCd=0
-    p.streak=0;p.casts=0;p.reach=reach(p);p.speed=1
+    p.streak=0;p.casts=0;p.reach=reach(p);p.speed=1;p.perkState={}
     const first=(s.stage||s.half)===1
     for(const key of ['hauled','snatches','missions','progress'])p[key]=first?0:(p[key]||0)
+    u.before=p.hauled;u.score=p.score
     cooldowns(p,u);sway(p,u,0)
   }
-  for(let i=0;i<s.mine.count;i++)addOre(s,api)
+  if(s.stage===5){
+    // Pair both ends of the leaderboard. With an odd count the final team
+    // has three miners and a proportionate goal, never an orphaned seat.
+    const line=[...s.players].sort((a,b)=>b.score-a.score)
+    s.mine.jobs=[]
+    while(line.length){
+      const team=line.length<=3?line.splice(0):[line.shift(),line.pop()]
+      s.mine.jobs.push({ids:team.map(p=>p.id),goal:14*team.length,total:0})
+    }
+  }
 }
 
 function launch(s,api,p,u){
@@ -133,13 +125,14 @@ function launch(s,api,p,u){
       ratio,d:0,boost:primed})
   }
   shot(p.angle)
-  if(perk(p,'typhoon')||perk(p,'triple')||perk(p,'twin')){
-    const others=[]
+  const echo=equipped(p,'echo')&&p.casts%2===0,storm=s.stage===6&&p.casts%3===0
+  if(echo||storm||perk(p,'typhoon')||perk(p,'triple')||perk(p,'twin')){
+    const others=[],primary=trace(s,p).ore
     for(const o of m.ores){
-      if(o.k==='rock'||dist(p,o)>p.reach+o.r)continue
+      if(o.k==='rock'||o===primary||dist(p,o)>p.reach+o.r+10)continue
       const a=Math.atan2(o.x-p.x,o.y-RAIL)
       const gap=abs(a-p.angle)
-      if(gap>.16&&gap<.92)others.push({a,gap})
+      if(gap>.16&&gap<.92&&trace(s,p,null,Infinity,a).ore===o)others.push({a,gap})
     }
     others.sort((a,b)=>a.gap-b.gap)
     let direction=p.angle>0?-1:1
@@ -152,6 +145,8 @@ function launch(s,api,p,u){
     if(perk(p,'typhoon'))assist(.5)
     if(perk(p,'twin'))assist(.6)
     if(perk(p,'triple')){assist(.55);assist(.55)}
+    if(echo)assist(.7)
+    if(storm){assist(.55);assist(.55);api.fx('shield',p.x,RAIL,p,'三钩风暴')}
   }
   const missiles=perk(p,'light')&&p.casts%4===0?4:0
   const count=missiles+(perk(p,'multi')?p.missions:0)
@@ -200,17 +195,37 @@ function explode(s,api){
   s.mine.trails=s.mine.trails.filter(q=>q.time>0)
 }
 
+function basePoints(p,k,d,critical,boost){
+  const power=1+(perk(p,'power')?.20:0)+(perk(p,'giant')?.15:0)
+  const ranged=perk(p,'far')?1+.65*clamp((d/p.reach-.30)/.64,0,1):1
+  return ORE[k].value*power*ranged*(critical?(perk(p,'bracelet')?2:1.75):1)+(boost?5:0)
+}
+function bankPoints(p,k,value,ratio){
+  const gear=k==='gold'&&equipped(p,'gold')?5:k==='ruby'&&equipped(p,'lens')?8:0
+  const bonus=k==='rock'?0:min(p.streak,4)*2+gear
+  return max(1,round((value+bonus)*ratio))
+}
+// Current main-hook value before an optional quick pull or random critical.
+export function appraisal(p,hit){
+  const k=hit.ore.k==='rock'&&equipped(p,'hammer')?'ruby':hit.ore.k
+  const amount=basePoints(p,k,hit.d,false,perk(p,'beat')&&p.casts>0)
+  return {k,value:bankPoints(p,k,amount,1)}
+}
 function collect(s,api,p,u,h){
   const o=h.cargo
   if(!o)return
-  const rock=o.k==='rock'
+  const rock=o.k==='rock',value=bankPoints(p,o.k,h.value,h.ratio)
   if(rock)p.streak=0
   else{
     p.hauled++;p.streak=min(5,p.streak+1)
     if(perk(p,'excite'))u.excited=4
   }
-  const bonus=rock?0:(p.streak-1)*2
-  const value=max(1,round((h.value+bonus)*h.ratio))
+  const job=s.mine.jobs?.find(v=>v.ids.includes(p.id))
+  if(!rock&&job&&job.total<job.goal&&++job.total===job.goal){
+    for(const q of s.players)if(job.ids.includes(q.id)){
+      api.score(q,35);api.fx('shield',q.x,RAIL,q,'合伙订单 +35')
+    }
+  }
   api.score(p,value)
   if(value>=29)api.fx('bank',p.x,RAIL,p)
   h.cargo=null
@@ -250,11 +265,15 @@ function onHit(s,api,p,u,h,o,canCrit){
   }
 }
 function catchOre(s,api,p,u,h,o){
-  h.cargo=o;h.mode='reel';h.secure=perk(p,'giant')?.27:.2
+  if(o.k==='rock'&&equipped(p,'hammer')){
+    o={...o,k:'ruby',r:ORE.ruby.r}
+    api.fx('winch',h.x,h.y,p,'碎岩取宝')
+  }
+  h.haul=Math.max(1,hypot(h.x-p.x,h.y-RAIL))
+  h.bounty=o.k===s.mine.order||s.mine.rush===true
+  h.cargo=o;h.mode='reel';h.secure=equipped(p,'guard')?.7:perk(p,'giant')?.27:.2
   const critical=(h.ratio===1||perk(p,'glove'))&&api.rng()<u.crit
-  const power=1+(perk(p,'power')?.20:0)+(perk(p,'giant')?.15:0)
-  const ranged=perk(p,'far')?1+.65*clamp((h.d/p.reach-.30)/.64,0,1):1
-  h.value=ORE[o.k].value*power*ranged*(critical?(perk(p,'bracelet')?2:1.75):1)+(h.boost?5:0)
+  h.value=basePoints(p,o.k,h.d,critical,h.boost)
   api.fx('pickup',h.x,h.y,p,ORE[o.k].name)
   if(critical){
     api.fx('critical',h.x,h.y,p,'暴击')
@@ -266,47 +285,64 @@ function catchOre(s,api,p,u,h,o){
     onHit(s,api,p,u,h,o,perk(p,'glove'))
   }
 }
-function tryIntercept(s,api,p,u,h){
-  let best=null
-  for(const q of s.players){
-    if(q===p)continue
-    for(const f of q.hooks){
-      if(!f.cargo||f.cargo.stolen||f.secure>0||f.y<RAIL+100||f.cargo.k==='rock')continue
-      const d=dist(h,f)
-      if(d<grab(p,f.cargo)&&(!best||best.d>d))best={q,f,d}
-    }
-  }
-  if(!best)return false
-  const {q,f}=best,cargo=f.cargo
-  cargo.stolen=true;f.cargo=null;p.snatches++
-  lose(stashes.get(s).crew.get(q),q)
-  api.fx('hit',f.x,f.y,q,'被截胡')
-  api.fx('steal',h.x,h.y,p,'截胡！')
-  catchOre(s,api,p,u,h,cargo)
-  return true
-}
 function cast(s,api,p,u,h,dt){
-  const step=min(p.reach-h.d,708*Math.sqrt(p.speed)*dt)
-  h.d+=step;h.x+=h.ux*step;h.y+=h.uy*step
-  const edge=h.x<=LEFT||h.x>=RIGHT||h.y>=BOTTOM||h.d>=p.reach-.001
-  if(edge){h.x=clamp(h.x,LEFT,RIGHT);h.y=min(h.y,BOTTOM)}
-  if(tryIntercept(s,api,p,u,h))return
-  const list=s.mine.ores
-  let nearest=Infinity,k=-1
-  for(let i=0;i<list.length;i++){
-    const q=list[i],d=dist(h,q)
-    if(d<=grab(p,q)&&d<nearest){nearest=d;k=i}
+  const hit=trace(s,p,h,castSpeed(p)*dt)
+  h.d+=hit.d;h.x+=h.ux*hit.d;h.y+=h.uy*hit.d
+  if(!hit.ore){
+    if(hit.edge)h.mode='reel'
+    return
   }
-  if(k>=0)catchOre(s,api,p,u,h,list.splice(k,1)[0])
-  else if(edge)h.mode='reel'
+  if(hit.holder){
+    const {other,f}=hit.holder
+    hit.ore.stolen=true;f.cargo=null;p.snatches++
+    lose(stashes.get(s).crew.get(other),other)
+    api.fx('hit',f.x,f.y,other,p.name+' 截走了矿！')
+    api.fx('steal',h.x,h.y,p,'截胡 '+other.name+'！')
+  }else{
+    const o=hit.ore
+    s.mine.ores.splice(s.mine.ores.indexOf(o),1)
+    if(o.k!=='koi')stashes.get(s).holes.push({x:o.x,y:o.y,at:s.t})
+  }
+  catchOre(s,api,p,u,h,hit.ore)
+}
+// One attempt per catch. Keep HUD, bots and input on the same hook.
+export function winch(p,h){
+  if(!h?.haul||!h.cargo||h.pull)return null
+  const remaining=hypot(h.x-p.x,h.y-RAIL)/h.haul
+  return {remaining,ready:remaining<=.72&&remaining>=.28}
+}
+export function activeHook(p){
+  return p.hooks.find(h=>winch(p,h)?.ready)||p.hooks.find(h=>winch(p,h)?.remaining>.72)||p.hooks.find(h=>winch(p,h))
+}
+const bonusFor=(s,p,h)=>((h.bounty??(s.mine.rush||h.cargo.k===s.mine.order))?12:5)+(equipped(p,'tempo')?5:0)
+function pull(s,api,p,h){
+  if(!winch(p,h).ready){
+    h.pull=-1;api.fx('miss',h.x,h.y,p,'错过绿区')
+    return
+  }
+  const split=h.cargo.k==='rock'
+  if(split){
+    const k=s.stage===3?'ruby':'gold'
+    h.cargo={...h.cargo,k,r:ORE[k].r}
+    h.pull=ORE[k].value-ORE.rock.value+(equipped(p,'tempo')?5:0)
+  }else h.pull=bonusFor(s,p,h)
+  h.value+=h.pull
+  p.fireCd=max(0,p.fireCd-.55)
+  api.fx('winch',h.x,h.y,p,split?'敲出'+ORE[h.cargo.k].name:'快收 +'+max(1,round(h.pull*h.ratio)))
+  if(split)api.fx('boom',h.x,h.y,p)
 }
 function reel(s,api,p,u,h,dt){
   h.secure=max(0,(h.secure||0)-dt)
   const o=h.cargo,dx=p.x-h.x,dy=RAIL-h.y
   let speed=o?ORE[o.k].speed:1040
   if(o&&perk(p,'leg'))speed=(speed+465)/2
+  if(o&&equipped(p,'motor'))speed*=1.45
+  if(h.pull>0)speed*=1.85
   const d=hypot(dx,dy)
-  const amount=(speed*p.speed+max(0,dx/d*p.vx||0))*dt
+  // Leave a readable green window even for a shallow catch with speed perks.
+  const window=max(.51,.74/Math.sqrt(p.speed))
+  const rate=o&&!h.pull&&h.haul&&d>h.haul*.28?min(speed*p.speed,h.haul/window):speed*p.speed
+  const amount=(rate+max(0,dx/d*p.vx||0))*dt
   if(d<=amount+2){
     if(o)collect(s,api,p,u,h)
     else if(h.ratio===1)lose(u,p)
@@ -320,54 +356,52 @@ function bot(s,api,p,u,dt){
   const m=s.mine
   u.think-=dt;u.decision-=dt;u.wait+=dt
   if(u.think<0){
-    const occupied=x=>s.players.reduce((v,q)=>v+(q!==p&&abs(q.x-x)<100?1:0),0)
+    const occupied=x=>s.players.reduce((v,q)=>v+(q!==p?max(0,1-abs(q.x-x)/115):0),0)
+    const duel=s.players.length<=3
     let best=-Infinity,goal=u.home
     for(const q of m.ores){
       if(q.k==='rock')continue
-      const v=ORE[q.k].value-dist(p,q)*.021-occupied(q.x)*4+api.rng()*8
+      const contract=m.order===q.k&&!m.rush?6:0
+      const v=ORE[q.k].value+contract-dist(p,q)*.018-abs(u.home-q.x)*(duel?.009:.032)-occupied(q.x)*(duel?4:13)+api.rng()*7
       if(v>best){best=v;goal=q.x}
     }
-    u.turn=clamp((goal*.71+u.home*.29-p.x)/160,-1,1)
-    u.think=.38+api.rng()*.52
+    const roam=duel?.84:.58
+    u.turn=clamp((goal*roam+u.home*(1-roam)-p.x)/140,-1,1)
+    u.think=.33+api.rng()*.42
   }
-  const controls={x:u.turn*(hard?.83:.65)}
+  let space=0
+  for(const q of s.players)if(q!==p&&abs(p.x-q.x)<92){
+    const side=Math.sign(p.x-q.x)||Math.sign(u.home-q.x)
+    space+=side*(1-abs(p.x-q.x)/92)
+  }
+  const controls={x:clamp(u.turn*(hard?.81:.65)+space*1.45,-1,1)}
   if(p.hooks.length){
     u.wait=0
-    controls.dash=!p.dashCd&&p.hooks.every(h=>h.cargo&&h.cargo.k==='rock')&&api.rng()<(easy?.05:.32)
+    controls.fire=p.hooks.some(h=>winch(p,h)?.ready)&&api.rng()<(hard?.43:easy?.035:.12)
+    controls.dash=!p.dashCd&&p.hooks.every(h=>h.cargo?.k==='rock'&&(h.pull||easy))&&api.rng()<.15
     return controls
   }
   if(u.decision>0)return controls
   u.decision=easy?.24:hard?.065:.135
   const a=p.angle+(api.rng()-.5)*(hard?.11:easy?.55:.28)
-  const dx=sin(a),dy=cos(a)
-  let minDepth=p.reach,chosen
-  for(const q of m.ores){
-    const x=q.x-p.x,y=q.y-RAIL,t=x*dx+y*dy
-    if(t<=0||t>=minDepth||abs(x*dy-y*dx)>grab(p,q))continue
-    minDepth=t;chosen=q
-  }
+  const chosen=trace(s,p,null,Infinity,a).ore
   const desired=chosen&&chosen.k!=='rock'
   controls.fire=u.wait>(hard?.75:1.12)||(desired&&api.rng()<(hard?.97:easy?.50:.78))
   return controls
 }
 function refresh(s,api,dt){
   const priv=stashes.get(s),m=s.mine
-  if(s.t>=priv.nextSpawn){
-    priv.nextSpawn+=.22
-    for(let j=0;j<4&&m.ores.length<m.count;j++)addOre(s,api)
-  }
-  if(s.t>=priv.nextKoi){
-    priv.nextKoi+=s.half===2?5:7
-    const dir=api.rng()<.5?1:-1,y=342+api.rng()*152
-    m.ores.push({id:m.seq++,k:'koi',r:ORE.koi.r,x:dir>0?25:1175,y,base:y,dir})
+  const profile=seam(s)
+  if(s.t>=priv.nextKoi&&s.left>1.5&&!m.ores.some(o=>o.k==='koi')){
+    priv.nextKoi=s.t+profile.interval
+    const dir=api.rng()<.5?1:-1,x=dir>0?25:1175
+    m.ores.push({id:m.seq++,k:'koi',r:ORE.koi.r,x,dir})
     api.event('勘探器经过 · 价值 44 分')
   }
   for(let i=m.ores.length-1;i>=0;i--){
     const q=m.ores[i]
     if(q.k!=='koi')continue
-    q.slow=max(0,(q.slow||0)-dt)
-    q.x+=q.dir*(s.half===2?208:172)*dt*(q.slow?.5:1)
-    q.y=q.base+sin((q.x+q.id)*.012)*72
+    advanceScout(m,q,profile.scout,dt)
     if(q.x<0||q.x>1200)m.ores.splice(i,1)
   }
   for(const trail of m.trails)trail.time-=dt
@@ -376,9 +410,29 @@ function refresh(s,api,dt){
 export function tick(s,api,inputs,dt){
   const priv=stashes.get(s)
   refresh(s,api,dt)
+  const closing=s.left<=1e-6
+  if(closing)priv.extra+=dt
+  const m=s.mine,orders=seam(s).orders
+  m.rush=s.left<=5+1e-6
+  const turn=Math.floor((s.t+1e-6)/8)%orders.length
+  if(!m.rush&&(turn!==priv.order||!m.ores.some(o=>o.k===m.order))){
+    m.order=[...orders.slice(turn),...orders.slice(0,turn)].find(k=>m.ores.some(o=>o.k===k))||orders[turn]
+    priv.order=turn
+  }
+  // A green pull locks the cargo before any incoming hook is advanced.
+  // Do this for both seats first, including when the server rotates priority.
+  const moves=new Map()
+  for(const p of s.players){
+    const u=priv.crew.get(p)
+    const keys=p.bot?bot(s,api,p,u,dt):inputs[p.id]||{}
+    moves.set(p,keys)
+    if(!keys.fire||u.fire||!closing&&keys.dash&&!u.dash&&p.dashCd<=dt)continue
+    const h=activeHook(p)
+    if(h)pull(s,api,p,h)
+  }
   for(let i=0;i<s.players.length;i++){
     const p=s.players[(i+priv.turn)%s.players.length],u=priv.crew.get(p)
-    const keys=p.bot?bot(s,api,p,u,dt):inputs[p.id]||{}
+    const keys=moves.get(p)
     for(const key of ['beat','shadow','excited','hitLock','hex','inferno'])u[key]=max(0,u[key]-dt)
     for(const burn of u.oil){
       burn.next-=dt
@@ -387,36 +441,56 @@ export function tick(s,api,inputs,dt){
     if(u.oil.length)u.oil=u.oil.filter(b=>b.left>0)
     p.fireCd=max(0,p.fireCd-dt);p.dashCd=max(0,p.dashCd-dt)
     p.speed=attackSpeed(p,u);cooldowns(p,u)
-    p.vx=clamp(Number.isFinite(keys.x)?keys.x:0,-1,1)*cartSpeed(p,u)
+    // The shot starts on the sight the player just saw, before the next swing.
+    const firing=!closing&&keys.fire&&!p.hooks.length&&!p.fireCd
+    if(firing)launch(s,api,p,u)
+    else if(!closing&&keys.dash&&!u.dash&&p.hooks.length&&!p.dashCd)drop(s,api,p,u)
+    p.vx=closing?0:clamp(Number.isFinite(keys.x)?keys.x:0,-1,1)*cartSpeed(p,u)
     p.x=clamp(p.x+p.vx*dt,65,1135)
     sway(p,u,s.t)
-    if(keys.dash&&!u.dash&&p.hooks.length&&!p.dashCd)drop(s,api,p,u)
-    else if(keys.fire&&!p.hooks.length&&!p.fireCd)launch(s,api,p,u)
+    u.fire=!!keys.fire
     u.dash=!!keys.dash
     for(const h of p.hooks){
       if(h.mode==='cast')cast(s,api,p,u,h,dt)
-      else reel(s,api,p,u,h,dt)
+      else reel(s,api,p,u,h,dt*(priv.extra>.95?3:1))
     }
     if(p.hooks.length)p.hooks=p.hooks.filter(h=>!h.done)
   }
+  // Include casts started on this very frame in the placement veto.
+  for(const p of s.players)updatePerks(p,priv.crew.get(p))
+  refill(s,api.rng,priv)
   priv.turn++
+}
+// Only an already launched hook or delayed seismic charge can extend a round.
+export function settling(s){
+  return stashes.get(s).extra<3&&(s.mine.trails.length||s.players.some(p=>p.hooks.length))
 }
 export function hint(s,p){
   if(!p||!s.mine)return '左右移车 · 看准下钩'
-  const hook=p.hooks?.find(h=>h.cargo)
+  const hook=activeHook(p)||p.hooks.find(h=>h.cargo)
   if(hook){
-    const o=hook.cargo
-    if(o.k==='rock')return p.dashCd>0?'废石 · 拖回得分':'废石很重 · 召回丢弃'
-    return (o.stolen?'截胡成功':'吊起'+ORE[o.k].name)+' · '+max(1,round(hook.value*hook.ratio))+' 分'
+    const o=hook.cargo,w=winch(p,hook)
+    if(o.k==='rock')return w?.ready?'现在按下 · 敲开原石！':w&&w.remaining>.72?'绿区敲石 · 或召回':'原石很重 · 可召回'
+    if(hook.pull>0)return ORE[o.k].name+' · 快收锁矿'
+    if(w)return w.ready?'再按锁矿！ + '+max(1,round(bonusFor(s,p,hook)*hook.ratio)):w.remaining>.72?'进绿区快收，防截胡':'已过绿区 · 等待入库'
+    return (o.stolen?'截胡成功':'吊起'+ORE[o.k].name)+' · '+bankPoints(p,o.k,hook.value,hook.ratio)+' 分'
   }
+  if(s.left<=1e-6)return '最后一钩 · 等待入库'
+  if(s.stage===6&&p.casts%3===2&&!p.hooks.length)return '下一钩 · 三钩风暴'
+  const job=s.mine.jobs?.find(v=>v.ids.includes(p.id))
+  if(job&&job.total<job.goal)return '合伙订单 '+job.total+' / '+job.goal
   if(perk(p,'multi')&&!p.hooks.length)return '副钩 +'+p.missions+' · 任务 '+p.progress+'/'+(4+3*p.missions)
   if(perk(p,'light')&&p.casts%4===3&&!p.hooks.length)return '下次出钩 · 追加四钩'
   if(p.streak>=2)return '连击 ×'+p.streak+' · 继续抓宝'
   if(p.hooks?.length)return '甩钩中 · 可召回'
-  return '左右移车 · 看准下钩'
+  return (s.mine.rush?'最后冲刺':'菱形标记')+' · 快收 +'+(equipped(p,'tempo')?17:12)
 }
 export function end(s,api){
-  for(const p of s.players){p.hooks=[];p.vx=0}
+  for(const p of s.players){
+    const u=stashes.get(s).crew.get(p)
+    p.lastHaul=p.hauled-u.before;p.lastIncome=p.score-u.score
+    p.hooks=[];p.vx=0
+  }
 }
 export function summary(s,p) {
   return '入库 '+(p?.hauled||0)+' 件 · 截胡 '+(p?.snatches||0)+' 次'

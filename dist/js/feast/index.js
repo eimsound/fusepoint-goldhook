@@ -21,7 +21,7 @@ function beginDraft(s){
   s.items=[];s.shots=[];s.events=[];s.act={};s.private=false
   const next=s._.acts[s.round];s.next=next.id
   for(const p of s.players){
-    p.offers=offer(p.cards,s._.api.rng,behind(s,p));p.choice=-1;p.stack=[];p.score=0
+    p.offers=offer(p.cards,s._.api.rng,behind(s,p),s.next);p.choice=-1;p.stack=[];p.score=0
     p._.pickAt=.6+s._.api.rng()*2.4
   }
 }
@@ -71,7 +71,7 @@ const TITLES=[
   ['delivered',n=>'春节快递员·送到'+n+'件'],['flung',n=>'饺子投掷手·扇飞'+n+'个'],
   ['falls',n=>'自由落体爱好者·掉下去'+n+'次'],['spilled',n=>'散财童子·撒了'+n+'件年货'],
   ['bonks',n=>'撞墙艺术家·撞了'+n+'回'],['slams',n=>'全村最强屁股·撞飞'+n+'人'],
-  ['bullied',n=>'人形沙包·挨了'+n+'下'],['shots',n=>'窜天猴狙击手·命中'+n+'发'],
+  ['bullied',n=>'人形沙包·挨了'+n+'下'],['shots',n=>'行李投手·命中'+n+'发'],
   ['picked',n=>'仓鼠转世·捡了'+n+'件'],['crowns',n=>'别人家的孩子·赢了'+n+'幕'],
   ['dashes',n=>'停不下来·冲了'+n+'次']
 ]

@@ -1,7 +1,8 @@
 import {createRelay,stepRelay,snapshotRelay} from './relay.js'
 // One simulation for the room server and local practice. Times are seconds.
-import {SPECIAL,dealAugments,selectAugments} from './expansion.js'
+import {SPECIAL,dealAugments,selectAugments,market} from './expansion.js'
 import {MAPS,mapChoice} from './fuse-map.js'
+import {ruleRounds,tactical,matchOver} from './fuse-arms.js'
 import * as modes from './modes.js';
 import { sanitizeCourse } from './course.js';
 import {createFeast,stepFeast,snapshotFeast,isPrivateFeast} from './feast/index.js';
@@ -36,14 +37,14 @@ function shuffle(values, rng) {
 
 export const MODES = modes.MODES;
 export const CARDS = {
-  turret:  {name:'炮台年糕', desc:'冲刺起点留下炮台，自动射击 6 秒。只能放一个。'},
-  barrage: {name:'三响礼花', desc:'一炮三发，两侧小炮射程稍短。'},
-  shield:  {name:'金钟罩', desc:'挡下一次攻击，每 7 秒重新套盾。'},
-  charge:  {name:'风火轮', desc:'冲刺冷却从 2 秒减到 1.35 秒。'},
-  rapid:   {name:'连珠炮', desc:'连发速度提升 50%，每秒三炮。'},
-  boots:   {name:'脚底抹油', desc:'跑速提升 20%，走位更灵活。'},
-  power:   {name:'大力出奇迹', desc:'击退距离增加 55%，把对手撞出圈。'},
-  bounce:  {name:'回马炮', desc:'烟花能弹墙两次，射程翻倍。'},
+  turret:  {name:'开门红',desc:'每局开场获得 3 分。'},
+  barrage: {name:'红包雨',desc:'每局第一次得分再加 2 分。'},
+  shield:  {name:'金钟罩',desc:'免受一次干扰，每 7 秒恢复。'},
+  charge:  {name:'风火轮',desc:'右手动作冷却缩短 32%。'},
+  rapid:   {name:'快手王',desc:'左手动作冷却缩短 30%。'},
+  boots:   {name:'脚底抹油',desc:'跑速提升 20%。'},
+  power:   {name:'大力出奇迹',desc:'踢球和推人力道更足。'},
+  bounce:  {name:'压轴好戏',desc:'最后 8 秒移动快 20%。'},
   armor:   {name:'稳如老狗', desc:'被击退距离和眩晕时间减半。'},
 };
 
@@ -143,7 +144,7 @@ function makeApi(s, rng) {
       if(ram) {
         stats.ram++;
         attacker._.chain++;
-        if(attacker._.chain===2) quip(attacker.name+' 一头撞翻两位亲戚',attacker);
+        if(attacker._.chain===2) quip(attacker.name+' 连掏两家口袋',attacker);
       }
       else if(type==='pet') stats.turret++;
       else stats.hit++;
@@ -153,7 +154,7 @@ function makeApi(s, rng) {
         stats.pass++;
         if(s.fuse<.85) quip(attacker.name+' 压秒甩锅！',attacker);
       }
-      if(ram && bag>=5 && victim.bag<bag) quip(attacker.name+' 给自己撞了个年终奖',attacker);
+      if(ram && bag>=5 && victim.bag<bag) quip(attacker.name+' 顺走了年终奖',attacker);
     }
     return true;
   }
@@ -193,13 +194,15 @@ function beginRound(s,roster) {
     const id=mapChoice(s._.map)
     s.map=id==='random'?api.pick(Object.keys(MAPS)):id
     s.hex=true
-  }else{delete s.map;delete s.hex}
+    s.rounds=s._.rounds
+  }else{delete s.map;delete s.hex;delete s.rounds}
   s._.nextQuip=2.5;
   s.items=[]; s.shots=[]; s.turrets=[]; s.events=[];
   const angle=api.rng()*TAU;
   s.players=roster.map((entry,i)=>spawnPlayer(entry,i,roster.length,api.rng,angle));
-  for(const key of ['mine','raid','half','deal','stage','level','tier'])delete s[key]
+  for(const key of ['mine','raid','half','deal','stage','level','tier','shop','receipt'])delete s[key]
   modes.startMode(s,api);
+  if(!SPECIAL[s.mode])for(const p of s.players)if(has(p,'turret'))p.score=3
   if(SPECIAL[s.mode])dealAugments(s,1)
 }
 
@@ -212,7 +215,8 @@ export function createGame(roster, settings={}) {
   const difficulty=['easy','normal','hard'].includes(settings.difficulty)?settings.difficulty:'normal';
   const rng=randomSequence(settings.seed??Math.random()*4294967296);
   const s={round:0,total:playlist.length,difficulty,lastModeResult:[]};
-  stateOf(s,{playlist,map:settings.map,seq:0,course:sanitizeCourse(settings.course)});
+  stateOf(s,{playlist,map:settings.map||(settings.rounds?'random':undefined),rounds:ruleRounds(settings.rounds),
+    teams:settings.teams||{},seq:0,course:sanitizeCourse(settings.course)});
   s._.api=makeApi(s,rng);
   beginRound(s,roster);
   return s;
@@ -229,7 +233,7 @@ const TROPHIES=[
   ['goals',n=>'黄金右脚·进'+n+'球'],
   ['streak',n=>'鼓王·连击'+n+'拍'],
   ['pass',n=>'鞭炮快递·传'+n+'次'],
-  ['ram',n=>'肉弹战车·撞'+n+'次'],
+  ['ram',n=>'妙手空空·掏包'+n+'次'],
   ['pick',n=>'拾荒高手·捡'+n+'包'],
   ['turret',n=>'援军命中'+n+'次'],
   ['lap',n=>'风驰电掣·跑'+n+'圈'],
@@ -398,17 +402,12 @@ function botInput(s,p,dt) {
     }
     const goal=modes.botTarget(s,api,p)??{};
     const q=target(s,p);
-    const range=q?dist(p,q):Infinity;
     const explicit=Number.isFinite(goal.aimX)&&Number.isFinite(goal.aimY);
     const [tx,ty]=explicit ? unit(goal.aimX-p.x,goal.aimY-p.y,p.angle)
       : q ? aim(p,q,skill.lead) : unit(0,0,p.angle);
     const angle=Math.atan2(ty,tx)+(rng()*2-1)*skill.noise;
     const x=goal.x??q?.x??W/2, y=goal.y??q?.y??H/2;
-    const destination=Math.atan2(y-p.y,x-p.x);
-    const aligned=Math.cos(angle-destination)>.83;
-    const dash=goal.dash??(!rhythm&&aligned&&range<225&&rng()<skill.dash);
-    const fire=goal.fire??(!rhythm&&range<595&&rng()<skill.shot);
-    brain.keys={ax:Math.cos(angle),ay:Math.sin(angle),fire,dash};
+    brain.keys={ax:Math.cos(angle),ay:Math.sin(angle),fire:!!goal.fire,dash:!!goal.dash};
     brain.goal={x,y};
     brain.think=skill.delay*(.72+rng()*.75);
   }
@@ -417,24 +416,6 @@ function botInput(s,p,dt) {
   const dx=x-p.x,dy=y-p.y;
   const scale=skill.move/Math.max(20,Math.hypot(dx,dy));
   return {...brain.keys,x:dx*scale,y:dy*scale};
-}
-
-function placeTurret(s,p) {
-  const old=s.turrets.findIndex(t=>t.owner===p.id);
-  if(old>=0) s.turrets.splice(old,1);
-  s.turrets.push({owner:p.id,x:p.x,y:p.y,ttl:6,cd:.23});
-}
-
-function fireVolley(s,p,ax,ay) {
-  const {api}=s._;
-  const spread=has(p,'barrage');
-  const angle=Math.atan2(ay,ax);
-  for(const delta of spread ? [0,-.275,.275] : [0]){
-    const nx=Math.cos(angle+delta),ny=Math.sin(angle+delta);
-    const shot=api.shot(p,p.x+nx*17,p.y+ny*17,nx,ny,'fire');
-    if(delta) shot.ttl*=.73;
-  }
-  api.fx('fire',p.x,p.y,p);
 }
 
 function updatePlayer(s,p,k,dt) {
@@ -447,104 +428,35 @@ function updatePlayer(s,p,k,dt) {
   const x=axis(k.x),y=axis(k.y),len=Math.hypot(x,y);
   const nx=x/Math.max(1,len),ny=y/Math.max(1,len);
   const ax=axis(k.ax),ay=axis(k.ay),manual=Math.hypot(ax,ay)>.05;
-  const fire=!!k.fire, dash=!!k.dash;
-  if(s.mode==='zone') {
-    // The HUD accepts taps in the final tenth of a second. Remember that
-    // intention without shortening the authoritative cooldown.
-    if(p.bot) m.deploy=0;
-    else if((k.deploy===1 || k.deploy===2) && p.deployCd<=.100001) m.deploy=k.deploy;
-    if(m.deploy && p.deployCd<=1e-6) {
-      modes.onDeploy(s,api,p,m.deploy);
-      m.deploy=0;
-    }
-  }
-  if(fire&&!m.fire) modes.onAction?.(s,api,p,'fire');
-  if(dash&&!m.dash) modes.onAction?.(s,api,p,'dash');
-  m.fire=fire; m.dash=dash;
-  const canFire=fire && p.fireCd<1e-6 && p.stun<=0;
-  const canDash=dash && p.dashCd<1e-6 && p.stun<=0;
-  const auto=!manual && (canFire || (canDash&&len<.08)) ? target(s,p) : null;
-  const [aimX,aimY]=manual ? unit(ax,ay) : auto ? aim(p,auto) : unit(nx,ny,p.angle);
-  if(manual || len>.08 || canFire) p.angle=Math.atan2(aimY,aimX);
-  if(canDash) {
-    m.stats.dash++;
-    m.chain=0;
-    if(has(p,'turret')) placeTurret(s,p);
-    [m.dx,m.dy]=len>.08 ? unit(nx,ny) : [aimX,aimY];
-    p.dashing=.18;
-    p.dashCd=p.dashMax;
-    m.met.clear();
-    api.fx('dash',p.x,p.y,p);
-  }
-  if(canFire) {
-    fireVolley(s,p,aimX,aimY);
-    p.fireCd=p.fireMax;
-  }
-
-  const speed=p.stun>0 ? 0 : SPEED*p.mult*(has(p,'boots')?1.2:1);
-  const chase=1-Math.exp(-dt*23);
+  // Only cursor-directed games use the pointer. Movement remains independent
+  // of the two action buttons, including on a coalesced network tap.
+  const [aimX,aimY]=manual?unit(ax,ay):unit(nx,ny,p.angle);
+  if(manual||len>.08)p.angle=Math.atan2(aimY,aimX)
+  const race=s.mode==='race'
+  const pace=race?(p.snag>0?.48:p.tailwind>0?1.78:k.fire?.83:1):s.mode==='ball'&&p.charge>0?.76:p.recover>s.t?1.4:1
+  const speed=p.stun>0?0:SPEED*p.mult*(has(p,'boots')?1.2:1)*pace*(s.left<=8&&has(p,'bounce')?1.2:1)
+  const chase=1-Math.exp(-dt*(race?(k.fire?7:11):23));
   m.mx+=(nx*speed-m.mx)*chase;
   m.my+=(ny*speed-m.my)*chase;
-  const dashTime=Math.min(dt,p.dashing);
   const decay=1-Math.exp(-dt*10);
-  const dashTravel=220*dashTime/.18;
-  p.vx=(m.mx*(dt-dashTime)+m.dx*dashTravel+m.kx*decay)/dt;
-  p.vy=(m.my*(dt-dashTime)+m.dy*dashTravel+m.ky*decay)/dt;
+  p.vx=m.mx+m.kx*decay/dt;p.vy=m.my+m.ky*decay/dt;
   m.kx*=1-decay; m.ky*=1-decay;
   p.x+=p.vx*dt; p.y+=p.vy*dt;
   constrain(p,R);
 }
 
-function collide(s,dt) {
-  const {api}=s._;
+function collide(s) {
   const ps=s.players;
   for(let i=0;i<ps.length;++i) for(let j=0;j<i;++j){
     const p=ps[i],q=ps[j];
     const d=dist(p,q);
-    if(d>2*R+5) continue;
+    if(d>2*R+5||p.hop||q.hop)continue;
     const [nx,ny]=unit(q.x-p.x,q.y-p.y);
     const separate=Math.max(0,(2*R-d)*.5);
     p.x-=nx*separate; p.y-=ny*separate;
     q.x+=nx*separate; q.y+=ny*separate;
-    if(p.dashing>0 && q.dashing>0 && s.mode!=='boss' && !sameTeam(p,q)){
-      // Two simultaneous charges clash. Neither player gets first-hit priority.
-      p._.stats.clash++; q._.stats.clash++;
-      api.quip(p.name+' 和 '+q.name+' 拜年磕到了一起',p);
-      p.dashing=q.dashing=0;
-      api.hit(null,p,'dash',-nx,-ny,120);
-      api.hit(null,q,'dash',nx,ny,120);
-    }
-    for(const [a,b] of [[p,q],[q,p]]){
-      if(a.dashing<=0 || a._.met.has(b.id)) continue;
-      a._.met.add(b.id);
-      api.hit(a,b,'dash',a._.dx,a._.dy);
-    }
   }
-  for(const p of ps) {
-    constrain(p,R);
-    p.dashing=Math.max(0,p.dashing-dt);
-  }
-}
-
-function updateTurrets(s,dt) {
-  s.turrets=s.turrets.filter(t=>{
-    t.ttl-=dt;
-    if(t.ttl<=0) return false;
-    t.cd-=dt;
-    if(t.cd>0 || s.voteTime) return true;
-    const owner=byId(s,t.owner);
-    let q=s.mode==='boss'?s.boss:null;
-    if(!q) for(const other of s.players){
-      if(other===owner || sameTeam(owner,other)) continue;
-      if(!q || dist(t,other)<dist(t,q)) q=other;
-    }
-    if(q && dist(t,q)<530){
-      const [nx,ny]=aim(t,q,.52);
-      s._.api.shot(owner,t.x,t.y,nx,ny);
-      t.cd=1.25;
-    }
-    return true;
-  });
+  for(const p of ps)constrain(p,R);
 }
 
 function updateShots(s,dt) {
@@ -602,9 +514,11 @@ function tick(s,inputs,dt) {
   s.t+=dt; s.left=Math.max(0,s.left-dt);
   s.events=s.events.filter(e=>(e._.ttl-=dt)>0);
   if(s.phase==='augment'){ selectAugments(s,inputs);return }
+  if(s.phase==='mineShop'){market(s,inputs);return}
   if(s.phase==='intro') {
+    if(s.hex)SPECIAL.fuse.freeze(s,api,inputs)
     if(s.left<1e-6){
-      s.phase='play';s.t=0;s.left=MODES[s.mode].halfTime||MODES[s.mode].duration;
+      s.phase='play';s.t=0;s.left=tactical(s)?115:MODES[s.mode].halfTime||MODES[s.mode].duration;
     }
     return;
   }
@@ -612,22 +526,27 @@ function tick(s,inputs,dt) {
   if(SPECIAL[s.mode]){
     const rules=SPECIAL[s.mode]
     rules.tick(s,api,inputs,dt)
-    if(s.left<=1e-6){
+    if(s.left<=1e-6&&!rules.settling?.(s)){
       rules.end(s,api)
-      if(s.stage<4)dealAugments(s,s.stage+1)
+      if(s.hex?!matchOver(s):s.stage<(s.rounds||4))dealAugments(s,s.stage+1)
       else finishRound(s)
     }
     return
   }
+  const commands=new Map()
   for(const p of s.players){
     const keys=p.bot ? botInput(s,p,dt) : inputs[p.id]??{};
+    commands.set(p,keys)
     updatePlayer(s,p,keys,dt);
   }
-  collide(s,dt);
-  updateTurrets(s,dt);
+  collide(s);
+  modes.modeActions(s,api,commands,dt)
   updateShots(s,dt);
   updateItems(s,dt);
   modes.tickMode(s,api,dt);
+  for(const p of s.players)if(has(p,'barrage')&&!p._.paid&&p.score>(has(p,'turret')?3:0)){
+    p._.paid=true;api.score(p,2)
+  }
   if(s.mode==='rhythm') for(const p of s.players) p._.stats.streak=Math.max(p._.stats.streak,p.streak);
   if(s.left<1e-6) finishRound(s);
 }

@@ -13,7 +13,8 @@ import {icon} from '../icons.js'
 const $=id=>document.getElementById(id)
 const set=(id,s)=>{const e=$(id);if(e&&e.textContent!==String(s))e.textContent=s}
 const TIERS=['','家常','拿手','绝活'],NUM=['','一','二','三','四','五']
-export const feastGuide=touch=>touch?'左边拖着走，右边拖着看。冲撞、放炮、跳各一个键':'WASD 走　右键冲撞　左键放炮　空格跳　数字键喊话'
+import {steps} from './actions.js'
+export const feastGuide=(touch,mode,s,p)=>s?steps(s,p).map(([,name,key])=>touch?name:key+name).join('　')+'。'+(actOf(s.actId)?.line||''):touch?'左边走动，拖动右侧看四周，动作随每幕切换':'WASD 移动，鼠标左右键随每幕切换动作，空格跳，数字键喊话'
 // Shared body noises. Acts with their own instruments keep those to themselves.
 const NOISE={slam:'slam',poke:'poke',dash:'dash',jump:'jump',land:'land',fire:'fire',pop:'pop',bonk:'bonk',boom:'boom',spill:'spill',clash:'clash',pick:'pick',score:'score',notice:'alert',emote:'pop'}
 const EXTRA={
@@ -76,7 +77,10 @@ export class FeastBattle extends BaseBattle{
     else if(s.phase==='tally'){ph.innerHTML=this.tally(s);this.count(s);this.sound.play('gong')}
     else if(s.phase==='play')this.queue=true
   }
-  pads(){super.pads();$('dashKey').innerHTML=icon('dash',22)+'冲撞';$('fireKey').innerHTML=icon('fire',26)+'放炮';$('jumpKey').textContent='跳'}
+  pads(){
+    super.pads()
+    for(const [key,name] of steps(this.state,this.person))if(key!=='move')$(key+'Key').textContent=name
+  }
   update(s,p){
     const sec=Math.ceil(s.left)
     if(s.phase==='draft')return this.draft(s,p)
@@ -113,7 +117,7 @@ export class FeastBattle extends BaseBattle{
   // ---- film poster
   poster(s){
     const act=actOf(s.actId),p=POSTER[act.id]||POSTER.market,cast=s.players.filter(q=>q.id!==this.me).slice(0,innerWidth<innerHeight?3:4).map(q=>this.esc(q.name)).join('　')
-    const keys=this.touchMode?[['左边拖','走'],['冲撞','撞飞人'],['放炮','打远的'],['跳','躲开']]:[['WASD','走'],['右键','冲撞'],['左键','放炮'],['空格','跳']]
+    const keys=steps(s,s.players.find(q=>q.id===this.me)).map(([key,name,code])=>[this.touchMode?{move:'摇杆',fire:'主键',dash:'副键',jump:'跳键'}[key]:code,name])
     this.beat=9
     return `<section class="premiere" style="--ink:${p.ink};--sheet:${p.paper}"><div class="sheet">${art(act.id)}<div class="tagline">${p.shout}</div><div class="title"><h1>${[...act.name].map((c,i)=>`<i style="--i:${i}">${c}</i>`).join('')}</h1><p>领衔主演　<b>你</b>　${cast}</p><small>${p.crew}</small></div></div>
       <div class="rules"><small>第${NUM[s.round]}幕</small><p>${act.line.split(/(?<=[，。])/).map(c=>`<span>${c}</span>`).join('')}</p><div class="ways">${keys.map(([k,t])=>`<span><kbd>${k}</kbd>${t}</span>`).join('')}</div></div></section><div class="clap"><b id="count"></b></div>`

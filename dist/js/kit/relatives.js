@@ -40,7 +40,13 @@ export function costume(i){
   const squad=m.userData.squad=new THREE.Color(0)
   m.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{squad:{value:squad},status:{value:state},face:{value:expression},eyes:{value:new THREE.Vector3(...eyes)}})
-    shader.vertexShader='varying vec2 seam;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n seam=position.yz;')
+    shader.vertexShader='varying vec2 seam;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      seam=vec2(position.y,0.);
+      #ifdef USE_SKINNING
+        seam.y=skinIndex.x;
+      #endif
+    `)
     shader.fragmentShader='uniform vec3 squad; varying vec2 seam; uniform vec4 status; uniform vec2 face; uniform vec3 eyes;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec2 px=vec2(vMapUv.x,1.-vMapUv.y)*vec2(${sheetWidth.toFixed(1)},750.);
@@ -51,8 +57,9 @@ export function costume(i){
         diffuseColor.rgb=mix(vec3(1.,.727,.634),vec3(.032,.014,.031),step(brow,5.5));
       }
       if(dot(squad,squad)>.001){
-        float band=step(abs(seam.x-.588),.067);
-        diffuseColor.rgb=mix(diffuseColor.rgb,squad,.105+band*.82);
+        float sleeve=step(${index.armL-.5},seam.y)*step(seam.y,${index.handR+.5});
+        float band=step(abs(seam.x-.588),.046)*sleeve;
+        diffuseColor.rgb=mix(diffuseColor.rgb,squad,.022+band*.8);
       }
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.82,1.),status.x*.65);
       diffuseColor.rgb+=vec3(status.y)+vec3(.49,.08,.01)*status.w;

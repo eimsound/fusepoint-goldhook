@@ -4,18 +4,24 @@ const fs=require('node:fs'),path=require('node:path'),esbuild=require('esbuild')
 const root=path.resolve(__dirname,'dist')
 const outDir=path.resolve(process.argv[2]||'standalone')
 fs.mkdirSync(outDir,{recursive:true})
+// Load just the selected district. Classic script packets work on file://.
+const districtDir=path.join(root,'fuse-maps')
+if(fs.existsSync(districtDir)&&outDir!==root){
+  fs.cpSync(districtDir,path.join(outDir,'fuse-maps'),{recursive:true})
+}
 const read=file=>fs.readFileSync(path.join(root,file),'utf8').replace(/\r\n/g,'\n')
 const has=file=>fs.existsSync(path.join(root,file))
 const laugh=JSON.stringify(fs.readFileSync(path.join(root,'audio/naiwa-laugh.mp3')).toString('base64'))
 const steel=read('steel.css'),festive=steel+read('festive.css')
-const styles={fuse:steel,mine:steel,party:festive+read('relay.css'),feast:festive+read('feast.css')}
+const mineCss=read('mine.css')
+const styles={fuse:steel+read('iron.css'),mine:steel+mineCss,party:festive+read('relay.css')+mineCss+read('iron.css'),feast:festive+read('feast.css')}
 const soundWorker=esbuild.buildSync({
   entryPoints:[path.join(root,'js/kit/sound-worker.js')],bundle:true,platform:'browser',
   format:'iife',target:'es2020',write:false,minify:true,charset:'utf8'
 }).outputFiles[0].text
 const games=[
-  ['fuse','Fusepoint-3D','海克斯爆破','FUSEPOINT','三张地图　·　四轮攻守　·　一人一命','#0b0e10'],
-  ['mine','GoldHook-3D','金钩夺宝','GOLD HOOK','深井采掘　·　多人夺矿','#120f0c'],
+  ['fuse','Fusepoint-3D','海克斯爆破','FUSEPOINT','十二张地图　·　战术攻防　·　逐轮强化','#0b0e10'],
+  ['mine','GoldHook-3D','金钩夺宝','GOLD HOOK','六轮夺宝　·　商店竞拍','#120f0c'],
   ['party','NewYearParty-3D','年味派对','十四个小游戏，一局接一局','投票选关 · 随机开局','#1b1030'],
   ['feast','Feast-3D','开席！','全村就一张主桌','抢完年货抢座位，十人争主桌','#1b1030']
 ]

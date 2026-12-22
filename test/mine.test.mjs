@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {EFFECTS,ORE,RAIL,start,tick,end,hint,summary} from '../dist/js/mine.js'
+import {EFFECTS,ORE,RAIL,start,tick,end,hint,summary,appraisal} from '../dist/js/mine.js'
 import {RUNES,CHANGE} from '../dist/js/runes.js'
 import {readFileSync,readdirSync} from 'node:fs'
 import {S,DIST,REST,wx,wy,seat,frame as framing,clawSize,hookPoint} from '../dist/js/mine3d/space.js'
@@ -8,7 +8,7 @@ import {Watch} from '../dist/js/mine3d/watch.js'
 
 function setup(augments=[],count=1,seed=72){
   const players=Array.from({length:count},(_,i)=>({id:'p'+i,name:'车手'+i,skin:i,bot:false,score:0,augments:i?[]:augments}))
-  const s={mode:'mine',players,stage:1,half:1,round:1,t:0,left:22,difficulty:'normal',phase:'play',events:[]}
+  const s={mode:'mine',players,stage:1,half:1,round:1,t:0,left:45,difficulty:'normal',phase:'play',events:[]}
   const api={
     rng:()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296),
     fx:(type,x,y,p,text)=>{const e={type,x,y,pid:p.id,text};s.events.push(e);return e},event:()=>{},
@@ -67,6 +67,21 @@ test('A contested treasure changes hands once but never chains through three own
   frame(75);assert.equal(p.hauled,1);assert.equal(p.score,29)
   assert.match(summary(s,p),/截胡 1/)
 })
+test('a green pull locks contested cargo before the other hook lands, in either turn order',()=>{
+  for(const rotate of [false,true]){
+    const {p,q,frame}=setup([],2)
+    if(rotate)frame()
+    q.x=600
+    q.hooks=[{...held(600,412,'crown'),haul:490}]
+    p.hooks=[out(601,389)]
+    frame(1,{p1:{fire:true}})
+    assert.ok(q.hooks[0].pull>0)
+    assert.equal(p.snatches,0)
+    assert.equal(q.hooks[0].cargo.k,'crown')
+    frame(60)
+    assert.equal(q.hauled,1)
+  }
+})
 test('Power, giant, range and long-shot effects scale actual returned value',()=>{
   const g=setup(['power','giant','scope','scope2','far','sniper'])
   assert.equal(g.p.reach,685)
@@ -89,8 +104,54 @@ test('Chain lightning, inferno and magic missiles have visible hits on separate 
   hit(g)
   assert.ok(g.s.mine.ores[0].slow>1)
   assert.ok(g.p.score>30)
+  assert.deepEqual(g.p.perkState,{hex:30,inferno:30})
   hit(g)
   for(const [key,n] of [['lightning',1],['inferno',1],['missiles',2]])assert.equal(g.s.events.filter(e=>e.type===key).length,n)
+  g.frame(29)
+  assert.deepEqual(g.p.perkState,{hex:20,inferno:20})
+})
+test('shop equipment changes the actual lock, winch, rock, ore and quick-pull outcomes',()=>{
+  const g=setup(),{s,p,frame}=g
+  p.gear=['hammer','lens','guard']
+  s.mine.ores=[ore('rock',p.x,380)]
+  assert.deepEqual(appraisal(p,{ore:s.mine.ores[0],d:210}),{k:'ruby',value:27})
+  p.hooks=[out(p.x,338)]
+  frame()
+  assert.equal(p.hooks[0].cargo.k,'ruby')
+  assert.equal(p.hooks[0].secure,.7)
+  frame(60);assert.equal(p.score,27)
+  p.gear=['gold','tempo'];p.streak=0
+  assert.match(hint(s,p),/快收 \+17/)
+  p.hooks=[{...held(p.x,RAIL+100,'gold'),haul:200,bounty:true}]
+  frame(1,{p0:{fire:true}})
+  assert.equal(p.hooks[0].pull,17)
+  frame(30);assert.equal(p.score,27+11+5+17)
+  for(const motor of [false,true]){
+    p.gear=motor?['motor']:[]
+    p.hooks=[{...held(p.x,RAIL+410,'crown'),haul:410}]
+    frame(3)
+    assert.ok(Math.abs(RAIL+410-p.hooks[0].y-25*(motor?1.45:1))<1e-6)
+  }
+})
+test('sight and actual main hook agree on deterministic bonuses before a critical or quick pull',()=>{
+  const g=setup(['giant','power','beat','far'])
+  const {p,s,frame}=g
+  p.gear=['gold'];p.casts=1;p.streak=5
+  const item=ore('gold',p.x,510)
+  s.mine.ores=[item];p.angle=0
+  const estimate=appraisal(p,{ore:item,d:item.y-RAIL-(item.r+10)*1.35})
+  frame(1,{p0:{fire:true}})
+  frame(80)
+  assert.ok(p.score>30)
+  assert.equal(p.score,estimate.value)
+})
+test('sixth-round bonus and auction echo trigger at distinct intervals and can stack',()=>{
+  for(const [casts,ratios] of [[1,[1]],[2,[1,.7]],[3,[1,.55,.55]],[6,[1,.7,.55,.55]]]){
+    const {p,s,frame}=setup()
+    s.stage=6;p.gear=['echo'];p.casts=casts-1
+    frame(1,{p0:{fire:true}})
+    assert.deepEqual(p.hooks.map(h=>h.ratio),ratios)
+  }
 })
 test('Both haste sources scale with takedowns, Q haste only affects cast, punch refunds both skills',()=>{
   const g=setup(['bread','haste','infinite','punch'])
@@ -120,18 +181,18 @@ test('Rapid attacks and attacks after casting or landing ore boost cadence and m
   hit(g);frame(19,{p0:{x:1}})
   assert.ok(p.speed>2);assert.ok(p.vx>420)
 })
-test('Four stages retain scores and haul count across side switches, even for ten bots at each difficulty',()=>{
+test('Six stages retain scores and haul count across side switches, even for ten bots at each difficulty',()=>{
   for(const difficulty of ['easy','normal','hard']){
     const {s,api,frame}=setup([],10)
     const cards=Object.keys(EFFECTS)
     s.difficulty=difficulty
-    for(const stage of [1,2,3,4]){
-      s.stage=stage;s.half=(stage-1)%2+1;s.t=0;s.left=22
-      s.players.forEach((p,i)=>{p.bot=true;p.augments=Array.from({length:stage},(_,j)=>cards[(i+8*j)%cards.length])})
+    for(const stage of [1,2,3,4,5,6]){
+      s.stage=stage;s.half=(stage-1)%2+1;s.t=0;s.left=45
+      s.players.forEach((p,i)=>{p.bot=true;p.augments=Array.from({length:stage-1},(_,j)=>cards[(i+8*j)%cards.length])})
       const old=s.players.map(p=>[p.score,p.hauled])
       start(s,api)
       assert.deepEqual(s.players.map(p=>[p.score,p.hauled]),old)
-      for(let i=0;i<660;i++){
+      for(let i=0;i<1350;i++){
         frame()
         for(const p of s.players){
           assert.ok(Number.isInteger(p.score)&&p.score>=0)

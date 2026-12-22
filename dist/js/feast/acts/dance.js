@@ -55,11 +55,12 @@ function deal(s,api){
   for(const p of s.players){
     const thief=thieves.includes(p.id)
     A.who[p.id]={role:n<4?'any':thief?'thief':'good',mates:thief?thieves.filter(id=>id!==p.id):[],
-      alt:null,ate:0,gain:0,streak:0,res:[],vote:null,flare:0}
+      oil:1,alt:null,ate:0,gain:0,streak:0,res:[],vote:null,flare:0}
     Object.assign(p._,{pub:0,i:0,eat:0,trail:[],step:null})
     p._.brain={sus:{},seen:-1,heard:0,plan:null}
     s.act.d[p.id]=[p._.home.x,p._.home.z,'',0,0]
   }
+  A.dabs=[];A.grease=new Map();s.act.oily=[]
   s.act.dish='1'.repeat(DISHES);s.act.crumbs=[];s.act.out=null;A.fed=false
 }
 function choreograph(s,api,at){
@@ -85,7 +86,7 @@ function enter(s,api){
   if(step==='ready'&&A.script[A.i+1][0]==='dance'&&!a.moves.length)choreograph(s,api,a.until)
   if(step==='dark'){
     a.moves=[];A.frozen={}
-    for(const p of s.players){A.frozen[p.id]={...p};secret(s,p).flare=1;Object.assign(p._,{eat:0,trail:[],bites:0});p._.brain.dark=null}
+    for(const p of s.players){A.frozen[p.id]={...p};secret(s,p).flare=1;Object.assign(p._,{eat:0,trail:[],bites:0,tiptoe:0});p._.brain.dark=null}
     const n=Math.ceil(s.players.length*.7)+1
     // Half of the lucky envelopes lie by the table: a wonderful way to look guilty.
     for(let i=0;i<n;i++)api.item('envelope',(api.rng()-.5)*10.5,0,i%2?EDGE+.7+api.rng()*1.3:-1+api.rng()*6)
@@ -93,10 +94,11 @@ function enter(s,api){
   }
   if(step==='lit'){
     s.items=[];s.shots=[]
+    a.oily=[...A.grease.keys()]
     for(const p of s.players){
       p.vx=p.vz=p.dash=0
       for(const c of p._.trail)a.crumbs.push(c)
-      if(p._.bites)for(const k of [.35,.8])if(api.rng()<.62)A.burps.push({id:p.id,t:a.until+k*(A.script[A.i+1][0]==='vote'?5:7)})
+      if(p._.bites&&!(p._.tiptoe>.7))for(const k of [.35,.8])if(api.rng()<.62)A.burps.push({id:p.id,t:a.until+k*(A.script[A.i+1][0]==='vote'?5:7)})
       p._.brain.lit=true
     }
     a.crumbs=a.crumbs.slice(-12)
@@ -137,6 +139,7 @@ const culprits=s=>{
 function truth(s,api){
   const out=s.act.out,bad=culprits(s),ids=bad.map(p=>p.id)
   out.guilty=ids.includes(out.id);out.thieves=ids
+  out.smears=Object.fromEntries(s._.act.grease)
   out.ate=Object.fromEntries(s.players.filter(p=>secret(s,p).ate).map(p=>[p.id,secret(s,p).ate]))
   for(const p of s.players){
     const w=secret(s,p),mine=ids.includes(p.id)
@@ -149,6 +152,11 @@ function truth(s,api){
       if(ids.includes(w.vote)){n+=PAY.vote;why='火眼金睛';api.stat(p,'solved')}
       if(out.guilty)n+=PAY.caught
     }
+    // Award the trick only once the ballots are public. Votes and guilt
+    // are still determined exclusively by the normal rules.
+    const fooled=[...s._.act.grease].some(([face,by])=>by===p.id&&
+      Object.entries(out.v).some(([voter,vote])=>vote===face&&voter!==by))
+    if(fooled){n+=2;why+=(why?' · ':'')+'油嘴骗票'}
     w.gain=0;w.paid=true
     api.score(p,n,why)
   }
@@ -215,9 +223,48 @@ function dance(s,api){
     p._.bump=q._.bump=s.t+.6;api.fx('bump',{x:(p.x+q.x)/2,y:1.2,z:(p.z+q.z)/2})
   }
 }
+// Anyone can stage a false clue once per song. Only the two participants
+// get the warning. The marks surface at lights-on, the authors at reveal.
+function smudges(s,api){
+  const A=s._.act
+  const busy=p=>A.dabs.some(d=>d.from===p||d.to===p)
+  for(const p of s.players){
+    if(!p._.dab)continue
+    p._.dab=false
+    const w=secret(s,p)
+    if(!w.oil||busy(p)||s.act.until-s.t<.6)continue
+    const q=api.near(p,s.players,q=>!busy(q)&&!A.grease.has(q.id)&&Math.abs(q.y-p.y)<1.6,NEAR)
+    if(!q)continue
+    w.oil=0
+    // Two players trying to frame each other at once both wear the evidence.
+    const other=secret(s,q)
+    if(q._.dab&&other.oil&&!A.grease.has(p.id)){
+      other.oil=0;q._.dab=false
+      A.grease.set(p.id,q.id);A.grease.set(q.id,p.id)
+      for(const who of [w,other]){who.note='撞个正着，都沾油了！';who.noteUntil=s.t+1.2}
+    }else A.dabs.push({from:p,to:q,at:s.t+.55})
+  }
+  A.dabs=A.dabs.filter(d=>{
+    const {from,to,at}=d
+    const duck=to._.tiptoe>0
+    if(!duck&&s.t<at)return true
+    const [winner,face]=duck?[to,from]:[from,to]
+    if(!A.grease.has(face.id))A.grease.set(face.id,winner.id)
+    for(const p of [from,to]){
+      const w=secret(s,p)
+      w.note=p===winner?duck?'反抹成功！':'抹上了！':'嘴角全是油！'
+      w.noteUntil=s.t+1.2
+    }
+    api.stat(winner,duck?'wipeBack':'smudges')
+    return false
+  })
+}
 function feastInTheDark(s,api,dt){
   for(const p of s.players){
     const m=p._,w=secret(s,p)
+    const quiet=m.input?.dash&&p.ground&&p.tumble<=0
+    m.tiptoe=quiet?m.tiptoe+dt:0
+    m.slow=quiet?.48:1
     if(!eater(s,p)||p.tumble>0||p.y>1){m.eat=0;continue}
     let at=-1,best=REACH
     s._.level.dishes.forEach(([x,z],i)=>{const d=Math.hypot(p.x-x,p.z-z);if(s.act.dish[i]==='1'&&d<best){best=d;at=i}})
@@ -229,7 +276,7 @@ function feastInTheDark(s,api,dt){
       api.fx('crunch',{x,y:1.2,z},{n:at})
     }
     const last=m.trail.at(-1)
-    if(m.bites&&p.z>EDGE+1.3&&m.trail.length<3&&(!last||Math.hypot(last[0]-p.x,last[1]-p.z)>1.1))
+    if(!quiet&&m.bites&&p.z>EDGE+1.3&&m.trail.length<3&&(!last||Math.hypot(last[0]-p.x,last[1]-p.z)>1.1))
       m.trail.push([p.x+(api.rng()-.5)*.8,p.z+(api.rng()-.5)*.5])
   }
 }
@@ -300,6 +347,9 @@ function botDark(s,api,p){
   // Now and then somebody cannot stop eating and is still there when the lights return.
   if(plan.late>.7&&plan.want&&!plan.glutton){plan.glutton=true;plan.want=9}
   if(s.act.until-s.act.from-left<plan.wait||plan.shy)return {}
+  const dab=s._.act.dabs.find(d=>d.to===p)
+  if(dab&&left>0&&dab.at-s.t<.3&&api.rng()<SKILL[s.difficulty][3]*.35)return {dash:true}
+  if(w.oil&&left>.7&&p.ground&&api.near(p,s.players,q=>!w.mates.includes(q.id),2.15)&&api.rng()<.012)return {jump:true}
   if(w.flare&&plan.flare>0&&left<plan.flare){plan.flare=-1;const t=api.rng()*6.283;return {ax:Math.cos(t),ay:Math.sin(t),fire:true}}
   if(plan.want>p._.bites){
     const home=Math.hypot(p.x-p._.home.x,p.z-p._.home.z)/6.4
@@ -310,7 +360,7 @@ function botDark(s,api,p){
     }
     plan.want=0
   }
-  if(p._.bites)return api.steer(p,p._.home)
+  if(p._.bites)return api.steer(p,p._.home,{dash:left>1.9||left<.85})
   return api.steer(p,api.near(p,s.items,()=>true,5)||plan.spot)
 }
 function botVote(s,api,p){
@@ -329,7 +379,7 @@ function botVote(s,api,p){
 }
 
 export default {
-  id:'dance',name:'谁偷吃了',line:'跟着口令跳舞，关灯有人偷吃，撞飞你怀疑的人',seconds:90,
+  id:'dance',name:'谁偷吃了',line:'跟拍跳舞，关灯偷吃。贴身跳起抹油，踮脚抹回去。开灯撞人投票',seconds:90,
   level(rng,count){
     return {w:12.5,d:13,floor:0,solids:[{...TABLE,y:0,kind:'table'}],spawns:formation(clamp(count,1,10)),dishes:dishes(),tile:TILE}
   },
@@ -346,7 +396,7 @@ export default {
     if(a.step==='ready'||a.step==='dance')dance(s,api)
     if(a.step==='lit')for(const p of s.players){p.dashCd=Math.max(p.dashCd,.035);p._.was=null}
     if(a.step==='dark'){
-      feastInTheDark(s,api,dt)
+      feastInTheDark(s,api,dt);smudges(s,api)
       for(const e of s.events)e._.dark??=true
     }else for(const e of s.events)e._.dark??=false
     if(a.step==='vote'){
@@ -371,10 +421,14 @@ export default {
     if(step!=='dark')return false
   },
   // In the dark everybody owns exactly one slow rocket, which lights up what it passes.
+  prepare(s,api,p,k){
+    if(s.act.step==='dark'&&k.jump&&!p._.jump)p._.dab=true
+  },
+  canDash(s){return s.act.step==='vote'},
   onFire(s,api,p,[x,z]){
     const w=secret(s,p)
     if(s.act.step==='dark'&&w.flare){w.flare=0;api.shoot(p,x,z,{speed:10.5,life:1.25,y:1.5,kind:'flare'});api.fx('fire',p,{pid:p.id})}
-    else if(['load','fly','cheer','tally'].includes(s.act.step))api.fx('cheer',{x:p.x,y:p.y+2,z:p.z},{pid:p.id})
+    else if(['load','fly','cheer','tally','vote'].includes(s.act.step))api.fx('cheer',{x:p.x,y:p.y+2,z:p.z},{pid:p.id})
     return true
   },
   onPick(s,api,p){
@@ -385,6 +439,9 @@ export default {
     const {step}=s.act,b=p._.brain
     if(b.lit&&step!=='dark'){
       b.lit=false
+      for(const id of s.act.oily)if(id!==p.id&&s._.act.grease.get(id)!==p.id&&!(b.oily??=new Set()).has(id)){
+        b.oily.add(id);b.sus[id]=(b.sus[id]||0)+.95
+      }
       for(const q of s.players)if(q!==p){
         const d=q.z-EDGE,seen=api.rng()
         if(d<1.6&&seen<.75)b.sus[q.id]=(b.sus[q.id]||0)+1.1
@@ -403,12 +460,22 @@ export default {
     switch(a.step){
       case 'ready':return a.loop===2&&s.t-a.from<1.6?'换人偷了，看清身份':'站好，准备开跳'
       case 'dance':return w.role==='thief'?'装像点，口令可能有诈':sly?'跟口令跳，谁都不干净':'跟口令跳，盯住跳错的'
-      case 'dark':return sly?'快去桌边偷吃，灯亮前溜':'捡红包，开火照贼'
-      case 'lit':return '灯亮了，都别动'
+      case 'dark':
+        if(w.duck)return '有人抹油！按踮脚反抹'
+        if(w.note)return w.note
+        if(w.wiping)return '正在抹油，别被发现'
+        if(w.oil&&a.seen?.length)return '贴身跳起抹油嫁祸，踮脚能反抹'
+        return sly?'到桌边偷吃，按住踮脚不留印':'捡红包，照贼只有一次机会'
+      case 'lit':return a.oily?.length?'油嘴可能是被陷害的！':'灯亮了，都别动'
       case 'vote':return w.vote?'票投好了，等开炮':'冲撞你怀疑的人'
       case 'tally':return '开票了'
       case 'load':return '塞进大炮'
-      case 'fly':return a.out?.guilty==null?'他到底偷没偷':a.out.guilty?'抓对了':a.out.thieves?.length?'冤枉好人了':'根本没人偷吃'
+      case 'fly':
+        if(a.out?.smears?.[a.out.id]){
+          const name=id=>s.players.find(q=>q.id===id)?.name||''
+          return '是'+name(a.out.smears[a.out.id])+'给'+name(a.out.id)+'抹的油！'
+        }
+        return a.out?.guilty==null?'他到底偷没偷':a.out.guilty?'抓对了':a.out.thieves?.length?'冤枉好人了':'根本没人偷吃'
       default:return '下一首更快'
     }
   },
@@ -417,6 +484,10 @@ export default {
     if(w){
       a.moves=callsFor(s,id)
       a.mine={role:w.role,mates:w.mates,ate:w.ate,streak:w.streak,res:w.res.join(''),vote:w.vote,flare:w.flare}
+      if(a.step==='dark'){
+        const dab=A.dabs.find(d=>d.to===me)
+        Object.assign(a.mine,{oil:s.t<=a.until-.6?w.oil:0,duck:!!dab,until:dab?.at,wiping:A.dabs.some(d=>d.from===me),note:w.noteUntil>s.t?w.note:''})
+      }
     }
     const own=p=>{const gain=w.gain+(w.paid?0:w.ate*PAY.dish);return gain?{...p,score:p.score+gain}:p}
     if(a.step!=='dark')state.players=s.players.map(p=>p===me?own(p):p)

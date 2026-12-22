@@ -24,6 +24,7 @@ const one=new THREE.Matrix4(),two=new THREE.Matrix4(),UP=new THREE.Vector3(0,1,0
 POSES.whee??=(T,b,t)=>{POSES.ride(T,b,t);T.azL=T.azR=2.6;T.axL=-.35+Math.sin(t*21)*.25;T.axR=.35+Math.cos(t*19)*.25;T.lzL=1.5+Math.sin(t*17)*.3;T.lzR=1.5-Math.sin(t*17)*.3;T.mouth='gasp';T.mouthSize=1.2;T.brow=1}
 
 export default class RushView{
+  batchesShots=true
   constructor({stage,level,quality,fx,view}){
     Object.assign(this,{stage,fx,view,quality});const low=quality==='low'
     this.root=new THREE.Group();stage.scene.add(this.root);stage.setMood(MOOD);stage.sky.material.uniforms.stars.value=1;stage.sky.material.uniforms.cloud.value=.5
@@ -39,7 +40,7 @@ export default class RushView{
     this.bun=new THREE.Mesh(batch((b,at)=>at()(prop('stationBao'),{},S.white)),this.mat)
     this.bun.castShadow=true;this.root.add(this.bun)
     this.balls=many((b,at)=>{const f=at();f(orb(1,34,24),{},S.dough,{tint:true})},26,{color:true})
-    this.cases=many((b,at)=>at()(prop('rider'),{},S.white,{tint:true}),10,{color:true})
+    this.cases=many((b,at)=>at()(prop('rider'),{},S.white,{tint:true}),96,{color:true})
     this.flames=many((b,at)=>{const f=at();f(orb(.2,10,8),{x:-.35,sx:2.8},tint(S.lit,'#ff9a2a',{g:5}));f(orb(.12,8,6),{x:-.2,sx:2.6},tint(S.lit,'#fff2c0',{g:7}))},20,{shadow:false})
     this.folk=many((b,at)=>at()(prop('reveller'),{ry:Math.PI/2},S.white,{tint:true}),110,{color:true,shadow:!low})
     this.engine=many((b,at)=>locomotive(b,{}),1)
@@ -66,7 +67,12 @@ export default class RushView{
   floor(x,y,z){let top=PIT;for(const o of this.course.solids){const h=o.y+o.h;if(h>top&&h<=y+.5&&Math.abs(x-o.x)<o.w/2+.15&&Math.abs(z-o.z)<o.d/2+.15)top=h}return top}
   event(e,me){
     const {x,y,z}=e,mine=e.pid===me,near=Math.abs(z-this.stage.focus.z)<26
-    if(e.type==='flat'){this.flat.set(e.pid,1);if(near)this.shouts.add(pick(FLAT),x,y+1.6,z,'#ffc2dc',mine?1.3:1)}
+    if(e.type==='trick'&&near){
+      const caught=e.move==='hitch'
+      this.fx.burst(caught?'star':'confetti',x,y+.75,z,caught?.6:1.1)
+      if(!caught)this.shouts.add(e.move==='shake'?'请下车！':'借过啦！',x,y+2.8,z,'#ffe27a',1.06)
+    }
+    else if(e.type==='flat'){this.flat.set(e.pid,1);if(near)this.shouts.add(pick(FLAT),x,y+1.6,z,'#ffc2dc',mine?1.3:1)}
     else if(e.type==='splash'){this.fx.burst('puff',x,PIT+.5,z,2.2);this.fx.burst('ring',x,PIT+.3,z,1.6);if(near)this.shouts.add(pick(FALL),x,1.4,z,'#9fd4ff',mine?1.3:.9)}
     else if(e.type==='launch'||e.type==='boost'){this.fx.burst('spark',x,y+.3,z,1.5);if(mine)this.stage.kick(.3)}
     else if(e.type==='goal'){this.fx.burst('coins',x,y+1,z,1.6);this.fx.burst('confetti',x,y+2,z,1.3);this.shouts.add('进碗啦！',x,y+3.6,z,'#ffe27a',1.7)}
@@ -137,7 +143,7 @@ export default class RushView{
       if(lift<7&&lift>.25)this.shade.put({x:at.x+away*(done?1:0),y:floor+.03,z:at.z,s:clamp(1.75-lift*.13,.6,1.75)*size})
       if(done){h.pose=s.phase==='tally'||p.fireCd<=0&&v<1&&Math.sin(time*.9+p.x)>.3?'cheer':null;h.mood='smug';h.group.position.x+=away;continue}
       if(gunner)this.marks.put({x:at.x,y:at.y+2.5*size+Math.abs(Math.sin(time*5))*.35+Math.abs(at.z+367)*.012,z:at.z,ry:time*3,s:.75+Math.abs(at.z+367)*.022})
-      h.mood=flat>0?'dizzy':null;h.pose=flat>0||p.tumble>0||p.dash>0?null:p.ground?'ride':'whee'
+      h.mood=flat>0?'dizzy':p.hitch?'smug':null;h.pose=flat>0||p.tumble>0||p.dash>0?null:p.ground?'ride':'whee'
       if(flat>0){
         const w=flat>.25?1:flat*4,wob=flat>.25?Math.sin(time*30)*.04:Math.sin(flat*40)*.2
         b.rotation.set(0,-at.a,0);b.position.y=0;h.bones?.pivot.rotation.set(0,0,0);h.group.scale.set(size*(1+.55*w+wob),size*mix(1,.13,w),size*(1+.55*w-wob))
@@ -148,14 +154,27 @@ export default class RushView{
         const a=time*13+p.x,d=.75*Math.min(1,p.tumble*3)
         one.compose(pos.set(at.x+Math.cos(a*.4)*d,at.y+.45+Math.abs(Math.sin(a*.35))*.8*d,at.z+Math.sin(a*.4)*d),q1.setFromEuler(new THREE.Euler(a*.7,a*.4,a)),scl.setScalar(size));this.cases.put(one,this.coat(p));continue
       }
+      if(p.glide&&!p.ground){
+        // Raise the existing suitcase above the outstretched hands and bank into turns.
+        const tilt=Math.sin(time*4+p.skin)*.09
+        one.compose(pos.set(at.x,at.y+1.92*size,at.z),q1.setFromEuler(new THREE.Euler(-k.roll,-at.a,tilt,'YXZ')),scl.setScalar(size*1.3))
+        this.cases.put(one,this.coat(p))
+        continue
+      }
       const buzz=p.ground?Math.sin(time*31+p.x)*Math.min(.022,v*.002):0,dash=p.dash>0
-      b.rotation.order='YXZ';b.rotation.x=-k.roll;b.rotation.z=k.pitch*.7;b.position.y+=(dash?.3:.2)+buzz*1.4
+      b.rotation.order='YXZ';b.rotation.x=-k.roll;b.rotation.z=k.pitch*.7+(dash?1.02:p.hitch?.32:p.rider?-.16:0);b.position.y+=(dash?.02:.2)+buzz*1.4
       one.compose(pos.set(at.x,at.y+buzz,at.z),q1.setFromEuler(new THREE.Euler(-k.roll*.55,-at.a,k.pitch*.8+buzz*2,'YXZ')),scl.setScalar(size))
       if(h.group.visible)this.cases.put(one,this.coat(p))
       if(v>12&&p.ground||v>13.5){
         const f=.8+Math.random()*.6;for(const w of [-1,1]){two.copy(one).multiply(place({x:-.55,y:.3,z:w*.2,sx:f*clamp((v-10)/5,.6,1.5),sy:.8,sz:.8}));this.flames.put(two)}
         if(Math.random()<.5)this.fx.burst('dust',at.x-Math.cos(at.a),at.y+.1,at.z-Math.sin(at.a),.5)
       }
+    }
+    for(const bag of s.shots){
+      const p=s.players.find(q=>q.id===bag.owner)
+      if(!p)continue
+      one.compose(pos.set(bag.x,bag.y,bag.z),q1.setFromEuler(new THREE.Euler(time*7+bag.id,-bag.a,time*3,'YXZ')),scl.setScalar(.82))
+      this.cases.put(one,this.coat(p))
     }
     this.cases.end();this.flames.end();this.marks.end()
   }

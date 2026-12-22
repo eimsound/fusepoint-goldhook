@@ -17,6 +17,7 @@ const CSS=`
 .nian .folk{display:flex;gap:4px}.nian .folk s{width:13px;height:13px;border-radius:50%;border:2px solid #fff3d8;text-decoration:none;box-sizing:border-box}.nian .folk s.gone{background:#122a3f!important;border-color:#69cdf2;opacity:.8;border-radius:40% 40% 50% 50%}
 .nian .skills{position:absolute;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:10px}
 .nian .skills span{position:relative;width:88px;padding:7px 0 6px;text-align:center;border-radius:11px;background:#2a0d10d9;border:2px solid #f0b85a;font-size:15px;overflow:hidden;line-height:1.25}.nian .skills small{display:block;font-size:10.5px;color:#ffd9a0;font-weight:600}
+.nian .skills .answerNow{color:#40180a;background:#ffe173;border-color:#fff5bf}.nian .skills .answerNow small{color:#922018}
 .nian .skills i{position:absolute;inset:0;background:#0b0508c4;transform-origin:50% 100%}
 .nian .call{position:absolute;left:50%;top:31%;transform:translate(-50%,-50%);font-size:clamp(34px,8.4vw,86px);font-weight:900;white-space:nowrap;color:#ffe48f;-webkit-text-stroke:clamp(1.5px,.35vw,4px) #7d1010;paint-order:stroke fill;text-shadow:0 .06em 0 #5b0a0c,0 .12em .3em #000b;opacity:0}
 .nian .call.go{animation:nianCall var(--t,1.3s) cubic-bezier(.2,1.5,.4,1) forwards}
@@ -28,7 +29,7 @@ const CSS=`
 @media(max-width:560px){.nian .top{width:88vw}.nian .skills{display:none}.nian .row{gap:7px}.nian .call{top:27%}}
 @media(max-height:480px){.nian .top{width:min(43vw,400px);gap:3px}.nian .bar{height:15px}.nian .bar b{font-size:10px}.nian .load{height:13px}.nian .skills{display:none}.nian .row{font-size:10.5px}.nian .load b{font-size:9px}}
 `
-const SKILL=[['吼 / 喷火','左键'],['蛮牛冲撞','Shift'],['泰山压顶','空格']]
+const SKILL=[['吼 / 喷火','左键'],['蛮牛冲撞','右键 / K'],['泰山压顶','空格']]
 export class NianHud{
   constructor(canvas){
     this.el=document.createElement('div');this.el.className='nian';this.el.hidden=true
@@ -47,9 +48,14 @@ export class NianHud{
     if(now>(this.measure||0)){
       this.measure=now+400;const box=document.querySelector('.matchCenter')?.getBoundingClientRect(),base=this.el.getBoundingClientRect();if(box?.height)this.el.style.setProperty('--y',Math.round(box.bottom-base.top+7)+'px')
       this.q.skills.style.display=own&&!document.getElementById('fireKey')?'':'none'
-      for(const [id,mine,theirs] of [['fireKey','吼',s.players.find(p=>p.id===me)?.down?'晃眼':'放炮'],['dashKey','冲撞',s.players.find(p=>p.id===me)?.down?'扑':'冲撞'],['jumpKey','压顶','跳']]){const b=document.getElementById(id);const word=b?.lastChild,t=own?mine:theirs;if(word&&word.textContent!==t)word.textContent=t}
     }
-    if(own){const p=s.players.find(q=>q.id===me);[p.fireCd/(p.fireMax||1),(p.dashCd-.04)/(p.dashMax||1),a.jump].forEach((v,i)=>{this.cool[i].style.transform=`scaleY(${Math.max(0,Math.min(1,v))})`})}
+    if(own){
+      const alt=this.cool[1].parentElement
+      const p=s.players.find(q=>q.id===me)
+      const name=a.snack?'吐回炮料':SKILL[1][0]
+      if(alt.firstChild.nodeValue!==name)alt.firstChild.nodeValue=name
+      alt.classList.toggle('answerNow',!!a.snack&&p.dashCd<=.05)
+      ;[p.fireCd/(p.fireMax||1),(p.dashCd-.04)/(p.dashMax||1),a.jump].forEach((v,i)=>{this.cool[i].style.transform=`scaleY(${Math.max(0,Math.min(1,v))})`})}
     this.q.edge.style.opacity=danger?1:0
     const p=s.players.find(q=>q.id===me);this.point('tip.a',!own&&!a.over&&a.morph>=1&&beast,beast,camera,w,h,'年兽 ')
     this.point('tip.b',!own&&!a.over&&p&&!p.down&&p.stack.length>1,{x:0,y:1,z:0},camera,w,h,'炮台 ',p)

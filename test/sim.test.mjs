@@ -17,26 +17,27 @@ function live(mode='loot',count=2,bot=false,seed=173) {
   return game;
 }
 
-test('Finite authoritative movement and touch auto-aim, without private state in snapshots',()=>{
+test('Finite authoritative movement and a magnetic pickup, without private state in snapshots',()=>{
   const s=live();
   const [p,q]=s.players;
   Object.assign(p,{x:120,y:160});
   Object.assign(q,{x:345,y:160});
+  s.items.length=0
+  s._.api.item(282,160,'coin',3,22)
   step(s,{p0:{x:Infinity,y:NaN,ax:'far',ay:0,fire:true}});
-  assert.equal(s.shots.length,1);
-  assert.ok(s.shots[0].vx>620);
-  assert.equal(s.shots[0].owner,p.id);
+  assert.equal(s.shots.length,0);
+  assert.ok(p.magnet>0&&s.items[0].x<282);
   const snap=JSON.stringify(snapshot(s,'p0'));
   assert.ok(!snap.includes('"_":'));
   assert.ok(!snap.includes('NaN'));
   ticks(s,12,{p0:{fire:true}});
   assert.equal(s.shots.length,0);
-  assert.ok(q.x>345);
+  assert.equal(q.x,345);assert.equal(p.bag,3);
   ticks(s,90,{p0:{x:-1,y:-1,dash:true}});
   assert.ok(Math.hypot(p.x-85,p.y-85)<=61.001);
 });
 
-test('Dash steals carried envelopes and pushes the victim, without repeated stealing',()=>{
+test('Pickpocketing steals carried envelopes and pushes the victim, without repeated stealing',()=>{
   const s=live();
   const [a,b]=s.players;
   s.items.length=0;
@@ -126,7 +127,7 @@ test('Ten players complete the full rotation, draft six unique builds, then free
   assert.equal(JSON.stringify(snapshot(g)),frozen);
 });
 
-test('Loadout combos spread fireworks, hit the cushion and place one turret at the launch point',()=>{
+test('A loadout changes initial score and action cooldowns without adding weapons',()=>{
   const players=roster(2,false);
   players[0].cards=['rapid','charge','barrage','bounce','turret'];
   const s=createGame(players,{modes:['loot'],seed:42});
@@ -135,46 +136,49 @@ test('Loadout combos spread fireworks, hit the cushion and place one turret at t
   Object.assign(p,{x:48,y:360});
   Object.assign(q,{x:475,y:665});
   step(s,{p0:{x:1,dash:true,ax:-1,fire:true}});
-  assert.equal(s.turrets.length,1);
-  assert.equal(s.turrets[0].x,48);
-  assert.equal(s.shots.length,3);
-  assert.ok(s.shots.every(shot=>shot.vx>0));
-  assert.ok(p.fireCd<.34 && p.dashCd<1.4);
-  ticks(s,45,{p0:{x:1,dash:true}});
-  assert.equal(s.turrets.length,1);
-  assert.ok(s.turrets[0].x>48);
+  assert.equal(s.turrets.length,0);
+  assert.equal(s.shots.length,0);
+  assert.equal(p.score,3);
+  assert.ok(p.fireCd<1.7 && p.dashCd<1.5);
+  assert.equal(p.dashing,0)
+  p.bag=1
+  p.x=s.zones[0].x;p.y=s.zones[0].y
+  step(s,{})
+  assert.equal(p.score,7)
+  p.bag=1;step(s,{})
+  assert.equal(p.score,9)
 });
 
-test('An absorbed shot never steals loot. The passive shield comes back after seven seconds',()=>{
+test('A shield blocks pickpocketing. The passive shield comes back after seven seconds',()=>{
   const players=roster(2,false);
   players[1].cards=['shield'];
   const s=createGame(players,{modes:['loot'],seed:70});
   ticks(s,105);
   const [p,q]=s.players;
   Object.assign(p,{x:75,y:160});
-  Object.assign(q,{x:230,y:160,bag:5});
+  Object.assign(q,{x:213,y:160,bag:5});
   s.items.length=0;
-  step(s,{p0:{fire:true,ax:1}});
+  step(s,{p0:{dash:true,ax:1}});
   ticks(s,8);
   assert.equal(q.shield,false);
   assert.equal(q.bag,5);
-  assert.equal(q.x,230);
+  assert.equal(q.x,213);
   ticks(s,211);
   assert.equal(q.shield,true);
 });
 
-test('A head-on dash clashes fairly. Neither opponent steals the other’s bag',()=>{
+test('Two simultaneous pickpockets cancel out. Neither opponent steals the other’s bag',()=>{
   const s=live();
   const [a,b]=s.players;
   s.items.length=0;
   Object.assign(a,{x:100,y:100,bag:4});
-  Object.assign(b,{x:350,y:100,bag:4});
+  Object.assign(b,{x:229,y:100,bag:4});
   ticks(s,8,{p0:{x:1,dash:true},p1:{x:-1,dash:true}});
   assert.equal(a.bag,4);
   assert.equal(b.bag,4);
   assert.equal(a.dashing,0);
   assert.equal(b.dashing,0);
-  assert.ok(Math.abs(a.x+b.x-450)<1e-6);
+  assert.ok(Math.abs(a.x+b.x-329)<1e-6);
 });
 
 test('A deployment press and release arriving together survive exactly one server tick',()=>{
@@ -230,16 +234,20 @@ test('A room deployment survives a quick release, respects cooldown and replaces
   assert.equal(other.squads,undefined);
 });
 
-test('Mobile spy aims for a nearby player while regular players target the boss',()=>{
+test('The spy can heal beside a rival while a villager calls down lightning',()=>{
   const s=live('boss',4);
   const spy=s.players.find(p=>p.id===s.spy);
   const ally=s.players.find(p=>p!==spy);
   Object.assign(spy,{x:160,y:50});
   Object.assign(ally,{x:160,y:210});
   for(const p of s.players) if(p!==spy && p!==ally) Object.assign(p,{x:810,y:520});
-  step(s,{[spy.id]:{fire:true},[ally.id]:{fire:true}});
-  assert.ok(s.shots.some(q=>q.owner===spy.id&&Math.abs(q.vx)<1&&q.vy>600));
-  assert.ok(s.shots.some(q=>q.owner===ally.id&&q.vx>540&&q.vy>0));
+  s.boss.hp-=9
+  const hp=s.boss.hp
+  step(s,{[spy.id]:{dash:true},[ally.id]:{fire:true}});
+  assert.equal(s.boss.hp,hp+4)
+  assert.ok(spy.suspect>0)
+  assert.ok(s.zones.some(z=>z.caller===ally.id))
+  assert.equal(s.shots.length,0)
 });
 
 test('Mixed inputs, odd teams, bot takeover and a full playlist work with one to ten seats',()=>{

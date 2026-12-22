@@ -3,7 +3,9 @@
 import * as THREE from '../../vendor/three.js'
 import {Stage} from '../kit/engine.js'
 import {ORE,RAIL} from '../mine.js'
-import {S,DIST,EDGE,REST,wx,wy,clamp,mix,damp,smooth,frame,seat,clawSize,hookPoint} from './space.js'
+import {trace} from '../mine-field.js'
+import {Sight} from './sight.js'
+import {S,DIST,REST,wx,wy,clamp,mix,damp,smooth,frame,seat,clawSize,hookPoint} from './space.js'
 import {detail} from './build.js'
 import {Surfaces} from './surface.js'
 import {Cave} from './cave.js'
@@ -40,6 +42,7 @@ export class MineScene{
     this.miners=new Map();this.tracks=new Map();this.grips=new Map();this.ghosts=[];this.arcs=[];this.rockets=[];this.fuses=new Map();this.watch=new Watch();this.labels=new Labels(canvas)
     const ui=(shader,w,h)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.ShaderMaterial({vertexShader:UI.vertexShader,fragmentShader:shader,transparent:true,depthTest:false,depthWrite:false,uniforms:{uLen:{value:1},uOn:{value:1},uTime:this.surfaces.time,uWide:{value:.5}}}));m.renderOrder=9;m.frustumCulled=false;s.scene.add(m);return m}
     this.guide=ui(UI.guide,.5,1);this.mark=ui(UI.mark,.44,.44);this.bar=ui(UI.bar,1.1,.13);this.guide.geometry.translate(0,-.5,0)
+    this.sight=new Sight(this.labels.root)
     this.reduced=globalThis.matchMedia?.('(prefers-reduced-motion:reduce)').matches
     this.still=this.reduced;this.at=new Map();this.top=new THREE.Vector3()
     this.cam={x:0,y:0};this.v=new THREE.Vector3();this.w=new THREE.Vector3();this.seen=0;this.tune()
@@ -74,7 +77,7 @@ export class MineScene{
     const hx=hooks.reduce((n,o)=>n+o.x,0)/(hooks.length||1),target=hooks.length?clamp((me.x+hx)*.5,me.x-width*.35,me.x+width*.35):me.x,fit=x=>width>1200?600:clamp(x,width/2-14,1214-width/2),center=fit(target)
     // Narrow screens meet the whole crew first: a ride along the carts to your own.
     const far=state.phase==='intro'&&!this.still?[...this.at.values()].reduce((a,p)=>abs(p.x-me.x)>abs(a.x-me.x)?p:a,me):null,ride=far?smooth(.7,2.9,state.left??0):0
-    this.focus=far?mix(center,fit(far.x),ride):this.focus===undefined?center:mix(this.focus,center,damp(9,dt));this.view={scale,top,w,h,width}
+    this.focus=far?mix(center,fit(far.x),ride):this.focus===undefined?center:mix(this.focus,center,damp(9,dt));this.view={scale,top,w,h,width,portrait:f.portrait}
     const c=s.camera,H=h/scale*S;this.cam.x=wx(this.focus);this.cam.y=wy((h/2-top)/scale);c.fov=2*Math.atan(H/2/DIST)*180/PI;c.position.set(this.cam.x,this.cam.y,DIST);c.rotation.set(0,0,0);c.updateProjectionMatrix();s.focus.set(0,0,0)
     this.fat=clamp(.74/scale,1,1.35)
   }
@@ -105,6 +108,8 @@ export class MineScene{
     const own=e.pid===me.id,X=wx(e.x),Y=wy(e.y),fx=this.fx,say=(tone,o)=>{if(own&&e.text)this.labels.show(e.text,e.x,e.y,{tone,...o})}
     switch(e.type){
       case 'score':if(own)this.labels.score(Number(e.text),this.at.get(me.id)?.x??e.x,RAIL-62);break
+      case 'winch':say('gold',{size:19,rise:34,life:.6});if(own)fx.bank(X,Y,'gold',true,6);break
+      case 'miss':say('sad',{size:15,rise:26,life:.48});break
       case 'critical':say('hot',{size:19,rise:30});this.stage.kick(own&&!this.still?.2:0);for(let i=0;i<(own?6:2);i++)fx.glint(X+(Math.random()-.5)*1.2,Y+(Math.random()-.5)*1.2,'#ffcf5a');break
       case 'steal':say('gold',{size:21,rise:26});break
       case 'hit':say('sad',{size:20,rise:26});if(e.text==='震爆')fx.boom(X,Y,own?.7:.4);break
@@ -178,11 +183,14 @@ export class MineScene{
     fx.update(dt);this.labels.update(dt,(x,y)=>this.screen(x,y),this.view);this.stage.render(dt)
   }
   interface(state,me,dt,t){
-    const {guide,mark,bar,cam}=this,free=!me.hooks.length&&state.phase==='play',dx=sin(me.angle),dy=cos(me.angle),end=min(me.reach||460,(dx>0?EDGE.right-me.x:me.x-EDGE.left)/max(.001,abs(dx)),(EDGE.bottom-RAIL)/dy),z=.5
+    const {guide,mark,bar,cam}=this,free=!me.hooks.length&&state.phase==='play'&&state.left>1e-6
+    const hit=free?trace(state,me.raw):null,dx=sin(me.angle),dy=cos(me.angle),end=hit?.d||0,z=.5
+    this.sight.draw(this,state,me,hit)
     guide.visible=free&&end>71;if(guide.visible){const from=REST+20;seat(guide.position,me.x+dx*from,RAIL+dy*from,z,cam);guide.rotation.z=me.angle;const k=(DIST-z)/DIST,l=(end-from)*S*k;guide.scale.set(this.fat,l,1);guide.material.uniforms.uLen.value=l/this.fat;guide.material.uniforms.uOn.value=me.fireCd>.08?.3:.92}
-    const m=this.miners.get(me.id);seat(mark.position,me.x,RAIL-112-sin(t*5)*4,1.2,cam);mark.scale.setScalar(this.fat);bar.visible=me.fireCd>0&&!me.hooks.length&&state.phase==='play';if(bar.visible){seat(bar.position,me.x,RAIL+17,1.25,cam);bar.scale.setScalar(this.fat);bar.material.uniforms.uOn.value=clamp(1-me.fireCd/(me.fireMax||1))}
+    const m=this.miners.get(me.id);seat(mark.position,me.x,RAIL-112-sin(t*5)*4,1.2,cam);mark.scale.setScalar(this.fat);bar.visible=me.fireCd>0&&free;if(bar.visible){seat(bar.position,me.x,RAIL+17,1.25,cam);bar.scale.setScalar(this.fat);bar.material.uniforms.uOn.value=clamp(1-me.fireCd/(me.fireMax||1))}
     this.fx.glow(m.mesh.position.x,m.mesh.position.y+.9,3.1,GLOWME,.24,.02,-1.4)
-    if(state.phase==='intro'||state.t<1.6)this.labels.names([...this.at.values()].map(p=>({id:p.id,name:p.name,x:p.x,own:p===me})),state.phase==='intro'?1:1-state.t/1.6)
+    mark.visible=state.phase==='intro'
+    if(state.phase==='intro'||state.t<1.6)this.labels.names([...this.at.values()].filter(p=>state.phase==='intro'||abs(p.x-me.x)>82).map(p=>({id:p.id,name:p.name,x:p.x,own:p===me})),state.phase==='intro'?1:1-state.t/1.6)
     else this.labels.names(null)
   }
   dispose(){for(const m of this.miners.values())m.dispose();for(const o of [this.cave,this.ores,this.ropes,this.fx,this.labels])o.dispose();for(const m of [this.guide,this.mark,this.bar]){m.geometry.dispose();m.material.dispose()}this.surfaces.dispose();this.stage.dispose()}

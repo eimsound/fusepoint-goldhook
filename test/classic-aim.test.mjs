@@ -8,15 +8,26 @@ function setup(t){
   globalThis.document=Object.assign(new EventTarget(),{getElementById:id=>elements[id],createElement:()=>({}),head:{append(){}}})
   globalThis.addEventListener=win.addEventListener.bind(win)
   t.after(()=>{delete globalThis.document;delete globalThis.addEventListener})
-  const game=new ClassicBattle({sound:{}}),state={phase:'play',players:[{id:'me',x:100,y:100},{id:'other',x:100,y:200}]}
+  const game=new ClassicBattle({sound:{}}),state={mode:'ball',phase:'play',players:[{id:'me',x:100,y:100},{id:'other',x:100,y:200}]}
   const view={stage:{},actors:{heroes:new Map()},ground:(x,y)=>[x,y],render(s,me,dt,options){this.last=options}}
   Object.assign(game,{active:true,phase:'play',me:'me',state,view})
   function mouse(type,x,y,button=0){
     const target=type==='mouseup'?win:battle
     target.dispatchEvent(Object.assign(new Event(type),{pointerType:'mouse',button,clientX:x,clientY:y}))
   }
-  return {game,mouse}
+  return {game,mouse,battle,win}
 }
+
+test('clicking a name survives immediate blur, but never carries into another round',t=>{
+  const {game,battle,win}=setup(t)
+  game.state.voteTime=true
+  battle.closest=selector=>selector.includes('vote:')?{dataset:{act:'vote:other'}}:null
+  battle.dispatchEvent(new Event('click'))
+  win.dispatchEvent(new Event('blur'))
+  assert.equal(game.input().accuse,1)
+  game.view=null;game.teardown()
+  assert.equal(game.input().accuse,undefined)
+})
 
 const aim=({ax,ay})=>[ax,ay]
 test('only the local actor supplies the idle voice and the draft stops it',t=>{

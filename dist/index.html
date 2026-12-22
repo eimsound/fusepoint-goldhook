@@ -40,13 +40,25 @@ button{font:inherit;cursor:pointer;color:inherit}
 #allGames nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 #allGames nav:first-of-type{grid-template-columns:repeat(5,minmax(0,1fr))}
 #allGames nav:last-of-type{grid-template-columns:1fr 1fr}
-#allGames a{display:flex;align-items:center;justify-content:center;background:#fff2d8;color:#411330;min-height:54px;padding:7px 2px;font-weight:900;border-radius:11px;box-shadow:0 3px 0 #d48f64;font-size:clamp(14px,1.8vw,18px)}
+@media(min-width:681px){
+  #allGames nav:nth-of-type(2){grid-template-columns:repeat(12,minmax(0,1fr))}
+  #allGames nav:nth-of-type(2) a{grid-column:span 3}
+  #allGames nav:nth-of-type(2) a:nth-child(n+5){grid-column:span 4}
+}
+#allGames a small{font-weight:700;letter-spacing:0;font-size:clamp(11px,1.15vw,13px);line-height:1.4;color:#874128}
+#allGames a{display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:center;background:#fff2d8;color:#411330;min-height:66px;padding:9px 2px;font-weight:900;border-radius:11px;box-shadow:0 3px 0 #d48f64;font-size:clamp(14px,1.8vw,18px)}
 #allGames a:is(:hover,:focus-visible),#allGames button:hover{background:#ffbf39;box-shadow:0 3px 0 #ba5821;color:#381421}
 @media(max-width:680px){
   #allGames nav,#allGames nav:first-of-type{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   #allGames a{min-height:44px}
   #allGames h3{margin:14px 0 6px}
   #allGames nav:not(:last-of-type) a:last-child{grid-column:span 2}
+}
+@media(min-width:681px) and (max-height:510px){
+  #allGames{padding:10px 18px;max-height:96dvh}
+  #allGames h2{font-size:22px}#allGames h3{margin:5px 0 4px;font-size:13px}
+  #allGames button{width:30px;height:30px;font-size:19px}
+  #allGames nav{gap:6px 9px}#allGames a{min-height:47px;padding:4px 2px;gap:0}
 }
 @media(max-width:900px),(max-height:480px){
   .hubNav{gap:6px;margin:10px}

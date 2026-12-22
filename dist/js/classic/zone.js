@@ -52,11 +52,12 @@ export default class Zone extends Arena{
       this.pulse[i]=Math.max(0,this.pulse[i]-dt*1.2)
       const d=this.rings[i].at(x,y,z.r/40,taking?z.progress:0).color(held?TEAM[z.team]:GREY).v(this.pulse[i]);d.u.D.value.set(taking?TEAM[z.capturing]:GREY)
       const f=this.flags[i];f.tint(held?TEAM[z.team]:taking?TEAM[z.capturing]:GREY,dt);f.mesh.position.y=mix(f.mesh.position.y,held?TOP+(taking?2.3-1.5*z.progress:2.3):TOP+.75+(taking?z.progress*1.5:0),near(7,dt))
-      let foe=null,best=328;if(held)for(const q of [...s.players,...(s.squads||[])]){const m=Math.hypot(q.x-z.x,q.y-z.y);if(q.team!==z.team&&m<best){best=m;foe=q}}
+      const gunTeam=z.gunner?1-z.team:z.team
+      let foe=null,best=328;if(held)for(const q of [...s.players,...(s.squads||[])]){const m=Math.hypot(q.x-z.x,q.y-z.y);if(q.team!==gunTeam&&m<best){best=m;foe=q}}
       this.aimAt[i]=swing(this.aimAt[i],foe?Math.atan2(foe.y-z.y,foe.x-z.x):Math.PI/2+Math.sin(t*.7+i)*.7,near(6,dt))
       for(const o of s.shots)if(!this.seen?.has(o.id)&&Math.hypot(o.x-z.x,o.y-z.y)<46&&held){this.kick[i]=1;this.fx.burst('dust',x+Math.cos(this.aimAt[i])*1.1,TOP+.7,y-BACK+Math.sin(this.aimAt[i])*1.1,.7)}
       this.kick[i]=Math.max(0,this.kick[i]-dt*4);const k=this.kick[i],g=this.aimAt[i]
-      place(this.guns,i,x-Math.cos(g)*k*.28,TOP+.22,y-BACK-Math.sin(g)*k*.28,{ry:-g,rz:k*.2,s:1.12,c:held?TEAM[z.team]:'#9a9088'})
+      place(this.guns,i,x-Math.cos(g)*k*.28,TOP+.22,y-BACK-Math.sin(g)*k*.28,{ry:-g,rz:k*.2,s:z.raider?1.15+.1*Math.sin(t*15):1.12,c:held?TEAM[gunTeam]:'#9a9088'})
     })
     this.seen=new Set(s.shots.map(o=>o.id));commit(this.guns,3)
     let a=0,r=0;const live=new Set()
@@ -75,7 +76,7 @@ export default class Zone extends Arena{
   paintOver(s,p,o,me){
     for(const q of s.squads||[]){const u=this.units.get(q.owner+':'+q.type);if(!u)continue;const v=o.at(u.x,q.type===1?2.45:2.05,u.z);if(!v.out)o.bar(v.x,v.y,34*o.unit,q.hp/q.maxHp,q.owner===me?'#ffd23f':TEAM[q.team])}
     s.zones.forEach((z,i)=>{const v=o.at(mx(z.x),.1,mz(z.y)+z.r/40*.8);if(v.out)return;const mine=z.team===p.team,taking=z.capturing>=0&&z.progress>0
-      const text=taking?(z.capturing===p.team?'正在占 ':'被抢 ')+Math.round(z.progress*100)+'%':z.team<0?'空塔':mine?'咱的塔 +1/秒':'对面的塔';o.text(text,v.x,v.y,{size:12.5,color:taking&&z.capturing!==p.team?'#ffb0a0':'#fff6e2',line:z.team<0?'#3a2a1c':z.team?'#123c80':'#7a1410'})})
+      const text=z.raider?(mine?'抓贼！':'偷炮中 ')+Math.max(0,z.trigger-s.t).toFixed(1):z.gunner?'倒戈 '+Math.max(0,z.restore-s.t).toFixed(1)+'秒':taking?(z.capturing===p.team?'正在占 ':'被抢 ')+Math.round(z.progress*100)+'%':z.team<0?'空塔':mine?'咱的塔 +1/秒':'对面的塔';o.text(text,v.x,v.y,{size:12.5,color:taking&&z.capturing!==p.team?'#ffb0a0':'#fff6e2',line:z.team<0?'#3a2a1c':z.team?'#123c80':'#7a1410'})})
   }
   targets(s,p){return s.zones.map(z=>({x:mx(z.x),z:mz(z.y),label:'塔',color:z.team<0?'#e6dcc8':TEAM[z.team],ink:z.team<0?'#3a2a1c':'#fff',hot:z.team===p.team&&z.progress>0}))}
 }

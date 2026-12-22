@@ -13,6 +13,18 @@ POSES.gallop=(T,b,t,h)=>{
 }
 
 const curve=s=>new THREE.CatmullRomCurve3(s.zones.filter(z=>z.type==='gate').sort((a,b)=>a.n-b.n).map(z=>new THREE.Vector3(mx(z.x),0,mz(z.y))),true,'centripetal')
+// Paint the streamer on the road, perpendicular to its owner's heading.
+// The faded gold loop belongs to me. An approaching rival sees a coral bow.
+const STREAMER=`
+  vec2 q=rot(V.x)*p/R;
+  float edgeY=abs(q.y),fade=smoothstep(0.,.23,k)*smoothstep(3.25,2.86,k);
+  float fold=abs(q.x+.115*sin(7.*q.y+T*6.));
+  float silk=band(fold,.135)*edge(edgeY-1.);
+  float bow=band(length(vec2(q.x*1.7,abs(q.y)-.23))-.21,.08);
+  float stitch=step(.52,fract(5.*q.y+T)) * silk;
+  put(o,paint(C,fade*max(silk,bow)));
+  o+=glow(vec3(1.,.85,.35),fade*(stitch*.65+bow+band(d-R,.025)*.55));
+`
 export default class Race extends Arena{
   static mood=mood({top:'#080a2c',mid:'#2a2468',low:'#8a3f7c',fog:'#241c56',near:56,far:92,hills:'#251c55',sun:'#c9b8ff',sunPower:1.75,sunAt:[-13,28,11],sky:'#8d8cf2',ground:'#6e3a5a',fill:1.15,exposure:1.16,weather:{snow:.45,fireworks:.2}})
   static warm='#ff9050'
@@ -59,10 +71,18 @@ export default class Race extends Arena{
     const gates=this.gates(s),g=gates[(p.next||1)-1],f=gates[(p.next||1)%6];if(!g)return
     this.goal.at(mx(g.x),mz(g.y),g.r/40);this.after.at(mx(f.x),mz(f.y),f.r/40);this.ray.at(mx(g.x),mz(g.y),g.r/40,.8+.2*Math.sin(clock.value*4));this.way.uL.value=(p.next+4)%6
     if(this.want!=null&&this.want!==p.next&&s.phase==='play'){const o=gates[this.want-1],x=mx(o.x),z=mz(o.y);this.fx.burst('gold',x,1.4,z,1.5);this.fx.burst('boom',x,3.4,z,.9);this.over.pop(p.next===1?'又跑一圈！':['驾！','漂亮！','冲冲冲！','稳！','得儿驾！'][this.passed++%5],x,2.9,z,{size:p.next===1?26:19,color:'#ffe58a'});this.cheer=Math.min(1.2,this.cheer+.4)}this.want=p.next
+    const streamers=s.zones.filter(z=>z.type==='ribbon')
+    const strips=this.pool('strips',streamers.length,()=>this.decal(3,STREAMER,{y:.076,order:3}))
+    streamers.forEach((z,i)=>strips[i].at(mx(z.x),mz(z.y),z.r/40,s.t-z.start)
+      .v(-z.angle,0,0,0).color(z.owner===p.id?'#d8a126':'#ff154b'))
     const list=s.zones.filter(z=>z.type==='warning'),pool=this.pool('warn',list.length,()=>this.decal(7,WARNING));list.forEach((z,i)=>pool[i].at(mx(z.x),mz(z.y),z.r/40,z.progress))
   }
   paintOver(s,p,o){
     this.gates(s).forEach((z,i)=>{const v=o.at(mx(z.x),4.15,mz(z.y)),next=z.n===p.next;if(v.out||v.y<70)return;o.text(String(z.n),v.x,v.y,{size:next?25:15,color:next?'#fff':'#f2e6ff',chip:next?'#e2571a':'#2a1c58c8',line:null,weight:900,scale:next?1+.08*Math.sin(clock.value*7):1})})
+    for(const z of s.zones)if(z.type==='ribbon'&&z.owner!==p.id&&Math.hypot(p.x-z.x,p.y-z.y)<235){
+      const v=o.at(mx(z.x),.8,mz(z.y))
+      if(!v.out)o.text(p.hop?'借风！':'跳！',v.x,v.y,{size:15,color:'#fff6b0',line:'#982039'})
+    }
     for(const z of s.zones)if(z.type==='warning'){const v=o.at(mx(z.x),1.2,mz(z.y)+1.6);o.text('要炸！',v.x,v.y,{size:16,color:'#ffd0b0',line:'#8a0f0a'})}
   }
   badge(p,x,y,o,me){if(p.id!==me)o.text(`${p.lap}圈 ${p.next}号`,x,y+2*o.unit,{size:9.5,color:'#d9c9ff',weight:700})}

@@ -1,6 +1,9 @@
 // Festival flare match. This is the authoritative simulation for both clients
 // running practice games and multiplayer servers. No rendering dependencies.
 import {W,H,R,mapFor,raycast,clear} from './fuse-map.js'
+import {district,moveOn,onSite,spawnAim,wayPoint,floorAt} from './fuse-terrain.js'
+import {GUNS,GRENADES,storeGun,tactical,balance,payRound,kick,damageAt,halfStart,nextGun,canShop} from './fuse-arms.js'
+import {beginKit,order,loseKit,recoverBomb,reloadGun,updateGun,smokeBetween,throwNade,utility,eyes,nearestGun} from './fuse-round.js'
 
 export const EFFECTS={
   power:'基础枪伤提升 20%。',
@@ -8,7 +11,7 @@ export const EFFECTS={
   home:'跑速翻倍，受到伤害后失效 6 秒。',
   shadow:'冲刺后 1.5 秒内跑速提高 60%。',
   leg:'每秒多跑 50，开镜与受击减速效果减半。',
-  scope:'射程增加 75，基础射程 600。',
+  scope:'普通枪械射程增加 75，约 3.75 米。',
   hex:'命中时闪电连锁最多 3 人，造成 15 伤害并减速，冷却 2 秒。',
   typhoon:'射击时向另一名目标补射 55% 伤害弹，附带攻击特效。',
   inferno:'命中时炸开火圈，附近敌人受 22 伤害，冷却 2.5 秒。',
@@ -17,7 +20,7 @@ export const EFFECTS={
   haste:'获得 60 技能急速，缩短射击和冲刺冷却。',
   beat:'施放后强化下一枪，增加攻速、7 点伤害和衰减移速。',
   bracelet:'射击可暴击，暴击率提高 25%。',
-  scope2:'射程增加 150，基础射程 600。',
+  scope2:'普通枪械射程增加 150，约 7.5 米。',
   bread:'射击获得 100 技能急速，基础间隔减半。',
   sniper:'命中射程七成以外的目标，返还 80% 射击冷却。',
   magic:'技能命中追加 3 发真伤弹，距离越远、目标生命上限越高越痛。',
@@ -43,14 +46,16 @@ const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n))
 const axis=n=>Number.isFinite(n)?clamp(n,-1,1):0
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const has=(p,key)=>p.augments?.includes(key)
+const rank=(p,key)=>p.augments?.reduce((n,k)=>n+(k===key),0)||0
 const side=team=>team===0?'一':'二'
 const BLAST=8
-const IN_RANGE=(p,q)=>!p.dead&&p.dashing<=0&&dist(p,q)<=q.r
+const IN_RANGE=(p,q)=>!p.dead&&p.dashing<=0&&onSite(p,q)
 
 // Players are squares for collision; rounded visual hitboxes are tested by ray.
 // Hold constant contact while sliding along an axis, even during dash.
 function move(s,p,dx,dy){
   const {walls}=mapFor(s.map)
+  if(walls.cells)return moveOn(walls,p,dx,dy)
   const r=R*p.giant
   p.x=clamp(p.x+dx,r,W-r)
   for(const w of walls){
@@ -71,7 +76,8 @@ function separate(s,players){
       const b=players[j]
       if(b.dead||b.dashing)continue
       const d=dist(a,b)
-      const radius=R*(a.giant+b.giant)
+      if(Math.abs((a.elev||0)-(b.elev||0))>36)continue
+      const radius=(a.elev==null?R:9)*(a.giant+b.giant)
       if(d>=radius)continue
       const amount=(radius-d)*.5
       const dx=d?(a.x-b.x)*amount/d:amount, dy=d?(a.y-b.y)*amount/d:0
@@ -131,55 +137,68 @@ function identityFor(s,api){
   players.sort((a,b)=>b.points-a.points)
   const first=api.rng()<.5?0:1
   const sizes=[0,0],users=new Map()
+  const preference=p=>s.hex&&[0,1].includes(s._.teams[p.id])?s._.teams[p.id]:null
+  players.sort((a,b)=>Number(preference(b)!=null)-Number(preference(a)!=null))
   players.forEach((p,i)=>{
-    p.team=first ^ ((i+(i>>1))&1)
+    const want=preference(p)??(sizes[0]===sizes[1]?first^(i>>1&1):+(sizes[0]>sizes[1]))
+    p.team=sizes[want]>=Math.ceil(players.length/2)?1-want:want
+    p.deaths=p.headshots=0
     p.kills=p.assists=p.plants=p.defuses=p.mission=p.multishot=0
     users.set(p,{index:sizes[p.team]++,shots:0})
   })
   return {users,sizes,attempt:0}
 }
 function stats(p,u){
-  const haste=(has(p,'haste')?60:0)+(has(p,'infinite')?60+3*(p.kills+p.assists):0)
+  const w=GUNS[p.gun]
+  const haste=rank(p,'haste')*60+rank(p,'infinite')*(60+3*(p.kills+p.assists))
   let bonus=0
   if(has(p,'home')&&u.home<=0)bonus+=1
   if(u.shadow>0)bonus+=.60
   if(u.excite>0)bonus+=.60
   if(u.beatSpeed>0)bonus+=.24*u.beatSpeed/1.3
-  if(has(p,'leg'))bonus+=50/193
+  bonus+=rank(p,'leg')*50/193
   if(has(p,'dance'))bonus+=p.dance*.05
   const resist=has(p,'leg') ? .5 : 1
   const slow=(1-(p.slow>0 ? .3 : 0)*resist)*(1-(p.ads ? .28 : 0)*resist)
   p.rush=bonus>0
-  u.speed=193*(1+bonus)*u.speedBonus*slow
-  const rate=1+(has(p,'swift') ? .6 : 0)+(has(p,'twin') ? .1 : 0)
+  const base=p.guns?(p.elev!=null?128:142)*(w?.move??.92)*(1-.61*p.crouch)*(p.walk?.53:1):193
+  u.speed=base*(1+bonus)*u.speedBonus*slow
+  const rate=1+rank(p,'swift')*.6+rank(p,'twin')*.1
     +(u.excite>0 ? .6 : 0)+(u.beat>0 ? .3 : 0)+p.tempo*.1+(has(p,'dance')?bonus:0)
-  p.fireMax=Math.max(1/30,.20/rate*100/(100+haste+(has(p,'bread')?100:0)))
-  p.dashMax=2.7*100/(100+haste+(has(p,'agile')?175:0))
-  p.crit=Math.min(1,(has(p,'crit') ? .5 : 0)+
-    ['bracelet','glove','tempo','double'].filter(k=>has(p,k)).length*.25)
+  p.fireMax=Math.max(1/30,(w?60/w.rpm:.20)/rate*100/(100+haste+rank(p,'bread')*100))
+  p.dashMax=2.7*100/(100+haste+rank(p,'agile')*175)
+  p.crit=Math.min(1,rank(p,'crit')*.5+
+    ['bracelet','glove','tempo','double'].reduce((n,k)=>n+rank(p,k),0)*.25)
 }
 function spawn(s,p,api,returning=false){
   const m=memory.get(s),u=m.users.get(p)
   const attacking=p.team===s.raid.attacker
   const index=u.index,size=m.sizes[p.team]
   const retake=returning&&s.raid.planted>=0
-  const x=attacking?(retake?315:86):W-86
+  const terrain=district(s.map),seat=terrain?.spawns[attacking?0:1][index]
+  const x=seat?.x??(attacking?(retake?315:86):W-86)
   let y=H*(index+1)/(size+1)
+  if(seat){y=seat.y;p.elev=seat.elev}
   if(retake)y=.53*y+.47*s.raid.sites[s.raid.planted].y
   const target=s.raid.sites[retake?s.raid.planted:(index+m.attempt)%2]
-  const angle=Math.atan2(target.y-y,target.x-x)
+  const angle=seat?spawnAim(terrain,seat,target):Math.atan2(target.y-y,target.x-x)
   const shortage=size<m.sizes[1-p.team]?1/size:0
   const bonus=Math.round((size>2?75:126)*shortage)
   p.giant=has(p,'giant')?1.25:1
   p.maxHp=Math.round((100+bonus)*(has(p,'giant')?1.35:1))
   p.mag=10;p.reloadMax=1.15;p.weapon='锦鳞'
-  p.range=600+(has(p,'scope')?75:0)+(has(p,'scope2')?150:0)
+  p.range=(seat?1800:600)+(has(p,'scope')?75:0)+(has(p,'scope2')?150:0)
   Object.assign(p,{x,y,angle,ads:false,pitch:0,ammo:p.mag,hp:p.maxHp,vx:0,vy:0,dead:0,dashCd:0,
     fireCd:0,reload:0,dashing:0,inv:returning ? .75 : 0,shield:false,aimLock:null,
     burn:0,slow:0,dance:0,tempo:0})
-  Object.assign(u,{think:0,dx:0,dy:0,power:1+.18*shortage,speedBonus:1+.06*shortage,assist:new Map(),
+  delete p.echoUntil
+  Object.assign(u,{echoes:[],ping:false,think:0,dx:0,dy:0,power:1+.18*shortage,speedBonus:1+.06*shortage,assist:new Map(),
     sight:null,keys:{},spray:0,pull:false,interrupted:0,oil:[],nextBurn:0,shadow:0,home:0,
     beat:0,beatSpeed:0,excite:0,hex:0,inferno:0,trail:null,dance:0,tempo:0})
+  if(s.hex){
+    p.rangeBonus=75*rank(p,'scope')+150*rank(p,'scope2')
+    beginKit(s,p,u)
+  }
   stats(p,u)
   if(returning)api.fx('shield',p.x,p.y,p)
 }
@@ -187,13 +206,29 @@ function reset(s,api){
   const m=memory.get(s),a=s.raid
   m.attempt++;m.next=api.rng()<.5?0:1
   Object.assign(a,{trails:[],planted:-1,fuse:0,defuse:0,reset:0,winner:-1,overtime:false})
+  if(s.hex)Object.assign(a,{loot:[],grenades:[],clouds:[],carrier:null,bomb:null,charge:null,halfStart:halfStart(s),feed:[]})
   for(const z of a.sites)z.plant=0
-  for(const p of s.players)spawn(s,p,api)
+  for(const p of s.players){
+    spawn(s,p,api)
+    p.scan=true;delete p.pulse
+  }
+  if(tactical(s)){
+    const squad=s.players.filter(p=>p.team===a.attacker)
+    a.carrier=(squad[(s.stage-1)%squad.length]||{}).id
+  }
+}
+export function freeze(s,api,inputs){
+  const m=memory.get(s)
+  for(const p of s.players){
+    order(s,p,m.users.get(p),inputs[p.id])
+    stats(p,m.users.get(p))
+  }
+  if(s.players.every(p=>p.ready||p.bot))s.left=Math.min(s.left,.65)
 }
 export function start(s,api){
   if(s.stage===1||!memory.has(s)){
     memory.set(s,identityFor(s,api))
-    s.raid={teams:[0,0]}
+    s.raid={teams:[0,0],history:[]}
   }
   const m=memory.get(s)
   m.attempt=0;m.halfWins=[0,0]
@@ -214,7 +249,7 @@ function visible(s,p,angle,half=3.15){
   for(const q of s.players){
     if(q.team===p.team||q.dead||q.inv>0)continue
     const range=dist(p,q)
-    if(range>best||range>p.range||range<.001)continue
+    if(range>best||range>p.range||range<.001||p.flash>.35||smokeBetween(s,p,q))continue
     if(range*limit>(q.x-p.x)*c+(q.y-p.y)*d||!clear(p,q,0,mapFor(s.map).walls))continue
     target=q;best=range
   }
@@ -240,20 +275,23 @@ function bot(s,p,api,u,dt){
       else site=(m.attempt+u.index)%2
     }
   }
-  const z=a.sites[site], stand=attacking===(a.planted<0)
+  const pick=attacking&&a.bomb,defusing=!attacking&&a.charge
+  const z=pick||defusing||a.sites[site], stand=attacking===(a.planted<0)
   const retreat=attacking&&a.planted>=0
   const d=dist(p,z)
-  const hold=stand&&d<z.r-7
+  const terrain=district(s.map)
+  const hold=stand&&(pick||defusing?d<(pick?18:36)&&Math.abs((p.elev||0)-z.elev)<28:terrain?onSite(p,z):d<z.r-7)
   const flank=attacking?1:-1
-  const station=stand?pathTo(s,z.x+((u.index%3)-1)*23,z.y-15+u.index*8)
+  const station=terrain?{end:z}:pick||defusing?pathTo(s,z.x,z.y):stand?pathTo(s,z.x+((u.index%3)-1)*23,z.y-15+u.index*8)
     :retreat?pathTo(s,z.x-65,z.y+(site?56:-56))
     :pathTo(s,z.x+35,z.y+(site?59:-59))
-  const next=nextPoint(p,station)
+  const anchor=terrain&&(pick||defusing)?floorAt(terrain,z.x,z.y,z.elev)?.i:z.anchor
+  const next=terrain?wayPoint(terrain,p,{...z,anchor:anchor??a.sites[site].anchor},u.index):nextPoint(p,station)
   const enemy=visible(s,p,p.angle)
   let dx=next.x-p.x,dy=next.y-p.y
   const direct=next===station.end,near=dist(p,next)
   let dash=!hold&&d>175&&near>130&&p.dashCd===0&&api.rng()<(attacking ? .34 : .19)
-  if(hold||direct&&near<20) {
+  if(hold||direct&&near<20||terrain&&!stand&&onSite(p,z)) {
     if(enemy && dist(p,z)<48){
       dx=(api.rng()-.5)*44;dy=(api.rng()-.5)*44
     }else dx=dy=0
@@ -265,14 +303,34 @@ function bot(s,p,api,u,dt){
       u.spray=s.t+delay*(.6+api.rng())
       u.sight=enemy.id
     }
-    angle=Math.atan2(enemy.y-p.y,enemy.x-p.x)+(api.rng()*2-1)*noise
+    angle=Math.atan2(enemy.y-p.y,enemy.x-p.x)+(api.rng()*2-1)*noise*(s.hex?.43:1)
     fire=s.t>=u.spray&&api.rng()<resolve*tempo
   }else{
     u.sight=null
     if(near<20)angle=flank===1?0:Math.PI
+    // A footstep can distract a sentry, but cannot cause a blind shot
+    // or override a plant/defuse. A forged print works exactly like a real one.
+    const pulse=s.players.find(q=>q.team===p.team&&q.pulse?.dots.length&&q.pulse.until-s.t>1.05)?.pulse
+    if(pulse){
+      const [x,y]=pulse.dots[0]
+      const range=Math.hypot(x-p.x,y-p.y)
+      if(range<400)angle=Math.atan2(y-p.y,x-p.x)
+      if(!hold&&a.planted<0&&!pick&&range>50&&range<245&&pulse.until-s.t>1.85&&
+        clear(p,{x,y},R,mapFor(s.map).walls)){
+        // Investigate for less than a second. Never sprint off a bomb site.
+        dx=Math.cos(angle)*len*.72;dy=Math.sin(angle)*len*.72;dash=false
+      }
+    }
   }
-  u.keys={x:dx/len*speed,y:dy/len*speed,ax:Math.cos(angle),ay:Math.sin(angle),dash,fire,
-    deploy:!enemy&&p.ammo<=p.mag*.36?1:0}
+  const pitch=enemy&&terrain?Math.atan2(enemy.elev-p.elev-6,dist(p,enemy)):0
+  if(s.hex&&p.ammo===0&&!p.reserve&&p.slot!==3)equip(p,p.slot!==2&&p.guns[2]?.ammo?2:3)
+  const interact=tactical(s)&&hold&&!pick&&(defusing||p.id===a.carrier)&&(!enemy||defusing&&a.fuse<11)
+  if(interact){dx=dy=0;dash=fire=false}
+  if(s.hex&&enemy&&p.bag?.he&&!u.usedNade&&dist(p,enemy)>200&&dist(p,enemy)<390){
+    u.usedNade=true;throwNade(s,{...p,angle,pitch:.11},'he',api)
+  }
+  u.keys={x:dx/len*speed,y:dy/len*speed,ax:Math.cos(angle),ay:Math.sin(angle),pitch,dash,fire,use:!!interact,ads:!!enemy&&!!GUNS[p.gun]?.zoom,
+    deploy:p.scan&&p.echoUntil>s.t&&p.echoUntil-s.t<.91&&api.rng()<resolve?2:!enemy&&p.ammo<=p.mag*.36?1:p.scan&&!p.echoUntil&&d<310&&s.t>3+u.index*1.4&&!s.players.some(q=>q.team===p.team&&q.pulse)?2:0}
   return u.keys
 }
 
@@ -281,23 +339,25 @@ function bot(s,p,api,u,dt){
 function traceHit(s,p,angle,assist=true,pitch=p.pitch||0){
   const dx=Math.cos(angle),dy=Math.sin(angle),hits=[]
   const slope=Math.tan(clamp(pitch,-1.15,1.15))
-  const wall=raycast(p.x,p.y,dx,dy,slope,mapFor(s.map).walls)
+  const eye=eyes(p)
+  const wall=raycast(p.x,p.y,dx,dy,slope,mapFor(s.map).walls,eye)
   let range=wall.d
-  if(slope<0)range=Math.min(range,-32/slope)
-  if(slope>0)range=Math.min(range,160/slope)
+  if(slope<0&&p.elev==null)range=Math.min(range,-(32+eye)/slope)
+  if(slope>0&&p.elev==null)range=Math.min(range,160/slope)
   const cap=p.range||600
   range=Math.min(range,cap*Math.cos(pitch))
   for(const q of s.players){
     if(q.team===p.team||q.dead||q.inv>0)continue
     const x=q.x-p.x,y=q.y-p.y
     const along=dx*x+dy*y,side=Math.abs(dy*x-dx*y)
-    const z=32+slope*along
-    if(z<0||z>42*(q.giant||1)||along<0||along>range+.001||side>18*(q.giant||1)+(assist?along*.055:0))continue
-    if(!clear(p,q,0,mapFor(s.map).walls))continue
-    hits.push({q,along,z,head:z>33.2*(q.giant||1)})
+    const scale=1-(q.crouch||0)*.24,feet=(q.elev||0)+(q.air||0)
+    const z=32+slope*along+eye-feet,size=(q.giant||1)*scale
+    if(z<0||z>42*size||along<0||along>range+.001||side>(s.hex?12:18)*(q.giant||1)+(assist?along*.055:0))continue
+    if(!clear(p,q,0,mapFor(s.map).walls)||assist&&smokeBetween(s,p,q))continue
+    hits.push({q,along,z:z+feet,head:z>33.2*size,leg:z<12*size})
   }
   hits.sort((a,b)=>a.along-b.along)
-  return {hits,range,dx,dy,z:Math.max(0,32+range*slope)}
+  return {hits,range,dx,dy,z:Math.max(0,32+range*slope+eye)}
 }
 export function aimTarget(s,p,angle=p.angle,pitch=p.pitch||0){
   return traceHit(s,p,angle,true,pitch).hits[0]?.q||null
@@ -307,7 +367,7 @@ function load(p){p.ammo=p.mag;p.reload=0}
 function takedown(s,p){
   if(has(p,'excite'))memory.get(s).users.get(p).excite=4
 }
-function hurt(s,p,q,amount,api,head=false,critical=false){
+function hurt(s,p,q,amount,api,head=false,critical=false,source=p.gun){
   if(q.inv>0||q.dead||p.team===q.team)return false
   const m=memory.get(s),u=m.users.get(q)
   const damage=Math.min(q.hp,Math.max(1,Math.round(amount)))
@@ -320,6 +380,12 @@ function hurt(s,p,q,amount,api,head=false,critical=false){
   if(q.hp>0)return true
   q.dead=(q.team===s.raid.attacker?2:2.55)*(m.sizes[q.team]<m.sizes[p.team] ? .63 : 1)
   q.vx=q.vy=q.dashing=q.burn=0
+  if(s.hex){
+    q.deaths++;if(head)p.headshots++
+    loseKit(s,q);balance(p,GUNS[source]?.reward??300)
+    s.raid.feed.unshift({k:p.id,v:q.id,gun:source,head,at:s.t})
+    s.raid.feed.length=Math.min(5,s.raid.feed.length)
+  }
   p.kills++;takedown(s,p)
   api.score(p,3)
   for(const [helper,t] of u.assist)if(helper!==p&&t>s.t-3){
@@ -331,14 +397,14 @@ function hurt(s,p,q,amount,api,head=false,critical=false){
 }
 function tracer(api,p,a,b,kind,tz=32){
   const e=api.fx('fire',a.x,a.y,p)
-  if(e)Object.assign(e,{tx:b.x,ty:b.y,tz,kind})
+  if(e)Object.assign(e,{tx:b.x,ty:b.y,tz:tz+(['arc','fork'].includes(kind)?b.elev||0:0),kind,gun:p.gun})
 }
 function targets(s,p,range,angle,origin=p,skip=[]){
   const c=Math.cos(p.angle),d=Math.sin(p.angle),limit=Math.cos(angle)
   return s.players.filter(q=>{
     if(q.team===p.team||q.dead||q.inv>0||skip.includes(q))return false
     const r=dist(origin,q)
-    if(r>range||!clear(origin,q,0,mapFor(s.map).walls))return false
+    if(r>range||!clear(origin,q,0,mapFor(s.map).walls)||smokeBetween(s,origin,q))return false
     return angle>=Math.PI||(q.x-origin.x)*c+(q.y-origin.y)*d>=r*limit
   }).sort((a,b)=>dist(origin,a)-dist(origin,b))
 }
@@ -352,48 +418,55 @@ function rollCrit(s,p,api){
 }
 function skillDamage(s,p,q,api,amount){
   const crit=has(p,'glove')&&rollCrit(s,p,api)
-  return hurt(s,p,q,amount*(crit?1.65:1),api,false,crit)
+  return hurt(s,p,q,amount*(crit?1.65:1),api,false,crit,'skill')
 }
 // Secondary bolts are marked as effects, not new attacks. They cannot recurse
 // into another group of bolts or manufacture additional mission progress.
 function onHit(s,p,q,api,scale,range){
   const m=memory.get(s),u=m.users.get(p),v=m.users.get(q)
   if(has(p,'punch')){
-    p.dashCd=Math.max(0,p.dashCd-1.25*scale)
-    p.fireCd=Math.max(0,p.fireCd-1.25*scale)
+    const refund=1.25*scale*rank(p,'punch')
+    p.dashCd=Math.max(0,p.dashCd-refund)
+    p.fireCd=Math.max(0,p.fireCd-refund)
   }
   if(has(p,'oil')&&!q.dead){
     if(!v.oil.length)v.nextBurn=s.t+.5
-    v.oil.push({owner:p,amount:2*scale,remaining:4})
+    v.oil.push({owner:p,amount:2*scale*rank(p,'oil'),remaining:4})
     q.burn=v.oil.length
   }
-  if(has(p,'far')&&range>=p.range*.7)hurt(s,p,q,24*scale*(range/p.range-.7)/.30,api)
+  if(has(p,'far')&&range>=p.range*.7)hurt(s,p,q,24*scale*rank(p,'far')*(range/p.range-.7)/.30,api)
   if(has(p,'hex')&&u.hex<=0){
     u.hex=2
     const seen=[]
     let from=p,to=q
     for(let i=0;i<3&&to;i++){
       tracer(api,p,from,to,'arc')
-      to.slow=1.35;skillDamage(s,p,to,api,15*scale)
+      to.slow=1.35;skillDamage(s,p,to,api,15*scale*rank(p,'hex'))
       seen.push(to);from=to;to=targets(s,p,235,Math.PI,from,seen)[0]
     }
   }
   if(has(p,'inferno')&&u.inferno<=0){
     u.inferno=2.5
     api.fx('burst',q.x,q.y,p)
-    for(const target of targets(s,p,118,Math.PI,q))skillDamage(s,p,target,api,22*scale)
+    for(const target of targets(s,p,118,Math.PI,q))skillDamage(s,p,target,api,22*scale*rank(p,'inferno'))
   }
 }
-function strike(s,p,q,api,amount,{head=false,scale=1,skill=false}={}){
+function strike(s,p,q,api,amount,{head=false,scale=1,skill=false,leg=false,w=null}={}){
   if(q.dead||q.inv>0)return
   const critical=rollCrit(s,p,api),range=dist(p,q)
-  const damage=amount*(critical?1.65:1)*(head?1.6:1)
+  let damage=amount*(critical?1.65:1)*(head?w?.head??1.6:leg?.75:1)
+  if(w&&q.armor>0&&!leg&&(!head||q.helmet)){
+    const absorbed=Math.min(damage*(1-w.penetration),q.armor*2)
+    q.armor=Math.max(0,q.armor-Math.ceil(absorbed*.5))
+    damage-=absorbed
+  }
   if(!hurt(s,p,q,damage,api,head,critical))return
+  if(!scale)return
   onHit(s,p,q,api,scale,range)
   if(critical&&has(p,'double'))onHit(s,p,q,api,scale,range)
   if(!skill)return
   if(has(p,'magic')){
-    const extra=q.maxHp*(.006+.012*Math.min(1,range/p.range))
+    const extra=rank(p,'magic')*q.maxHp*(.006+.012*Math.min(1,range/p.range))
     for(const h of [14,25,36]){
       if(q.dead)break
       tracer(api,p,p,q,'arc',h)
@@ -402,22 +475,61 @@ function strike(s,p,q,api,amount,{head=false,scale=1,skill=false}={}){
   }
   if(has(p,'sniper')&&range>=p.range*.7)p.fireCd*=.2
 }
+function volley(s,p,api,w,aim,power,extra,u){
+  if(w.id!=='knife')p.ammo--
+  if(p.burst){
+    if(!p.burstLeft)p.burstLeft=3
+    p.burstLeft=Math.min(--p.burstLeft,p.ammo)
+    p.fireCd=p.burstLeft?.067:.31
+  }
+  const speed=Math.min(1,Math.hypot(p.vx,p.vy)/105)
+  const spread=w.spread*(w.id==='negev'&&p.recoil>=9?.25:1)
+  const aimError=(spread*(p.ads?.55:1)*(p.crouch?.74:1)+speed*(w.group==='smg'?.014:.039)
+    +(p.air?.078:0)+(w.group==='sniper'&&!p.ads?.078:0))*(p.aimLock?.14:1)
+  const heavy=w.id==='knife'&&p.ads
+  const angle=aim+p.recoilX,tilt=p.pitch+p.recoilY
+  if(heavy)p.fireCd*=2.1
+  let first=null
+  for(let i=0;i<w.pellets;i++){
+    const theta=api.rng()*Math.PI*2,r=aimError*Math.sqrt(api.rng())
+    const shot=traceHit(s,p,angle+Math.cos(theta)*r,!!p.aimLock||w.id==='knife',tilt+Math.sin(theta)*r)
+    const hit=shot.hits[0],d=hit?.along??shot.range
+    if(!i||hit)tracer(api,p,p,{x:p.x+shot.dx*(d-.05),y:p.y+shot.dy*(d-.05)},i?'pellet':w.id==='knife'?'blade':has(p,'far')?'lance':'normal',hit?.z??shot.z)
+    if(!hit)continue
+    const backstab=w.id==='knife'&&Math.cos(hit.q.angle-p.angle)>.55
+    const dmg=damageAt(w,d)*power/w.damage*(backstab?3:heavy?1.75:1)
+    strike(s,p,hit.q,api,dmg+(first?0:extra),{head:hit.head,leg:hit.leg,scale:first?0:1,skill:!first,w})
+    first??=hit.q
+  }
+  kick(p,w);u.shotTime=s.t
+  storeGun(p)
+  if(w.id==='zeus'){p.guns[5].at=s.t+30;p.fireCd=.35;nextGun(p)}
+  else if(!p.ammo)reloadGun(p)
+  return first
+}
 function shoot(s,p,api,aim){
   const m=memory.get(s),u=m.users.get(p)
-  p.ammo--;p.fireCd=p.fireMax;u.shots++
-  if(!p.ads&&!p.bot&&!p.aimLock)aim+=(api.rng()*2-1)*Math.min(1,Math.hypot(p.vx,p.vy)/180)*.022
-  const {hits,range,dx,dy,z}=traceHit(s,p,aim,!p.bot)
-  const first=hits[0]?.q
-  const impact=first||{x:p.x+dx*(range-.05),y:p.y+dy*(range-.05)}
-  const power=22*(1+(has(p,'power') ? .20 : 0)+(has(p,'giant') ? .15 : 0))*u.power
-  const extra=u.beat>0?7:0
+  if(p.slot===4)return throwNade(s,p,p.nade,api)
+  const w=GUNS[p.gun]
+  p.fireCd=p.fireMax;u.shots++
+  const power=(w?.damage||22)*(1+rank(p,'power')*.2+rank(p,'giant')*.15)*u.power
+  const extra=u.beat>0?7*rank(p,'beat'):0
   const bonus=p.multishot
-  tracer(api,p,p,impact,has(p,'far')?'lance':'normal',hits[0]?.z??z)
+  let first
+  if(w)first=volley(s,p,api,w,aim,power,extra,u)
+  else{
+    p.ammo--
+    if(!p.ads&&!p.bot&&!p.aimLock)aim+=(api.rng()*2-1)*Math.min(1,Math.hypot(p.vx,p.vy)/180)*.022
+    const {hits,range,dx,dy,z}=traceHit(s,p,aim,!p.bot)
+    first=hits[0]?.q
+    const impact=first||{x:p.x+dx*(range-.05),y:p.y+dy*(range-.05)}
+    tracer(api,p,p,impact,has(p,'far')?'lance':'normal',hits[0]?.z??z)
+    if(first)strike(s,p,first,api,power+extra,{head:hits[0].head,skill:true})
+  }
   if(first){
-    strike(s,p,first,api,power+extra,{head:hits[0].head,skill:true})
     if(has(p,'multi')){
       p.mission++
-      if(p.mission%12===0&&p.multishot<4){
+      if(p.mission%12===0&&p.multishot<4*rank(p,'multi')){
         p.multishot++
         api.event(p.name+' · 多重射击 '+p.multishot+' 级',p)
       }
@@ -437,10 +549,10 @@ function shoot(s,p,api,aim){
     strike(s,p,q,api,amt,{scale,skill})
   }
   if(has(p,'typhoon'))bolt(targets(s,p,p.range,Math.PI*.55,p,[first])[0],power*.55)
-  if(has(p,'triple'))for(const q of targets(s,p,p.range,Math.PI*.30,p,[first]).slice(0,2))bolt(q,power,1,true)
-  if(has(p,'twin'))bolt(first,power*.5,.5)
+  if(has(p,'triple'))for(const q of targets(s,p,p.range,Math.PI*.30,p,[first]).slice(0,2))bolt(q,power*rank(p,'triple'),1,true)
+  for(let i=rank(p,'twin');i>0;i--)bolt(first,power*.5,.5)
   const fourth=has(p,'light')&&u.shots%4===0
-  const missiles=bonus+(fourth?4:0)
+  const missiles=bonus+(fourth?4*rank(p,'light'):0)
   if(missiles){
     const nearby=targets(s,p,p.range,Math.PI*.5)
     for(let i=0;i<missiles&&nearby.length;i++){
@@ -448,7 +560,7 @@ function shoot(s,p,api,aim){
       bolt(q,power*(i<bonus ? .55 : .42))
     }
   }
-  if(!p.ammo)p.reload=p.reloadMax
+  if(!w&&!p.ammo)p.reload=p.reloadMax
 }
 function burn(s,p,u,api){
   if(!u.oil.length||u.nextBurn>s.t+1e-6)return
@@ -458,7 +570,7 @@ function burn(s,p,u,api){
     amount.set(stack.owner,(amount.get(stack.owner)||0)+stack.amount)
     stack.remaining--
   }
-  for(const [owner,power] of amount)hurt(s,owner,p,power,api)
+  for(const [owner,power] of amount)hurt(s,owner,p,power,api,false,false,'skill')
   u.oil=u.oil.filter(st=>st.remaining>0)
   p.burn=p.dead?0:u.oil.length
 }
@@ -472,20 +584,26 @@ function earth(s,api,dt){
     for(const q of s.players){
       if(q.team===p.team||q.dead)continue
       const f=clamp(((q.x-t.x)*x+(q.y-t.y)*y)/(x*x+y*y||1),0,1)
-      const source={x:t.x+f*x,y:t.y+f*y}
-      if(dist(q,source)<82&&clear(source,q,0,mapFor(s.map).walls))skillDamage(s,p,q,api,46)
+      const source={x:t.x+f*x,y:t.y+f*y,elev:t.elev}
+      if(dist(q,source)<82&&clear(source,q,0,mapFor(s.map).walls))skillDamage(s,p,q,api,46*rank(p,'earth'))
     }
     for(const k of [0,.5,1])api.fx('burst',t.x+x*k,t.y+y*k,p)
     trails.splice(i,1)
   }
 }
 function control(s,p,api,u,key,dt){
+  if(s.hex){
+    order(s,p,u,key)
+    if(p.slot===4&&!p.bag[p.nade])nextGun(p)
+    updateGun(p,u,s,key,dt)
+  }
+  u.overshoot=p.fireCd>0?Math.max(0,dt-p.fireCd):0
   for(const k of ['fireCd','dashCd','inv','slow'])p[k]=Math.max(0,p[k]-dt)
   for(const k of ['home','shadow','excite','beat','beatSpeed','tempo','dance','hex','inferno'])u[k]=Math.max(0,u[k]-dt)
   if(u.tempo<=0)p.tempo=0
   if(u.dance<=0)p.dance=0
   p.shield=p.inv>0
-  if(p.reload>0){
+  if(!s.hex&&p.reload>0){
     p.reload=Math.max(0,p.reload-dt)
     if(p.reload<1e-6)load(p)
   }
@@ -499,9 +617,14 @@ function control(s,p,api,u,key,dt){
   }
   p.angle=angle
   p.pitch=!p.aimLock&&Number.isFinite(key.pitch)?clamp(key.pitch,-1.15,1.15):0
+  if(p.aimLock&&p.elev!=null){
+    const target=s.players.find(q=>q.id===p.aimLock)
+    p.pitch=Math.atan2(target.elev-p.elev-6,dist(p,target))
+  }
   p.ads=!!key.ads
   const n=Math.hypot(x,y),norm=Math.max(1,n)
-  if(key.deploy===1&&p.reload===0&&p.ammo<p.mag)p.reload=p.reloadMax
+  u.ping=key.deploy===2&&p.scan
+  if(!s.hex&&key.deploy===1&&p.reload===0&&p.ammo<p.mag)p.reload=p.reloadMax
   if(key.dash&&p.dashCd<=1e-6){
     p.dashCd=p.dashMax;p.dashing=.15
     u.dx=n>.01?x/n:Math.cos(angle)
@@ -509,7 +632,7 @@ function control(s,p,api,u,key,dt){
     if(has(p,'shadow'))u.shadow=1.5
     if(has(p,'beat'))u.beat=2
     if(has(p,'earth')){
-      u.trail={x:p.x,y:p.y,tx:p.x,ty:p.y,owner:p.id,ttl:.75,team:p.team}
+      u.trail={x:p.x,y:p.y,tx:p.x,ty:p.y,owner:p.id,ttl:.75,team:p.team,elev:p.elev}
       s.raid.trails.push(u.trail)
     }
     if(p._?.stats)p._.stats.dash++
@@ -526,7 +649,8 @@ function control(s,p,api,u,key,dt){
     u.trail.tx=p.x;u.trail.ty=p.y
     if(!p.dashing)u.trail=null
   }
-  u.pull=key.fire&&p.ammo>0&&p.fireCd<=1e-6&&p.reload===0
+  if(!s.hex)u.pull=key.fire&&p.ammo>0&&p.fireCd<=1e-6&&p.reload===0
+  else if(tactical(s)&&p.use)u.pull=false
 }
 
 // Light both sites independently, but only the first complete channel arms.
@@ -534,6 +658,22 @@ function control(s,p,api,u,key,dt){
 // Extra players provide a modest capped bonus so numbers alone cannot blitz.
 function channel(s,z,team,api,dt,plant){
   const a=s.raid,m=memory.get(s)
+  if(tactical(s)){
+    const user=s.players.find(p=>p.team===team&&!p.dead&&p.use&&!p.dashing&&!p.air&&
+      Math.hypot(p.vx,p.vy)<16&&(plant?p.id===a.carrier&&onSite(p,z)&&!p.reload:
+        dist(p,a.charge)<=45&&Math.abs((p.elev||0)-a.charge.elev)<30&&clear(p,a.charge,0,mapFor(s.map).walls)))
+    const holder=plant?z:a,key=plant?'plant':'defuse'
+    if(!user||user.id!==holder.channeler)holder[key]=0
+    holder.channeler=user?.id
+    if(!user)return null
+    const time=plant?3.2:user.kit?5:10
+    holder[key]=Math.min(1,holder[key]+dt/time)
+    if(holder[key]<.999999)return null
+    api.score(user,5);balance(user,300)
+    if(plant)user.plants++
+    else user.defuses++
+    return user
+  }
   const helpers=s.players.filter(p=>p.team===team&&IN_RANGE(p,z)&&(plant||m.users.get(p).interrupted<=s.t))
   const leader=helpers[0]
   const minority=m.sizes[team]<m.sizes[1-team]
@@ -551,13 +691,14 @@ function award(s,api,team,reason){
   const a=s.raid,m=memory.get(s)
   a.reason=reason
   a.winner=team;a.teams[team]++;m.halfWins[team]++
+  if(s.hex)payRound(s,team,reason)
   for(const p of s.players)if(p.team===team)api.score(p,26)
   api.event(side(team)+'队'+reason+'！',s.players.find(q=>q.team===team))
   const z=a.sites[a.planted]
   if(z)api.fx(team===a.attacker?'burst':'shield',z.x,z.y)
   for(const p of s.players)p.vx=p.vy=0
   // If the next play cannot reasonably reach either site, let the half end.
-  a.reset=1.4
+  a.reset=tactical(s)?3:1.4
   if(s.hex)s.left=a.reset
   else if(s.left<10)s.left=Math.min(s.left,a.reset)
 }
@@ -574,11 +715,13 @@ function objective(s,api,dt){
       const z=a.sites[i]
       const leader=channel(s,z,a.attacker,api,dt,true)
       if(!leader)continue
-      a.planted=i;a.fuse=BLAST;a.sites[1-i].plant=0
-      a.overtime=s.left<BLAST
-      if(s.hex||a.overtime)s.left=BLAST
+      a.planted=i;a.fuse=tactical(s)?40:BLAST;a.sites[1-i].plant=0
+      if(tactical(s)){a.charge={x:leader.x,y:leader.y,elev:leader.elev||0};a.carrier=null}
+      else if(s.hex)balance(leader,300)
+      a.overtime=s.left<a.fuse
+      if(s.hex||a.overtime)s.left=a.fuse
       api.fx('alert',z.x,z.y,leader)
-      api.event(leader.name+' 安装晶核于 '+z.name+' 区，守住 8 秒',leader)
+      api.event(leader.name+' 安装晶核于 '+z.name+' 区，守住 '+a.fuse+' 秒',leader)
       break
     }
     if(a.planted<0&&s.left<1e-6)award(s,api,1-a.attacker,'守住阵地')
@@ -593,12 +736,67 @@ function objective(s,api,dt){
   }
 }
 
+// Send the false echo down a real, walkable lane. Start at the old print,
+// never the defender's new location. Look down a lane to choose the fake.
+function fakePrint(s,p,origin){
+  let best=origin
+  for(const turn of [0,Math.PI/2,-Math.PI/2,Math.PI]){
+    const probe={...origin,giant:p.giant}
+    for(let i=0;i<16;i++)move(s,probe,8*Math.cos(p.angle+turn),8*Math.sin(p.angle+turn))
+    if(dist(probe,origin)>dist(best,origin))best=probe
+    if(dist(best,origin)>90)break
+  }
+  return [Math.round(best.x),Math.round(best.y)]
+}
+function sonar(s,api,m){
+  const orders=[]
+  for(const p of s.players){
+    const u=m.users.get(p)
+    if(p.pulse&&s.t>=p.pulse.until)delete p.pulse
+    if(p.echoUntil&&s.t>=p.echoUntil){delete p.echoUntil;u.echoes=[]}
+    if(!u.ping)continue
+    u.ping=false
+    if(p.dead||!p.scan)continue
+    p.scan=false
+    delete p.echoUntil
+    orders.push(p)
+  }
+  // Take the spend decisions before recording new echoes, so simultaneous
+  // scans are two ordinary scans regardless of the seating order.
+  for(const p of orders){
+    const u=m.users.get(p),dots=[]
+    for(const {source,index,at,origin} of u.echoes){
+      if(at<=s.t||!source.pulse||source.pulse.back)continue
+      const pulse=source.pulse
+      pulse.dots[index]=fakePrint(s,p,origin)
+      dots.push([Math.round(pulse.x),Math.round(pulse.y)])
+    }
+    u.echoes=[]
+    const back=dots.length>0
+    if(!back)for(const q of s.players){
+      if(q.dead||q.team===p.team||dist(p,q)>=370)continue
+      if((q.ads||q.walk)&&Math.hypot(q.vx,q.vy)<=(q.walk?90:12)&&q.fireCd<=0)continue
+      if(q.scan){
+        q.echoUntil=s.t+1.25
+        m.users.get(q).echoes.push({source:p,index:dots.length,at:q.echoUntil,origin:{x:q.x,y:q.y,elev:q.elev}})
+      }
+      dots.push([Math.round(q.x),Math.round(q.y)])
+    }
+    p.pulse={x:p.x,y:p.y,until:s.t+2.6,dots,back}
+    api.fx('shield',p.x,p.y,p)
+  }
+}
+
 export function tick(s,api,inputs,dt){
   const a=s.raid,m=memory.get(s)
   if(a.reset>0){
     a.reset=Math.max(0,a.reset-dt)
     if(!s.hex&&a.reset<1e-6&&s.left>1e-6)reset(s,api)
     return
+  }
+  if(s.hex){
+    utility(s,api,dt,hurt)
+    recoverBomb(s,api)
   }
   for(const p of s.players){
     const u=m.users.get(p)
@@ -612,13 +810,17 @@ export function tick(s,api,inputs,dt){
     if(p.dead)continue
     control(s,p,api,u,p.bot?bot(s,p,api,u,dt):inputs[p.id]||{},dt)
   }
+  sonar(s,api,m)
   separate(s,s.players)
   earth(s,api,dt)
   // Rotate the first shooter on each simultaneous volley to avoid seat bias.
   const offset=Math.floor(s.t*30)%s.players.length
   for(let i=0;i<s.players.length;i++){
     const p=s.players[(i+offset)%s.players.length]
-    if(!p.dead&&m.users.get(p).pull)shoot(s,p,api,p.angle)
+    if(!p.dead&&m.users.get(p).pull){
+      shoot(s,p,api,p.angle)
+      if(s.hex)p.fireCd=Math.max(0,p.fireCd-m.users.get(p).overshoot)
+    }
   }
   objective(s,api,dt)
 }
@@ -626,7 +828,7 @@ export function tick(s,api,inputs,dt){
 export function end(s,api){
   const a=s.raid,m=memory.get(s)
   if(a.winner<0&&a.planted<0)award(s,api,1-a.attacker,'守住阵地')
-  const half=m.halfWins
+  const half=s.hex?a.teams:m.halfWins
   a.result=half[0]===half[1]?'平局':side(half[0]>half[1]?0:1)+'队胜'
   a.halfWins=half.slice()
 }
@@ -635,10 +837,25 @@ export function hint(s,p){
   if(!a||!p)return '站圈点燃或拆除'
   if(a.winner>=0)return side(a.winner)+'队'+a.reason
   const attack=p.team===a.attacker
+  if(!p.dead&&p.echoUntil>s.t)return '被扫描！按 F 反侦，留下假脚印'
+  if(!p.dead&&p.pulse?.back&&p.pulse.until-s.t>1.2)return '假脚印已送出！小地图标出了扫描源'
+  if(s.hex&&!p.dead){
+    const item=nearestGun(s,p)
+    if(item)return 'E 拾取 '+GUNS[item.gun.id].name
+    if(tactical(s)){
+      if(a.carrier===p.id)return a.sites.some(z=>onSite(p,z))?'停稳，按住 E 安装晶核':'携带晶核 · 到 A 或 B 安装'
+      if(attack&&a.bomb)return '晶核掉落 · 靠近拾取'
+      if(!attack&&a.charge&&dist(p,a.charge)<48)return '按住 E 拆除 · '+(p.kit?5:10)+' 秒'
+      if(attack&&a.carrier)return '护送 '+s.players.find(q=>q.id===a.carrier)?.name+' 安装晶核'
+    }
+    if(canShop(s,p))return 'B 购买 · '+(attack?'攻方':'守方')+'  $'+p.money
+  }
   const who=side(p.team)+'队'
   const order=a.planted<0?attack?'进 A 或 B 下包':'拦截攻方，守住 A、B'
     :(a.overtime?'加时 ':'')+(attack?'护住 ':'拆除 ')+a.sites[a.planted].name+' '+a.fuse.toFixed(1)+'s'
-  return who+' · '+order
+  const signal=s.players.find(q=>q.team===p.team&&q.pulse)?.pulse
+  const tip=signal?'声呐 · '+signal.dots.length+' 个脚印':p.scan&&!p.dead?'F 声呐':''
+  return (tip||who)+' · '+order
 }
 export function summary(s,p){
   const a=s.raid

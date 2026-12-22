@@ -2,6 +2,7 @@
 import {MODES,CARDS} from '../sim.js'
 import {heads} from '../art/heads.js'
 import {CAST} from '../cast.js'
+import {FESTIVAL,actionsFor,beatName,briefing,guardTower,stealTower} from './rules.js'
 import {icon} from '../icons.js'
 import {TEAM,TEAM_NAME} from './decals.js'
 const $=id=>document.getElementById(id)
@@ -24,14 +25,9 @@ const PICTURE={
   armor:svg(`<path d="M11 20 8 8l10 5h12l10-5-3 12q5 8 2 15-5 7-15 7T9 35q-3-7 2-15z" fill="#d79a52"/><path d="M16 29q8-6 16 0 2 8-8 9-10-1-8-9z" fill="${W}"/><path d="M12 17q5-3 9 1M36 17q-5-3-9 1" stroke="${K}" stroke-width="2" fill="none"/><path d="M14 23h6M28 23h6" stroke="${K}" stroke-width="3" stroke-linecap="round"/><path d="M21 29h6l-3 3z" fill="${K}"/><path d="M9 38h30v5H9z" fill="${R}"/><circle cx="24" cy="42" r="3" fill="${G}"/>`)
 }
 export const cardPicture=id=>PICTURE[id]||''
-const KEYS={fire:'M12 1q3 6 3 9l3-3q9 14-6 15-14-1-7-14l3 4q0-5 4-11z',dash:'M13 2 4 14h7l-1 8 10-12h-8z'}
-const glyph=k=>`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${KEYS[k]}"/></svg>`
 const GUARD='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6q0 12 9 16 9-4 9-16z" fill="currentColor"/><path d="M12 6v12M7 10h10" stroke="#5a1410" stroke-width="2"/></svg>'
 const RAID='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9q0 9 8 9 7 0 7-8l3-1-3-2q-1-4-4-3-3 1-3 5-3 2-8 0z" fill="currentColor"/><path d="m15 4 1-3 1 2 2-1-1 3M9 18l-1 4m5-4 1 4" stroke="currentColor" stroke-width="1.600" fill="none"/><circle cx="17" cy="7" r="1" fill="#5a1410"/></svg>'
-const WHAT={
-  loot:['捡红包，背着跑','塞进金圈才算分，攒够 5 个更值'],bomb:['站圈里拿分','拿到鞭炮？打谁就给谁'],ball:['把汤圆踢进对面的碗','跑动、冲刺、放炮都能踢'],
-  boss:['一起揍年兽','看见红圈快跑，里面有内鬼'],zone:['站圈占塔，每秒来分','按 1 派护卫，按 2 派快攻'],race:['骑竹马，穿花灯','按号码跑，跑得远就赢'],rhythm:['光圈合上时站在鼓上','踩着点开火，分更多']
-}
+const art=(s,i)=>s.mode==='zone'?i?RAID:GUARD:icon(FESTIVAL[s.mode].icons[i])
 const CSS=`
 ${CAST.map(c=>`.pFace[data-cast="${c.id}"]{--portrait:url("data:image/png;base64,${heads[c.id]}")}`).join('')}
 #pLens{font-size:12px;font-weight:800;letter-spacing:0;white-space:nowrap}
@@ -56,6 +52,8 @@ ${CAST.map(c=>`.pFace[data-cast="${c.id}"]{--portrait:url("data:image/png;base64
 .pKeys{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:13px;align-items:flex-end}
 .pKey{display:grid;justify-items:center;gap:4px;font-size:12px;font-weight:700;color:#ffeed6;text-shadow:0 1px 3px #000}
 .pKey i{position:relative;display:grid;place-items:center;width:50px;height:50px;border-radius:50%;color:var(--gold);overflow:hidden;font-style:normal}.pKey i svg{width:25px;height:25px}.pKey i:after{content:"";position:absolute;inset:0;background:conic-gradient(#0a0204c9 var(--progress,0deg),transparent 0)}
+.pKey.idle,#mobile button.idle{opacity:.3;pointer-events:none}
+.pKey.intercept i,#mobile button.intercept{outline:3px solid #89ffdf;box-shadow:0 0 16px #00e6b8aa}
 .pKey.off i{filter:saturate(.35)}.pKey kbd{font:700 11px/1 ui-monospace,monospace;padding:3px 6px;border-radius:5px;background:#ffeed6;color:#4a1210;text-shadow:none}
 .pCards{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));display:flex;gap:6px}
 .pCards i{width:40px;height:40px;border-radius:10px;padding:4px}.pCards svg{width:100%;height:100%;display:block}
@@ -71,9 +69,13 @@ ${CAST.map(c=>`.pFace[data-cast="${c.id}"]{--portrait:url("data:image/png;base64
 .pRow{display:grid;grid-template-columns:26px 30px minmax(0,1fr) auto 54px 60px;gap:8px;align-items:center;padding:4px 6px;border-radius:9px;font-size:14px;font-weight:650}.pRow.me{background:#ffcf6b2e;color:#ffe9b4}.pRow>b:last-child,.pRow>span:nth-last-child(2){text-align:right;font-variant-numeric:tabular-nums}
 .pRow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pRow .cs{display:flex;gap:2px}.pRow .cs svg{width:19px;height:19px}.pRow.head{color:#e8b98a;font-size:12px}.pRow u{text-decoration:none;font-weight:900}
 #mobile button[data-pad]{color:#fff6e0;font-weight:800;background:linear-gradient(#7a1c1ecc,#3b0d11cc);border:2px solid #f0bd5e;font-size:12px}#mobile button[data-pad] svg{width:30px;height:30px;color:var(--gold)}
+#mobile #fireKey,#mobile #dashKey{font-weight:900;font-size:17px;color:#fff}
 #mobile #fireKey{background:linear-gradient(#e2502fd9,#a01d17d9);border-color:#ffe0a0}#mobile #fireKey svg{width:38px;height:38px}#mobile #fireKey.aim{box-shadow:0 0 0 7px #ffcf6b55}
 #mobile #joystick{background:radial-gradient(#7a1c1e66,#3b0d1199);border:2px solid #f0bd5ecc}#mobile #stick{background:radial-gradient(circle at 36% 30%,#fff3c8,#eaa93c)}
-#mobile #deploy1,#mobile #deploy2{width:62px;height:62px}#mobile #deploy1{right:calc(var(--side) + 86px);bottom:calc(var(--bottom) + 92px)}#mobile #deploy2{right:var(--side);bottom:calc(var(--bottom) + 104px)}#mobile #deploy1 svg,#mobile #deploy2 svg{width:26px;height:26px}
+.pKeys [hidden],#mobile button[hidden]{display:none}
+.pKeys.drums #kFire i,#mobile #fireKey.drum{background:#a6211d;color:#ffdfae}
+.pKeys.drums #kDash i,#mobile #dashKey.drum{background:#144c94;color:#c8f6ff}
+.pKeys.drums .cue i,#mobile button.drum.cue{outline:3px solid #ffed93;box-shadow:0 0 14px #ffd63396}
 #phase.intro{background:none;place-items:end center;padding-bottom:max(5vh,24px)}
 .pBrief{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 22px;align-items:center;width:min(94vw,760px);padding:17px 26px;border-radius:22px;animation:pUp .42s cubic-bezier(.2,1.500,.4,1) both}
 @keyframes pUp{from{opacity:0;transform:translateY(60px) scale(.9)}to{opacity:1;transform:none}}
@@ -110,7 +112,6 @@ ${CAST.map(c=>`.pFace[data-cast="${c.id}"]{--portrait:url("data:image/png;base64
  .pDraft{gap:4px 12px}.pDraft h1{font-size:20px}.pDraft h1 small{font-size:12px}.pDraft .wait{width:42px;height:42px;font-size:20px}.pRank{width:196px;padding:4px 7px;position:absolute;right:52px;top:0}.pRank div{font-size:11px;grid-template-columns:15px minmax(0,1fr) auto 26px}.pRank .pFace{display:none}.pRank div:nth-child(n+6):not(.me){display:none}
  .pPick{gap:4px}.pPick>p{font-size:12.500px}.pDeck{gap:9px;grid-template-columns:repeat(3,minmax(0,235px))}.pCard{grid-template-columns:44px minmax(0,1fr);justify-items:start;text-align:left;padding:8px 10px;gap:0 8px;align-items:center}.pCard svg{width:42px;height:42px;grid-row:1/3}.pCard b{font-size:15.500px}.pCard em{font-size:11.500px;line-height:1.35}.pCard kbd{display:none}.pCard.on{transform:translateY(-3px)}
  .pBoard{padding:7px 12px}.pBoard h3{font-size:16px;margin-bottom:3px}.pRow{padding:1px 6px;font-size:12px}.pRow .pFace{font-size:10px}
- #mobile #deploy1,#mobile #deploy2{width:52px;height:52px}#mobile #deploy1{right:calc(var(--side) + 80px);bottom:calc(var(--bottom) + 76px)}#mobile #deploy2{right:calc(var(--side) + 6px);bottom:calc(var(--bottom) + 86px)}
 }
 @media(prefers-reduced-motion:reduce){.pSay{animation:none!important}}
 `
@@ -119,28 +120,31 @@ const leftFor=s=>s.beat?.time??0
 export class Hud{
   constructor(){const e=document.createElement('style');e.textContent=CSS;document.head.append(e);this.clues=new Map()}
   intro(s,p,touch){
-    const [a,b]=WHAT[s.mode],line=touch&&s.mode==='zone'?'点盾牌派护卫，点公鸡派快攻':b;this.clues.clear()
+    const {title:a,desc}=briefing(s,p),keys=actionsFor(s,p)
+    const line=(touch?keys.join(' ／ '):'左键'+keys[0]+'　右键'+keys[1])+'　'+desc;this.clues.clear()
     $('phase').innerHTML=`<section class="pBrief lac"><div class="no">${icon(s.mode)}<span>第 ${s.round} / ${s.total} 局</span></div><div><h1 class="kai">${MODES[s.mode].name}</h1><p>${a}<small>${line}</small></p></div><div class="n kai" id="count"></div><div class="role">${this.role(s,p)}</div></section>`
   }
   role(s,p){
-    if(s.mode==='boss'&&s.players.length>=4)return s.spy===p.id?'悄悄告诉你　<b>你是内鬼</b>，打亲戚能给年兽回血，别被抓到':'悄悄告诉你　<b>你是好人</b>，记住谁在打自己人，最后投票抓他'
+    if(s.mode==='boss'&&s.players.length>=4)return s.spy===p.id?'悄悄告诉你　<b>你是内鬼</b>，贴近亲戚再偷补，让两人都沾上药味':'悄悄告诉你　<b>你是好人</b>，药味可能被蹭上，照妖后留心重复出现的人'
     if(s.teams){const n=[0,1].map(t=>s.players.filter(q=>q.team===t).length),few=n[p.team]<n[1-p.team]?'　人少，但跑得更快，目标更好守':n[p.team]>n[1-p.team]?'　人多，对面有补偿，别大意':'';return `你是 <b style="color:${p.team?'#8fbcff':'#ff9a86'}">${TEAM_NAME[p.team]}</b>${s.mode==='ball'?`，往${p.team?'左':'右'}边的碗里踢`:''}${few}`}
     if(s.mode==='bomb')return s.holder===p.id?'<b>第一个鞭炮就在你手上！</b>':`<b>${esc(by(s,s.holder)?.name||'有人')}</b> 先拿着鞭炮，躲远点`
     return p.cards.length?'你的本事　'+p.cards.map(c=>`<b>${CARDS[c].name}</b>`).join('　'):'金色圆环脚下的就是你'
   }
   play(s,p,touch){
+    const keys=actionsFor(s,p),tower=s.mode==='zone'
     const h=$('hud');h.classList.toggle('touch',touch)
     h.innerHTML=`<div class="pTop"><button class="pMe lac" data-act="scores" aria-label="排行榜">${face(p)}<span><b id="pScore"></b><small id="pPlace"></small></span></button>
       <div class="pMid"><div class="pClock lac kai" id="pClock">${s.teams?`<span id="pRed" class="${p.team?'':'mine'}" style="--k:#c3261a"></span>`:''}<b id="timer"></b>${s.teams?`<span id="pBlue" class="${p.team?'mine':''}" style="--k:#2a62bd"></span>`:''}</div><div class="pBar" id="pBar" hidden><i></i></div><div class="pLine" id="hint"></div></div>
       <div class="pTools"><button class="lac" id="pLens" data-act="lens" title="V 切换镜头">全景</button><button class="lac" data-act="pause" aria-label="暂停">${icon('pause')}</button></div></div>
       <div class="pCards">${p.cards.map(c=>`<i class="lac" title="${CARDS[c].name}：${CARDS[c].desc}">${cardPicture(c)}</i>`).join('')}</div>
-      ${touch?'':`<div class="pKeys">${this.key('kFire',glyph('fire'),'开火','左键')}${this.key('kDash',glyph('dash'),'冲刺','右键')}${s.mode==='zone'?this.key('kGuard',GUARD,'护卫','1')+this.key('kRaid',RAID,'快攻','2'):''}</div>`}
+      ${touch?'':`<div class="pKeys ${s.mode==='rhythm'?'drums':''}">${this.key('kFire',art(s,0),keys[0],tower?'左键/1':'左键')}${this.key('kDash',art(s,1),keys[1],tower?'右键/2':'右键')}</div>`}
       <div class="pVote lac" id="pVote" hidden></div><div id="pSay"></div><div class="pBoard lac" id="pBoard" hidden></div>`
     this.voteKey=''
   }
   key(id,art,name,k){return `<div class="pKey" id="${id}"><i class="lac">${art}</i><span><kbd>${k}</kbd> ${name}</span></div>`}
-  pads(s){
-    $('mobile').innerHTML=`<div id="joystick" data-pad="move"><span id="stick"></span></div><button data-pad="fire" id="fireKey" aria-label="开火">${glyph('fire')}</button><button data-pad="dash" id="dashKey" aria-label="冲刺">${glyph('dash')}</button>${s.mode==='zone'?`<button data-pad="deploy1" id="deploy1">${GUARD}护卫</button><button data-pad="deploy2" id="deploy2">${RAID}快攻</button>`:''}`
+  pads(s,p){
+    const [a,b]=actionsFor(s,p),cls=s.mode==='rhythm'?'drum':''
+    $('mobile').innerHTML=`<div id="joystick" data-pad="move"><span id="stick"></span></div><button data-pad="fire" class="${cls}" id="fireKey">${a}</button><button data-pad="dash" class="${cls}" id="dashKey">${b}</button>`
   }
   tick(s,p){
     const rank=s.players.filter(q=>q.score>p.score).length+1,sec=Math.ceil(s.left),clock=$('pClock');if(!clock)return
@@ -149,27 +153,64 @@ export class Hud{
     const [text,hot]=this.status(s,p),line=$('hint');html(line,text);line.classList.toggle('hot',!!hot)
     const bar=this.meter(s,p),b=$('pBar');b.hidden=!bar;if(bar){b.firstElementChild.style.transform=`scaleX(${Math.max(0,Math.min(1,bar[0])).toFixed(3)})`;b.style.setProperty('--k',bar[1])}
     const cool=(ids,left,max)=>{for(const id of ids){const e=$(id);if(e){const f=Math.max(0,Math.min(1,left/max));e.style.setProperty('--progress',(f*360).toFixed(0)+'deg');e.classList.toggle('off',f>.02)}}}
-    cool(['kFire','fireKey'],p.fireCd,p.fireMax);cool(['kDash','dashKey'],p.dashCd,p.dashMax);if(s.mode==='zone')cool(['kGuard','kRaid','deploy1','deploy2'],p.deployCd,p.deployMax||7)
+    cool(['kFire','fireKey'],p.fireCd,p.fireMax);cool(['kDash','dashKey'],p.dashCd,p.dashMax)
+    if(s.mode==='bomb'||s.mode==='ball'||s.mode==='zone'){
+      const names=actionsFor(s,p)
+      for(const [i,ids] of [['kFire','fireKey'],['kDash','dashKey']].entries())for(const id of ids){
+        const el=$(id)
+        if(!el)continue
+        const name=names[i],key=el.querySelector('span')
+        el.classList.toggle('idle',!name)
+        const trick=name==='抓贼'||name==='偷炮'
+        if(trick){el.classList.remove('off');el.style.setProperty('--progress','0deg')}
+        el.classList.toggle('intercept',trick||name==='抢断'&&!p.dashCd)
+        if(key)html(key,'<kbd>'+(i?'右键':'左键')+(s.mode==='zone'?i?'/2':'/1':'')+'</kbd> '+(name||'待机'))
+        else set(el,name||'待机')
+      }
+    }
     if(s.mode==='boss')this.vote(s,p)
+    if(s.mode==='rhythm'&&s.beat){
+      for(const [id,flag] of [['kFire',1],['fireKey',1],['kDash',2],['dashKey',2]]){
+        $(id)?.classList.toggle('cue',!!(s.beat.note&flag))
+      }
+    }
     if(!$('pBoard').hidden)this.fill(s,p)
   }
   status(s,p){
     const has=x=>`<em>${x}</em>`
     switch(s.mode){
-      case 'loot':{const n=p.bag||0,v=2*n+Math.floor(n/5)*3;return n?[n>=5?`背着 ${n} 个，快存！能换 ${has(v+' 分')}`:`背着 ${n} 个，存了换 ${has(v+' 分')}，满 5 个有奖`,n>=10]:['捡红包，塞进会跑的金圈']}
-      case 'bomb':{const z=s.zones[0],out=z&&Math.hypot(p.x-z.x,p.y-z.y)>z.r;return s.holder===p.id?[`鞭炮在你手上！打谁就给谁 ${s.fuse.toFixed(1)}`,true]:[`${has(esc(by(s,s.holder)?.name||'没人'))} 拿着鞭炮，${out?'你出圈了，没分':'圈里每秒 +1'}`]}
-      case 'ball':return [`往${p.team?'左':'右'}边的碗里踢`]
+      case 'loot':{if(p.magnet>.48&&p.bag)return [has('正在护包')+'　趁现在进金圈！']
+        const n=p.bag||0,v=2*n+Math.floor(n/5)*3;return n?[n>=5?`背着 ${n} 个，快存！能换 ${has(v+' 分')}`:`背着 ${n} 个，存了换 ${has(v+' 分')}，满 5 个有奖`,n>=10]:['捡红包，塞进会跑的金圈']}
+      case 'bomb':{if(!s.holder)return ['鞭炮炸啦，留在圈里！']
+        const z=s.zones[0],out=z&&Math.hypot(p.x-z.x,p.y-z.y)>z.r;return s.holder===p.id?[`鞭炮在你手上！靠近别人甩锅 ${s.fuse.toFixed(1)}`,true]:[`${has(esc(by(s,s.holder)?.name||'没人'))} 拿着鞭炮，${out?'你出圈了，没分':p.parry>0?'反拍中！':'圈里 +1，靠近时反拍'}`]}
+      case 'ball':if(s.t<s.ball.trapUntil&&s.ball.last===p.id)return [has('球在你脚下')+'　马上蓄力反击']
+        if(!p.charge&&actionsFor(s,p)[1]==='抢断'&&p.dashCd<=0)return [has('贴球抢断！')+'　抢下后能直接反击',true]
+        return [`${p.charge>0?has(Math.round(p.charge*100)+'% ')+' 松手踢！':'靠近元宵蓄力，'}往${p.team?'左':'右'}边的碗里踢`]
       case 'boss':if(s.reveal)return [s.caught?`内鬼是 ${has(esc(by(s,s.spy)?.name))}，被揪出来了`:`内鬼是 ${has(esc(by(s,s.spy)?.name))}，溜了`]
-        if(s.voteTime)return [p.vote?`你投了 ${has(esc(by(s,p.vote)?.name))}，还能改`:'打中谁就是投谁，也可以点名字']
+        if(s.voteTime)return [p.vote?`你投了 ${has(esc(by(s,p.vote)?.name))}，还能改`:'点名字投票，谁给年兽偷补过？']
         if(!s.boss)return [s.bossWon?'年兽被赶跑了！':'年兽溜了']
-        return [s.spy===p.id?`打亲戚给年兽回血，${has('别露馅')}`:s.players.length>=4?'揍年兽，记住谁在打自己人':'集火年兽，躲开红圈']
-      case 'zone':{const own=s.zones.filter(z=>z.team===p.team).length,foe=s.zones.filter(z=>z.team===1-p.team).length;return [`咱们占了 ${has(own+' 座塔')}，对面 ${foe} 座${p.deployCd>0?'':'，可以派兵了'}`]}
-      case 'race':{const place=s.players.filter(q=>q.lap*6+q.next>p.lap*6+p.next).length+1;return [`第 ${p.lap} 圈，去 ${has(p.next+' 号花灯')}，跑在第 ${place}`]}
-      case 'rhythm':return [p.streak?`连击 ${has(p.streak)}，圈合上时开火更值`:'光圈合上时，站在鼓上']
+        return [s.spy===p.id?'贴身偷补，让药味沾到别人身上！':s.players.length>=4?'金圈引雷，红圈快躲。谁总有药味？':'金圈引雷，消灾清红圈']
+      case 'zone':{
+        if(guardTower(s,p))return ['有人偷炮！按抓贼把他弹飞',true]
+        if(s.zones.some(z=>z.raider===p.id))return ['稳住！留在圈内偷换炮口',true]
+        if(stealTower(s,p))return ['按偷炮，让敌塔轰自己人']
+        if(s.zones.some(z=>z.gunner&&z.team===p.team&&Math.hypot(z.x-p.x,z.y-p.y)<328))return ['炮口被调包！躲开自家炮弹',true]
+        const own=s.zones.filter(z=>z.team===p.team).length,foe=s.zones.filter(z=>z.team===1-p.team).length;return [`咱们占了 ${has(own+' 座塔')}，对面 ${foe} 座${p.deployCd>0?`，鼓舞调兵 · ${Math.ceil(p.deployCd)} 秒换兵`:'，可派兵'}`]}
+      case 'race':{
+        const close=s.zones.some(z=>z.type==='ribbon'&&z.owner!==p.id&&Math.hypot(p.x-z.x,p.y-z.y)<170)
+        if(close&&!p.hop&&!p.dashCd)return [has('腾跳越彩带！')+'　借风去 '+p.next+' 号门',true]
+        const place=s.players.filter(q=>q.lap*6+q.next>p.lap*6+p.next).length+1;return [`第 ${p.lap} 圈，去 ${has(p.next+' 号花灯')}，${p.snag>0?'被彩带绊住！':p.wind>=.85&&!(p.ribbonReadyAt>s.t)?'松手甩彩带！':p.tailwind>0?'乘风！':p.draft?'借到风了！':p.wind>0?'松手提速':s.players.some(q=>(q.lap-p.lap)*6+q.next-p.next>=2)?'过门借风追上去！':'第 '+place+' 名'}`]}
+      case 'rhythm':return [has(beatName(s.beat.note))+'　'+(p.recover>s.t?'被震开，快跑回鼓面！':p.streak?'连击 '+p.streak:'完美拍能震开对手'),Math.abs(leftFor(s))<=s.beat.perfect]
     }
     return ['']
   }
   meter(s,p){
+    if(s.mode==='zone'){
+      const z=guardTower(s,p)||s.zones.find(q=>q.raider===p.id)
+      if(z)return [(z.trigger-s.t)/1.05,z.team===p.team?'#ff4a2a':'#ffe25c']
+    }
+    if(s.mode==='race')return [p.wind||0,p.draft?'#96feff':'#ffe25c']
+    if(s.mode==='ball'&&p.charge)return [p.charge,p.charge>.67?'#82ff8a':'#ffe25c']
     if(s.mode==='bomb'&&s.holder)return [s.fuse/5.5,s.fuse<1.5?'#ff4a2a':'#ffb02e']
     if(s.mode==='boss'&&s.boss)return [s.boss.hp/s.boss.maxHp,s.boss.hp/s.boss.maxHp<.45?'#ff4a2a':'#ffb02e']
     if(s.mode==='rhythm'&&s.beat)return [1-leftFor(s)/s.beat.duration,Math.abs(leftFor(s))<=s.beat.perfect?'#7dff9a':'#ffb02e']
@@ -179,9 +220,10 @@ export class Hud{
   vote(s,p){
     for(const q of s.players){const c=this.clues.get(q.id)||{n:0,was:0};if(q.suspect>c.was+.05)c.n++;c.was=q.suspect||0;this.clues.set(q.id,c)}
     const el=$('pVote');el.hidden=!s.voteTime&&!s.reveal||!s.spy&&s.reveal;if(el.hidden)return
+    for(const id of ['kFire','kDash','fireKey','dashKey']){const key=$(id);if(key)key.hidden=true}
     const got=q=>s.players.filter(v=>v.vote===q.id).length,key=[s.reveal,p.vote,...s.players.map(q=>this.clues.get(q.id).n+'/'+got(q))].join();if(key===this.voteKey)return;this.voteKey=key
     el.classList.toggle('done',!!s.reveal)
-    el.innerHTML=s.reveal?this.verdict(s,p,got):`<h3>谁是内鬼？点他，或者打他</h3><div>${s.players.filter(q=>q.id!==p.id).map(q=>{const n=this.clues.get(q.id).n;return `<button data-act="vote:${esc(q.id)}" class="${q.id===p.vote?'on':''}">${face(q)}<b>${esc(q.name)}</b><small>${n?'打人 '+n+' 次':'挺老实'}</small></button>`}).join('')}</div>`
+    el.innerHTML=s.reveal?this.verdict(s,p,got):`<h3>谁是内鬼？点名字指认</h3><div>${s.players.filter(q=>q.id!==p.id).map(q=>{const n=this.clues.get(q.id).n;return `<button data-act="vote:${esc(q.id)}" class="${q.id===p.vote?'on':''}">${face(q)}<b>${esc(q.name)}</b><small>${n?'药味 '+n+' 次':'挺老实'}</small></button>`}).join('')}</div>`
   }
   // One slim line, so the cage or the victory dance below stays in full view.
   verdict(s,p,got){const q=by(s,s.spy);return q?`<h3>${s.caught?'抓到内鬼了！':'内鬼溜了！'}</h3><div>${face(q)}<span>${esc(q.name)}</span><small>${got(q)} 票${q.id===p.id?'，就是你':p.vote===q.id?'，你投对了':p.vote?'，你冤枉好人了':''}</small></div>`:''}

@@ -27,6 +27,22 @@ function finishStage(s){
   s.left=.01
   step(s)
 }
+function firstDraft(s){
+  if(s.mode!=='mine')return
+  assert.equal(s.stage,1)
+  assert.equal(s.rounds,6)
+  assert.ok(s.players.every(p=>!p.offers.length&&!p.augments.length&&!p.gear.length&&!p.tickets))
+  finishStage(s)
+  assert.equal(s.stage,2)
+  assert.equal(s.phase,'augment')
+}
+function exitShop(s){
+  if(s.mode!=='mine')return
+  assert.equal(s.phase,'mineShop')
+  s.t=1.1
+  send(s,s.players.map(()=>({ops:['done']})))
+  assert.equal(s.phase,'intro')
+}
 
 test('Both game guides expose the same 36 named runes, three transformations and 33 live effects',()=>{
   assert.deepEqual(LEVELS,[3,7,11,15])
@@ -55,6 +71,7 @@ test('Both game guides expose the same 36 named runes, three transformations and
 
 test('A slot can be refreshed once, independently of other players, and malformed or stale inputs are ignored',()=>{
   const s=game('mine',714)
+  firstDraft(s)
   const [a,b]=s.players
   const initial=[...a.offers],other=[...b.offers]
   for(const bad of [-1,3,.5,'0',true,NaN,null,undefined])send(s,[{choice:bad,reroll:bad}])
@@ -107,11 +124,13 @@ test('A ready player is locked, bots choose on their own and everyone waits for 
 
 test('All-ready keeps the minimum reveal time and an expired choice uses the current first offer',()=>{
   const s=game('mine',31)
+  firstDraft(s)
   const deal=s.deal
   send(s,[{choice:0},{choice:1}])
   step(s,{},1.2)
   assert.equal(s.phase,'augment')
   step(s,{},.1)
+  exitShop(s)
   assert.equal(s.phase,'intro')
   finishStage(s)
   assert.equal(s.phase,'augment')
@@ -128,6 +147,7 @@ test('All-ready keeps the minimum reveal time and an expired choice uses the cur
   step(s,{},s.left-.06)
   assert.equal(s.phase,'augment')
   step(s,{},.07)
+  exitShop(s)
   assert.equal(s.phase,'intro')
   if(!CHANGE[first])assert.deepEqual(a.lastPick,[first])
   else assert.ok(a.lastPick.every(id=>!CHANGE[id]&&RUNES[id]))
@@ -143,7 +163,8 @@ test('Replaying a mode resets the deck and active effects, with a new deal ident
     assert.equal(s.mode,mode)
     assert.ok(s.players.every(p=>p.augments.length===0))
     const current=new Set()
-    for(let stage=1;stage<=4;stage++){
+    firstDraft(s)
+    for(let stage=mode==='mine'?2:1;stage<=(mode==='mine'?6:4);stage++){
       assert.equal(s.phase,'augment')
       assert.equal(s.stage,stage)
       assert.ok(!deals.has(s.deal))
@@ -157,13 +178,14 @@ test('Replaying a mode resets the deck and active effects, with a new deal ident
       if(stage%2===0)send(s,[null,{reroll:1}])
       s.t=1.31
       send(s,[{choice:0},{choice:2}])
-      assert.ok(s.players.every(p=>p.augments.length>=stage))
+      assert.ok(s.players.every(p=>p.augments.length>=stage-(mode==='mine'?1:0)))
+      exitShop(s)
       finishStage(s)
     }
     for(const id of current)seenBefore.add(id)
   }
   assert.equal(s.phase,'result')
-  assert.equal(deals.size,12)
+  assert.equal(deals.size,14)
   assert.ok(repeatedInNewGame)
 })
 
@@ -174,11 +196,12 @@ for(const mode of modes)test(mode+' drafts survive 256 seeds with all slots refr
     const n=mode==='mine'?1+run%10:2+run%9
     const s=game(mode,seed,n)
     const seen=s.players.map(()=>new Set()),tiers=[],deals=new Set()
-    for(let stage=1;stage<=4;stage++){
+    firstDraft(s)
+    for(let stage=mode==='mine'?2:1;stage<=(mode==='mine'?6:4);stage++){
       const context=mode+' seed '+seed+' stage '+stage
       assert.equal(s.phase,'augment',context)
       assert.equal(s.stage,stage)
-      assert.equal(s.level,LEVELS[stage-1])
+      assert.equal(s.level,mode==='mine'?4*stage-5:LEVELS[stage-1])
       assert.equal(s.half,1+(stage-1)%2)
       assert.ok(!deals.has(s.deal))
       deals.add(s.deal)
@@ -217,6 +240,7 @@ for(const mode of modes)test(mode+' drafts survive 256 seeds with all slots refr
       const choices=s.players.map((p,i)=>p.offers[commands[i].choice])
       s.t=1.31
       send(s,commands)
+      exitShop(s)
       assert.equal(s.phase,'intro',context)
       s.players.forEach((p,i)=>{
         const chosen=choices[i]

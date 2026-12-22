@@ -7,7 +7,7 @@ import {sign} from './signs.js'
 
 const {PI}=Math
 export const SIZE=[W*U,H*U]
-export const spotsFor=id=>mapFor(id).sites.map(s=>({name:s.name,x:s.x*U,z:s.y*U,r:s.r*U}))
+export const spotsFor=id=>mapFor(id).sites.map(s=>({name:s.name,x:s.x*U,z:s.y*U,r:s.r*U,...(s.elev==null?{}:{height:s.elev*U})}))
 export const SPOTS=spotsFor()
 
 export function lamps(id){

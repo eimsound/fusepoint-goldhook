@@ -187,7 +187,7 @@ export function moveBody(s,p,k,dt){
   const control=p.tumble<=0&&!p.down
   const speed=TUNE.speed*mods.speed*m.slow*(1-Math.min(.32,p.stack.length*.032*mods.load))
   const ox=p.vx,oz=p.vz
-  if(p.dash>0){p.vx=m.dx*TUNE.dashSpeed*mods.dash;p.vz=m.dz*TUNE.dashSpeed*mods.dash}
+  if(p.dash>0&&!s._.def?.stationaryAlt){p.vx=m.dx*TUNE.dashSpeed*mods.dash;p.vz=m.dz*TUNE.dashSpeed*mods.dash}
   else if(control){
     // Scripted dance steps and roof movement set their own velocity and rely
     // on the original friction. Only speed up player-controlled footwork.
@@ -229,7 +229,7 @@ export function updateBody(s,api,p,k,dt){
   m.noPick=Math.max(0,m.noPick-dt);m.byT=Math.max(0,m.byT-dt)
   if(!m.byT)m.by=null
   const control=p.tumble<=0&&!p.down
-  const fire=!!k.fire,dash=!!k.dash,jump=!!k.jump
+  const fire=!!k.fire,dash=!!k.dash&&(act.canDash?.(s,p)??true),jump=!!k.jump
   // Bots can steer slightly beyond the unit circle. Preserve their heading
   // until the two components are normalized together.
   const x=Number.isFinite(k.x)?k.x:0,z=Number.isFinite(k.y)?k.y:0
@@ -259,13 +259,10 @@ export function updateBody(s,api,p,k,dt){
       p.dash=TUNE.dashTime;p.dashCd=p.dashMax;m.met.clear();p.a=Math.atan2(m.dz,m.dx)
       api.fx('dash',p,{pid:p.id});api.stat(p,'dashes')
     }
+    act.prepare?.(s,api,p,k,dt)
     if(fire&&p.fireCd<=0){
       p.fireCd=p.fireMax
-      if(!act.onFire?.(s,api,p,aim)){
-        const spread=mods.volley>1?[-.16,0,.16]:[0]
-        for(const t of spread){const c=Math.cos(t),n=Math.sin(t);api.shoot(p,aim[0]*c-aim[1]*n,aim[1]*c+aim[0]*n,{power:mods.volley>1?.75:1})}
-        api.fx('fire',p,{pid:p.id})
-      }
+      act.onFire?.(s,api,p,aim)
     }
   }
   m.fire=fire;m.dash=dash;m.jump=jump

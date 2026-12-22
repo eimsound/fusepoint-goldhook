@@ -1,10 +1,19 @@
 // Front page: gameplay stills at once, the live village on big screens a moment later,
 // and one box that takes any room number to the right game.
 import {scene,SCENE_CSS} from '../shell/scenes.js'
+import {VERBS} from '../verbs.js'
 import {doorOf,served} from '../doors.js'
 const $=id=>document.getElementById(id)
 document.head.insertAdjacentHTML('beforeend','<style>'+SCENE_CSS+'</style>')
 for(const el of document.querySelectorAll('[data-scene]'))el.insertAdjacentHTML('afterbegin',scene(el.dataset.scene))
+for(const a of $('allGames').querySelectorAll('a')){
+  const id=new URL(a.href).searchParams.get('mode')||(/fuse/i.test(a.pathname.split('/').pop())?'fuse':'mine')
+  if(VERBS[id]){
+    const small=document.createElement('small')
+    small.textContent=VERBS[id]
+    a.append(small)
+  }
+}
 const code=$('code'),door=$('door')
 const say=(title,more)=>{$('say').textContent=title;$('more').textContent=more}
 function paint(){

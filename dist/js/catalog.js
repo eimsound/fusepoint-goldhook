@@ -21,6 +21,6 @@ export const GAMES={
   party:{name:'年味派对',tag:'十四个小游戏，投票选下一局',desc:'首局随机，每局按名次得 3 到 10 分。下一局由大家投票或随机抽取，每个玩法只玩一次。',modes:['relay'],bots:5,quick:'先练练手',icon:'random',skins:family,festive:true,
     rounds:0,guide:'怎么玩',guideTitle:'怎么玩',rules:partyRules,start:'人齐了，开玩！',host:'攒个局',
     cards:()=>Object.values(CARDS).map(c=>({...c,icon:'star'})),total:p=>p.points},
-  fuse:{...duel,name:MODES.fuse.name,tag:'三张地图，四轮攻守，一人一命',desc:MODES.fuse.desc,modes:['fuse'],bots:7,quick:'单人练习',icon:'scope',skins:family,host:'创建房间'},
-  mine:{...duel,name:MODES.mine.name,tag:'深井采掘，多人夺矿',desc:MODES.mine.desc,modes:['mine'],bots:5,quick:'单人练习',icon:'mine',skins:family,host:'创建房间'}
+  fuse:{...duel,name:MODES.fuse.name,tag:'十二张地图，经济攻防，逐轮强化',desc:MODES.fuse.desc,modes:['fuse'],bots:9,quick:'单人练习',icon:'scope',skins:family,host:'创建房间'},
+  mine:{...duel,rounds:MODES.mine.rounds,name:MODES.mine.name,tag:'六轮夺宝，商店竞拍',desc:MODES.mine.desc,modes:['mine'],bots:5,quick:'单人练习',icon:'mine',skins:family,host:'创建房间'}
 }

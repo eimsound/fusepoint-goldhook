@@ -167,11 +167,47 @@ function flatten(api,by,p,dx,dz,power){
 function board(s,api,p,leap){
   const place=s.act.done.length;s.act.done.push(p.id)
   if(leap)s.act.leap.push(p.id)
-  p._.best=FINISH;p._.slow=0;p._.boost=0;p.stack=[]
+  delete p.glide;p._.best=FINISH;p._.slow=0;p._.boost=0;p.stack=[]
   award(api,p,leap?LEAP:BONUS[place]||200,'上车')
   api.fx('board',p,{pid:p.id,place});api.fx('boom',{x:p.x,y:2,z:p.z},{pid:p.id})
-  if(!place)api.say(p.name+' 第一个上车，在车顶架炮了',p)
+  if(!place)api.say(p.name+' 第一个上车，行李从天而降！',p)
   if(!leap)respawn(s,api,p)
+}
+
+// Catch a handle from behind. Neither suitcase is welded to the other:
+// changing lanes, a gap or a fall can break the tow without teleporting anyone.
+function hitch(s,api,p,q){
+  if(p.z-q.z<.4||p._.dz>-.55||!p.ground||!q.ground||p.tumble||q.tumble||p._.freeRide>s.t||q._.freeRide>s.t)return false
+  if(p.rider||p.hitch||q.rider||q.hitch)return false
+  p.hitch=q.id;q.rider=p.id
+  q.depart=s.t+.86
+  p.dash=0;p.vz=q.vz*.85;p.vx=q.vx
+  q._.brain.shake=q.bot&&api.rng()<(.25+.4*(q._.brain.skill||0))?s.t+.27+api.rng()*.4:Infinity
+  api.fx('trick',q,{by:p.id,pid:q.id,move:'hitch'})
+  return true
+}
+function rides(s,api){
+  for(const p of s.players){
+    if(!p.hitch)continue
+    const q=s.players.find(q=>q.id===p.hitch)
+    const broken=!q||finished(s,p)||finished(s,q)||p.tumble||q.tumble||p.y<-1||q.y<-1||flat(p,q)>4.2
+    const hop=!broken&&q.vy>4&&!q.ground
+    if(!broken&&!hop&&s.t<q.depart)continue
+    delete p.hitch
+    if(!q)continue
+    delete q.rider;delete q.depart
+    p._.freeRide=q._.freeRide=s.t+1.35
+    if(broken)continue
+    const winner=hop?q:p,loser=hop?p:q
+    winner._.boost=Math.max(winner._.boost,hop?.78:1.1)
+    winner.vz=Math.min(winner.vz,-15)
+    // A small sideways nudge lets the follower actually pass the suitcase.
+    if(!hop)winner.vx+=(winner.x<loser.x?-1:1)*5
+    loser._.brake=s.t+.42
+    api.fx('boost',winner,{pid:winner.id})
+    api.fx('trick',loser,{by:winner.id,pid:loser.id,move:hop?'shake':'pass'})
+    api.stat(winner,hop?'shaken':'passes')
+  }
 }
 
 // Tangyuan are heavy, bouncy and belong to whoever touched them last.
@@ -241,13 +277,13 @@ function battery(s,api,p){
   const [dx,dz]=unit(at.x-p.x,at.z-p.z),n=p._.mods.volley>1?3:1
   for(let i=0;i<n;i++){
     const w=(i-(n-1)/2)*.07+(api.rng()-.5)*.05,cw=Math.cos(w),sw=Math.sin(w)
-    const b=api.shoot(p,dx*cw-dz*sw,dz*cw+dx*sw,{speed,y:1.3,vy:(at.y+.5-p.y-1.3)/T+6*T,gravity:12,life:T+1,power:n>1?.9:1.2,bounce:0});b._.shell=true
+    const b=api.shoot(p,dx*cw-dz*sw,dz*cw+dx*sw,{kind:'case',speed,y:1.3,vy:(at.y+.5-p.y-1.3)/T+6*T,gravity:12,life:T+1,power:n>1?.9:1.2,bounce:0});b._.shell=true
   }
   p.a=Math.atan2(dz,dx);api.fx('fire',p,{pid:p.id})
 }
 
 export default {
-  id:'rush',name:'末班春运',line:'骑上行李箱往前冲，先上车的在车顶架炮轰后面的人',seconds:SECONDS,
+  id:'rush',name:'末班春运',line:'跳板起飞，空中滑翔，滑铲钻杆。背后滑铲扒箱，前车起跳甩客',seconds:SECONDS,
   level(rng){
     const course=buildCourse(Math.floor(rng()*4294967296)>>>0)
     const spawns=Array.from({length:10},(_,i)=>({x:(i%5-2)*2.7,y:0,z:i<5?0:3.2,a:-Math.PI/2}))
@@ -265,13 +301,14 @@ export default {
     const a=s.act,{course:c,rolls}=s._.act,t=s.t
     a.fall=a.fall.filter(f=>t-f[1]<REFORM)
     pose(c,t+dt,a.fall);rolling(c,t+dt,rolls)
+    rides(s,api)
     const bun=bunAt(c,t+dt),lead=Math.max(...s.players.map(p=>finished(s,p)?0:p._.best))
     for(const p of s.players){
       const m=p._,u=-p.z
       m.padT=Math.max(0,m.padT-dt);m.boost=Math.max(0,m.boost-dt);m.shelter=Math.max(0,m.shelter-dt)
       if(finished(s,p)){this.roof(s,api,p);continue}
       const gap=lead-m.best
-      m.slow=RIDE*(1+clamp((gap-14)/110,0,.24))*(m.boost>0?1.5:1)
+      m.slow=RIDE*(1+clamp((gap-14)/110,0,.24))*(m.boost>0?1.5:1)*(m.brake>t?.62:p.rider?.88:1)
       if(p.y<PIT+.5||Math.abs(p.x)>27){tumbleDown(s,api,p);continue}
       // Nobody rides a freight car out of the world.
       if(Math.abs(p.x)>11.5&&c.lanes.some(l=>Math.abs(u-l.u)<l.d/2+.6)){tumbleDown(s,api,p);continue}
@@ -293,6 +330,7 @@ export default {
       }
       if(p.inv>0)continue
       for(const q of c.sweeps){
+        if(p.dash>0&&p.ground)continue
         const dx=p.x-q.x,dz=p.z-q.z;if(p.y>BAR.y+BAR.r||Math.hypot(dx,dz)>q.len+.5)continue
         for(let i=0;i<q.arms;i++){
           const g=barAngle(q,t+dt)+i*TAU/q.arms,x=Math.cos(g),z=Math.sin(g),along=dx*x+dz*z,side=dz*x-dx*z
@@ -351,8 +389,22 @@ export default {
     if(o.kind==='envelope'){p._.boost=1.9;p.vz=Math.min(p.vz,-13);api.fx('boost',p,{pid:p.id});api.fx('dash',p,{pid:p.id})}
     return true
   },
-  onFire(s,api,p){if(!finished(s,p))return false;battery(s,api,p);return true},
+  canDash(s,p){return p.ground||finished(s,p)},
+  prepare(s,api,p,k){
+    if(finished(s,p))return
+    // Open a case as a glider while descending. No lift once below the track.
+    if(k.fire&&p.vy<0&&!p.ground&&p.y>0){
+      p.vy=Math.max(-3.8,p.vy)
+      if(!p.glide)api.fx('boing',p,{pid:p.id})
+      p.glide=true
+    }else delete p.glide
+  },
+  onFire(s,api,p){
+    if(finished(s,p))battery(s,api,p)
+    else p.fireCd=0
+  },
   onHit(s,api,a,v,kind){
+    if(kind==='slam'&&a&&!finished(s,a)&&!finished(s,v)&&hitch(s,api,a,v))return false
     if(kind==='shot'&&a&&finished(s,a)&&!finished(s,v)){
       if(v._.shelter>0)return false
       v._.shelter=2.6;award(api,a,5,'命中')
@@ -438,13 +490,19 @@ export default {
     const clear=groundAt(s,{x:p.x+dx*5,y:p.y,z:p.z+dz*5}).top>p.y-1
     const dash=p.ground&&clear&&p.dashCd<=0&&(fd<2.6&&rng()<.03+sk*.03||v>7&&rng()<.004+sk*.012)
     const [ax,ay]=foe?unit(foe.x-p.x,foe.z-p.z):[dx,dz]
-    const fire=fd<11&&rng()<.012
+    if(p.rider&&t>=b.shake&&p.ground&&clear)jump=true
+    const fire=!p.ground&&p.vy<-2&&p.y>.45
     return {x:dx*n,y:dz*n,ax:fire?ax:0,ay:fire?ay:0,jump,dash,fire}
   },
   hint(s,p){
     const done=s.act.done||[]
-    if(done.includes(p.id))return done.length===s.players.length?'全员上车，回家过年！':'开火！轰还没上车的'
+    if(done.includes(p.id))return done.length===s.players.length?'全员上车，回家过年！':'扔行李！把后面的人弹飞'
     const u=-p.z,rank=s.players.filter(q=>q!==p&&(done.includes(q.id)||-q.z>u)).length+1,left=Math.max(0,Math.round(FINISH-u))
+    if(p.rider)return '有人扒箱！马上起跳甩掉他'
+    if(p.hitch)return '扒住了！跟紧前车借力超车'
+    if(p.ground&&p.dashCd<.1&&s.players.some(q=>!done.includes(q.id)&&q.ground&&!q.rider&&!q.hitch&&p.z-q.z>.4&&p.z-q.z<5&&Math.abs(q.x-p.x)<1.3))return '对准前车背后滑铲，扒箱超车'
+    if(p.glide&&!p.ground)return '滑翔中 · 松手落地'
+    if(!p.ground&&p.y>.65&&p.vy<0)return '按住滑翔延长滞空，松手落地'
     if(s.t>DOORS)return '第'+rank+'名 还差'+left+'米，快跳！'
     return '第'+rank+'名 离车门'+left+'米'
   }

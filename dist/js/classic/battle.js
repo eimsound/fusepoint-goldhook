@@ -7,14 +7,20 @@ import {Hud} from './hud.js'
 import {PartyAudio} from './audio.js'
 const $=id=>document.getElementById(id)
 const query=new URLSearchParams(globalThis.location?.search||''),LEVEL=['low','medium','high']
-export const classicGuide=touch=>touch?'左手摇杆走路，右手开火和冲刺。按住开火拖动可以自己瞄准':'WASD 走路，鼠标瞄准，左键开火，右键或 Shift 冲刺。炮塔争夺按 1、2 派兵，按住 Tab 看排名，V 切换全景'
+import {instructions} from './rules.js'
+export const classicGuide=(touch,mode,s,p)=>s?instructions(s,p,touch):touch?'左手移动，右侧两个按钮随关卡变化':'WASD 移动，左右键或 J 和 K 使用本关动作，V 切换全景'
 export class ClassicBattle extends BaseBattle{
   constructor(svc){super(svc,{create:createGame,step,snapshot});this.freeLook=false;this.hud=new Hud();this.audio=new PartyAudio(svc.sound);if(query.has('debug'))globalThis.party=this}
   // ?mode=boss plays one game only, ?q=high pins the picture quality.
   practice(me,roster,settings){const m=query.get('mode');super.practice(me,roster,MODES[m]?{...settings,modes:[m]}:settings)}
-  reset(){super.reset();this.pointer=this.mouse=this.drag=null;this.accuse=null;this.hold=0}
-  teardown(){this.view?.sweep()}
-  pads(){this.hud.pads(this.state)}
+  reset(){
+    super.reset();this.pointer=this.mouse=this.drag=null;this.hold=0
+    // Blur releases held buttons. Keep an explicit name click until the next
+    // input frame even if focus changes before the room receives the vote.
+    if(!this.state?.voteTime)this.accuse=null
+  }
+  teardown(){this.accuse=null;this.view?.sweep()}
+  pads(){this.hud.pads(this.state,this.person)}
   board(open){if(this.state&&this.phase==='play')this.hud.board(open,this.state,this.person)}
   choose(i){if(this.phase==='draft'&&i<this.person.offers.length){this.choice=i;this.sinceSend=1;this.hud.picked(i)}}
   build(s,p){
@@ -38,6 +44,7 @@ export class ClassicBattle extends BaseBattle{
   event(e,s,p){
     this.view?.event(e,s,this.me)
     const own=e.pid===this.me,far=Math.hypot(e.x-p.x,e.y-p.y),near=own?1:Math.max(.16,.62-far/1500)
+    if(own&&e.duel)this.hud.say(e.duel)
     switch(e.type){
       case 'fire':this.audio.play('fire',own?1:.85,near);break
       case 'dash':this.audio.play('whoosh',1,near);break
@@ -62,9 +69,9 @@ export class ClassicBattle extends BaseBattle{
   input(){
     const k=super.input(),p=this.person,q=this.accuse&&this.state.players.find(o=>o.id===this.accuse.id);k.jump=false
     if(q&&this.state.voteTime&&p.vote!==q.id&&this.accuse.left>0){
-      // A tapped name does the shooting for you, walking closer when it is out of range.
+      // Send the selected seat too. Two players can stand on the same bearing.
       this.accuse.left-=1/30;const x=q.x-p.x,y=q.y-p.y,d=Math.hypot(x,y)||1
-      k.ax=x/d;k.ay=y/d;k.fire=true;if(d>380&&!k.x&&!k.y){k.x=x/d;k.y=y/d}
+      k.ax=x/d;k.ay=y/d;k.fire=true;k.accuse=this.state.players.indexOf(q)
       return k
     }
     this.accuse=null
@@ -78,7 +85,7 @@ export class ClassicBattle extends BaseBattle{
   draw(s,dt){
     const p=this.person;if(!this.view||!p)return
     const m=this.touchMode?this.manual&&this.drag:this.mouseAim(p),aim=m?Math.atan2(m[1],m[0]):undefined
-    this.view.render(s,this.me,dt,{aim,aimLine:!!(m&&(this.touchMode||this.fire||this.mouseFire)),podium:s.phase==='draft',age:this.driven?this.elapsed:undefined,steady:this.prefs?.steady!==false})
+    this.view.render(s,this.me,dt,{aim,aimLine:!!((s.mode==='ball'||s.mode==='bomb'||s.mode==='loot')&&m&&(this.touchMode||this.fire||this.mouseFire)),podium:s.phase==='draft',age:this.driven?this.elapsed:undefined,steady:this.prefs?.steady!==false})
     this.sound.idleVoice?.(s.phase==='play'?this.view.actors.heroes.get(this.me):null)
     if(s.mode==='rhythm'&&s.phase==='play')this.pulse(s)
   }
@@ -111,6 +118,11 @@ export class ClassicBattle extends BaseBattle{
       $('fireKey')?.classList.toggle('aim',this.manual)
     })
     addEventListener('pointerup',()=>{if(!this.manual)$('fireKey')?.classList.remove('aim')})
-    el.addEventListener('click',e=>{const b=e.target.closest('[data-act^="vote:"]');if(b&&this.state?.voteTime)this.accuse={id:b.dataset.act.slice(5),left:4}})
+    el.addEventListener('click',e=>{
+      const b=e.target.closest('[data-act^="vote:"]')
+      if(!b||!this.active||!this.state?.voteTime||this.state.reveal)return
+      this.accuse={id:b.dataset.act.slice(5),left:4}
+      this.inputChanged=true
+    })
   }
 }

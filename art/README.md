@@ -12,6 +12,7 @@
 | [party.blend](studio/party.blend) | 七关共用的 39 个模型与效果网格，包括戏楼、赛门、锦鲤灯、竹马和炮塔 | `classic/sculpt.js`、`classic/pieces.js` |
 | [lantern.blend](studio/lantern.blend) · [GLB](studio/lantern.glb) | 102 个网格，涵盖爆破、街区、饭桌、春运、庆典和矿洞 | `kit/lantern.js` |
 | [districts.blend](studio/districts.blend) | 三张爆破地图的可编辑场景 | `fuse-map.js`、`fuse3d/` |
+| [armory.blend](studio/armory.blend) | 黑铁武器库，34 款枪械、短刃、电击器和 5 种投掷物 | `art/armory.js`、`fuse3d/armory.js` |
 | [beast.blend](studio/beast.blend) | 年兽，12,984 个三角面，46 个骨骼节点 | `feast/views/nian/beast.js` |
 
 角色、年兽沿游戏的 +X 朝前，建筑沿 +Z 临街。Blender 使用 Z 向上，游戏使用 Y 向上。场景打开时默认隐藏叠加层，按 Shift + Alt + Z 可切换骨架和编辑辅助显示。贴图已打包。要同时看顶点色和贴图，可用材质预览模式。模型库都有同名的 GLB 互换文件。三张地图共用一个多场景 Blender 工程。
@@ -19,6 +20,8 @@
 角色和年兽以静止绑定姿势导出。比赛状态驱动跑步、跌倒、投掷、年兽四足落点、鬃毛弹性和受击效果。饺子兵按网格顶点携带部位、队色、表面类型三个标记，游戏按兵种进行实例化。三轮车、姥姥、矿车等模型的可动件保留各自枢轴，图鉴中可以单独检查。
 
 ## 新道具与爆破地图
+
+[黑铁武器库](studio/armory.blend)按物品分为 41 个集合。编辑 [armory.py](armory.py) 后在项目根目录运行 `blender -b --factory-startup -t 4 --python-exit-code 1 -P art/armory.py`，同时生成 Blender 工程和游戏网格。商店、第一人称、角色持枪及地面掉落复用同一份网格。模型以握把为原点，枪身、弹匣和枪机分开运动。角色使用各自的肩、肘、手腕关节定位，队色只在袖口高亮。
 
 [道具库](studio/lantern.blend)按网格排在同一场景中。图鉴可查看其中 101 件，另有一件仅用于阴影。可直接看[锦鲤步枪](../docs/shots/lantern-rifle.png)和[祥云号机车](../docs/shots/lantern-train.png)。`lantern.py` 建立轮廓、花纹、顶点色和运动标记，`dist/js/kit/lantern.js` 负责解码。道具库中的摆放和缩放方便审阅，游戏按网格局部原点挂接各部件。
 

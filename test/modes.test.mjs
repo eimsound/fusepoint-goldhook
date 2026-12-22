@@ -127,7 +127,8 @@ test('An on-beat press earns a perfect bonus. Holding fire and leaving the drum 
 test('Successive modes reset their objectives, remain finite and expose a readable hint.',()=>{
   const players=Array.from({length:9},(_,i)=>({id:'npc'+i,name:'队员'+i,skin:i,bot:true}));
   const s=createGame(players,{modes:Object.keys(MODES).reverse(),seed:92});
-  for(let frame=0;s.phase!=='result'&&frame<18500;frame++){
+  const maxFrames=30*(540+MODES.mine.duration+MODES.mine.rounds*22)
+  for(let frame=0;s.phase!=='result'&&frame<maxFrames;frame++){
     step(s);
     if(frame%20) continue;
     const snap=snapshot(s,players[0].id);

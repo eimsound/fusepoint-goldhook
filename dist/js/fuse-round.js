@@ -1,0 +1,223 @@
+// Authoritative equipment, economy and throwable simulation for the FPS.
+import {mapFor,clear,raycast} from './fuse-map.js'
+import {floorAt,floorHeight} from './fuse-terrain.js'
+import {GUNS,GRENADES,newRound,tactical,role,equip,storeGun,nextGun,gearState,purchase,autoBuy} from './fuse-arms.js'
+const {min,max,hypot,cos,sin,abs}=Math
+const pos=p=>({x:p.x,y:p.y,elev:p.elev||0})
+const distance=(p,q)=>hypot(p.x-q.x,p.y-q.y,(p.elev||0)-(q.elev||0))
+export const eyes=p=>(p.elev||0)+(p.air||0)-(p.crouch||0)*10
+export function beginKit(s,p,u){
+  newRound(s,p)
+  u.held=false;u.purchases=[];u.shotTime=-2;u.vz=0;u.burst=0;u.usedNade=false;u.tap=0
+  if(p.bot)autoBuy(s,p,u.index+1)
+}
+export function dropBomb(s,p){
+  const a=s.raid
+  if(a.carrier!==p.id)return
+  a.carrier=null;a.bomb={...pos(p),owner:p.id,until:s.t+.8}
+}
+export function dropGun(s,p,slot=p.slot){
+  if(![1,2,5].includes(slot)||!p.guns[slot])return
+  storeGun(p)
+  const a=s.raid
+  a.loot.push({...pos(p),gun:{...p.guns[slot]}})
+  if(a.loot.length>30)a.loot.shift()
+  delete p.guns[slot]
+  if(p.slot===slot)nextGun(p)
+}
+export function loseKit(s,p){
+  dropBomb(s,p)
+  dropGun(s,p,p.guns[1]?1:p.guns[2]?2:5)
+  p.kit=false;p.armor=0;p.helmet=false
+}
+export function recoverBomb(s,api){
+  const a=s.raid
+  if(!a.bomb)return
+  for(const p of s.players){
+    if(p.dead||p.team!==a.attacker||p.id===a.bomb.owner&&s.t<a.bomb.until)continue
+    if(distance(a.bomb,p)<34&&clear(p,a.bomb,0,mapFor(s.map).walls)){
+      a.bomb=null;a.carrier=p.id;api.event(p.name+' 拾取晶核',p);return
+    }
+  }
+}
+export function nearestGun(s,p){
+  let best=41,out
+  for(const item of s.raid.loot||[]){
+    const d=distance(p,item)
+    if(d<best&&clear(p,item,0,mapFor(s.map).walls)){best=d;out=item}
+  }
+  return out
+}
+export function order(s,p,u,key){
+  if(!s.hex||p.dead||s.raid.winner>=0||key?.deal!==s.deal)return
+  const freeze=s.phase==='intro'
+  for(const command of key.ops||[]){
+    const [action,id]=command.split(':')
+    if(action==='ready'&&freeze){p.ready=true;continue}
+    if(action==='buy'||action==='auto'){
+      const before=freeze&&gearState(p)
+      if(action==='auto')autoBuy(s,p,4)
+      else if(!purchase(s,p,id))continue
+      if(freeze&&p.money<before.money)u.purchases.push(before)
+    }else if(action==='undo'&&freeze&&u.purchases.length){
+      Object.assign(p,u.purchases.pop())
+      p.gun='';equip(p,p.slot,0)
+    }else if(action==='slot'&&['1','2','3','4','5'].includes(id)){
+      const slot=+id
+      if(slot===4){
+        const list=Object.keys(p.bag).filter(k=>p.bag[k])
+        if(!list.length)continue
+        p.nade=list[p.slot!==4?0:(list.indexOf(p.nade)+1)%list.length]
+      }else if(slot===p.slot)continue
+      equip(p,slot,freeze?0:.31)
+    }else if(action==='burst'&&GUNS[p.gun]?.burst){
+      p.burst=p.guns[p.slot].burst=!p.burst;p.burstLeft=0
+    }else if(!freeze&&action==='drop')dropGun(s,p)
+    else if(!freeze&&action==='bomb')dropBomb(s,p)
+    else if(!freeze&&action==='take'){
+      const item=nearestGun(s,p)
+      if(!item)continue
+      const slot=GUNS[item.gun.id].slot
+      s.raid.loot.splice(s.raid.loot.indexOf(item),1)
+      dropGun(s,p,slot);p.guns[slot]=item.gun;equip(p,slot)
+    }
+  }
+  p.refunds=freeze?u.purchases.length:0
+}
+export function reloadGun(p){
+  const w=GUNS[p.gun]
+  if(!p.reload&&p.reserve>0&&p.ammo<p.mag&&w?.reload){
+    p.reload=w.reload;p.burstLeft=0
+  }
+}
+export function updateGun(p,u,s,key,dt){
+  const w=GUNS[p.gun]
+  for(const k of ['draw','flash','singe','jumpCd'])p[k]=max(0,p[k]-dt)
+  if(p.guns[5]&&s.t>=p.guns[5].at){
+    p.guns[5].ammo=1;delete p.guns[5].at
+    if(p.slot===5)p.ammo=1
+  }
+  p.walk=!!key.walk;p.use=!!key.use
+  p.crouch=min(1,max(0,p.crouch+(key.crouch?1:-1)*dt*7))
+  if(key.jump&&p.air===0&&!p.jumpCd&&!p.crouch){
+    p.jumpCd=.67;u.vz=109
+  }
+  if(u.vz||p.air){
+    u.vz-=340*dt;p.air=max(0,p.air+u.vz*dt)
+    if(!p.air)u.vz=0
+    const t=mapFor(s.map).walls
+    if(t.cells){
+      const n=floorAt(t,p.x,p.y,p.elev),above=t.columns[n?.k]?.find(q=>q.elev>p.elev+35)
+      if(above&&p.air+40>above.elev-p.elev){p.air=max(0,above.elev-p.elev-40);u.vz=min(u.vz,0)}
+    }
+  }
+  if(s.t-u.shotTime>.115){
+    const fade=Math.exp(-dt*9)
+    p.recoil*=fade;p.recoilX*=fade;p.recoilY*=fade
+  }
+  if(w?.tube&&key.fire&&p.ammo>0)p.reload=0
+  if(p.reload>0){
+    p.reload=max(0,p.reload-dt)
+    if(p.reload<1e-6){
+      const n=min(w.tube?1:p.mag-p.ammo,p.reserve)
+      p.ammo+=n;p.reserve-=n;p.reload=0;storeGun(p)
+      if(w.tube)reloadGun(p)
+    }
+  }
+  if(key.deploy===1)reloadGun(p)
+  const firing=key.fire||w?.id==='knife'&&key.ads
+  const tap=!u.held&&firing
+  u.held=!!firing
+  if(tap)u.tap=(w?.charge||0)+.115
+  else u.tap=max(0,u.tap-dt)
+  const semi=w?.mode==='semi'||p.burst
+  const assisted=key.ax===0&&key.ay===0
+  const want=!semi||p.bot||assisted?firing:u.tap>0
+  if(w?.charge)p.charge=key.fire?min(w.charge,p.charge+dt):0
+  const fire=want&&(!w?.charge||p.charge>=w.charge)||p.burstLeft>0
+  u.pull=fire&&p.ammo>0&&p.fireCd<=dt+1e-6&&!p.draw&&!p.reload
+  if(u.pull){u.tap=0;p.charge=0}
+}
+export function throwNade(s,p,kind,api){
+  if(!Object.hasOwn(GRENADES,kind)||!p.bag[kind])return
+  const angle=p.angle,tilt=p.pitch+.17,v=328*cos(tilt)
+  s.raid.grenades.push({...pos(p),z:eyes(p)+28,vx:v*cos(angle)+p.vx*.33,vy:v*sin(angle)+p.vy*.33,vz:328*sin(tilt),
+    kind,owner:p.id,time:kind==='flash'?1.12:1.52})
+  p.bag[kind]--
+  api.fx('throw',p.x,p.y,p)
+  if(p.slot===4)nextGun(p)
+}
+export function smokeBetween(s,p,q){
+  const x=q.x-p.x,y=q.y-p.y
+  return s.raid.clouds?.some(c=>{
+    if(c.kind!=='smoke')return false
+    const t=min(1,max(0,((c.x-p.x)*x+(c.y-p.y)*y)/(x*x+y*y||1)))
+    return hypot(p.x+t*x-c.x,p.y+t*y-c.y,eyes(p)*(1-t)+eyes(q)*t-c.elev)<c.radius
+  })
+}
+function fly(t,g,dt){
+  const step=dt/3
+  for(let i=0;i<3;i++){
+    const len=hypot(g.vx,g.vy)||1,dx=g.vx/len,dy=g.vy/len
+    const edge=raycast(g.x,g.y,dx,dy,0,t,g.elev)
+    if(edge.d<len*step+1){
+      if(edge.axis==='x')g.vx*=-.52
+      else g.vy*=-.52
+    }else{
+      g.x+=g.vx*step;g.y+=g.vy*step
+    }
+    g.vz-=440*step;g.z+=g.vz*step
+    if(t.cells){
+      const n=floorAt(t,g.x,g.y,g.elev)
+      if(n){
+        g.elev=floorHeight(n,g.x,g.y)
+        const upper=t.columns[n.k].find(q=>q.elev>n.elev+35)
+        if(upper&&g.z>upper.elev-6){g.z=upper.elev-6;g.vz=-abs(g.vz)*.4}
+      }
+    }
+    if(g.z<=g.elev+2){
+      g.z=g.elev+2;g.vz=abs(g.vz)*.32;g.vx*=.58;g.vy*=.58
+      if(g.kind==='fire')g.time=0
+    }
+  }
+}
+export function utility(s,api,dt,hurt){
+  const a=s.raid,walls=mapFor(s.map).walls
+  for(const g of a.grenades){
+    fly(walls,g,dt);g.time-=dt
+    if(g.time>0)continue
+    const owner=s.players.find(p=>p.id===g.owner)
+    if(g.kind==='he'||g.kind==='flash'){
+      const event=api.fx('burst',g.x,g.y,owner)
+      if(event)event.elev=g.z
+      for(const q of s.players){
+        if(q.dead||!clear(q,g,0,walls))continue
+        const d=hypot(q.x-g.x,q.y-g.y,eyes(q)+21-g.z)
+        if(g.kind==='he'&&d<156)hurt(s,owner,q,96*(1-d/156)*(q.armor?.63:1),api,false,false,g.kind)
+        if(g.kind==='flash'&&d<475){
+          const facing=((g.x-q.x)*cos(q.angle)+(g.y-q.y)*sin(q.angle))/(d||1)
+          q.flash=max(q.flash,(1-d/475)*(facing>.28?2.5:.48))
+        }
+      }
+    }else a.clouds.push({...pos(g),owner:g.owner,kind:g.kind,radius:g.kind==='smoke'?74:67,
+      ttl:g.kind==='smoke'?14:g.kind==='fire'?6:10,next:0})
+  }
+  a.grenades=a.grenades.filter(g=>g.time>0)
+  for(const c of a.clouds){
+    c.ttl-=dt;c.next-=dt
+    if(c.kind==='fire'&&a.clouds.some(v=>v.kind==='smoke'&&distance(v,c)<98)){c.ttl=0;continue}
+    if(c.next>0)continue
+    const owner=s.players.find(p=>p.id===c.owner)
+    if(c.kind==='fire'){
+      c.next=.24
+      for(const q of s.players)if(!q.dead&&distance(c,q)<c.radius&&clear(q,c,0,walls)){
+        if(hurt(s,owner,q,10,api,false,false,c.kind))q.singe=.32
+      }
+    }else if(c.kind==='decoy'){
+      c.next=.12+api.rng()*.61
+      const event=api.fx('fire',c.x,c.y,owner)
+      if(event)Object.assign(event,{tx:c.x+9,ty:c.y+2,tz:c.elev+28,kind:'decoy',gun:'ak'})
+    }
+  }
+  a.clouds=a.clouds.filter(c=>c.ttl>0)
+}

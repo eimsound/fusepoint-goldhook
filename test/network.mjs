@@ -73,8 +73,8 @@ function readStatic(path) {
   });
 }
 
-// node test/network.mjs --memory --runes runs both four-stage games over
-// ten simultaneous WebSockets, including eight drafts and the final recap.
+// node test/network.mjs --memory --runes plays through both games, including
+// the bare opening round, private rune hands, five shops and final recap.
 async function runRunes() {
   const host=client();
   host.send('create',{name:'旺仔',skin:0,settings:{modes:['fuse','mine'],bots:0}});
@@ -84,9 +84,9 @@ async function runRunes() {
   await waitFor(()=>clients.every(c=>c.room?.players.length===10),'10 players');
   host.send('start');
   await waitFor(()=>clients.every(c=>c.state?.phase==='augment'),'starting');
-  const start=Date.now(), rounds=new Set(), rerolls=new Set();
+  const start=Date.now(), rounds=new Set(), rerolls=new Set(),shops=new Set(),auctions=new Set();
   let shooting=false, grabbing=false, sighted=false;
-  while(Date.now()-start<350000 && host.state.phase!=='result'){
+  while(Date.now()-start<620000 && host.state.phase!=='result'){
     for(const [i,c] of clients.entries()){
       const s=c.state, p=s.players.find(k=>k.id===c.me), a=s.t+i*1.222;
       const input={x:Math.cos(a*.8),y:Math.sin(a*.92),fire:Math.sin(a*7)>.02,
@@ -97,9 +97,19 @@ async function runRunes() {
         else input.choice=i%3;
         if(p.rerolled)rerolls.add(s.deal);
       }
+      if(s.phase==='mineShop'){
+        shops.add(s.deal)
+        if(s.shop.auction)auctions.add(s.deal)
+        const stock=s.shop.stock[i%4]
+        input.ops=!p.roll?['spin']:s.shop.auction&&s.shop.leader==null?['bid:7']:
+          s.t<.75?['buy:'+stock]:['done']
+        assert.ok(p.tickets>=0)
+      }
       if(s.phase==='play'){
         rounds.add(s.deal);
-        assert.ok(p.augments.length>=s.stage);
+        assert.ok(p.augments.length>=s.stage-(s.mode==='mine'?1:0));
+        if(s.mode==='mine'&&s.stage===1)assert.equal(p.augments.length+p.gear.length,0)
+        if(s.mode==='mine'&&[3,6].includes(s.stage))assert.equal(s.players.filter(q=>q.gear.includes('echo')).length,1)
         if(s.mode==='fuse'){
           sighted ||= p.ads && Math.abs(p.pitch)>0;
           shooting ||= p.ammo<p.mag;
@@ -112,10 +122,12 @@ async function runRunes() {
   }
   await waitFor(()=>clients.every(c=>c.state?.phase==='result'),'matching results');
   assert.ok(shooting&&grabbing&&sighted);
-  assert.equal(rerolls.size,8);
-  assert.equal(rounds.size,8);
+  assert.equal(rerolls.size,9);
+  assert.equal(rounds.size,10);
+  assert.equal(shops.size,5);
+  assert.equal(auctions.size,2);
   for(const c of clients)assert.deepEqual(c.state.lastModeResult,host.state.lastModeResult);
-  console.log('OK eight rune drafts, sighting, shooting, hauling and identical results,',
+  console.log('OK nine drafts, five shops, two auctions, hauling and identical results,',
     clients.reduce((sum,c)=>sum+c.frames,0),'delivered snapshots');
 }
 
@@ -187,9 +199,10 @@ async function run() {
   for (const [i,c] of table.entries()) {
     c.send('input',{input:{x:i%2 ? 1 : -1, y:0, ax:0, ay:1, fire:true, dash:false}});
   }
-  await waitFor(()=>table.every(c=>c.state.players.find(p=>p.id===guest.me).x!==initial.x && c.state.shots.length>0),'authoritative movement and shots');
+  await waitFor(()=>table.every(c=>c.state.players.find(p=>p.id===guest.me).x!==initial.x && c.state.shots.length===0 &&
+    c.state.players.some(p=>c.state.mode==='loot'?p.magnet>0:p.charge>0)),'authoritative movement and mode-specific actions');
   assert.ok(table.every(c=>c.frames>=25));
-  console.log('OK synchronized movement, shooting, host migration, bot takeover and automatic reconnection');
+  console.log('OK synchronized movement, party actions, host migration, bot takeover and automatic reconnection');
   leader.send('lobby');
   await waitFor(()=>table.every(c=>!c.room.playing),'back to lobby');
   const course=[[190,135],[550,110],[332,355],[990,160],[920,580],[270,580]].map(([x,y])=>({x,y}));

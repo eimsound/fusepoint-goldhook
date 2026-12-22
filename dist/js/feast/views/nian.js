@@ -126,8 +126,17 @@ export default class NianView{
   event(e,me){
     const S=this.sound,F=this.fx,a=this.s?.act||{},b=this.body(a.beast)?.at||e,near=d=>clamp(1.25-Math.hypot(e.x-S.ear.x,e.z-S.ear.z)/d,0,1),mine=me===a.beast
     switch(e.type){
+      case 'clang':S.play('sting',e.x,e.z);F.spark(e.x,e.y+1,e.z,16,6,['#fff3a1','#fcd057'],{size:.18});break
       case 'pop':if(this.beast.group.visible&&Math.hypot(e.x-b.x,e.z-b.z)<3.4){this.beast.hurt(.22);F.spark(e.x,e.y,e.z,14,6,['#fff0b8','#ff8a3a'],{size:.24});S.play('sting',e.x,e.z)}break
       case 'born':case 'rage':S.play('howl',e.x,e.z);F.skirt(b.x,b.z,2,17,44);this.stage.kick(.9);this.hud.call(e.type==='rage'?'年兽暴怒！':mine?'你是年兽！':'年兽来了！',1.6);if(e.type==='rage'){F.light('#ff4a20',1.2);this.bolts.strike(b.x,4,b.z,5)}break
+      case 'trick':
+        if(e.move==='burp'){
+          this.beast.hurt(.85);this.boom(b.x,b.y+3,b.z,.75,.54)
+          S.play('stomp',b.x,b.z);this.hud.call('嗝——！',.9)
+        }else if(e.move==='stuff'){
+          F.spark(b.x,b.y+3,b.z,24,7,['#ffb22e','#ffea87'],{size:.32});S.play('sting',b.x,b.z)
+        }
+        break
       case 'inhale':S.play('inhale',e.x,e.z);break
       case 'roar':S.play('roar',e.x,e.z);this.stage.kick(.75*near(24));this.punch=Math.max(this.punch,.4);break
       case 'spit':S.play('spit',e.x,e.z);break

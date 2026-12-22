@@ -1,6 +1,7 @@
 // The match view: turns simulation snapshots into the 3D harbour and the HUD.
 import * as THREE from '../vendor/three.js'
 import {Harbour} from './fuse3d/engine.js'
+import {DistrictWorld} from './fuse3d/district-world.js'
 import {U} from './fuse3d/surface.js'
 import {Operator} from './fuse3d/operator.js'
 import {Arms} from './fuse3d/carbine.js'
@@ -8,6 +9,9 @@ import {Effects} from './fuse3d/effects.js'
 import {Charge} from './fuse3d/charge.js'
 import {W,H,mapFor,clear} from './fuse-map.js'
 import {renderHUD} from './fuse-view.js'
+import {FieldItems} from './fuse3d/armory.js'
+import {GUNS} from './fuse-arms.js'
+import {eyes,smokeBetween} from './fuse-round.js'
 
 const {min,max,sin,cos,round,tan,atan,atan2,PI,hypot,exp}=Math
 export const TEAM={ally:'#2fd4cc',enemy:'#ff6424'}
@@ -16,7 +20,7 @@ export const EYE=32,EYE_DOWN=16
 export const focal=(zoom,w,h)=>(1+zoom*.55)/tan((w<h?80:65)*PI/360)
 export const basis=(a,b)=>[-sin(a),0,cos(a),-cos(a)*sin(b),cos(b),-sin(a)*sin(b),cos(a)*cos(b),sin(b),sin(a)*cos(b)]
 export function aimCamera(camera,p,a,b,f,aspect){
-  camera.position.set(p.x*U,(p.dead?EYE_DOWN:EYE)*U,p.y*U);camera.rotation.set(b,-a-PI/2,0,'YXZ')
+  camera.position.set(p.x*U,(eyes(p)+(p.dead?EYE_DOWN:EYE))*U,p.y*U);camera.rotation.set(b,-a-PI/2,0,'YXZ')
   camera.fov=2*atan(1/f)*180/PI;camera.aspect=aspect;camera.updateProjectionMatrix();camera.updateMatrixWorld();return camera
 }
 // Hides network steps without ever sliding someone through a wall.
@@ -31,11 +35,12 @@ export function settle(prev,q,id,dt,walls,age=0,fresh=true){
     const lead=min(age,1/30)
     if(lead>0&&(q.vx||q.vy)){
       const tx=x+(q.vx||0)*lead,ty=y+(q.vy||0)*lead
-      if(tx>0&&ty>0&&tx<W&&ty<H&&clear(q,{x:tx,y:ty},8,walls)){x=tx;y=ty}
+      if(tx>0&&ty>0&&tx<(walls.w*20||W)&&ty<(walls.h*20||H)&&clear(q,{x:tx,y:ty},8,walls)){x=tx;y=ty}
     }
     if((k.x!==x||k.y!==y)&&clear(k,{x,y},0,walls)){
       const v=1-exp(-dt*(self?85:39))
       x=k.x+(x-k.x)*v;y=k.y+(y-k.y)*v
+      if(q.elev!=null&&k.elev!=null)out.elev=k.elev+(q.elev-k.elev)*v
     }
     out.x=x;out.y=y
   }else{out.x=q.x;out.y=q.y}
@@ -47,6 +52,7 @@ export class Cast{
   constructor(scene,gun,shared,lamps,signs,options){
     this.scene=scene;this.shared=shared;this.crew=new Map();this.fx=new Effects(scene,shared,lamps,options);this.charge=new Charge(scene,shared,signs);this.arms=gun?new Arms(gun,shared):null
     this.last=-1;this.now=0;this.won=-1;this.hurt=0;this.shadows=true;this.lean=!!options?.lean
+    this.items=new FieldItems(scene)
   }
   reset(){this.last=-1;this.won=-1;this.hurt=0;this.fx.clear();for(const o of this.crew.values()){o.dead=0;o.gone=false}}
   member(q,me){
@@ -66,18 +72,20 @@ export class Cast{
       this.last=e.id
       const op=this.crew.get(e.pid),x=e.x*U,z=e.y*U,self=e.pid===me.id
       if(e.type==='fire'&&Number.isFinite(e.tx)){
-        const to=[e.tx*U,(e.tz??EYE)*U,e.ty*U],side=e.kind==='arc'||e.kind==='fork'
-        const body=players.some(q=>!q.dead&&q.id!==e.pid&&hypot(q.x-e.tx,q.y-e.ty)<24*(q.giant||1)&&(e.tz??EYE)<46*(q.giant||1))
-        if(e.kind==='arc'){fx.arc([x,1.35,z],to);continue}
+        if(e.kind==='blade'){op?.fire();if(self)this.arms?.fire();continue}
+        const to=[e.tx*U,(e.tz??EYE)*U,e.ty*U],side=['arc','fork','pellet','decoy'].includes(e.kind)
+        const body=players.some(q=>!q.dead&&q.id!==e.pid&&hypot(q.x-e.tx,q.y-e.ty)<24*(q.giant||1)&&(e.tz??EYE)-(q.elev||0)<46*(q.giant||1))
+        const base=(by(e.pid)?.elev||0)*U
+        if(e.kind==='arc'){fx.arc([x,base+1.35,z],to);continue}
         const near=op&&hypot(op.root.position.x-x,op.root.position.z-z)<2.6
-        const from=side?[x,1.4,z]:self&&muzzle?muzzle.toArray():near?op.muzzle.toArray():[x,1.45,z]
+        const from=side?[x,base+1.4,z]:self&&muzzle?muzzle.toArray():near?op.muzzle.toArray():[x,base+1.45,z]
         fx.shot(from,to,{self:self&&!side,body,lance:e.kind==='lance',color:e.kind==='lance'?[2.2,3.4,5]:e.kind==='fork'?[1.6,2.8,4]:[3.6,2,.7]})
         if(!side){op?.fire();if(self&&muzzle){this.arms?.fire();fx.eject(muzzle.clone().addScaledVector(right,.03).addScaledVector(up,-.02).lerp(this.eye,.62),right,up)}}
       }else if(e.type==='hit'){
         const q=by(e.pid);if(!q)continue
-        if(self)this.hurt=1;else{const g=q.giant||1,from=by(e.owner),a=from?atan2(from.y-q.y,from.x-q.x):0;fx.body(q.x*U+cos(a)*.3,(e.head?1.84:1.25)*g,q.y*U+sin(a)*.3,e.head,e.critical);op?.flinch()}
+        if(self)this.hurt=1;else{const g=q.giant||1,from=by(e.owner),a=from?atan2(from.y-q.y,from.x-q.x):0;fx.body(q.x*U+cos(a)*.3,(q.elev||0)*U+(e.head?1.84:1.25)*g,q.y*U+sin(a)*.3,e.head,e.critical);op?.flinch()}
         if(op&&e.owner!=null){const from=by(e.owner);if(from)op.from=atan2(from.y-q.y,from.x-q.x)}
-      }else if(e.type==='burst')fx.burst(x,.2,z,2.6)
+      }else if(e.type==='burst')fx.burst(x,(e.elev??by(e.pid)?.elev??0)*U+.2,z,2.6)
       else if(e.type==='dash'&&op){const q=by(e.pid);if(q&&!self)fx.dash(q.x*U,q.y*U,q.vx*U,q.vy*U)}
       else if(e.type==='shield'&&!self&&Number.isFinite(x))fx.spark(3,x,.08,z,0,0,0,.4,.3,[.7,1.6,1.8],{grow:1.3})
     }
@@ -88,15 +96,16 @@ export class Cast{
     this.events(s,players,me,muzzle,right,up)
     for(const q of players){
       const o=this.member(q,me);seen.add(q.id)
-      if(q.dead&&!o.dead){o.fall(o.from);if(q.id!==me.id&&!o.gone)fx.party(q.x*U,1.1,q.y*U,26,.8);o.gone=true}
-      if(!q.dead&&o.dead){o.rise();o.from=undefined;o.gone=false;fx.spark(3,q.x*U,.08,q.y*U,0,0,0,.6,.3,[2.4,1.9,.8],{grow:1.6})}
+      if(q.dead&&!o.dead){o.fall(o.from);if(q.id!==me.id&&!o.gone)fx.party(q.x*U,(q.elev||0)*U+1.1,q.y*U,26,.8);o.gone=true}
+      if(!q.dead&&o.dead){o.rise();o.from=undefined;o.gone=false;fx.spark(3,q.x*U,(q.elev||0)*U+.08,q.y*U,0,0,0,.6,.3,[2.4,1.9,.8],{grow:1.6})}
       const over=r&&r.winner>=0;o.update(q,dt,now,{cheer:over&&q.team===r.winner&&!q.dead?1:0,slump:over&&q.team!==r.winner?1:0})
     }
     for(const [id,o] of this.crew)if(!seen.has(id)){o.dispose();this.crew.delete(id)}
     if(r){
+      this.items.update(r,now)
       if(r.winner>=0&&this.won<0){
         const at=r.sites[r.planted>=0?r.planted:max(0,r.sites.findIndex(z=>z.plant>0))],boom=r.winner===r.attacker&&r.planted>=0
-        if(boom)fx.burst(at.x*U,.6,at.y*U,5);fx.salute(at.x*U,at.y*U,r.winner===me.team)
+        if(boom)fx.burst(at.x*U,(at.elev||0)*U+.6,at.y*U,5);fx.salute(at.x*U,at.y*U,r.winner===me.team)
       }
       this.won=r.winner
     }
@@ -104,7 +113,7 @@ export class Cast{
     fx.extra=()=>{for(const t of r?.trails||[])fx.trail(t,now);if(r&&ground)this.charge.update(r,dt,now,ground,fx)}
     fx.update(dt,now)
   }
-  dispose(){for(const o of this.crew.values())o.dispose();this.crew.clear();this.fx.dispose();this.charge.dispose();this.arms?.dispose()}
+  dispose(){for(const o of this.crew.values())o.dispose();this.crew.clear();this.fx.dispose();this.items.dispose();this.charge.dispose();this.arms?.dispose()}
 }
 export class PortView{
   constructor(cv,hud,map='deck',prefs){
@@ -120,7 +129,8 @@ export class PortView{
   }
   build(){
     this.stale=true;this.quality=this.prefs?.quality;this.warmed=false
-    const w=this.world=new Harbour(this.canvas,{map:this.map,quality:this.quality});this.cast=new Cast(w.scene,w.gun,w.shared,w.lamps,w.signs,{rain:this.map==='deck'?w.look.rain:0,lean:w.look.lean});w.mirror?.cam.layers.enable(4)
+    const World=mapFor(this.map).imported?DistrictWorld:Harbour
+    const w=this.world=new World(this.canvas,{map:this.map,quality:this.quality});this.cast=new Cast(w.scene,w.gun,w.shared,w.lamps,w.signs,{rain:this.map==='deck'?w.look.rain:0,lean:w.look.lean});w.mirror?.cam.layers.enable(4)
   }
   drop(){try{this.cast?.dispose();this.world?.dispose()}catch(error){console.warn('释放画面资源',error)}this.cast=this.world=null}
   setMap(map){
@@ -134,6 +144,7 @@ export class PortView{
     this.setMap(s.map)
     const w=this.world
     if(!w)return
+    if(w.ready){await w.ready;if(w!==this.world||w.disposed)return}
     const r=w.renderer,me=s.players.find(p=>p.id===id)
     this.cast.shadows=!!w.look.cast
     for(const p of s.players)this.cast.member(p,me)
@@ -178,8 +189,11 @@ export class PortView{
     const watching=s.hex&&self.dead&&s.raid?.winner<0&&players.find(q=>q.team===self.team&&!q.dead)
     const p=watching||self
     if(watching){a=p.angle;b=p.pitch||0;ads=p.ads}
-    this.zoom+=((ads&&!p.dead&&!p.reload?1:0)-this.zoom)*(1-exp(-dt*20))
-    const f=focal(this.zoom,w,h)
+    const gun=GUNS[p.gun]
+    a+=(p.recoilX||0);b+=(p.recoilY||0)
+    this.zoom+=((ads&&!p.dead&&!p.reload&&!p.draw&&p.slot!==3&&p.slot!==4?1:0)-this.zoom)*(1-exp(-dt*20))
+    const f=focal(0,w,h)*(1+this.zoom*((gun?.zoom||1.55)-1))
+    const scope=this.zoom>.64&&!!gun?.zoom
     if(world){
       const camera=aimCamera(world.camera,p,a,b,f,w/h),g=world.gunCamera,fGun=min(.5+min(w/h,1)*1.07,1.57)
       g.fov=2*atan(1/fGun)*180/PI;g.aspect=w/h;g.position.copy(camera.position);g.quaternion.copy(camera.quaternion);g.updateProjectionMatrix();g.updateMatrixWorld()
@@ -189,10 +203,22 @@ export class PortView{
       this.right.setFromMatrixColumn(camera.matrixWorld,0);this.up.setFromMatrixColumn(camera.matrixWorld,1)
       world.mirror?.cam.layers.enable(4);cast.shadows=!!world.look.cast
       cast.update(s,players,p,dt,{zoom:this.zoom,yaw:a,pitch:b,camera,muzzle:this.muzzle,right:this.right,up:this.up,ground:world.ground})
-      world.render(dt,{gun:!p.dead,grade:{hurt:s.raid?.winner>=0?0:p.dead?.55:max(cast.hurt*.5,p.hp/p.maxHp<.27?.2:0),flash:min(1,cast.fx.boom)}})
+      world.render(dt,{gun:!p.dead&&!scope,grade:{hurt:s.raid?.winner>=0?0:p.dead?.55:max(cast.hurt*.5,p.hp/p.maxHp<.27?.2:0),flash:min(1,cast.fx.boom)}})
     }
     c.clearRect(0,0,w,h);if(quiet)return
-    this.tags(players,p,w,h,f,basis(a,b),walls)
+    this.tags(players.filter(q=>q.team===p.team||!smokeBetween(s,p,q)),p,w,h,f,basis(a,b),walls)
+    if(scope){
+      const r=min(w,h)*.48
+      c.save();c.beginPath();c.rect(0,0,w,h);c.arc(w/2,h/2,r,0,2*PI)
+      c.fillStyle='#080a0e';c.fill('evenodd')
+      c.fillStyle='#090d10';c.fillRect(w/2-r,h/2-.5,r*2,1);c.fillRect(w/2-.5,h/2-r,1,r*2)
+      for(let k=-4;k<=4;k++)if(k)c.fillRect(w/2-4,h/2+k*r*.12,8,1)
+      c.restore()
+    }
+    if(world?.ready&&!world.loaded){
+      c.save();c.textAlign='center';c.fillStyle='#fff';c.font='bold 14px system-ui'
+      c.fillText(world.missing?'地图细节包缺失 · 仅显示基础地形':'正在加载场景细节…',w/2,h*.81);c.restore()
+    }
     renderHUD(c,s,p.id,w,h,a,touch,dt,{pitch:b,f:h*f*.5,dpi:this.dpi})
     if(watching){
       c.save();c.font='bold 15px system-ui';c.textAlign='center'
@@ -205,7 +231,7 @@ export class PortView{
     const c=this.ctx,eye=p.dead?EYE_DOWN:EYE;c.save();c.textAlign='center';c.font='bold 12px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';c.shadowColor='#000';c.shadowBlur=4
     for(const q of players){
       if(q.id===p.id||q.dead||!clear(p,q,0,walls))continue
-      const off=[q.x-p.x,50*(q.giant||1)-eye,q.y-p.y],dot=i=>off[0]*B[i]+off[1]*B[i+1]+off[2]*B[i+2],z=dot(6)
+      const off=[q.x-p.x,50*(q.giant||1)-eye+eyes(q)-eyes(p),q.y-p.y],dot=i=>off[0]*B[i]+off[1]*B[i+1]+off[2]*B[i+2],z=dot(6)
       if(z<24||z>590)continue
       const x=w/2+dot(0)*h*f/(2*z),y=h/2-dot(3)*h*f/(2*z),friend=q.team===p.team,hue=q.inv>0?'#fff2cd':friend?'#7fe3e0':'#ff9a5c'
       c.fillStyle=hue;c.beginPath()
