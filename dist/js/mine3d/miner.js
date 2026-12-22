@@ -37,7 +37,7 @@ function cart(b,i,c){
 function hat(b,c){
   const coat={color:c.coat,kind:CLOTH},trim={color:c.trim,kind:CLOTH},fur={color:'#8a6748',kind:CLOTH};b.joint('hat','head',[0,.36,0]);const flap=(at)=>b.joint('flap','hat',at)
   // Everyone keeps a working headlamp, whatever is on the head.
-  const light=(y,z)=>{b.bone=b.bones.findIndex(j=>j.name==='hat');b.add(cyl(.075,.085,.07,14),{at:[0,y,z],rot:[PI/2-.15,0,0],...IRON}).add(ball(.062,12),{at:[0,y,z+.035],scale:[1,1,.5],color:'#fff0c4',kind:GLOW,glow:.5})}
+  const light=(y,z)=>{y+=.085;z-=.02;b.bone=b.bones.findIndex(j=>j.name==='hat');b.add(cyl(.06,.068,.06,14),{at:[0,y,z],rot:[PI/2-.15,0,0],...IRON}).add(ball(.05,12),{at:[0,y,z+.03],scale:[1,1,.5],color:'#ffe9b0',kind:GLOW,glow:.17})}
   const dome=(o,s=1.08,cut=.52)=>b.add(new THREE.SphereGeometry(R*s,24,12,0,2*PI,0,PI*cut),{at:[0,-.09,-.01],...o})
   switch(c.hat){
     case 'tiger':dome(coat,1.12,.55);for(const s of [-1,1])b.add(ball(.115,14),{at:[s*.24,.22,0],scale:[1,1,.55],...coat}).add(ball(.07,12),{at:[s*.24,.22,.05],scale:[1,1,.4],...trim});for(const y of [.19,.145,.1])b.add(box(y===.1?.13:.17,.024,.03,.008),{at:[0,y,.285-(y-.1)*.9],rot:[-.5,0,0],color:'#2a1512'});b.add(box(.024,.12,.03,.008),{at:[0,.145,.262],rot:[-.5,0,0],color:'#2a1512'});b.add(ring(R*1.06,.045,26,8),{at:[0,-.085,0],rot:[PI/2,0,0],...trim});flap([0,.26,0]);b.add(ball(.075,12),{at:[0,.03,0],...trim});light(-.02,.34);break

@@ -84,13 +84,13 @@ if(kind==1){
   vec2 k=uv*110.;float knit=sin(k.x)*sin(k.y+sin(k.x*.5));float fade=smoothstep(1.4,.3,length(ux)*110.);
   W=vec4(.1,0.,.5,0.);amp=.02;base*=1.+knit*.1*fade+(T.b-.5)*.35;gRough=.95;
 }else if(kind==4){
-  W=vec4(.2,.1,.2,0.);amp=.02;float chip=smoothstep(.6,.66,T.b*.5+T.a*.55),dirt=smoothstep(.42,.7,T.a);
+  W=vec4(.2,.1,.2,0.);amp=.02;float chip=smoothstep(.67,.72,T.b*.5+T.a*.55),dirt=smoothstep(.42,.7,T.a);
   base=mix(base*mix(1.,.66,dirt),vec3(.16,.12,.1),chip);gMetal=mix(gMetal,.75,chip);gRough=mix(gRough+dirt*.25,.55,chip);
 }else if(kind==5){
   W=vec4(.15,.1,.6,0.);amp=.02;float rust=smoothstep(.5,.68,T.a+(T.b-.5)*.3);
   base=mix(base*(.72+.5*T.b),vec3(.2,.082,.034)*(.6+T.r),rust*.85);gMetal=mix(gMetal,.15,rust);gRough=clamp(gRough+(T.b-.5)*.35+rust*.4,.12,1.);
 }else if(kind==6){
-  W=vec4(.55,.25,.3,0.);amp=.05;base*=mix(.62,1.12,smoothstep(.25,.7,T.r));gRough=clamp(gRough+(T.b-.45)*.3,.07,1.);
+  W=vec4(.5,0.,.12,0.);amp=.022;base*=mix(.7,1.08,smoothstep(.25,.7,T.r));gRough=clamp(gRough+(T.b-.4)*.22,.16,1.);
 }else if(kind==7){
   gGlow=base*vSurf.z*8.;base*=.2;
 }else if(kind==8){W=vec4(0.,0.,.3,0.);amp=.006;gGlow=base*vec3(.10,.045,.03);}
@@ -163,7 +163,7 @@ export class Surfaces{
         vec3 c=floor(vec3(dot(s,vec3(.82,.31,.48)),dot(s,vec3(-.52,.77,.37)),dot(s,vec3(.11,-.55,.83)))*1.25);
         float h=fract(sin(dot(c,vec3(12.98,78.23,37.72)))*4375.85);fire[i]=h*h;}
       vec3 deep=vColor.rgb*vColor.rgb*.5;
-      totalEmissiveRadiance+=deep*.55+vColor.rgb*fire*(.35+1.5*face*face)+vColor.rgb*pow(1.-face,2.)*.7;
+      totalEmissiveRadiance+=deep*.4+vColor.rgb*fire*(.2+1.05*face*face)+vColor.rgb*pow(1.-face,2.)*.45;
       diffuseColor.rgb*=.35;`})
   }
   dispose(){this.sheet.dispose();this.env.dispose();this.strata.dispose();for(const m of this.all)m.dispose()}

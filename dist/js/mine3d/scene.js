@@ -143,7 +143,7 @@ export class MineScene{
         g.gap=mix(g.gap,r*.8,damp(22,dt));g.open=mix(g.open,r?clamp(r/46-.16*size,.1,.62):h?.mode==='cast'?.42:h?-.16:.12+sin(t*2+p.x)*.03,damp(24,dt))
         const jit=r?sin(t*41+p.x)*load*.7:0,cx=g.x-sin(ang)*g.gap+jit,cy=g.y-cos(ang)*g.gap;ores.claw(cx,cy,.42,ang,size*(own?1.06:.94),g.open,tone,cam,sin(t*3+p.x)*.18)
         seat(a,cx-sin(ang)*33*size,cy-cos(ang)*33*size,.42,cam)
-        ropes.draw(key,top,a,{kind:own&&!side?CHAIN:CABLE,color:tone,width:(own?.062:.036)*(side?.7:1)*this.fat,tension:!h?.55:h.mode==='cast'?.12:r?.72+load*.28:.4,dt,t,pluck:g.pluck||0});g.pluck=0
+        ropes.draw(key,top,a,{kind:own&&!side?CHAIN:CABLE,color:tone,width:(own?.082:.04)*(side?.7:1)*this.fat,tension:!h?.55:h.mode==='cast'?.12:r?.72+load*.28:.4,dt,t,pluck:g.pluck||0});g.pluck=0
         if(h)m.lastTip={x:g.x,y:g.y};else m.lastTip=null
         if(h?.cargo){const o=h.cargo;ores.item(o,t,dt,cam,{x:g.x,y:g.y,angle:ang,shake:.03+load*.05});if(Math.random()<dt*(6+load*16))fx.crumbs(wx(g.x),wy(g.y)-.2,1)}
       }

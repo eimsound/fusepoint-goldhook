@@ -12,9 +12,9 @@ float oval(vec2 p,float h,float r){p.y-=clamp(p.y,-h,h);return length(p)-r;}
 void main(){float kind=floor(c.a+.5);vec3 n=vec3(0.,0.,1.),base=c.rgb;float a=1.;
   if(kind<.5){
     float v=u.y,k=floor(v),f=fract(v)-.5;vec2 p=vec2(u.x,f*2.);
-    float face=abs(oval(p,.52,.56))-.27,q=v+.5,g=fract(q)-.5,edge=max(abs(u.x)-.25,abs(g)*2.-1.15);
+    float face=abs(oval(p,.44,.7))-.2,q=v+.5,g=fract(q)-.5,edge=max(abs(u.x)-.2,abs(g)*2.-.98);
     float w=fwidth(u.x)*1.1+.02,on=1.-smoothstep(-w,w,face),bar=1.-smoothstep(-w,w,edge);
-    vec2 d=p;d.y-=clamp(d.y,-.52,.52);float s=(length(d)-.56)/.27;vec2 o=normalize(d+1e-4)*s;
+    vec2 d=p;d.y-=clamp(d.y,-.44,.44);float s=(length(d)-.7)/.2;vec2 o=normalize(d+1e-4)*s;
     if(on>.5&&mod(k,2.)<2.)n=normalize(vec3(o,sqrt(max(.05,1.-s*s))));if(bar>on||abs(g)<.2&&bar>.5){n=normalize(vec3(u.x*3.6,0.,.6));}
     a=max(on,bar);base*=mix(.75,1.1,step(on,bar));
   }else if(kind<1.5){float t=fract(u.y*1.2+u.x*.32);n=normalize(vec3(u.x*1.1,(t-.5)*1.3,.7));base*=.45+.75*sin(t*3.14);a=1.-smoothstep(.86,1.,abs(u.x));}
