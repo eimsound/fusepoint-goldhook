@@ -4,6 +4,7 @@ import {createGame,step,snapshot} from '../dist/js/sim.js';
 import {trimFloats} from '../dist/js/room.js';
 import {TUNE,flat} from '../dist/js/feast/core.js';
 import nian,{NIAN,PARTS,pickBeast} from '../dist/js/feast/acts/nian.js';
+import {clearSeat,giantSeat} from '../dist/js/feast/views/nian/sight.js';
 
 const DT=1/30;
 const people=(n,bot)=>Array.from({length:n},(_,i)=>({id:'p'+i,name:'亲戚'+i,skin:i,bot}));
@@ -155,4 +156,13 @@ test('the same seed plays out the same way',()=>{
 });
 test('hints speak to every role',()=>{
   const {s,beast,folk}=start(3);for(const p of [beast,...folk])assert.ok(nian.hint(s,p).length>2);folk[0].down=true;assert.match(nian.hint(s,folk[0]),/灯笼鬼/);
+});
+
+test('a gun tower between the camera and the beast lifts the camera instead of pushing it into the fur',()=>{
+  const tower={kind:'tower',x:0,z:10,w:5,h:7.4,d:5},look={x:0,y:2.2,z:0},eye={x:0,y:11,z:15};
+  const far=([x,y,z])=>Math.hypot(x,y-look.y,z);
+  assert.ok(far(clearSeat([tower],eye,look))<9);
+  const seat=giantSeat([tower],eye,look);
+  assert.ok(far(seat)>=11);assert.ok(seat[1]>eye.y);
+  assert.deepEqual(giantSeat([],eye,look),[eye.x,eye.y,eye.z]);
 });

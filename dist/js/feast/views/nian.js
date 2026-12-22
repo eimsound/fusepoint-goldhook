@@ -8,6 +8,7 @@ import {Actors} from './nian/actors.js'
 import {Effects,Marks,MARK,Ring,Debris,Bolts} from './nian/effects.js'
 import {NianHud} from './nian/hud.js'
 import {NianSound} from './nian/sound.js'
+import {clearSeat,giantSeat} from './nian/sight.js'
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=t=>t*t*(3-2*t),rnd=(a,b)=>a+Math.random()*(b-a)
 const NIGHT={top:'#060b22',mid:'#1b2856',low:'#8a4638',fog:'#1f2a52',near:30,far:125,sun:'#a7c1ff',sunPower:1.75,sunAt:[-15,27,13],sky:'#7d95dc',ground:'#6a3a2c',fill:.82,exposure:1.12,rim:'#8fb0ff',rimPower:.8,stars:1,cloud:.45,hills:'#141f42',env:.5,weather:{snow:.85,wind:1.1}}
@@ -179,29 +180,21 @@ export default class NianView{
     // A dunk is the best moment of the night: everybody close by sees it side on.
     if(a.move==='dunk'){this.star={id:a.dunker,t:this.t,side:this.star&&this.t-this.star.t<1?this.star.side:Math.atan2(this.stage.camera.position.z-b.z,this.stage.camera.position.x-b.x)}}
     if(this.star&&this.t-this.star.t<.85&&(own||this.star.id===this.me||Math.hypot(b.x-p.x,b.z-p.z)<13)){
-      const d=portrait?19:14.5,w=this.star.side,look=V(b.x,Math.max(2.6,b.y+3.4),b.z);return {eye:this.clear(V(clamp(b.x+Math.cos(w)*d,-25,25),3.2,clamp(b.z+Math.sin(w)*d,-17,25)),look),look,fov}
+      const d=portrait?19:14.5,w=this.star.side,look=V(b.x,Math.max(2.6,b.y+3.4),b.z);return {eye:this.clear(giantSeat,V(clamp(b.x+Math.cos(w)*d,-25,25),3.2,clamp(b.z+Math.sin(w)*d,-17,25)),look),look,fov}
     }
     if(a.over||s.phase==='tally'){
       const w=this.t*.22,d=portrait?19:14.5,up=clamp(b.y*.55,0,9);return {eye:V(clamp(b.x*.75+Math.cos(w)*d,-28,28),6.4+up*.6,clamp(b.z*.75+Math.sin(w)*d,-17,28)),look:V(b.x,b.y*.8+2.2,b.z),fov}
     }
     if(own){
       const d=(portrait?17.5:13.4)+(a.move==='charge'?1.6:0),q=clamp(pitch+.1,.12,1.1),h=Math.sin(q)*d+2.4,r=Math.cos(q)*d,look=V(b.x+Math.cos(yaw)*3.4,b.y*.55+2.2,b.z+Math.sin(yaw)*3.4)
-      return {eye:this.clear(V(clamp(b.x-Math.cos(yaw)*r,-29,29),h+b.y*.5,clamp(b.z-Math.sin(yaw)*r,-29,29)),look),look,fov:fov+(a.move==='charge'?7:0)}
+      return {eye:this.clear(giantSeat,V(clamp(b.x-Math.cos(yaw)*r,-29,29),h+b.y*.5,clamp(b.z-Math.sin(yaw)*r,-29,29)),look),look,fov:fov+(a.move==='charge'?7:0)}
     }
     if(this.view.first&&!a.lamps.some(l=>l.id===this.me))return null
     // Villagers get the shared follow camera, lifted while the giant is close.
     const d=portrait?11.4:8.8,close=clamp(1-Math.hypot(b.x-p.x,b.z-p.z)/11,0,1),q=clamp(pitch,-.3,1.15),h=Math.sin(q)*d+1.7+close*.7,r=Math.cos(q)*d+close*1.6,look=V(p.x+Math.cos(yaw)*2,p.y+1.35+close*.7,p.z+Math.sin(yaw)*2)
-    const eye=this.clear(V(p.x-Math.cos(yaw)*r,Math.max(.6,p.y+h),p.z-Math.sin(yaw)*r),look)
+    const eye=this.clear(clearSeat,V(p.x-Math.cos(yaw)*r,Math.max(.6,p.y+h),p.z-Math.sin(yaw)*r),look)
     return {eye,look,fov:fov+(p.dash>0?6:0)}
   }
-  // Pull the camera in front of towers and gate pillars instead of through them.
-  clear(eye,look){
-    let best=1;const d=eye.clone().sub(look)
-    for(const o of this.solids){
-      const pad=o.kind==='tower'?.9:.35;let lo=0,hi=1;for(const [k,c,w] of [['x',o.x,o.w/2+pad],['y',o.h/2,o.h/2+2],['z',o.z,o.d/2+pad]]){if(Math.abs(d[k])<1e-5){if(Math.abs(look[k]-c)>w)lo=2;continue}const p=(c-w-look[k])/d[k],q=(c+w-look[k])/d[k];lo=Math.max(lo,Math.min(p,q));hi=Math.min(hi,Math.max(p,q))}
-      if(lo<=hi&&lo>0&&lo<best)best=lo
-    }
-    return best<1?look.clone().addScaledVector(d,Math.max(.25,best-.03)):eye
-  }
+  clear(seat,eye,look){return new THREE.Vector3(...seat(this.solids,eye,look))}
   dispose(){for(const k of ['fx','arena','beast','actors','marks','ring','debris','bolts','sound','hud'])this[k].dispose();this.battery.removeFromParent();this.glow.removeFromParent();this.battery.dispose();this.glow.dispose()}
 }
