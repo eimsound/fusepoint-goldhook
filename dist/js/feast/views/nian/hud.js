@@ -9,10 +9,10 @@ const CSS=`
 .nian .bar{position:relative;width:100%;height:17px;border-radius:9px;background:#170a0ecc;border:2px solid #f0b85a;box-shadow:0 2px 10px #0008;overflow:hidden}
 .nian .bar i,.nian .bar u{position:absolute;inset:0;transform-origin:0 50%;border-radius:6px}
 .nian .bar u{background:#ffe9b8;transition:transform .7s .18s cubic-bezier(.3,0,.2,1)}.nian .bar i{background:linear-gradient(#ff7a4c,#d01f1a 55%,#8f1016)}
-.nian.rage .bar{border-color:#ff5b2e;animation:nianBeat .42s infinite alternate}.nian .bar b{position:absolute;inset:0;display:grid;place-items:center;font-size:11px;letter-spacing:2px;text-shadow:0 0 3px #000,0 0 3px #000}
+.nian.rage .bar{border-color:#ff5b2e;animation:nianBeat .42s infinite alternate}.nian .bar b{position:absolute;inset:0;display:grid;place-content:center;line-height:1;font-size:11px;letter-spacing:2px;text-shadow:0 0 3px #000,0 0 3px #000}
 .nian .row{display:flex;gap:10px;align-items:center;font-size:12px;white-space:nowrap}
 .nian .load{position:relative;width:min(27vw,190px);height:15px;border-radius:8px;background:#170f0acc;border:1.5px solid #c99343;overflow:hidden}
-.nian .load i{position:absolute;inset:0;transform-origin:0 50%;background:linear-gradient(#ffe08a,#e9962b)}.nian .load b{position:absolute;inset:0;display:grid;place-items:center;font-size:10.5px;color:#fff8e2}
+.nian .load i{position:absolute;inset:0;transform-origin:0 50%;background:linear-gradient(#ffe08a,#e9962b)}.nian .load b{position:absolute;inset:0;display:grid;place-content:center;line-height:1;font-size:10.5px;color:#fff8e2}
 .nian .load.hot{border-color:#fff1b0;animation:nianBeat .2s infinite alternate}
 .nian .folk{display:flex;gap:4px}.nian .folk s{width:13px;height:13px;border-radius:50%;border:2px solid #fff3d8;text-decoration:none;box-sizing:border-box}.nian .folk s.gone{background:#122a3f!important;border-color:#69cdf2;opacity:.8;border-radius:40% 40% 50% 50%}
 .nian .skills{position:absolute;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:10px}
@@ -26,7 +26,7 @@ const CSS=`
 @keyframes nianBeat{to{filter:brightness(1.45)}}
 @keyframes nianCall{0%{opacity:0;transform:translate(-50%,-50%) scale(2.6) rotate(-7deg)}16%{opacity:1;transform:translate(-50%,-50%) scale(1) rotate(-3deg)}76%{opacity:1;transform:translate(-50%,-54%) scale(1.03) rotate(-3deg)}100%{opacity:0;transform:translate(-50%,-74%) scale(.94) rotate(-3deg)}}
 @media(max-width:560px){.nian .top{width:88vw}.nian .skills{display:none}.nian .row{gap:7px}.nian .call{top:27%}}
-@media(max-height:480px){.nian .top{width:min(43vw,400px);gap:3px}.nian .bar{height:13px}.nian .bar b{font-size:9px}.nian .load{height:12px}.nian .skills{display:none}.nian .row{font-size:10.5px}.nian .load b{font-size:9px}}
+@media(max-height:480px){.nian .top{width:min(43vw,400px);gap:3px}.nian .bar{height:15px}.nian .bar b{font-size:10px}.nian .load{height:13px}.nian .skills{display:none}.nian .row{font-size:10.5px}.nian .load b{font-size:9px}}
 `
 const SKILL=[['吼 / 喷火','左键'],['蛮牛冲撞','Shift'],['泰山压顶','空格']]
 export class NianHud{
