@@ -8,7 +8,7 @@ const quad=n=>{
 }
 export class Snowfall{
   // `area` is the size of the box that follows the camera.
-  constructor(scene,{count=900,area=34,height=17,wind=.9,size=.045}={}){
+  constructor(scene,{count=900,area=34,height=17,wind=.9,size=.04}={}){
     const g=quad(count),seed=new Float32Array(count*4);for(let i=0;i<seed.length;i++)seed[i]=Math.random()
     g.setAttribute('seed',new THREE.InstancedBufferAttribute(seed,4))
     this.mesh=new THREE.Mesh(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,
@@ -19,7 +19,7 @@ export class Snowfall{
           p=mod(p-eye+box*.5,box)-box*.5+eye;
           vec4 m=viewMatrix*vec4(p,1.);float d=-m.z;
           float s=size*(.55+seed.w*.9);s=max(s,d*.0011);
-          a=step(seed.y,amount)*smoothstep(.4,2.2,d)*(1.-smoothstep(box.x*.36,box.x*.5,d))*(.55+.45*seed.w);
+          a=step(seed.y,amount)*smoothstep(2.,5.5,d)*(1.-smoothstep(box.x*.36,box.x*.5,d))*(.55+.45*seed.w);
           m.xy+=position.xy*s;gl_Position=projectionMatrix*m;}`,
       fragmentShader:`varying vec2 q;varying float a;uniform vec3 tone;void main(){float d=dot(q,q);gl_FragColor=vec4(tone,a*smoothstep(1.,.1,d));
         #include <tonemapping_fragment>

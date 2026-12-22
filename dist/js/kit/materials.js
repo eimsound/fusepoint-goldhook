@@ -165,7 +165,7 @@ void kitPattern(int id,vec2 u,float px,vec4 n,vec3 wear,inout vec3 c){
     c=mix(c,mix(wear*.7,c*1.06,v),fade);gH+=v*2.*fade;gFuzz=.7;
   }else if(id==6){
     float a=texture(uNoise,vec3(u.x*.55,u.y*.1,.13)).g,b=texture(uNoise,vec3(u.x*1.7,u.y*.22,.57)).g,s=a*.5+b*.62;
-    c=mix(wear*.6,c*1.18,smoothstep(.32,.74,s));gH+=s*3.4;gFuzz=1.;
+    c=mix(mix(wear,c,.35),c*1.12,smoothstep(.3,.7,s));gH+=s*2.2*fade;gFuzz=1.;
   }else if(id==7){
     vec2 v=u;v.x+=.5*mod(floor(v.y),2.);vec2 p=fract(v)-.5;float l=length(p),a=atan(p.y,p.x);
     float r=max(ln(abs(l-.38),.022,px*.6),ln(abs(l-.31),.012,px*.6));
@@ -216,7 +216,7 @@ void kitPattern(int id,vec2 u,float px,vec4 n,vec3 wear,inout vec3 c){
     vec2 g=floor(u),f=fract(u)-.5;float l=length(f),r=h21(g),tw=pow(max(0.,sin(r*40.+dot(vViewPosition,vec3(3.1,4.7,2.3))*2.+uTime*.6)),24.);
     float d=ln(l,.42,px);c=mix(c*.45,c*(.7+.6*r),d);c+=wear*tw*d*1.6*max(fade,.35);gH+=(d-l)*1.1*fade;
   }else if(id==19){
-    float w=sin(u.x*6.283)*sin(u.y*6.283);c*=1.+w*.1*fade;gH+=w*.45*fade;gFuzz=.35;
+    float f2=1.-smoothstep(.1,.26,px),w=sin(u.x*14.)*sin(u.y*14.);c*=(1.+w*.09*f2)*(.94+.12*n.g);gH+=w*.2*f2;gFuzz=.35;
   }else if(id==20){
     float f=fract(u.x+u.y),p=sqrt(4.*f*(1.-f));c=mix(wear,c,.2+.8*p);gH+=p*3.;
   }else if(id==21){
@@ -272,9 +272,9 @@ const COLOR=`#include <color_fragment>
     diffuseColor.rgb*=1.-wt*.45;gRough=mix(gRough,.06,wt);gH*=1.-wt*.75; }
   #ifdef KIT_HERO
   { float ic=uHero.x*smoothstep(.2,.65,kn.r+uHero.x*.5);
-    diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.45,.75,.95),vec3(.95),kn.g),ic*.86);gRough=mix(gRough,.12,ic);gH+=ic*kn.b*3.;
+    diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.22,.55,.9),vec3(.8,.93,1.),smoothstep(.35,.7,kn.g))*(.55+.6*dot(diffuseColor.rgb,vec3(.33))),ic*.86);gRough=mix(gRough,.12,ic);gH+=ic*kn.b*3.;
     if(uHero.z>.01){ vec2 dp=mod(gl_FragCoord.xy,4.);float dt=fract(dp.x*.5+dp.y*.25+.125*mod(dp.x+dp.y,2.));if(dt<uHero.z*.62)discard;
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.35,.95,.8)*(.3+dot(diffuseColor.rgb,vec3(.33))),uHero.z*.8);gGlow+=uHero.z*.9; } }
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.85,.7)*(.12+dot(diffuseColor.rgb,vec3(.4))),uHero.z*.8);gGlow+=uHero.z*.55; } }
   #endif`
 
 const NORMAL=`#include <normal_fragment_maps>

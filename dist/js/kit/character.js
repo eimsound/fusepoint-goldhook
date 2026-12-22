@@ -124,6 +124,8 @@ export class Hero{
     B.hips.rotation.set(N.hx,N.hy,N.hz);B.torso.rotation.set(N.tx,N.ty,N.tz);B.head.rotation.set(N.nx,N.ny,N.nz)
     B.armL.rotation.set(N.axL,N.ayL,N.azL);B.armR.rotation.set(N.axR,N.ayR,N.azR);B.foreL.rotation.z=N.eL;B.foreR.rotation.z=N.eR;B.handL.rotation.z=N.hL;B.handR.rotation.z=N.hR
     B.legL.rotation.set(N.lxL,0,N.lzL);B.legR.rotation.set(N.lxR,0,N.lzR);B.shinL.rotation.z=N.kL;B.shinR.rotation.z=N.kR;B.footL.rotation.z=N.fL;B.footR.rotation.z=N.fR
+    // Cartoon arms: they stretch when they reach up, so hands clear the big heads.
+    for(const [b,a] of [[B.armL,N.azL],[B.armR,N.azR]]){const e=clamp((Math.abs(a)-1.7)/.9,0,1)*.42;b.scale.set(1-e*.16,1+e,1-e*.16)}
     const L=Math.max(.02,N.legs);B.legL.scale.set(L,L,L);B.legR.scale.set(L,L,L)
     const bum=Math.max(.6,N.bum+jig*.9);B.butt.scale.set(bum,1+(bum-1)*.72-jig*.5,1+(bum-1)*.85);B.belly.scale.set(1+(N.belly-1)+jig*.35,N.belly-jig*.5,N.belly+jig*.2);B.belly.position.y=B.belly.userData.rest.y+jig*.1
     B.head.scale.set(1-jig*.12,1+jig*.2,1-jig*.12)
