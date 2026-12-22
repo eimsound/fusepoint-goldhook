@@ -1,0 +1,148 @@
+// Match director: draft → intro → play → tally for each act, then the banquet.
+import {collide,hidden,makeApi,random,shuffled,spawn,updateBody,updateItems,updateShots} from './core.js'
+import {combine,offer} from './cards.js'
+import market from './acts/market.js'
+import dumpling from './acts/dumpling.js'
+import rush from './acts/rush.js'
+import dance from './acts/dance.js'
+import nian from './acts/nian.js'
+
+export const ACTS=[market,dumpling,rush,dance,nian]
+export const FEAST={name:'开席！',desc:'全村就一张主桌。抢年货、带饺子兵、赶春运、抓偷吃鬼、斗年兽，五幕下来按总分入席。'}
+const TIMES={draft:11,intro:5,tally:6.5}
+const DEFAULT={x:0,y:0,z:0,a:0}
+
+function behind(s,p){
+  const ahead=s.players.filter(q=>q.points>p.points).length
+  return s.round===0?.35:ahead/Math.max(1,s.players.length-1)
+}
+function beginDraft(s){
+  s.phase='draft';s.t=0;s.left=TIMES.draft;s.deal++
+  s.items=[];s.shots=[];s.events=[];s.act={};s.private=false
+  const next=s._.acts[s.round];s.next=next.id
+  for(const p of s.players){
+    p.offers=offer(p.cards,s._.api.rng,behind(s,p));p.choice=-1;p.stack=[];p.score=0
+    p._.pickAt=.6+s._.api.rng()*2.4
+  }
+}
+function beginAct(s){
+  const def=s._.def=s._.acts[s.round],{api}=s._
+  s.round++;s.stage=s.round;s.mode='feast';s.actId=def.id
+  s._.level=def.level(api.rng,s.players.length)
+  s.level=s._.level;s.levelId++
+  s._.act={};s.act={};s.items=[];s.shots=[];s.events=[];s.private=false
+  const spots=shuffled(s._.level.spawns?.length?s._.level.spawns:[DEFAULT],api.rng)
+  s.players=s.players.map((old,i)=>{
+    const p=spawn(old,spots[i%spots.length],combine(old.cards));p.lastPick=old.lastPick||[]
+    return p
+  })
+  s.phase='intro';s.t=0;s.left=TIMES.intro
+  def.start(s,api)
+}
+function finishAct(s){
+  const {api,def}=s._
+  def.end?.(s,api)
+  const order=[...s.players].sort((a,b)=>b.score-a.score)
+  s.lastModeResult=order.map(p=>{
+    const rank=order.findIndex(q=>q.score===p.score)+1
+    const gain=Math.round(10-7*(rank-1)/Math.max(1,order.length-1))
+    p.points+=gain
+    if(rank===1)api.stat(p,'crowns')
+    return {id:p.id,score:p.score,rank,gain}
+  })
+  s.finishedMode=def.id;s.private=false;s.shots=[]
+  s.phase='tally';s.t=0;s.left=TIMES.tally
+}
+// Every title quotes that player's own number.
+const TITLES=[
+  ['falls',n=>'自由落体爱好者·掉下去'+n+'次'],['spilled',n=>'散财童子·撒了'+n+'件年货'],
+  ['bonks',n=>'撞墙艺术家·撞了'+n+'回'],['slams',n=>'全村最强屁股·撞飞'+n+'人'],
+  ['bullied',n=>'人形沙包·挨了'+n+'下'],['shots',n=>'窜天猴狙击手·命中'+n+'发'],
+  ['picked',n=>'仓鼠转世·捡了'+n+'件'],['crowns',n=>'别人家的孩子·赢了'+n+'幕'],
+  ['dashes',n=>'停不下来·冲了'+n+'次']
+]
+function finish(s){
+  const free=new Set(s.players)
+  for(const [key,text] of TITLES){
+    let best=null
+    for(const p of free)if((p._.stats[key]||0)>(best?._.stats[key]||0))best=p
+    if(best){best.title=text(best._.stats[key]);free.delete(best)}
+  }
+  for(const p of free)p.title='低调干饭人·总共'+p.points+'分'
+  s.phase='result';s.t=0;s.left=0
+}
+
+export function createFeast(roster,settings={}){
+  if(!Array.isArray(roster)||!roster.length||roster.length>10)throw new RangeError('每局支持 1 到 10 位玩家')
+  const rng=random(settings.seed??Math.random()*4294967296)
+  const wanted=Array.isArray(settings.acts)?ACTS.filter(a=>settings.acts.includes(a.id)):[]
+  const acts=wanted.length?wanted:ACTS
+  const s={mode:'feast',phase:'draft',round:0,stage:0,total:acts.length,acts:acts.map(a=>a.id),deal:0,levelId:0,
+    difficulty:['easy','normal','hard'].includes(settings.difficulty)?settings.difficulty:'normal',
+    t:0,left:0,players:[],items:[],shots:[],events:[],act:{},private:false,lastModeResult:[]}
+  hidden(s,{acts,seq:0,def:acts[0],level:{w:20,d:20,solids:[],floor:0},act:{}})
+  s._.api=makeApi(s,rng,()=>s._.def)
+  s.players=roster.map(q=>spawn({...q,cards:[],points:0},DEFAULT,combine([])))
+  beginDraft(s)
+  return s
+}
+function draft(s,inputs){
+  for(const p of s.players){
+    if(p.choice>=0)continue
+    const c=inputs[p.id]?.choice
+    if(p.bot){if(s.t>=p._.pickAt)p.choice=Math.floor(s._.api.rng()*p.offers.length)}
+    else if(Number.isInteger(c)&&c>=0&&c<p.offers.length)p.choice=c
+  }
+  if(s.left>1e-6&&(s.t<1.4||s.players.some(p=>p.choice<0)))return
+  for(const p of s.players){
+    const id=p.offers[Math.max(0,p.choice)]
+    p.lastPick=id?[id]:[]
+    if(id)p.cards=[...p.cards,id]
+    p.offers=[];p.choice=-1
+  }
+  beginAct(s)
+}
+export function stepFeast(s,inputs={},dt=1/30){
+  if(!Number.isFinite(dt)||dt<=0||s.phase==='result')return s
+  const n=Math.ceil(dt*30-1e-9)||1
+  for(let i=0;i<n&&s.phase!=='result';i++)tick(s,inputs,dt/n)
+  return s
+}
+function tick(s,inputs,dt){
+  const {api}=s._
+  s.t+=dt;s.left=Math.max(0,s.left-dt)
+  s.events=s.events.filter(e=>(e._.ttl-=dt)>0)
+  if(s.phase==='draft')return draft(s,inputs)
+  if(s.phase==='intro'){
+    if(s.left<=1e-6){s.phase='play';s.t=0;s.left=s._.def.seconds}
+    return
+  }
+  if(s.phase==='tally'){
+    if(s.left<=1e-6){if(s.round>=s.total)finish(s);else beginDraft(s)}
+    return
+  }
+  const def=s._.def
+  for(const p of s.players){
+    const k=p.bot?def.bot(s,api,p)||{}:inputs[p.id]||{}
+    p._.input=k
+    updateBody(s,api,p,k,dt)
+  }
+  collide(s,api,dt);updateShots(s,api,dt);updateItems(s,api,dt)
+  def.tick(s,api,dt,inputs)
+  if(s.left<=1e-6)finishAct(s)
+}
+// The level is constant during an act. Send it in full for the first seconds and
+// then every two seconds, so late or resumed clients still receive it.
+export function snapshotFeast(s,viewer){
+  const state={...s}
+  const fresh=s.phase==='intro'||s.t%2<.07
+  if(s.phase==='draft'||!s.level){delete state.level}
+  else if(!fresh){delete state.level}
+  if(s.phase==='draft')state.players=s.players.map(p=>p.id===viewer?p:{...p,offers:[],choice:p.choice<0?-1:0})
+  return s._.def.view&&(s.phase==='intro'||s.phase==='play')?s._.def.view(state,viewer,s)||state:state
+}
+export const hintFor=(s,p)=>{
+  const def=ACTS.find(a=>a.id===s.actId)
+  return def?.hint(s,p)||def?.line||''
+}
+export const isPrivateFeast=s=>s.private||s.phase==='draft'
