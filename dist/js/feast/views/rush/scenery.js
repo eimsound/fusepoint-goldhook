@@ -96,10 +96,10 @@ export function buildScenery(root,c,mat,quality){
   {const f=frame(W,{x:0,y:PIT,z:c.bun.z});for(const k of [-1,1]){f(tube(.2,.28,14,10),{x:k*7.6*1,y:6.6,z:k*0,rz:k*.09},S.lacquer);f(tube(.24,.24,.3,10),{x:k*7,y:13.2},S.gold)}f(soft(15,.5,.5,.12),{y:13.5},S.lacquer);f(tube(.5,.5,.7,16),{y:13.3,rx:Math.PI/2},S.gold)}
   // A giant steamer above the hill keeps pouring tangyuan.
   {
-    const f=frame(W,{x:0,y:3,z:-278.4});for(const k of [-1,1]){f(tube(.26,.34,7,12),{x:k*7.1,y:3.3},S.lacquer);f(soft(1,.5,1,.08),{x:k*7.1,y:.1},S.concrete);f(orb(.36,14,10),{x:k*7.1,y:7},S.gold)}
+    for(const k of [-1,1]){W.put(tube(.3,.4,17,12),{x:k*7.1,y:4.6,z:-278.4},S.lacquer);W.put(soft(1.1,.6,1.1,.08),{x:k*7.1,y:PIT+.3,z:-278.4},S.concrete)}const f=frame(W,{x:0,y:6.6,z:-278.4});for(const k of [-1,1])f(orb(.42,14,10),{x:k*7.1,y:7},S.gold)
     f(soft(15,.5,.8,.1),{y:6.1},S.lacquer);f(soft(15.2,.12,.95,.03),{y:6.4},S.gold);f(tube(3.3,3.1,1.5,36),{y:7.4},tint(S.wood,'#c99656'));f(tube(3.42,3.42,.22,36),{y:8.1},tint(S.wood,'#a06c38'));f(tube(3.3,3.2,1.1,36),{y:8.8},tint(S.wood,'#d2a263'));f(ring(3.32,.1,8,40),{y:7,rx:Math.PI/2},S.gold)
-    for(const q of c.rollers){f(tube(1.5,1.36,1.5,24,true),{x:q.x,y:4.9,z:.9,rx:.42},S.steel);f(ring(1.38,.11,8,28),{x:q.x,y:4.25,z:1.2,rx:Math.PI/2+.42},S.gold)}
-    vents.push({x:0,y:12,z:-278.4,n:12,w:4,size:3.4,rise:3.6,life:3.6,color:'#ffe2c4'})
+    for(const q of c.rollers){f(tube(1.62,1.45,1.6,24),{x:q.x,y:5.7,z:.9},S.steel);f(ring(1.47,.12,8,28),{x:q.x,y:4.95,z:.9,rx:Math.PI/2},S.gold)}
+    vents.push({x:0,y:15.6,z:-278.4,n:12,w:4,size:3.4,rise:3.6,life:3.6,color:'#ffe2c4'})
   }
   // Drain grate where they end up.
   W.put(box(12.6,.1,2.4),{x:0,y:PIT+.1,z:-247.3},tint(S.lit,'#ff5a2a',{g:.9}));W.lamp(0,PIT+1,-247.3,'#ff5a2a',1.6,7)

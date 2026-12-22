@@ -1,4 +1,4 @@
-// Sky, snow, steam and speed. Each effect is one draw call animated on the GPU.
+// Mountains, moon, steam and speed. Each effect is one draw call animated on the GPU.
 import * as THREE from '../../../../vendor/three.js'
 import {NOISE} from '../../../kit/materials.js'
 
@@ -34,19 +34,6 @@ export class Backdrop{
     range.renderOrder=-2;range.frustumCulled=moon.frustumCulled=false;this.group.add(range)
   }
   update(cam){this.group.position.set(cam.x*.9,cam.y*.8-2,cam.z)}
-}
-
-export class Snowfall{
-  constructor(root,count){
-    const p=new Float32Array(count*3).map(()=>Math.random()),g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3))
-    this.u={t:{value:0},cam:{value:new THREE.Vector3()},h:{value:700},rush:{value:0}}
-    const o=new THREE.Points(g,shader(this.u,`uniform float t,h,rush;uniform vec3 cam;varying float a;void main(){vec3 box=vec3(44.,24.,52.),p=position*box;float k=position.x*7.+position.z*31.;
-        p+=vec3(t*3.4+sin(t*1.3+k)*.9,-t*(2.6+position.y*1.6),t*1.6+cos(t+k)*.7);p=mod(p-cam,box)-box*.5+cam;p.z-=12.;
-        vec4 m=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;float d=-m.z;a=smoothstep(1.2,4.,d)*(1.-smoothstep(26.,40.,d))*.8;gl_PointSize=(.05+.07*fract(k))*h/max(.6,d);}`,
-      `varying float a;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vec3(.86,.93,1.),smoothstep(1.,.25,d)*a);${OUT}}`,{transparent:true,depthWrite:false,fog:false}))
-    o.frustumCulled=false;o.renderOrder=8;root.add(o)
-  }
-  update(t,cam,height){this.u.t.value=t;this.u.cam.value.copy(cam);this.u.h.value=height}
 }
 
 // Puffs loop for ever from fixed vents: buns, hotpots, locomotives.

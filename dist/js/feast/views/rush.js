@@ -3,25 +3,29 @@
 import * as THREE from '../../../vendor/three.js'
 import {MOODS,release} from '../../kit/engine.js'
 import {CAST} from '../../cast.js'
+import {POSES} from '../../kit/character.js'
 import {BALL,BAR,DOORS,PIT,ROLL,barAngle,buildCourse,bunAt,gateOpen,pose,rolling} from '../acts/rush.js'
 import {S,Many,orb,place,ring,soft,surface,tickSurface,tint,tube} from './rush/surface.js'
 import {batch,bunGeo,coach,locomotive,suitcase} from './rush/props.js'
 import {buildScenery,lastTrain} from './rush/scenery.js'
 import {Clock,Shouts} from './rush/signs.js'
-import {Backdrop,Snowfall,Steam,Streaks} from './rush/weather.js'
+import {Backdrop,Steam,Streaks} from './rush/weather.js'
 
 const mix=(a,b,f)=>a+(b-a)*f,clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
-const MOOD={...MOODS.night,top:'#040a1f',mid:'#122456',low:'#41528c',fog:'#1c2b58',near:34,far:158,sun:'#b4ccff',sunPower:1.55,sunAt:[-15,27,-17],sky:'#6f8fe0',ground:'#5a3f42',fill:.72,exposure:1.12}
+const MOOD={...MOODS.night,top:'#040a1f',mid:'#122456',low:'#41528c',fog:'#1c2b58',near:34,far:158,sun:'#b4ccff',sunPower:1.55,sunAt:[-15,27,-17],sky:'#6f8fe0',ground:'#5a3f42',fill:.72,exposure:1.12,rim:'#7ea6ff',rimPower:.9,env:.42,weather:{snow:.9,wind:3,fireworks:.3}}
 const PINK=new THREE.Color('#ff8fb4'),WHITE=new THREE.Color('#fff7ec'),GREEN=new THREE.Color('#2dff7e'),RED=new THREE.Color('#ff2a1c'),CALM=new THREE.Color(1,1,1),HOT=new THREE.Color(1.9,.7,.5)
 const COATS=['#c5362b','#2f6fb0','#e6a233','#3b8c65','#7a4aa8','#c9517f'].map(c=>new THREE.Color(c))
 const HIT=['哎哟！','我的箱子！','妈呀！','走你！'],FLAT=['压扁了','成煎饼了','好黏'],FALL=['掉坑里了','我先下去了','噗通']
 const pick=a=>a[Math.floor(Math.random()*a.length)]
 const one=new THREE.Matrix4(),two=new THREE.Matrix4(),UP=new THREE.Vector3(0,1,0),axis=new THREE.Vector3(),q1=new THREE.Quaternion(),pos=new THREE.Vector3(),scl=new THREE.Vector3()
 
+// The kit's riding pose, plus arms up and a scream when the suitcase takes off.
+POSES.whee??=(T,b,t)=>{POSES.ride(T,b,t);T.azL=T.azR=2.6;T.axL=-.35+Math.sin(t*21)*.25;T.axR=.35+Math.cos(t*19)*.25;T.lzL=1.5+Math.sin(t*17)*.3;T.lzR=1.5-Math.sin(t*17)*.3;T.mouth='gasp';T.mouthSize=1.2;T.brow=1}
+
 export default class RushView{
   constructor({stage,level,quality,fx,view}){
     Object.assign(this,{stage,fx,view,quality});const low=quality==='low'
-    this.root=new THREE.Group();stage.scene.add(this.root);stage.setMood(MOOD);stage.sky.material.uniforms.stars.value=1
+    this.root=new THREE.Group();stage.scene.add(this.root);stage.setMood(MOOD);stage.sky.material.uniforms.stars.value=1;stage.sky.material.uniforms.cloud.value=.5
     this.course=buildCourse(level.seed);this.mat=surface(low);const c=this.course,m=c.m
     const {vents,crowd,trains,world}=buildScenery(this.root,c,this.mat,quality);this.crowd=crowd;this.trains=trains;this.world=world
     const many=(make,max,o)=>new Many(this.root,batch(make),this.mat,max,o)
@@ -37,13 +41,14 @@ export default class RushView{
     this.flames=many((b,at)=>{const f=at();f(orb(.2,10,8),{x:-.35,sx:2.8},tint(S.lit,'#ff9a2a',{g:5}));f(orb(.12,8,6),{x:-.2,sx:2.6},tint(S.lit,'#fff2c0',{g:7}))},20,{shadow:false})
     this.folk=many((b,at)=>{const f=at();f(soft(.62,.9,.5,.24,3),{y:.62},tint(S.plaid,'#ffffff',{p:0}),{tint:true});f(orb(.27,14,10),{y:1.28},tint(S.white,'#f0bf98',{r:.6}));f(orb(.29,14,9),{y:1.38,x:-.03,sy:.72},tint(S.plaid,'#ffffff',{p:0}),{tint:true});f(orb(.1,8,6),{y:1.65},S.white);for(const k of [-1,1])f(soft(.16,.6,.16,.07),{y:1.12,z:k*.38,rx:k*-.5},tint(S.plaid,'#ffffff',{p:0}),{tint:true});f(orb(.04,6,5),{x:.25,y:1.3,z:.09},S.rubber);f(orb(.04,6,5),{x:.25,y:1.3,z:-.09},S.rubber)},110,{color:true,shadow:!low})
     this.engine=many((b,at)=>locomotive(b,{}),1)
+    this.marks=many((b,at)=>{const f=at();f(orb(.5,4,2),{sy:1.1,y:.55},tint(S.lit,'#ff3a1c',{g:1.8}));f(tube(.16,.16,.7,8),{y:1.4},tint(S.lit,'#ffb02a',{g:1.8}))},10,{shadow:false})
     const T=this.train=new THREE.Group();T.position.set(0,0,-370.7);this.root.add(T)
     const hull=new THREE.Mesh(batch((b,at)=>lastTrain(b,at())),this.mat);hull.castShadow=hull.receiveShadow=true;T.add(hull)
     this.leaves=[-1,1].map(k=>{const o=new THREE.Mesh(batch((b,at)=>{const f=at();f(soft(4,3.2,.24,.06),{y:1.6},tint(S.green,'#27694a'));f(soft(2.6,1.2,.28,.04),{y:2.05},S.gold);f(soft(2.4,1,.3,.03),{y:2.05},S.lit);f(soft(.16,3.1,.32,.03),{x:-k*1.9,y:1.6},S.rubber);f(soft(3.9,.16,.27,.02),{y:.75},S.yellow)}),this.mat);T.add(o);return o})
     this.clock=new Clock(T,11.6,1.45,{x:0,y:8.5,z:-11.9})
     vents.push({x:m*37.4,y:3.8,z:-370.7,n:16,w:.5,size:3,rise:4.6,life:3.4,drift:1.6*m,color:'#dfe8ff'})
-    for(const k of [-1,1])vents.push({x:k*9,y:-1,z:-368,n:5,w:1.4,size:1.7,rise:1.1,color:'#c8d6f2'})
-    this.steam=new Steam(this.root,vents,low?.5:1);this.back=new Backdrop(this.root,stage.tier.far,low);this.snow=new Snowfall(this.root,low?380:quality==='medium'?750:1300);this.streaks=new Streaks(this.root)
+    for(const k of [-1,1])vents.push({x:k*14,y:-1,z:-367.6,n:4,w:1.2,size:1,rise:.9,color:'#8fa4cc'})
+    this.steam=new Steam(this.root,vents,low?.5:1);this.back=new Backdrop(this.root,stage.tier.far,low);this.streaks=new Streaks(this.root)
     this.shade=this.blobs();this.shouts=new Shouts(this.root)
     this.reach=Math.min(158,stage.tier.far*1.25);this.t=0;this.rolls=[];this.spin=new Map();this.flat=new Map();this.lean=new Map();this.done=new Set();this.s=null
   }
@@ -58,10 +63,10 @@ export default class RushView{
     const {x,y,z}=e,mine=e.pid===me,near=Math.abs(z-this.stage.focus.z)<26
     if(e.type==='flat'){this.flat.set(e.pid,1);if(near)this.shouts.add(pick(FLAT),x,y+1.6,z,'#ffc2dc',mine?1.3:1)}
     else if(e.type==='whack'&&near)this.shouts.add(pick(HIT),x,y+2.2,z,'#fff',mine?1.25:.9)
-    else if(e.type==='splash'){this.fx.burst('dust',x,PIT+.3,z,2.2);this.fx.burst('star',x,PIT+.6,z,.9);if(near)this.shouts.add(pick(FALL),x,1.4,z,'#9fd4ff',mine?1.3:.9)}
+    else if(e.type==='splash'){this.fx.burst('puff',x,PIT+.5,z,2.2);this.fx.burst('ring',x,PIT+.3,z,1.6);if(near)this.shouts.add(pick(FALL),x,1.4,z,'#9fd4ff',mine?1.3:.9)}
     else if(e.type==='launch'||e.type==='boost'){this.fx.burst('spark',x,y+.3,z,1.5);if(mine)this.stage.kick(.3)}
-    else if(e.type==='goal'){this.fx.burst('gold',x,y+1,z,2.4);this.fx.burst('boom',x,y+2,z,1.6);this.shouts.add('进碗啦！',x,y+3.6,z,'#ffe27a',1.7)}
-    else if(e.type==='board'){for(const k of [-1,0,1])this.fx.burst('boom',x+k*2.4,4.4,z,1.5);if(mine)this.stage.kick(.5)}
+    else if(e.type==='goal'){this.fx.burst('coins',x,y+1,z,1.6);this.fx.burst('confetti',x,y+2,z,1.3);this.shouts.add('进碗啦！',x,y+3.6,z,'#ffe27a',1.7)}
+    else if(e.type==='board'){for(const k of [-1,1])this.fx.burst('confetti',x+k*2.4,4.6,z,1.2);if(mine)this.stage.kick(.5)}
     else if(e.type==='boing')this.fx.burst('dust',x,y,z,.9)
     else if(e.type==='toss'&&near)this.shouts.add('闸机送你',x,y+2.4,z,'#8fe6ff')
     else if(e.type==='kick')this.fx.burst('star',x,y+1,z,1)
@@ -107,13 +112,13 @@ export default class RushView{
     const T=c.train,x=T.x+away;this.train.position.x=x;this.leaves[0].position.set(-(T.half+2),0,1.93);this.leaves[1].position.set(T.half+2,0,1.93)
     this.engine.begin();if(seen(-370,40,150))this.engine.put({x:x+c.m*37.2,y:.05,z:-370.7,sx:c.m>0?-1:1});this.engine.end()
     const left=Math.ceil(s.left);this.clock.show(s.phase==='tally'?'发车了　拜拜':play?s.t>DOORS?'关门倒计时　'+left:'还剩　'+left+'　秒':'正在检票',play&&s.t>DOORS)
-    this.steam.update(time,x);this.back.update(cam);this.snow.update(time%900,cam,this.stage.h*this.stage.renderer.getPixelRatio())
+    this.steam.update(time,x);this.back.update(cam);
     const h=this.view.heroes.get(me)?.at,v=h?Math.hypot(h.vx,h.vz):0,racing=play&&!done.has(me)
     const fly=s.phase==='intro'&&s.t<3.4?.8:0;this.streaks.update(dt,time,fly||(racing?clamp((v-9.6)/7,0,1):0),racing&&v>12?1:0,this.stage.w/this.stage.h)
     this.shouts.update(dt)
   }
   riders(s,me,dt,time,away){
-    this.cases.begin();this.flames.begin()
+    const gunner=this.done.has(me)&&s.phase==='play';this.cases.begin();this.flames.begin();this.marks.begin()
     for(const p of s.players){
       const h=this.view.heroes.get(p.id);if(!h)continue
       const at=h.at,b=h.body,done=this.done.has(p.id),v=Math.hypot(p.vx,p.vz),k=this.lean.get(p.id)||{a:at.a,roll:0,pitch:0,vx:0,ready:0};this.lean.set(p.id,k)
@@ -122,11 +127,13 @@ export default class RushView{
       const side=-p.vx*Math.sin(at.a)+p.vz*Math.cos(at.a);k.roll+=(clamp(side*.05+turn*.03,-.42,.42)-k.roll)*Math.min(1,dt*9)
       k.pitch+=(clamp(p.ground?(v-9)*.012:at.vy*.035,-.3,.34)-k.pitch)*Math.min(1,dt*10)
       const size=p.size||1,floor=this.floor(at.x,at.y,at.z),lift=at.y-floor
-      if(lift<7)this.shade.put({x:at.x+away*(done?1:0),y:floor+.03,z:at.z,s:clamp(1.75-lift*.13,.6,1.75)*size})
-      if(done){h.group.position.x+=away;continue}
+      if(lift<7&&lift>.25)this.shade.put({x:at.x+away*(done?1:0),y:floor+.03,z:at.z,s:clamp(1.75-lift*.13,.6,1.75)*size})
+      if(done){h.pose=s.phase==='tally'||p.fireCd<=0&&v<1&&Math.sin(time*.9+p.x)>.3?'cheer':null;h.mood='smug';h.group.position.x+=away;continue}
+      if(gunner)this.marks.put({x:at.x,y:at.y+2.5*size+Math.abs(Math.sin(time*5))*.35+Math.abs(at.z+367)*.012,z:at.z,ry:time*3,s:.75+Math.abs(at.z+367)*.022})
+      h.mood=flat>0?'dizzy':null;h.pose=flat>0||p.tumble>0||p.dash>0?null:p.ground?'ride':'whee'
       if(flat>0){
         const w=flat>.25?1:flat*4,wob=flat>.25?Math.sin(time*30)*.04:Math.sin(flat*40)*.2
-        b.rotation.set(0,-at.a,0);b.position.y=0;h.group.scale.set(size*(1+.55*w+wob),size*mix(1,.13,w),size*(1+.55*w-wob))
+        b.rotation.set(0,-at.a,0);b.position.y=0;h.bones?.pivot.rotation.set(0,0,0);h.group.scale.set(size*(1+.55*w+wob),size*mix(1,.13,w),size*(1+.55*w-wob))
         this.cases.put({x:at.x-.9*Math.cos(at.a),y:at.y,z:at.z-.9*Math.sin(at.a),ry:-at.a+.8,s:size,sy:size*mix(1,.2,w)},this.coat(p));continue
       }
       if(p.tumble>0){
@@ -135,10 +142,7 @@ export default class RushView{
         one.compose(pos.set(at.x+Math.cos(a*.4)*d,at.y+.45+Math.abs(Math.sin(a*.35))*.8*d,at.z+Math.sin(a*.4)*d),q1.setFromEuler(new THREE.Euler(a*.7,a*.4,a)),scl.setScalar(size));this.cases.put(one,this.coat(p));continue
       }
       const buzz=p.ground?Math.sin(time*31+p.x)*Math.min(.022,v*.002):0,dash=p.dash>0
-      b.rotation.set(-k.roll,-at.a+(dash?Math.PI:0),dash?-.35:k.pitch,'YXZ');b.position.y=.24+buzz*1.4
-      if(h.legs)h.legs.forEach((l,i)=>l.rotation.set(i?.42:-.42,0,1.28+Math.sin(time*9+i*2+p.x)*.09*Math.min(1,v/6)))
-      if(h.arms&&!dash)h.arms.forEach((l,i)=>p.ground?l.rotation.set(i?.18:-.18,0,1.22+k.pitch):l.rotation.set(i?-2.3:2.3,0,Math.sin(time*22+i)*.4))
-      if(h.torso&&!dash)h.torso.rotation.z=-.1-k.pitch*.6
+      b.rotation.order='YXZ';b.rotation.x=-k.roll;b.rotation.z=k.pitch*.7;b.position.y+=(dash?.3:.2)+buzz*1.4
       one.compose(pos.set(at.x,at.y+buzz,at.z),q1.setFromEuler(new THREE.Euler(-k.roll*.55,-at.a,k.pitch*.8+buzz*2,'YXZ')),scl.setScalar(size))
       if(h.group.visible)this.cases.put(one,this.coat(p))
       if(v>12&&p.ground||v>13.5){
@@ -146,7 +150,7 @@ export default class RushView{
         if(Math.random()<.5)this.fx.burst('dust',at.x-Math.cos(at.a),at.y+.1,at.z-Math.sin(at.a),.5)
       }
     }
-    this.cases.end();this.flames.end()
+    this.cases.end();this.flames.end();this.marks.end()
   }
   coat(p){this.paint??=CAST.map(k=>new THREE.Color(k.coat).lerp(new THREE.Color(k.trim),.32));return this.paint[p.skin]||this.paint[0]}
   camera(p,{yaw,pitch}){

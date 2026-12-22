@@ -4,7 +4,7 @@
 import {clamp,flat,groundAt,hidden,random,unit,TUNE} from '../core.js'
 
 export const PIT=-3.6,FINISH=369,DOORS=70,SECONDS=80
-export const BAR={y:.62,r:.24},ROLL={r:1.25,speed:8.2,top:276,end:248.4,drop:.5},BALL=1.1
+export const BAR={y:.62,r:.24},ROLL={r:1.25,speed:8.2,top:276,end:248.4,drop:.75,lift:8.6},BALL=1.1
 const RIDE=1.3,G=TUNE.gravity,TAU=Math.PI*2,SLUMP=.8,REFORM=3.5
 const BONUS=[500,440,390,350,320,290,270,250,235,220],LEAP=150
 const frac=v=>v-Math.floor(v)
@@ -114,7 +114,7 @@ export function rolling(c,t,out=[]){
     for(let age=(t+q.phase)%q.period,n=Math.floor((t+q.phase)/q.period);age<life;age+=q.period,n--){
       const roll=age-ROLL.drop,u=ROLL.top-Math.max(0,roll)*ROLL.speed,over=(ROLL.end-u)/ROLL.speed
       const smooth=clamp((u-248.6)/1.3*.15+.08,0,3)
-      out.push({id:i*100+(((n%100)+100)%100),x:q.x,z:-u,y:roll<0?3+16*(roll/ROLL.drop)**2*.25:over>0?-.5*G*over*over:smooth})
+      out.push({id:i*100+(((n%100)+100)%100),x:q.x,z:-u,y:roll<0?3+ROLL.lift*(1-(age/ROLL.drop)**2):over>0?-.5*G*over*over:smooth})
     }
   }
   return out
