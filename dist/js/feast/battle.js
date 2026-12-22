@@ -15,7 +15,8 @@ export class FeastBattle extends BaseBattle{
     const act=new URLSearchParams(location.search).get('act')
     super.practice(me,roster,act?{...settings,acts:[act]}:settings)
   }
-  teardown(){this.view?.sweep();this.drawKey=''}
+  // Level ids restart with every match, so the next one must not match the old map.
+  teardown(){if(this.view){this.view.sweep();this.view.levelId=-1}this.drawKey=''}
   toggleView(){if(this.view)this.view.first=!this.view.first}
   incoming(s){if(s.level)this.level=s.level;else if(s.levelId===this.state?.levelId)s.level=this.level}
   event(e,s,p){

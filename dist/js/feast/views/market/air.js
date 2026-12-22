@@ -7,6 +7,10 @@ float mn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mh(i)
 const OUT='\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n'
 const shader=(uniforms,vertexShader,fragmentShader,extra={})=>new THREE.ShaderMaterial({uniforms,vertexShader,fragmentShader,transparent:true,depthWrite:false,...extra})
 const add={blending:THREE.AdditiveBlending}
+// Grade the full colour first and fade afterwards: the grade lifts black, which
+// would show every additive card as a pale rectangle.
+const glow=(color,fade)=>`gl_FragColor=vec4(${color},1.);${OUT}gl_FragColor.rgb*=clamp(${fade},0.,1.);`
+export {glow}
 // A quad repeated `list.length` times; `list` holds [x,y,z,size,...extra].
 function cards(list,material,extra=0,geometry=new THREE.PlaneGeometry(1,1)){
   const g=new THREE.InstancedBufferGeometry();g.index=geometry.index;for(const k of ['position','uv'])g.setAttribute(k,geometry.attributes[k])
@@ -22,7 +26,7 @@ export function flames(fires,time){
       float n=mn(vec2(p.x*6.,u.y*4.-t*3.2))*.6+mn(vec2(p.x*13.,u.y*9.-t*5.))*.4;
       float w=mix(.40,.03,pow(max(0.,u.y),.8));float b=1.-smoothstep(w*.35,w,abs(p.x));float f=b*smoothstep(0.,.06,u.y)*(1.15-u.y)-n*(.25+u.y*.75);
       f=clamp(f*2.4,0.,1.);vec3 c=mix(vec3(.9,.10,.01),vec3(1.,.52,.08),smoothstep(.1,.5,f));c=mix(c,vec3(1.,.80,.36),smoothstep(.55,1.,f));
-      gl_FragColor=vec4(c*f*1.35,1.);${OUT}}`,add)
+      ${glow('c*1.35','f')}}`,add)
   return cards(fires.flatMap(([x,z])=>[[x,.08,z,1],[x+.24,.1,z+.12,.62],[x-.22,.1,z-.1,.7]]),m)
 }
 export function smoke(list,time,color='#8f9bb8',strength=.2){
@@ -39,7 +43,7 @@ export function smoke(list,time,color='#8f9bb8',strength=.2){
 export function halos(list,time,uMe){
   const m=shader({uTime:time,uMe},`${CUT.split('void dissolve')[0]}attribute vec4 spot;uniform float uTime;varying vec2 u;varying float a;void main(){u=uv;vec4 v=viewMatrix*vec4(spot.xyz,1.);
       a=(.88+.12*sin(uTime*2.3+spot.x*3.+spot.z*5.))*smoothstep(2.5,6.,-v.z)*smoothstep(75.,30.,-v.z)*cutaway(spot.xyz,.6);v.xy+=position.xy*spot.w*3.1;v.z+=.4;gl_Position=projectionMatrix*v;}`,
-    `varying vec2 u;varying float a;void main(){float d=length(u-.5)*2.;float f=pow(max(0.,1.-d),2.4);gl_FragColor=vec4(vec3(1.,.36,.12)*f*a*.42,1.);${OUT}}`,add)
+    `varying vec2 u;varying float a;void main(){float d=length(u-.5)*2.;float f=pow(max(0.,1.-d),2.4);${glow('vec3(1.,.36,.12)','f*a*.42')}}`,add)
   return cards(list,m)
 }
 // Signal pillars: home, fire, tricycle and whatever grandma just asked for.
@@ -47,7 +51,7 @@ export class Beacons{
   constructor(time,max=24){
     const g=new THREE.CylinderGeometry(1,1,1,20,1,true);g.translate(0,.5,0)
     this.mesh=new THREE.InstancedMesh(g,shader({uTime:time},`varying vec2 u;varying vec3 c;varying float e;void main(){u=uv;c=instanceColor;vec4 w=instanceMatrix*vec4(position,1.);vec3 n=normalize(vec3(position.x,0.,position.z));vec2 q=cameraPosition.xz-instanceMatrix[3].xz;e=abs(dot(n,normalize(vec3(q.x,0.,q.y))));e*=e;c*=smoothstep(2.,7.,length(q));gl_Position=projectionMatrix*viewMatrix*w;}`,
-      `uniform float uTime;varying vec2 u;varying vec3 c;varying float e;void main(){float a=pow(max(0.,1.-u.y),2.1)*e;a*=.72+.28*sin(u.y*26.-uTime*5.);a+=smoothstep(.05,.0,u.y)*.5*e;gl_FragColor=vec4(c*a,1.);${OUT}}`,{...add,side:THREE.DoubleSide}),max)
+      `uniform float uTime;varying vec2 u;varying vec3 c;varying float e;void main(){float a=pow(max(0.,1.-u.y),2.1)*e;a*=.72+.28*sin(u.y*26.-uTime*5.);a+=smoothstep(.05,.0,u.y)*.5*e;float k=max(c.r,max(c.g,c.b));${glow('c/max(k,.001)','a*k*.8')}}`,{...add,side:THREE.DoubleSide}),max)
     this.mesh.setColorAt(0,new THREE.Color());this.mesh.frustumCulled=false;this.mesh.renderOrder=3;this.m=new THREE.Matrix4();this.c=new THREE.Color();this.n=0;this.max=max
   }
   begin(){this.n=0}
