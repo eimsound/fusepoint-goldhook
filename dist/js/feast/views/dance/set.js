@@ -1,7 +1,7 @@
 // The village square: stage, banquet hall, speakers, lanterns, neighbours, cannon.
 // x runs right, z towards the camera. The stage top is y = 0.
 import {material} from '../../../kit/materials.js'
-import {Bin,FONT,NOISE,THREE,box,neon,orb,painted,pipe,ring,rod,soft,turned} from './build.js'
+import {Bin,FONT,NOISE,THREE,box,neon,orb,painted,pipe,ring,rod,setDetail,soft,turned} from './build.js'
 
 export const CHAN={hall:0,lantern:1,ledA:2,ledB:3,bulb:4,far:5}
 const noise=(x,z)=>{const n=Math.sin(x*12.9898+z*78.233)*43758.5453;return n-Math.floor(n)}
@@ -233,7 +233,7 @@ function hills(){
 function lanterns(spots,lamp){
   const g=new Bin(),body='#ff4326'
   g.put('neon',orb(.27,16),'#c81a0c',0,0,0,{sy:.84,to:'#ff7a35',extra:[CHAN.lantern,0,1.05,0]})
-  for(let i=0;i<8;i++)g.put('neon',ring(.272,.008,18,4,Math.PI),'#7a0f08',0,0,0,{ry:i*Math.PI/8,rz:-Math.PI/2,sx:.84,extra:[CHAN.lantern,0,.6,0]})
+  for(let i=0;i<8;i++)g.put('neon',ring(.272,.008,9,3,Math.PI),'#7a0f08',0,0,0,{ry:i*Math.PI/8,rz:-Math.PI/2,sx:.84,extra:[CHAN.lantern,0,.6,0]})
   for(const y of [.23,-.23])g.put('neon',rod(.12,.12,.06,14),'#ffb84a',0,y,0,{extra:[CHAN.lantern,0,.7,0]})
   for(let i=0;i<5;i++)g.put('neon',rod(.012,.02,.26,5),'#ffb23f',Math.cos(i*1.257)*.03,-.39,Math.sin(i*1.257)*.03,{extra:[CHAN.lantern,0,.6,0]})
   const m=new THREE.InstancedMesh(g.geometry('neon'),lamp,spots.length);m.userData.spots=spots;m.frustumCulled=false;return m
@@ -244,8 +244,8 @@ export function instanceNeon(uniforms){
 }
 // Neighbours who came to watch. The bob lives in the vertex shader.
 function crowd(count,u){
-  const b=new Bin();b.put('c',new THREE.CapsuleGeometry(.34,.5,4,9),'#ffffff',0,.55,0);b.put('c',orb(.27,10),'#ffd9b8',0,1.32,0);b.put('c',orb(.29,10),'#ffffff',0,1.42,-.03,{sy:.8});b.put('c',orb(.1,6),'#ffffff',0,1.7,0)
-  for(const s of [-1,1])b.put('c',new THREE.CapsuleGeometry(.09,.34,3,6),'#ffffff',s*.36,1.22,.06,{rz:-s*.35,extra:null})
+  const b=new Bin();b.put('c',new THREE.CapsuleGeometry(.34,.5,3,8),'#ffffff',0,.55,0);b.put('c',orb(.27,8),'#ffd9b8',0,1.32,0);b.put('c',orb(.29,8,5),'#ffffff',0,1.42,-.03,{sy:.8});b.put('c',orb(.1,5,4),'#ffffff',0,1.7,0)
+  for(const s of [-1,1])b.put('c',new THREE.CapsuleGeometry(.09,.34,2,5),'#ffffff',s*.36,1.22,.06,{rz:-s*.35,extra:null})
   const g=b.geometry('c'),arm=new Float32Array(g.attributes.position.count);for(let i=0;i<arm.length;i++)arm[i]=Math.abs(g.attributes.position.getX(i))>.3&&g.attributes.position.getY(i)>.9?1:0
   g.setAttribute('arm',new THREE.BufferAttribute(arm,1))
   const mesh=new THREE.InstancedMesh(g,new THREE.ShaderMaterial({uniforms:u,vertexColors:true,
@@ -305,6 +305,7 @@ export function cannon(at,s){
 }
 
 export function buildSet({level,T,cannonAt,quality}){
+  setDetail(quality)
   const root=new THREE.Group(),s=surfaces(),b=new Bin(),low=quality==='low',lamp=neon(),lampI=instanceNeon(lamp.uniforms)
   const floor=stageFloor(level.tile),cones=speakers(b);podium(b);drum(b,cannonAt.x+1.02,cannonAt.z);table(b,T);hall(b);truss(b);village(b)
   const spots=strings(b)

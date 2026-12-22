@@ -3,13 +3,17 @@ import * as THREE from '../../../../vendor/three.js'
 import {NOISE} from '../../../kit/materials.js'
 
 const matrix=new THREE.Matrix4(),turn=new THREE.Euler(),quat=new THREE.Quaternion(),pos=new THREE.Vector3(),size=new THREE.Vector3(),tone=new THREE.Color(),tone2=new THREE.Color()
+// Small screens cannot resolve smooth silhouettes, so round parts lose segments there.
+let detail=1
+export const setDetail=q=>{detail=q==='high'?1:q==='medium'?.68:.52}
+const cut=n=>n>7?Math.max(6,Math.round(n*detail)):n
 export const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d)
 export const soft=(w,h,d,r=.04,n=2)=>new THREE.RoundedBoxGeometry(w,h,d,n,Math.min(r,w/2.01,h/2.01,d/2.01))
-export const rod=(a,b,h,n=14,open=false)=>new THREE.CylinderGeometry(a,b,h,n,1,open)
-export const orb=(r,n=14,m)=>new THREE.SphereGeometry(r,n,m||Math.ceil(n*.7))
-export const ring=(r,t,n=24,m=7,arc=6.2832)=>new THREE.TorusGeometry(r,t,m,n,arc)
-export const turned=(points,n=24)=>new THREE.LatheGeometry(points.map(p=>new THREE.Vector2(...p)),n)
-export const pipe=(points,r,n=20,m=6)=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),n,r,m)
+export const rod=(a,b,h,n=14,open=false)=>new THREE.CylinderGeometry(a,b,h,cut(n),1,open)
+export const orb=(r,n=14,m)=>new THREE.SphereGeometry(r,cut(n),m||Math.ceil(cut(n)*.7))
+export const ring=(r,t,n=24,m=7,arc=6.2832)=>new THREE.TorusGeometry(r,t,Math.max(4,cut(m)-1),cut(n),arc)
+export const turned=(points,n=24)=>new THREE.LatheGeometry(points.map(p=>new THREE.Vector2(...p)),cut(n))
+export const pipe=(points,r,n=20,m=6)=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),cut(n),r,Math.max(4,cut(m)-1))
 
 export function flatten(geo){
   const g=geo.index?geo:geo.clone()

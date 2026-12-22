@@ -22,7 +22,7 @@ export default class DanceView{
     Object.assign(this,{stage,level,quality,fx,view});stage.resize();MOOD.fill=FILL;stage.setMood(MOOD);stage.sky.material.uniforms.stars.value=1
     this.env=stage.scene.environmentIntensity;this.rim=KIT.rim.value.clone()
     this.set=buildSet({level,T:TABLE,cannonAt:CANNON,quality});this.root=this.set.root
-    this.dishes=new Dishes(level,TABLE.h+.03);this.beams=new Beams(quality==='low'?4:6);this.snow=new Snow(quality==='low'?260:520);this.fire=new Fireworks();this.confetti=new Confetti(quality==='low'?130:260)
+    this.dishes=new Dishes(level,TABLE.h+.03,quality==='high');this.beams=new Beams(quality==='low'?4:6);this.snow=new Snow(quality==='low'?260:520);this.fire=new Fireworks();this.confetti=new Confetti(quality==='low'?130:260)
     this.strangers=new Strangers();this.threads=new Threads();this.crumbs=new Crumbs()
     this.root.add(this.dishes.mesh,this.dishes.steam,this.beams.mesh,this.snow.mesh,this.fire.mesh,this.confetti.mesh,this.strangers.body,this.strangers.eyes,this.threads.mesh,this.crumbs.mesh)
     this.moon=this.makeMoon();this.root.add(this.moon)

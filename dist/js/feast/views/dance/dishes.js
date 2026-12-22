@@ -75,11 +75,11 @@ const FOOD=[
 const ORDER=[3,0,6,2,8,5,1,7,4,1,5,7,4,0,3,6,2,8]
 const HOT=new Set([0,1,2,3,5,6])
 export class Dishes{
-  constructor(level,y){
+  constructor(level,y,fine){
     const bin=new Bin();this.full=level.dishes.map(()=>1);this.want=[...this.full];this.lure=0
     level.dishes.forEach(([x,z],i)=>FOOD[ORDER[i%ORDER.length]]((role,g,color,px=0,py=0,pz=0,o={})=>bin.put('food',g,color,x+px,y+py,z+pz,{...o,extra:[x,z,i,role]})))
     this.uniforms={full:{value:this.full},lure:{value:0},rest:{value:y+.05}}
-    const m=new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.36,clearcoat:.55,clearcoatRoughness:.25})
+    const m=fine?new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.36,clearcoat:.55,clearcoatRoughness:.25}):new THREE.MeshStandardMaterial({vertexColors:true,roughness:.3})
     m.onBeforeCompile=sh=>{
       Object.assign(sh.uniforms,this.uniforms)
       sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 extra;uniform float full[18];uniform float rest;varying vec3 vAt;varying float vFood;')
