@@ -109,6 +109,8 @@ const cap=(rx,ry,rz,y0,cy,n=22)=>{const s=Math.acos(Math.max(-1,Math.min(1,(y0-c
 const hair=(b,list,color='#211614',o={})=>{for(const [x,y,z,r,s=[1,1,1]] of list)b.add(ball([r*s[0],r*s[1],r*s[2]],12),'fur',{color,wear:'#0c0706',bump:.7,rep:9,sss:.15,rough:.5,at:[x,y,z],bone:'head',...o})}
 // Hair on the back of the skull, tucked in where the face begins.
 const mop=(b,color,o={},low=1.02)=>b.add(warp(ball([.335,.335,.365],24),v=>{const k=smooth(-.02,.12,v.x);v.x*=1-k*.4;v.y*=1-k*.16;v.z*=1-k*.16;v.y=Math.max(v.y,low-1.29)}),'fur',{color,wear:'#0c0706',uv:[56,2],rep:1,rough:.5,sss:.15,bump:.7,at:[-.02,1.29,0],bone:'head',...o})
+// Hats seen from behind need a neck flap, or the dark hair below reads as a mouth.
+const flap=(b,look,o,low=1.06)=>b.add(warp(ball([.352,.36,.385],18),v=>{const k=smooth(-.1,.06,v.x);v.x*=1-k*.5;v.y*=1-k*.2;v.z*=1-k*.2;const q=low-1.29;if(v.y<q){v.x*=1.05;v.z*=1.03;v.y=q}}),look,{at:[-.025,1.29,0],bone:'hat',...o})
 const tangent=(b,x,y,z,s,ch,o)=>{const a=Math.atan2(z,x);b.add(plane(s,s),'ink',{glyph:ch,at:[x,y,z],rot:[0,H-a,0],...o})}
 const spectacles=(b,{r=.098,w=.014,color='#17171c',look='glossy',shade,square=false}={})=>{
   both((s,k)=>{const z=k*.125,x=.352;const g=square?warp(ring(r,w,24,6),v=>{const m=Math.max(Math.abs(v.x),Math.abs(v.z)),l=Math.hypot(v.x,v.z);const f=1+(l/m-1)*.62;v.x*=f*.86;v.z*=f*1.08}):ring(r,w,24,6);b.add(g,look,{color,rot:[0,0,H],at:[x,1.3,z],bone:'specs'});if(shade)b.add(cyl(r,r,.012,22),'glossy',{color:shade,rough:.05,rot:[0,0,H],scale:square?[.86,1,1.08]:1,at:[x,1.3,z],bone:'specs'});b.add(tube([[x-.01,1.32,k*(.125+r*.95)],[.2,1.32,k*.335],[-.02,1.3,k*.35]],.011,8,5),look,{color,bone:'specs'})})
@@ -130,7 +132,7 @@ const PEOPLE=[
       for(const y of [-.02,.02])b.add(tube([[.355,1.475+y*.5,k*.05],[.35,1.475+y,k*.17]],[.006,.003],4,4),'glossy',{color:'#fff',bone:'hat'})})
     b.add(ball([.032,.026,.042],10),'lacquer',{color:'#c22318',at:[.372,1.482,0],bone:'hat'});tangent(b,.345,1.6,0,.13,'王',{color:'#f6a52c',wear:'#2a1510',bone:'hat',rot:[-.35,H,0]})
     b.add(tube([[-.33,.5,0],[-.5,.46,.02],[-.62,.58,.05],[-.64,.78,.05]],[.055,.055,.05,.045],14,9),'tigerskin',{color:'#f6a52c',uv:[1,2.4],rep:1,skin:v=>{const k=smooth(-.36,-.5,v.x);return [['back',1-k],['tail',k]]}});b.add(ball(.06,9),'fur',{color:'#2a1510',wear:'#120806',at:[-.64,.8,.05],bone:'tail'})
-    b.add(ball(.042,12),'ice',{color:'#d9f2e2',wear:'#fff',rough:.03,at:[.372,1.182,.03],bone:'snot'});b.bone='head';mop(b,'#2a1712',{},1.1)
+    b.add(ball(.042,12),'ice',{color:'#d9f2e2',wear:'#fff',rough:.03,at:[.372,1.182,.03],bone:'snot'});b.bone='head';mop(b,'#2a1712',{},1.1);flap(b,'tigerskin',{...K,color:'#f6a52c',wear:'#2a1510'})
     t.dizzy()},
   // 1 花袄姨: giant floral padded jacket, sky-high bun, checked sleeve covers
   b=>{const t=new Tailor(b,{gx:1.08,gz:1.24,shoulder:.36});b.bone='torso'
@@ -152,7 +154,7 @@ const PEOPLE=[
     t.sleeves('cloth',C,{r:[.158,.15,.142],cuff:'fur',cuffO:F,cuffR:.034,mitt:{look:'leather',color:'#6b4020'}}).legs('cloth',{color:'#3e4a31'},{r:[.15,.13,.12],shoe:'cloth',shoeO:{color:'#2b2a2c',wear:'#131215'},sole:'#e8e0cf',big:1.12}).bum('cloth',C)
     b.add(fluff(.225,.088,22,{tufts:2.3}),'fur',{...F,at:[-.02,.965,0],scale:[1.05,.95,1.28],bone:'torso'});for(const k of [-1,1])b.add(box(.06,.03,.14,.01),'lacquer',{color:'#c22318',at:[.0,.985,k*.36],rot:[k*-.5,0,0],bone:'torso'})
     t.head({nose:.068,noseO:{color:'#e2523e',wear:'#c23424',amount:.6},stubble:'#8a7a70',brow:'#2a1c14',browW:.03,jaw:.12,blush:'#e8604c'})
-    b.add(tube([[fx(1.17,-.12)+.0,1.15,-.13],[fx(1.18,-.05)+.024,1.175,-.055],[fx(1.18,0)+.02,1.182,0],[fx(1.18,.05)+.024,1.175,.055],[fx(1.17,.12),1.15,.13]],[.012,.034,.03,.034,.012],14,8),'fur',{color:'#33231a',wear:'#150c08',uv:[4,14],rep:1,bone:'head'});mop(b,'#2a1c14',{},1.1)
+    b.add(tube([[fx(1.17,-.12)+.0,1.15,-.13],[fx(1.18,-.05)+.024,1.175,-.055],[fx(1.18,0)+.02,1.182,0],[fx(1.18,.05)+.024,1.175,.055],[fx(1.17,.12),1.15,.13]],[.012,.034,.03,.034,.012],14,8),'fur',{color:'#33231a',wear:'#150c08',uv:[4,14],rep:1,bone:'head'});mop(b,'#2a1c14',{},1.1);flap(b,'fur',{...F,uv:[34,2],rep:1},1.09)
     b.add(cap(.36,.34,.4,1.42,1.33,24),'cloth',{...C,bone:'hat'});b.add(ring(.35,.02,24,5),'cloth',{...C,color:'#46582f',at:[0,1.45,0],scale:[1,1,1.1],bone:'hat'})
     b.add(warp(ball([.075,.125,.27],26),v=>{const j=Math.sin(v.z*95)*Math.sin(v.y*40+1);v.y+=smooth(.02,.12,v.y)*j*.03;v.x-=v.z*v.z*1.5}),'fur',{...F,uv:[14,2],rep:1,at:[.345,1.535,0],rot:[0,0,.16],bone:'hat'});
     {const p=[];times(10,j=>{const r=j%2?.026:.062,q=j/10*TAU;p.push([Math.sin(q)*r,Math.cos(q)*r])});b.add(slab(p,.022,.005),'lacquer',{color:'#e0251a',rough:.2,at:[.405,1.54,0],rot:[0,H,0],bone:'hat'})}
