@@ -80,6 +80,7 @@ function person(b,i,c){
 }
 const A=new THREE.Vector3(),B=new THREE.Vector3(),D=new THREE.Vector3(),INV=new THREE.Matrix4(),DOWN=new THREE.Vector3(0,-1,0),BEND=new THREE.Quaternion(),Z=new THREE.Vector3(0,0,1)
 const L1=.24,L2=.25
+const RANK={'':0,empty:1,cheer:2,gloat:3,boom:4,robbed:4}
 export const WEIGHT={ruby:.3,gold:.5,koi:.55,crown:.85,rock:1}
 export class Miner{
   constructor(surfaces,skin){
@@ -89,7 +90,10 @@ export class Miner{
     this.theta=0;this.length=0;this.act='';this.left=0;this.hands=[new THREE.Vector3(-.5,.86,.5),new THREE.Vector3(.2,1,.6)];this.drop=0;this.seed=i*1.37;this.soot=0;this.face={open:0,joy:0,brow:0,wide:0};this.pile=.02;this.vx=0
   }
   // A short scene that takes over from the working pose.
-  play(act,seconds,dir=0){this.act=act;this.left=this.span=seconds;this.dir=dir
+  play(act,seconds,dir=0){
+    // Heartbreak and gloating are the punchlines: a routine cheer never cuts them short.
+    if(this.left>0&&RANK[act]<RANK[this.act])return
+    this.act=act;this.left=this.span=seconds;this.dir=dir
     if(act==='cheer'){this.hop.v+=2.6;this.squash.v-=3.5}else if(act==='robbed'){this.tilt.v+=2.2*(dir||1);this.hop.v+=1.6}else if(act==='boom'){this.soot=1.25;this.hop.v+=3.4;this.tilt.v+=3;this.squash.v+=4}else if(act==='empty')this.nod.v+=3}
   yank(dir,weight){this.tilt.v-=dir*(1.4+weight*3);this.hop.v+=.6+weight;this.squash.v+=2+weight*3;this.nod.v+=2}
   recoil(){this.squash.v+=1.6;this.hop.v+=.5}

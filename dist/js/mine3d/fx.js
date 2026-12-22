@@ -5,7 +5,7 @@ import {clamp,rng} from './space.js'
 import {Build,boulder,box,cyl} from './build.js'
 import {ROCK,GOLD} from './surface.js'
 const {sin,cos,PI,random,hypot,min,max}=Math
-const SPARK=0,GLOWS=1,SMOKE=2,RING=3,DROP=4,STAR=5,MAX=900
+const SPARK=0,GLOWS=1,SMOKE=2,RING=3,DROP=4,STAR=5,FLAME=6,MAX=900
 const VERT=`attribute vec4 at,go,tone,form;varying vec2 u;varying vec4 c;varying vec4 f;
 void main(){u=position.xy*2.;c=tone;f=form;vec4 p=viewMatrix*vec4(at.xyz,1.);vec2 q=position.xy*at.w*2.;
   if(form.x<.5||form.x>3.5&&form.x<4.5){vec2 d=(viewMatrix*vec4(go.xyz,0.)).xy;float l=length(d)+1e-4;d/=l;q=d*position.y*at.w*2.*(1.+min(form.x<.5?9.:2.5,l*form.y))+vec2(-d.y,d.x)*position.x*at.w*2.;}
@@ -18,8 +18,9 @@ void main(){float d=length(u),a=0.,add=1.;vec3 k=c.rgb;
   else if(f.x<2.5){float n=texture2D(tSheet,u*.16+f.zw).a*.7+texture2D(tSheet,u*.4+f.wz).r*.4;a=smoothstep(1.,.25,d+(n-.5)*.9);k*=.45+.9*n+.25*(u.y-u.x)*.5;add=0.;}
   else if(f.x<3.5){a=smoothstep(.14,0.,abs(d-.84))+.18*smoothstep(1.,.3,d)*step(d,.84);}
   else if(f.x<4.5){a=smoothstep(1.,.5,d);k+=.5*smoothstep(.5,0.,length(u-vec2(-.3,.3)));add=0.;}
+  else if(f.x>5.5){float h=c.a,n=texture2D(tSheet,u*.17+f.zw).a*.75+texture2D(tSheet,u*.42+f.wz).r*.45,e=(1.-d)*1.25+(n-.55)*1.5-(1.-h)*1.1;a=smoothstep(.0,.16,e);float q=e*1.5*h+.1;k=mix(vec3(.09,.045,.035),vec3(1.1,.13,.02),smoothstep(.08,.35,q));k=mix(k,vec3(1.5,.5,.07),smoothstep(.3,.7,q));k=mix(k,vec3(1.6,1.05,.36),smoothstep(.75,1.2,q));add=.04*h;a*=smoothstep(0.,.25,h);gl_FragColor=vec4(k,1.);}
   else{vec2 p=abs(u);a=max(0.,1.-(p.x*p.y*22.+max(p.x,p.y)))+.7*pow(max(0.,1.-d),4.);}
-  a*=c.a;if(a<.004)discard;gl_FragColor=vec4(k,1.);
+  if(f.x<5.5)a*=c.a;if(a<.004)discard;gl_FragColor=vec4(k,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   gl_FragColor=vec4(gl_FragColor.rgb*a,a*(1.-add));}`
@@ -48,7 +49,7 @@ export class Fx{
   // Each recipe is one readable beat of feedback.
   catch(x,y,kind,mine){
     const p=mine?1:.45,c=TINT[kind],hot=col(c[2],kind==='rock'?1:2.6);this.many(16*p,()=>{const a=random()*2*PI,s=3+random()*6;return {x,y,z:.7,vx:cos(a)*s,vy:sin(a)*s+1,g:9,size:.03,life:.28+random()*.25,rot:.55,c:kind==='rock'?FIRE[2]:hot}})
-    this.add({kind:RING,x,y,size:.2,grow:mine?4.4:3,life:.28,a:.75,c:hot});this.add({kind:STAR,x,y,z:.9,size:mine?.75:.45,grow:-1,life:.24,rot:random(),c:col('#fff3cf',2)})
+    this.add({kind:RING,x,y,size:.2,grow:mine?4.4:2.2,life:mine?.28:.2,a:mine?.7:.35,c:hot});this.add({kind:STAR,x,y,z:.9,size:mine?.75:.45,grow:-1,life:.24,rot:random(),c:col('#fff3cf',2)})
     this.throwSolid('chip',mine?10:5,x,y,.1,TINT.dirt,{speed:2.6,up:2,size:.07});this.dust(x,y,mine?5:3,.35)
   }
   dust(x,y,n=5,size=.4,c='#8a7461'){const k=col(c,.5);this.many(n,()=>({kind:SMOKE,x:x+(random()-.5)*.4,y:y+(random()-.5)*.3,z:.3,vx:(random()-.5)*1.6,vy:random()*.9,drag:2,size:size*(.6+random()*.6),grow:.9,life:.7+random()*.5,rot:random()*6,spin:random()-.5,a:.42,c:k,s:random(),q:random()}))}
@@ -65,8 +66,8 @@ export class Fx{
     this.add({kind:RING,x,y,z:.8,size:.25,grow:7,life:.36,c:c[0]});this.add({kind:STAR,x,y,z:1,size:1.5,grow:-2,life:.3,rot:.4,c:col('#fff',2)})
   }
   boom(x,y,size=1,colors=TINT.dirt){
-    this.add({kind:GLOWS,x,y,z:.9,size:1.5*size,grow:2,life:.16,c:col('#ffc271',1.3)});this.add({kind:RING,x,y,z:.7,size:.3*size,grow:9*size,life:.34,a:.8,c:col('#ffb35a',2)})
-    this.many(12*size,()=>{const a=random()*2*PI,s=random()*2.6*size;return {kind:GLOWS,x:x+cos(a)*.15,y:y+sin(a)*.15,z:.7+random()*.3,vx:cos(a)*s,vy:sin(a)*s+.8,drag:3,size:(.35+random()*.4)*size,grow:.6,life:.22+random()*.22,a:.7,c:FIRE[1+(random()*3|0)]}})
+    this.add({kind:GLOWS,x,y,z:.9,size:1.2*size,grow:2,life:.12,a:.8,c:col('#ffc271',1)});this.add({kind:RING,x,y,z:.7,size:.3*size,grow:9*size,life:.3,a:.5,c:col('#ffb35a',1.4)})
+    this.many(12*size,()=>{const a=random()*2*PI,s=random()*2.6*size;return {kind:FLAME,x:x+cos(a)*.15,y:y+sin(a)*.15,z:.7+random()*.3,vx:cos(a)*s*1.5,vy:sin(a)*s*1.5+.8,drag:4,size:(.34+random()*.4)*size,grow:1.3,life:.3+random()*.26,rot:random()*6,spin:random()*2-1,c:FIRE[1],s:random(),q:random()}})
     this.many(13*size,()=>{const a=random()*2*PI,s=(1+random()*3)*size;return {kind:SMOKE,x,y,z:.4,vx:cos(a)*s,vy:sin(a)*s+.7,drag:3.2,size:(.35+random()*.4)*size,grow:1.1,life:.8+random()*.7,delay:.05,rot:random()*6,spin:random()-.5,a:.75,c:col('#4a4039',.62),s:random(),q:random()}})
     this.many(24*size,()=>{const a=random()*2*PI,s=(4+random()*9)*size;return {x,y,z:.8,vx:cos(a)*s,vy:sin(a)*s+2,g:11,size:.04,rot:.5,life:.35+random()*.4,c:FIRE[random()*4|0]}});this.throwSolid('chip',16*size,x,y,.4,colors,{speed:6*size,up:4,size:.12})
   }

@@ -11,10 +11,10 @@ import {Miner,WEIGHT} from './miner.js'
 import {Ores} from './ores.js'
 import {Ropes,CHAIN,CABLE,ARC} from './rope.js'
 import {Fx,TINT} from './fx.js'
+import {MOOD} from './mood.js'
 import {Watch} from './watch.js'
 import {Labels} from './labels.js'
 const {sin,cos,atan2,hypot,min,max,PI,abs}=Math
-export const MOOD={top:'#05070c',mid:'#05070c',low:'#05070c',fog:'#0c1322',near:DIST+1.2,far:DIST+13,sun:'#cfdcff',sunPower:1.35,sunAt:[-8,13,17],sky:'#8ea4d8',ground:'#4a2c1c',fill:.5,exposure:1.16}
 const GOLDROPE=new THREE.Color('#e9a83a'),ARCS=new THREE.Color('#8fc4ff'),FUSE=new THREE.Color('#c23a26'),HOT=new THREE.Color('#ff9a3a').multiplyScalar(2.2),GLOWME=new THREE.Color('#ffb14a'),PERK='giant'
 const UI={vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   guide:`varying vec2 u;uniform float uLen,uOn,uTime,uWide;void main(){float y=(1.-u.y)*uLen,x=(u.x-.5)*uWide;float w=fwidth(x),d=abs(fract(y*2.3-uTime*.9)-.5);
@@ -45,7 +45,7 @@ export class MineScene{
   // Stage may step quality down mid-match. Follow it, and fit its shadow box to the cave.
   tune(){
     const s=this.stage;if(this.quality===s.quality)return
-    const first=!this.quality,low=s.quality==='low';this.quality=s.quality;if(s.bloom)Object.assign(s.bloom,{threshold:1.25,strength:.3});const c=s.sun.shadow;Object.assign(c.camera,{left:-17,right:17,top:11,bottom:-12,near:1,far:60});c.camera.updateProjectionMatrix();c.bias=-.0006;c.normalBias=.03;c.radius=2.2
+    const first=!this.quality,low=s.quality==='low';this.quality=s.quality;if(s.bloom)Object.assign(s.bloom,{threshold:1.6,strength:.22});const c=s.sun.shadow;Object.assign(c.camera,{left:-17,right:17,top:11,bottom:-12,near:1,far:60});c.camera.updateProjectionMatrix();c.bias=-.0006;c.normalBias=.03;c.radius=2.2
     if(low&&!first&&!this.surfaces.low){this.surfaces.cheapen();this.cave.cheapen();this.fx.low=true;this.flash.visible=false}
   }
   // One hidden frame with everybody on stage, so no shader compiles mid-match.
@@ -115,7 +115,7 @@ export class MineScene{
       const x=mix(p0.x,p1.x,f),y=mix(p0.y,p1.y,f);for(let i=0;i<3;i++)fx.scrape(x,y,i%2?1:-1);fx.glow(x,y,.7,HOT)
     }
     for(const [id,q] of this.fuses)if(!live.has(id)){this.fuses.delete(id);const n=max(2,Math.round(hypot(q.ex-q.x,q.ey-q.y)/75)),own=q.owner===me.id;for(let i=1;i<=n;i++)fx.boom(wx(mix(q.x,q.ex,i/n)),wy(mix(q.y,q.ey,i/n)),own?.8:.45);this.burst(wx(q.ex),wy(q.ey),1);if(own&&!this.still)this.stage.kick(.6);this.cave.gust=1}
-    this.arcs=this.arcs.filter(q=>{q.age+=dt;if(q.age>.34)return false;for(let i=1;i<q.points.length;i++){ropes.draw(q,seat(a,...q.points[i-1],.7,cam),seat(b,...q.points[i],.7,cam),{kind:ARC,color:ARCS,width:q.own?.12:.06,tension:1,dt:0});fx.glow(b.x,b.y,q.own?1.1:.6,ARCS)}return true})
+    this.arcs=this.arcs.filter(q=>{q.age+=dt;if(q.age>.34)return false;for(let i=1;i<q.points.length;i++){ropes.draw(q,seat(a,...q.points[i-1],.7,cam),seat(b,...q.points[i],.7,cam),{kind:ARC,color:ARCS,width:q.own?.12:.06,tension:1,dt:0});fx.glow(b.x,b.y,q.own?.5:.3,ARCS,.6)}return true})
     this.rockets=this.rockets.filter(q=>{q.age+=dt;const f=q.age/.33;if(f<0)return true;if(f>=1){fx.boom(wx(q.x1),wy(q.y1),q.own?.42:.25);return false}
       const at=v=>[wx(mix(q.x0,q.x1,v)+sin(v*PI)*q.k*74),wy(mix(q.y0,q.y1,v))],[x,y]=at(f),[u,v]=at(f-.05);fx.glow(x,y,.55,HOT);for(let i=0;i<2;i++)fx.add({x:mix(x,u,Math.random()),y:mix(y,v,Math.random()),vx:(u-x)*9,vy:(v-y)*9,g:4,size:.03,rot:.4,life:.22,c:HOT});return true})
   }
@@ -141,7 +141,7 @@ export class MineScene{
         let g=this.grips.get(key);const pt=h?hookPoint(p,h):{x:p.x+sin(p.angle)*REST,y:RAIL+cos(p.angle)*REST},side=h&&h.ratio!==1
         if(!g){const from=!h&&m.lastTip;g={x:from?from.x:pt.x,y:from?from.y:pt.y,gap:0,open:.2,free:from?0:1};this.grips.set(key,g)}g.tick=this.tick
         if(h){g.x=pt.x;g.y=pt.y}else{g.free=min(1,g.free+dt*6);const f=g.free>=1?1:damp(24,dt);g.x=mix(g.x,pt.x,f);g.y=mix(g.y,pt.y,f)}
-        const dx=g.x-p.x,dy=g.y-RAIL,ang=atan2(dx,dy),r=h?.cargo?ORE[h.cargo.k].r:0,size=clawSize(giant,r||28)*(side?.74:1)*(r?1:min(this.fat,1.12)),load=r?WEIGHT[h.cargo.k]:0
+        const dx=g.x-p.x,dy=g.y-RAIL,ang=atan2(dx,dy),r=h?.cargo?ORE[h.cargo.k].r:0,size=(h?clawSize(giant,r||28):giant?1.45:1)*(side?.74:1)*(r?1:min(this.fat,1.12)),load=r?WEIGHT[h.cargo.k]:0
         g.gap=mix(g.gap,r*.8,damp(22,dt));g.open=mix(g.open,r?clamp(r/46-.16*size,.1,.62):h?.mode==='cast'?.42:h?-.16:.12+sin(t*2+p.x)*.03,damp(24,dt))
         const jit=r?sin(t*41+p.x)*load*.7:0,cx=g.x-sin(ang)*g.gap+jit,cy=g.y-cos(ang)*g.gap;ores.claw(cx,cy,.42,ang,size*(own?1.06:.94),g.open,tone,cam,sin(t*3+p.x)*.18)
         seat(a,cx-sin(ang)*33*size,cy-cos(ang)*33*size,.42,cam)
