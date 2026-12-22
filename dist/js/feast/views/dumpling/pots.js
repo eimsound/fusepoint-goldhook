@@ -17,7 +17,7 @@ export class Pots{
       parts.add(enamel,flatUv(spin([[2.2,0],[2.42,.05],[2.42,.5],[2.3,.62],[2.05,.7]],64)),t?'#0d3f63':'#6b0d10')
       parts.add(enamel,spin([[2.05,.7],[2.62,.92],[2.98,1.35],[POT.r,1.9],[3.06,2.32]],72,t?ROW.blue:ROW.red),white)
       parts.add(k.gold,new THREE.TorusGeometry(3.03,.13,10,72),null,{at:[0,2.4,0],turn:[1.571,0,0]});parts.add(k.gold,new THREE.TorusGeometry(2.36,.08,8,64),null,{at:[0,.6,0],turn:[1.571,0,0]});parts.add(k.gold,new THREE.TorusGeometry(2.42,.07,8,64),null,{at:[0,.08,0],turn:[1.571,0,0]})
-      parts.add(k.gold,spin([[2.93,2.42],[2.9,2.1],[2.5,1.2]],56));parts.add(k.gold,spin([[1.05,1.1],[.94,2.1],[.72,3.1],[.64,3.7],[.78,3.82],[.8,3.95],[.68,3.97],[.6,3.8]],36))
+      parts.add(k.gold,spin([[2.93,2.42],[2.9,2.1],[2.5,1.2],[1.8,.84],[0,.8]],56));parts.add(k.gold,spin([[1.05,1.1],[.94,2.1],[.72,3.1],[.64,3.7],[.78,3.82],[.8,3.95],[.68,3.97],[.6,3.8]],36))
       for(const y of [2.62,3.3])parts.add(k.gold,new THREE.TorusGeometry(y<3?.86:.72,.05,7,32),null,{at:[0,y,0],turn:[1.571,0,0]})
       for(const s of [-1,1]){
         parts.add(k.gold,ball(.3,16,12),null,{at:[0,1.78,s*3.08],size:[1,1,.55]});parts.add(k.gold,new THREE.TorusGeometry(.42,.085,8,26),null,{at:[0,1.42,s*3.3],turn:[s*.16,0,0]})
@@ -27,7 +27,7 @@ export class Pots{
       // Charcoal glows through the stove foot and up the chimney.
       const ember=glow('#ff6a1f',2.6);for(let i=0;i<10;i++){const a=(i+.5)*TAU/10;parts.add(ember,ball(.2,12,8),null,{at:[Math.cos(a)*2.4,.32,Math.sin(a)*2.4],turn:[0,-a,0],size:[.18,.72,1.15]})}
       parts.add(ember,new THREE.CircleGeometry(.6,24),null,{at:[0,3.86,0],turn:[-1.571,0,0]});parts.build(body)
-      const soup=soupMaterial(time,t?{base:'#ead9a4',oil:'#fff4cf',deep:'#b8a25c',boil:.75,scale:1.2}:{base:'#c42a12',oil:'#ff8a2c',deep:'#6b0a06',boil:.85,scale:1.2})
+      const soup=soupMaterial(time,t?{base:'#e4cd8c',oil:'#f0dfa6',deep:'#c9ad66',boil:.75,scale:1.2}:{base:'#c42a12',oil:'#ff8a2c',deep:'#6b0a06',boil:.85,scale:1.2})
       const pool=new THREE.Mesh(new THREE.RingGeometry(.7,2.94,64,1),soup);pool.rotation.x=-Math.PI/2;pool.position.y=2.26;body.add(pool)
       const float=new THREE.Group(),bobs=new Parts();float.position.y=2.26;body.add(float)
       for(let i=0;i<22;i++){

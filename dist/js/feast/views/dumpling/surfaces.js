@@ -89,7 +89,7 @@ export function flames(time,list){
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
     fragmentShader:`varying vec2 vUv;varying vec4 vT;
       void main(){float x=(vUv.x-.5)*2.,y=vUv.y,w=pow(1.-y,.65)*smoothstep(-.02,.22,y);float b=smoothstep(w,w*.15,abs(x));
-        vec3 c=mix(vT.rgb,vec3(1.,.96,.9),smoothstep(.75,1.,b)*(1.-y)*.4);gl_FragColor=vec4(c*b*.8*step(.01,vT.w),1.);}`}))
+        vec3 c=mix(vT.rgb,vec3(1.,.96,.9),smoothstep(.75,1.,b)*(1.-y)*.22);gl_FragColor=vec4(c*b*.8*step(.01,vT.w),1.);}`}))
   list.forEach((o,i)=>mesh.data.aAt.setXYZW(i,...o,i*.37));return mesh
 }
 export function steam(time,list){
@@ -101,7 +101,7 @@ export function steam(time,list){
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
     fragmentShader:`varying vec2 vUv;varying float vA,vS;uniform float time;${NOISE}
       void main(){vec2 p=vUv-.5;float d=length(p)*2.,n=vnoise(vec3(p*3.4+vS,time*.35))*.65+vnoise(vec3(p*7.5-vS,time*.5))*.35;
-        gl_FragColor=vec4(vec3(1.,.95,.87),vA*smoothstep(1.,.1,d+n*.62)*n);
+        gl_FragColor=vec4(vec3(1.,.95,.87),vA*smoothstep(1.,.0,d+(n-.5)*.7)*(.35+.65*n));
         #include <colorspace_fragment>
       }`}))
   list.forEach((o,i)=>{mesh.data.aAt.setXYZW(i,o[0],o[1],o[2],(i*.618)%1);mesh.data.aBig.setXYZ(i,o[3],o[4],o[5])});return mesh

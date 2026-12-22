@@ -59,11 +59,11 @@ export class Hud{
     const e=document.createElement('div');e.className=`dwCall ${team===1?'t1':'t0'} ${low?'low':''} ${gold?'gold':''}`;e.style.setProperty('--t',time+'s')
     const small=document.createElement('small'),b=document.createElement('b');small.textContent=sub;b.textContent=title;e.append(small,b);host.append(e);this.calls.push(e);setTimeout(()=>e.remove(),time*1000)
   }
-  event(e,me,players){
+  event(e,me,players,team){
     if(e.type==='show')this.call(...SHOW[e.k],{gold:true,time:1.9})
     if(e.type==='general'){const own=e.pid===me,who=players.find(q=>q.id===e.pid);this.call(KINDS[e.k].name+(own?'驾到':''),own?'三个合体':(who?.name||TEAMS[e.t])+'召来了',{team:e.t,low:!own,time:own?1.6:1.15})}
     if(e.type==='erupt')this.call('锅溢了！',TEAMS[e.t]+'烫飞全场',{team:e.t,time:1.7})
-    if(e.type==='ko')this.call(TEAMS[1-e.t]+'赢了','对面的锅翻了',{team:1-e.t,gold:true,time:3.4})
+    if(e.type==='ko')this.call(TEAMS[1-e.t]+'赢了',team===e.t?'咱家的锅翻了，等着刷碗':'对面的锅翻了，开饭',{team:1-e.t,gold:true,time:3.4})
     if(e.type==='goldpop')this.call('金饺子爆了',TEAMS[e.t]+'全员加兵',{team:e.t,gold:true,time:1.5})
   }
   dispose(){this.el.remove();this.style.remove();for(const c of this.calls)c.remove()}

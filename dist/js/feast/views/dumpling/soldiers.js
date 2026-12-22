@@ -75,7 +75,7 @@ function flag(d,at,size,turn,team=1){
 function pork(d,fine,big){
   belly(d,fine,'#f8e3c6','#cf8438',1.08);limbs(d,'#5a2c1c','#f0d2ac');sash(d,1.08);face(d,{mad:big?.3:.12,brow:'#2c1410'})
   // An upside-down wok makes a perfectly good helmet.
-  d.add(spin([[.0,.3],[.2,.27],[.36,.14],[.42,0],[.45,.0],[.44,.03]],fine?26:16),IRON,{at:[.03,.9,0],turn:[0,0,-.08],size:[1.16,1.2,1.3]},0,1);d.add(rod(.06,.07,.1,10),WOOD,{at:[.06,1.3,0]});for(const s of [-1,1])d.add(new THREE.TorusGeometry(.07,.022,6,12),IRON,{at:[0,.88,s*.47],turn:[0,1.57,0]},0,1)
+  d.add(spin([[.44,.03],[.45,0],[.42,0],[.36,.14],[.2,.27],[0,.3]],fine?26:16),IRON,{at:[.03,.9,0],turn:[0,0,-.08],size:[1.16,1.2,1.3]},0,1);d.add(rod(.06,.07,.1,10),WOOD,{at:[.06,1.3,0]});for(const s of [-1,1])d.add(new THREE.TorusGeometry(.07,.022,6,12),IRON,{at:[0,.88,s*.47],turn:[0,1.57,0]},0,1)
   arm(d,'#f0d2ac',3,.5,'#f8e3c6');arm(d,'#f0d2ac',4,-.5,'#f8e3c6');cleaver(d,[.25,.42,.5],big?1.35:1.12,3)
   if(big){
     cleaver(d,[.25,.42,-.5],1.35,4)
@@ -140,7 +140,7 @@ function skin(time){
       .replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nvec3 posed=position;pose(posed,objectNormal);vTag=aTag;vTeam=iTeam;vFlash=iB.y;')
       .replace('#include <begin_vertex>','vec3 transformed=posed;')
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vTag,vTeam;varying float vFlash;')
-      .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vTeam,step(.5,vTag.y));if(vTag.z<.5&&vTag.y<.5)diffuseColor.rgb*=vec3(1.04,.95,.8);float away=smoothstep(3.6,7.4,length(vViewPosition));if(away<fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584)))))discard;')
+      .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vTeam,step(.5,vTag.y));if(vTag.z<.5&&vTag.y<.5)diffuseColor.rgb*=vec3(1.04,.95,.8);float away=smoothstep(4.6,8.6,length(vViewPosition));if(away<fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584)))))discard;')
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=vTag.z<.5?.58:vTag.z<1.5?.27:.2;')
       .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=step(.5,vTag.z)*step(vTag.z,1.5)*.85;')
       // Thin dough glows a little where light grazes it.
@@ -157,7 +157,7 @@ export class Soldiers{
     Object.assign(this,{fx,marks,bars,bits});this.all=new Map();this.ghosts=[];this.material=skin(time)
     const fine=quality==='high'
     this.sets=MODEL.map((make,k)=>{
-      const d=new Doll();make(d,fine||k>3&&quality!=='low',k>3)
+      const d=new Doll();make(d,fine,k>3)
       const src=d.build(),n=LIMIT[k],mesh=new THREE.InstancedMesh(src,this.material,n);mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true;mesh.count=0
       for(const [name,size] of [['iA',4],['iB',2],['iTeam',3]])src.setAttribute(name,new THREE.InstancedBufferAttribute(new Float32Array(n*size),size).setUsage(THREE.DynamicDrawUsage))
       root.add(mesh);return mesh

@@ -39,9 +39,13 @@ export class Parts{
     this.map.clear();return out
   }
 }
+// Phones get rounder counts than eyes can resolve on a small screen, so trim them.
+let detail=1
+export const setDetail=quality=>{detail=quality==='high'?1:quality==='medium'?.72:.55}
+const cut=(n,least)=>Math.max(least,Math.round(n*detail))
 // Spun pottery. `row` selects a glaze band, otherwise the wall stays plain.
 export function spin(profile,segments,row,plain=[.02,.02]){
-  const g=new THREE.LatheGeometry(profile.map(([x,y])=>new THREE.Vector2(x,y)),segments),uv=g.attributes.uv
+  const g=new THREE.LatheGeometry(profile.map(([x,y])=>new THREE.Vector2(x,y)),cut(segments,14)),uv=g.attributes.uv
   // Follow real wall length, so patterns do not stretch on uneven profiles.
   const len=[0];for(let i=1;i<profile.length;i++)len.push(len[i-1]+Math.hypot(profile[i][0]-profile[i-1][0],profile[i][1]-profile[i-1][1]))
   for(let i=0;i<uv.count;i++){
@@ -52,7 +56,7 @@ export function spin(profile,segments,row,plain=[.02,.02]){
 }
 export function picture(g,[u0,v0,u1,v1]){const uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,u0+(u1-u0)*uv.getX(i),v0+(v1-v0)*uv.getY(i));return g}
 export const flatUv=g=>{const uv=g.attributes.uv;if(uv)for(let i=0;i<uv.count;i++)uv.setXY(i,.02,.02);return g}
-export const ball=(r,w=14,h=10)=>new THREE.SphereGeometry(r,w,h)
-export const tube=(points,r,n=16,k=8)=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),n,r,k)
-export const slab=(w,h,d,r=.05,n=2)=>new THREE.RoundedBoxGeometry(w,h,d,n,r)
-export const rod=(a,b,h,n=16)=>new THREE.CylinderGeometry(a,b,h,n)
+export const ball=(r,w=14,h=10)=>new THREE.SphereGeometry(r,cut(w,6),cut(h,5))
+export const tube=(points,r,n=16,k=8)=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),cut(n,6),r,cut(k,5))
+export const slab=(w,h,d,r=.05,n=2)=>new THREE.RoundedBoxGeometry(w,h,d,cut(n,1),r)
+export const rod=(a,b,h,n=16)=>new THREE.CylinderGeometry(a,b,h,cut(n,5))

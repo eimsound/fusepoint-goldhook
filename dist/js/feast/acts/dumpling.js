@@ -156,7 +156,7 @@ function erupt(s,api,t){
   for(const u of A.units)if(u.t!==t&&flat(u,c)<11){const [nx,nz]=unit(u.x-c.x,u.z-c.z);hurt(s,api,u,14);if(u.hp>0)fling(u,nx,nz,14+api.rng()*5,11+api.rng()*4)}
   for(const p of heroes(s,1-t))if(flat(p,c)<10&&!(p.inv>0)){const [nx,nz]=unit(p.x-c.x,p.z-c.z);api.launch(p,nx*17,12,nz*17,1);p.inv=1.8;drop(s,api,p,2);api.fx('slam',p,{pid:p.id})}
   A.flour[t]+=A.size*3
-  api.fx('erupt',{x:c.x,y:2,z:c.z},{t});api.say(TEAMS[t]+'的锅溢出来了，全部烫飞')
+  api.fx('erupt',{x:c.x,y:2,z:c.z},{t})
 }
 function win(s,api,t){
   if(s.act.win>=0)return
@@ -164,7 +164,7 @@ function win(s,api,t){
   if(t<2){
     for(const p of heroes(s,t))api.score(p,15,'全队获胜')
     for(const u of A.units)if(u.t!==t){const a=api.rng()*6.28;u.st=u.st===ARRIVE?FLY:u.st;fling(u,Math.cos(a),Math.sin(a),6+api.rng()*9,12+api.rng()*8)}
-    api.fx('ko',{x:POTS[1-t].x,y:2,z:0},{t:1-t});api.say(TEAMS[1-t]+'的锅翻了！'+TEAMS[t]+'开饭')
+    api.fx('ko',{x:POTS[1-t].x,y:2,z:0},{t:1-t})
   }else{for(const p of s.players)api.score(p,7,'平局');api.say('两锅都没翻，一起吃')}
 }
 function judge(s){
@@ -251,12 +251,12 @@ function shows(s,api,dt){
   const A=s._.act,i=A.nextShow
   if(i<3&&s.t>=SHOW_AT[i]){
     A.nextShow++;const k=A.shows[i]
-    if(k==='gold'){const n=60+s.players.length*34;A.gold={x:0,z:0,y:16,vx:0,vz:0,vy:0,hp:n,max:n,ttl:16,near:0};s.act.ev={k,t:16};api.fx('show',{x:0,z:0},{k});api.say('金饺子来了！揍它，爆面粉')}
-    if(k==='spin'){A.spinT=6;s.act.ev={k,t:6};api.fx('show',{x:0,z:0},{k});api.say('姥爷转桌了，抓稳！')}
-    if(k==='chop'){A.chop={n:4,t:0};api.fx('show',{x:0,z:0},{k});api.say('姥姥夹菜了，快躲筷子！')}
+    if(k==='gold'){const n=60+s.players.length*34;A.gold={x:0,z:0,y:16,vx:0,vz:0,vy:0,hp:n,max:n,ttl:16,near:0};s.act.ev={k,t:16};api.fx('show',{x:0,z:0},{k})}
+    if(k==='spin'){A.spinT=6;s.act.ev={k,t:6};api.fx('show',{x:0,z:0},{k})}
+    if(k==='chop'){A.chop={n:4,t:0};api.fx('show',{x:0,z:0},{k})}
   }
   if(!A.rush&&s.left<=16){
-    A.rush=true;api.fx('show',{x:0,z:0},{k:'rush'});api.say('最后十五秒！面粉翻倍，全军推锅')
+    A.rush=true;api.fx('show',{x:0,z:0},{k:'rush'})
     for(const l of A.leads)recruit(s,api,l,wanted(A,l.o,api),STEAMERS[l.t])
   }
   if(s.act.ev&&s.act.ev.k!=='chop'&&(s.act.ev.t-=dt)<=0)s.act.ev=null

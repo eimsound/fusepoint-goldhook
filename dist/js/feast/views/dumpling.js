@@ -6,17 +6,18 @@ import {Bars,Marks,flames,steam} from './dumpling/surfaces.js'
 import {RIBBON,Soldiers} from './dumpling/soldiers.js'
 import {Bits,Chopsticks,Flags,Golden,Signs,sack} from './dumpling/props.js'
 import {Table} from './dumpling/table.js'
+import {setDetail} from './dumpling/geo.js'
 import {Pots} from './dumpling/pots.js'
 import {Room} from './dumpling/room.js'
 import {Kitchen} from './dumpling/sound.js'
 import {Hud} from './dumpling/hud.js'
 
 const TAU=Math.PI*2,PLATE=['#ff6a78','#ffa25c','#ff3b2e'].map(c=>new THREE.Color(c)),PALE=new THREE.Color('#c9ab86')
-const BLUE=[.16,.5,1],FIRE=[[1.3,.34,.08],[.12,.62,1.5]]
+const BLUE=[.04,.2,.75],FIRE=[[.95,.13,.015],[.03,.3,1.1]]
 export default class DumplingView{
   constructor({stage,quality,fx,view}){
     Object.assign(this,{stage,fx,view});const root=this.root=new THREE.Group(),time=this.time={value:0};stage.scene.add(root)
-    this.room=new Room({stage,root,time});this.table=new Table({stage,quality,time});root.add(this.table.root);const k=this.table.k
+    setDetail(quality);this.room=new Room({stage,root,time});this.table=new Table({stage,quality,time});root.add(this.table.root);const k=this.table.k
     this.bits=new Bits(root);this.marks=new Marks(time);this.bars=new Bars();root.add(this.marks.mesh,this.bars.mesh)
     this.pots=new Pots({root,k,time,bits:this.bits,fx});this.soldiers=new Soldiers({root,quality,time,fx,marks:this.marks,bars:this.bars,bits:this.bits})
     this.flags=new Flags(root,time,k);this.flags.attach(this.table.turn,k);this.signs=new Signs(root,k);this.sticks=new Chopsticks(root,k);this.golden=new Golden(root)
@@ -31,7 +32,7 @@ export default class DumplingView{
   }
   event(e,me){
     this.me=me;const self=this.self||{x:0,z:0},d=Math.hypot(e.x-self.x,e.z-self.z),near=Math.max(0,1-d/22),{fx,bits,sound,stage}=this,dough=['#fff6e2','#f3dcb4','#ffffff']
-    this.hud.event(e,me,this.players||[])
+    this.hud.event(e,me,this.players||[],this.self?.team)
     switch(e.type){
       case 'recruit':this.signs.hop(e.x,e.z);fx.burst('dust',e.x,e.y+.5,e.z,.7);sound.play('recruit',d);break
       case 'smack':bits.burst(e.x,e.y,e.z,6,1.1,dough);fx.burst('star',e.x,e.y,e.z,.7);sound.play('smack',d);if(e.pid===me)stage.kick(.28);break
