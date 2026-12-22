@@ -3,6 +3,7 @@
 import * as THREE from '../../../../vendor/three.js'
 import {ARRIVE,DIZZY,FIGHT,FLY,KINDS} from '../../acts/dumpling.js'
 import {ball,fuse,place,rod,slab,spin,tint,tube} from './geo.js'
+import {SCREEN,THIN} from './surfaces.js'
 
 export const RIBBON=[new THREE.Color('#ff3322'),new THREE.Color('#159cf0')]
 const col=c=>new THREE.Color(c),TAU=Math.PI*2
@@ -18,8 +19,9 @@ class Doll{
   build(){return fuse(this.list,['position','normal','color','aTag'])}
 }
 // Half-moon belly. The seam is pinched up into the frill, like a real fold.
-function belly(d,fine,skin,brown,wide=1){
-  const g=ball(1,fine?30:18,fine?22:13),p=g.attributes.position
+// Only generals are ever big enough on screen to need the full count.
+function belly(d,fine,big,skin,brown,wide=1){
+  const g=ball(1,fine?big?30:24:18,fine?big?22:16:13),p=g.attributes.position
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i),seam=Math.exp(-x*x*16)*Math.max(0,y+.1)
     p.setXYZ(i,x*.4*(1-.32*Math.max(0,y))*wide,.55+(y<0?y*.34:y*.33)+seam*.11,z*.5*(1-.14*Math.max(0,y)**2)*wide+x*x*Math.sign(z)*.02)
@@ -27,7 +29,7 @@ function belly(d,fine,skin,brown,wide=1){
   g.computeVertexNormals()
   d.add(g,(x,y,z)=>col(skin).lerp(col(brown),THREE.MathUtils.smoothstep(.42-y,0,.2)*.8).lerp(col('#fffaf0'),Math.max(0,y-.72)*1.2))
   // The frill: pleats fan out along the seam from ear to ear.
-  const n=fine?64:34,rows=3,pos=[],idx=[],from=-1.28,to=1.28
+  const n=fine?big?64:48:34,rows=big?3:2,pos=[],idx=[],from=-1.28,to=1.28
   for(let s=0;s<2;s++)for(let i=0;i<=n;i++)for(let j=0;j<=rows;j++){
     const t=from+(to-from)*i/n,k=j/rows,fold=Math.sin(i/n*TAU*7.5),out=k*(.2+.035*fold)*Math.sqrt(Math.max(0,Math.cos(t*1.12)))
     const ry=.4+out,rz=.47*wide+out;pos.push((s?-1:1)*(.075-.05*k)+fold*.045*k*1.3,.55+Math.cos(t)*ry,Math.sin(t)*rz)
@@ -40,21 +42,21 @@ function belly(d,fine,skin,brown,wide=1){
 }
 function limbs(d,foot,skin,wide=1){
   for(const s of [-1,1]){
-    const leg=s<0?1:2;d.add(new THREE.CapsuleGeometry(.085,.12,3,8),skin,{at:[0,.2,s*.17]},leg);d.add(ball(.115,10,7),foot,{at:[.045,.07,s*.17],size:[1.4,.66,1]},leg,2)
+    const leg=s<0?1:2;d.add(new THREE.CapsuleGeometry(.085,.12,2,7),skin,{at:[0,.2,s*.17]},leg);d.add(ball(.115,10,7),foot,{at:[.045,.07,s*.17],size:[1.4,.66,1]},leg,2)
   }
 }
-const arm=(d,skin,part,z,glove)=>{d.add(new THREE.CapsuleGeometry(.065,.15,3,8),skin,{at:[.1,.47,z],turn:[0,0,1]},part);d.add(ball(.09,9,7),glove,{at:[.22,.42,z]},part)}
+const arm=(d,skin,part,z,glove)=>{d.add(new THREE.CapsuleGeometry(.065,.15,2,6),skin,{at:[.1,.47,z],turn:[0,0,1]},part);d.add(ball(.09,9,7),glove,{at:[.22,.42,z]},part)}
 function face(d,{brow='#3a1a12',mad=0,eye=.074,y=.62,x=.335,cheek='#f28b7c',mouth='#7a1f1a'}={}){
   for(const s of [-1,1]){
     d.add(ball(eye,10,8),'#1c0f0c',{at:[x,y,s*.145],size:[.55,1.2,.95]},0,2);d.add(ball(eye*.36,6,5),'#ffffff',{at:[x+.034,y+.036,s*.145-.02]})
-    d.add(slab(.03,.036,.15,.012,1),brow,{at:[x+.012,y+.135,s*.15],turn:[s*mad,0,.2]});d.add(ball(.058,8,6),cheek,{at:[x-.005,y-.09,s*.255],size:[.4,.75,1]})
+    d.add(new THREE.BoxGeometry(.03,.036,.15),brow,{at:[x+.012,y+.135,s*.15],turn:[s*mad,0,.2]});d.add(ball(.058,8,6),cheek,{at:[x-.005,y-.09,s*.255],size:[.4,.75,1]})
   }
   d.add(ball(.05,8,6),mouth,{at:[x+.035,y-.1,0],size:[.5,mad>0?.55:.9,1.35]},0,2)
 }
 // Sash and headband carry the team colour. They are large on purpose.
 function sash(d,wide=1){
-  d.add(new THREE.TorusGeometry(.43,.062,7,26),'#ffffff',{at:[0,.45,0],turn:[Math.PI/2+.1,0,0],size:[.94*wide,1.1*wide,1.25]},0,0,1)
-  d.add(ball(.1,8,6),'#ffffff',{at:[-.36*wide,.47,.1],size:[.8,1,1]},0,0,1);for(const s of [-1,1])d.add(slab(.03,.26,.1,.01,1),'#ffffff',{at:[-.41*wide,.34,.1+s*.075],turn:[s*.35,0,-.3]},0,0,1)
+  d.add(new THREE.TorusGeometry(.43,.062,6,24),'#ffffff',{at:[0,.45,0],turn:[Math.PI/2+.1,0,0],size:[.94*wide,1.1*wide,1.25]},0,0,1)
+  d.add(ball(.1,8,6),'#ffffff',{at:[-.36*wide,.47,.1],size:[.8,1,1]},0,0,1);for(const s of [-1,1])d.add(new THREE.BoxGeometry(.03,.26,.1),'#ffffff',{at:[-.41*wide,.34,.1+s*.075],turn:[s*.35,0,-.3]},0,0,1)
 }
 const IRON='#555c66',STEEL='#dfe6ea',WOOD='#9a5a2c',GOLD='#f3bd4a'
 function cleaver(d,at,size,part,turn=[0,0,0]){
@@ -73,7 +75,7 @@ function flag(d,at,size,turn,team=1){
   put(new THREE.TorusGeometry(.1,.022,5,14),GOLD,{at:[-.2,.7,0]},1,0)
 }
 function pork(d,fine,big){
-  belly(d,fine,'#f8e3c6','#cf8438',1.08);limbs(d,'#5a2c1c','#f0d2ac');sash(d,1.08);face(d,{mad:big?.3:.12,brow:'#2c1410'})
+  belly(d,fine,big,'#f8e3c6','#cf8438',1.08);limbs(d,'#5a2c1c','#f0d2ac');sash(d,1.08);face(d,{mad:big?.3:.12,brow:'#2c1410'})
   // An upside-down wok makes a perfectly good helmet.
   d.add(spin([[.44,.03],[.45,0],[.42,0],[.36,.14],[.2,.27],[0,.3]],fine?26:16),IRON,{at:[.03,.9,0],turn:[0,0,-.08],size:[1.16,1.2,1.3]},0,1);d.add(rod(.06,.07,.1,10),WOOD,{at:[.06,1.3,0]});for(const s of [-1,1])d.add(new THREE.TorusGeometry(.07,.022,6,12),IRON,{at:[0,.88,s*.47],turn:[0,1.57,0]},0,1)
   arm(d,'#f0d2ac',3,.5,'#f8e3c6');arm(d,'#f0d2ac',4,-.5,'#f8e3c6');cleaver(d,[.25,.42,.5],big?1.35:1.12,3)
@@ -86,7 +88,7 @@ function pork(d,fine,big){
 }
 function prawn(d,fine,big){
   const shell='#ff9a5e',pale='#ffdcc0'
-  belly(d,fine,'#fbd9bd','#ee8a52',.93);limbs(d,'#d9572a',pale);sash(d,.93);face(d,{mad:big?.22:-.12,eye:.085,y:.6,x:.315,cheek:'#ff7d5e'})
+  belly(d,fine,big,'#fbd9bd','#ee8a52',.93);limbs(d,'#d9572a',pale);sash(d,.93);face(d,{mad:big?.22:-.12,eye:.085,y:.6,x:.315,cheek:'#ff7d5e'})
   // Tail segments curl up from the back into a crest visible from far away.
   for(let i=0;i<5;i++){const a=.5+i*.42;d.add(ball(.21-i*.024,12,8),i%2?'#ffb888':shell,{at:[-.16-Math.sin(a)*.27,.72+i*.13,0],turn:[0,0,a*.7],size:[.95,.72,1.1]},0,2)}
   for(const s of [-1,0,1])d.add(ball(.16,10,6),'#f0582c',{at:[-.24,1.42,s*.12],turn:[s*.5,0,.2],size:[.5,1.35,.42]},0,2)
@@ -104,7 +106,7 @@ function prawn(d,fine,big){
   }
 }
 function pepper(d,fine,big){
-  belly(d,fine,'#f7b08a','#c93a1c',.94);limbs(d,'#6b0f0a','#f39a72');sash(d,.94);face(d,{mad:.55,brow:'#4a0a06',cheek:'#ff4a2a',mouth:'#ffcf5a'})
+  belly(d,fine,big,'#f7b08a','#c93a1c',.94);limbs(d,'#6b0f0a','#f39a72');sash(d,.94);face(d,{mad:.55,brow:'#4a0a06',cheek:'#ff4a2a',mouth:'#ffcf5a'})
   chilli(d,[.0,.84,0],big?[1.5,1,1.5]:[1.75,1.08,1.75],[0,0,-.12]);d.add(rod(.26,.34,.09,12),'#2f8a34',{at:[0,.87,0]},0,2)
   arm(d,'#f39a72',3,.45,'#ffb08a');arm(d,'#f39a72',4,-.45,'#ffb08a')
   if(big){
@@ -112,18 +114,16 @@ function pepper(d,fine,big){
     for(let i=0;i<5;i++)d.add(new THREE.ConeGeometry(.075,.32,7),i%2?'#ff9a1a':'#ffd24a',{at:[-.24-i*.03,1.02-i*.15,0],turn:[0,0,1.1+i*.2]},0,3);d.add(ball(.085,9,7),'#ffb42a',{at:[.36,.52,0],size:[.6,.8,1.5]},0,3)
   }else{d.add(rod(.018,.022,.22,6),'#d8c08a',{at:[-.32,1.78,0],turn:[0,0,.6]});d.add(ball(.065,8,6),'#ffd24a',{at:[-.39,1.9,0]},0,3);d.add(ball(.09,8,6),'#ff7a1a',{at:[-.39,1.9,0],size:[.8,1,.8]},0,3)}
 }
-function bearer(d,fine){
-  belly(d,fine,'#fbeccb','#d99a4a',1.02);limbs(d,'#3a2a22','#efd6a8');sash(d,1.02);face(d,{mad:-.1})
+function bearer(d,fine,big){
+  belly(d,fine,big,'#fbeccb','#d99a4a',1.02);limbs(d,'#3a2a22','#efd6a8');sash(d,1.02);face(d,{mad:-.1})
   d.add(rod(.25,.27,.2,18),'#fffdf5',{at:[0,.98,0]});for(let i=0;i<6;i++)d.add(ball(.15,10,8),'#ffffff',{at:[Math.cos(i*1.05)*.17,1.16,Math.sin(i*1.05)*.17]});d.add(ball(.18,10,8),'#ffffff',{at:[0,1.22,0]})
   arm(d,'#efd6a8',3,.48,'#fbeccb');arm(d,'#efd6a8',4,-.48,'#fbeccb');d.add(rod(.03,.035,.8,8),WOOD,{at:[.3,.7,.48]},3);d.add(ball(.15,12,8),STEEL,{at:[.34,1.12,.48],size:[1,.5,1]},3,1)
   flag(d,[-.36,.36,0],1.9,[0,0,.12])
 }
 const MODEL=[pork,prawn,pepper,bearer,pork,prawn,pepper]
-// Thins out whatever is right at the lens or stands between the lens and the player.
 export const SEE=`
-  vec2 lens=mix(vec2(1.5,3.6),vec2(3.,5.5),hero.w);float away=smoothstep(lens.x,lens.y,length(vViewPosition));
-  if(hero.w>.5){vec3 h=(viewMatrix*vec4(hero.xyz,1.)).xyz;float k=-dot(vViewPosition,h)/dot(h,h);if(k<.9)away=min(away,max(.14,smoothstep(.8,1.9,length(vViewPosition+h*k))));}
-  if(away<fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584)))))discard;`
+  vec2 lens=mix(vec2(1.5,3.6),vec2(3.,5.5),hero.w);
+  if(min(smoothstep(lens.x,lens.y,length(vViewPosition)),max(.14,clearing(-vViewPosition,vec2(.8,1.9))))<${SCREEN})discard;`
 function skin(time,hero){
   const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.6})
   m.onBeforeCompile=sh=>{
@@ -144,7 +144,7 @@ function skin(time,hero){
       }`)
       .replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nvec3 posed=position;pose(posed,objectNormal);vTag=aTag;vTeam=iTeam;vFlash=iB.y;')
       .replace('#include <begin_vertex>','vec3 transformed=posed;')
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vTag,vTeam;varying float vFlash;uniform vec4 hero;')
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vTag,vTeam;varying float vFlash;'+THIN)
       .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vTeam,step(.5,vTag.y));if(vTag.z<.5&&vTag.y<.5)diffuseColor.rgb*=vec3(1.04,.95,.8);'+SEE)
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=vTag.z<.5?.58:vTag.z<1.5?.27:.2;')
       .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=step(.5,vTag.z)*step(vTag.z,1.5)*.85;')
@@ -158,8 +158,8 @@ function skin(time,hero){
 const SCALE=k=>k>3?2.3:k===3?1.35:1.1
 const LIMIT=[64,64,64,8,20,20,20]
 export class Soldiers{
-  constructor({root,quality,time,fx,marks,bars,bits}){
-    Object.assign(this,{fx,marks,bars,bits});this.all=new Map();this.ghosts=[];this.hero={value:new THREE.Vector4()};this.material=skin(time,this.hero)
+  constructor({root,quality,time,fx,marks,bars,bits,hero}){
+    Object.assign(this,{fx,marks,bars,bits});this.all=new Map();this.ghosts=[];this.material=skin(time,hero)
     const fine=quality==='high'
     this.sets=MODEL.map((make,k)=>{
       const d=new Doll();make(d,fine,k>3)

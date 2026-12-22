@@ -4,16 +4,16 @@ import {glow} from '../../../kit/materials.js'
 import {POT,POTS} from '../../acts/dumpling.js'
 import {ROW} from './paint.js'
 import {Parts,ball,flatUv,rod,spin,tube} from './geo.js'
-import {enamelMaterial,freeMaterial,soupMaterial} from './surfaces.js'
+import {enamelMaterial,freeMaterial,seeThrough,soupMaterial} from './surfaces.js'
 
 const TAU=Math.PI*2
 export class Pots{
-  constructor({root,k,time,bits,fx}){
-    Object.assign(this,{bits,fx})
+  constructor({root,k,time,bits,fx,hero}){
+    Object.assign(this,{bits,fx});const ember=seeThrough(glow('#ff6a1f',2.6),hero)
     this.pots=POTS.map((at,t)=>{
       const side=t?-1:1,group=new THREE.Group(),pivot=new THREE.Group();group.position.set(at.x+side*2.3,0,at.z);pivot.add(group);root.add(group)
       const body=new THREE.Group();body.position.x=-side*2.3;group.add(body)
-      const enamel=enamelMaterial(k.atlas,k.china.envMap),parts=new Parts(),white='#ffffff'
+      const enamel=seeThrough(enamelMaterial(k.atlas,k.china.envMap),hero,true),parts=new Parts(),white='#ffffff'
       parts.add(enamel,flatUv(spin([[2.2,0],[2.42,.05],[2.42,.5],[2.3,.62],[2.05,.7]],64)),t?'#0d3f63':'#6b0d10')
       parts.add(enamel,spin([[2.05,.7],[2.62,.92],[2.98,1.35],[POT.r,1.9],[3.06,2.32]],72,t?ROW.blue:ROW.red),white)
       parts.add(k.gold,new THREE.TorusGeometry(3.03,.13,10,72),null,{at:[0,2.4,0],turn:[1.571,0,0]});parts.add(k.gold,new THREE.TorusGeometry(2.36,.08,8,64),null,{at:[0,.6,0],turn:[1.571,0,0]});parts.add(k.gold,new THREE.TorusGeometry(2.42,.07,8,64),null,{at:[0,.08,0],turn:[1.571,0,0]})
@@ -25,9 +25,9 @@ export class Pots{
       }
       for(let i=0;i<3;i++){const a=i*TAU/3;parts.add(k.gold,ball(.34,14,10),null,{at:[Math.cos(a)*2.4,.2,Math.sin(a)*2.4],size:[1,.62,1]})}
       // Charcoal glows through the stove foot and up the chimney.
-      const ember=glow('#ff6a1f',2.6);for(let i=0;i<10;i++){const a=(i+.5)*TAU/10;parts.add(ember,ball(.2,12,8),null,{at:[Math.cos(a)*2.4,.32,Math.sin(a)*2.4],turn:[0,-a,0],size:[.18,.72,1.15]})}
+      for(let i=0;i<10;i++){const a=(i+.5)*TAU/10;parts.add(ember,ball(.2,12,8),null,{at:[Math.cos(a)*2.4,.32,Math.sin(a)*2.4],turn:[0,-a,0],size:[.18,.72,1.15]})}
       parts.add(ember,new THREE.CircleGeometry(.6,24),null,{at:[0,3.86,0],turn:[-1.571,0,0]});parts.build(body)
-      const soup=soupMaterial(time,t?{base:'#e4cd8c',oil:'#f0dfa6',deep:'#c9ad66',boil:.75,scale:1.2}:{base:'#c42a12',oil:'#ff8a2c',deep:'#6b0a06',boil:.85,scale:1.2})
+      const soup=seeThrough(soupMaterial(time,t?{base:'#e4cd8c',oil:'#f0dfa6',deep:'#c9ad66',boil:.75,scale:1.2}:{base:'#c42a12',oil:'#ff8a2c',deep:'#6b0a06',boil:.85,scale:1.2}),hero,true)
       const pool=new THREE.Mesh(new THREE.RingGeometry(.7,2.94,64,1),soup);pool.rotation.x=-Math.PI/2;pool.position.y=2.26;body.add(pool)
       const float=new THREE.Group(),bobs=new Parts();float.position.y=2.26;body.add(float)
       for(let i=0;i<22;i++){
