@@ -69,10 +69,10 @@ export class ClassicView{
   camera(s,p,dt){
     const {stage}=this,f=this.frame(),asp=stage.w/stage.h,me=this.actors.pos(p.id)||{x:0,z:0},zoom=this.arena.zoom?.(s)||1
     const wide=f.wide*zoom,dist=wide/2/(Math.tan(f.fov*Math.PI/360)*asp),half=Math.max(0,16.2-wide/2)
-    const focus=this.arena.focus?.(s,p)
-    let x=clamp(mix(0,me.x,f.fx),-half,half),z=me.z*f.fz
-    if(f===FRAMES.desk)x=me.x*f.fx
-    if(focus){x=mix(x,focus.x,focus.k);z=mix(z,focus.z,focus.k)}
+    // The wide view already shows everything, so it only leans in for a reveal.
+    const wideView=f===FRAMES.desk,to=!wideView||s.reveal?this.arena.focus?.(s,p,wide):null
+    let x=me.x*f.fx,z=me.z*f.fz
+    if(to&&s.reveal){x=to.x*.8;z=to.z*.75}else{if(to){x=to.x;z=to.z*f.fz}if(!wideView)x=clamp(x,-half,half)}
     const look=new THREE.Vector3(x,.6,z+f.dz),eye=new THREE.Vector3(x,Math.sin(f.tilt)*dist,z+f.dz+Math.cos(f.tilt)*dist)
     if(s.phase==='intro'){
       // Opening shot: glide from the scenery down to the playing view.

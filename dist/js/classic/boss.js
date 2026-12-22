@@ -88,7 +88,7 @@ export default class Boss extends Arena{
     const s=this.s,spy=s.reveal&&p.id===s.spy;h.pose=s.reveal?spy?s.caught?'sad':'hips':s.caught?'cheer':'panic':s.voteTime&&p.vote&&Math.hypot(p.vx,p.vy)<30?'accuse':null;h.mood=s.boss&&this.angry&&Math.hypot(p.x-s.boss.x,p.y-s.boss.y)<200?'scared':null
   }
   turn(p){if(!(this.s?.voteTime&&p.vote))return this.s?.reveal?Math.PI/2:null;const a=this.actors.pos(p.id),b=this.actors.pos(p.vote);return a&&b?Math.atan2(b.z-a.z,b.x-a.x):null}
-  focus(s){if(s.reveal){const a=this.actors.pos(s.spy);if(a)return {x:a.x,z:a.z,k:.75}}return null}
+  focus(s,p,wide){return s.reveal?this.actors.pos(s.spy):s.boss?this.lean(p,this.b,wide):null}
   zoom(s){return s.reveal?.62:1}
   paintOver(s,p,o){
     if(!s.boss||!this.b)return

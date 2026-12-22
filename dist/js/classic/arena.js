@@ -2,10 +2,10 @@
 // props in `live`, and shared onlookers. Subclasses fill in the hooks below.
 import * as THREE from '../../vendor/three.js'
 import {release} from '../kit/engine.js'
-import {Sculpt,uber,place,commit,seeded,clock} from './sculpt.js'
+import {Sculpt,uber,place,commit,seeded,clock,box,rod,ball} from './sculpt.js'
 import {Ground} from './ground.js'
 import {Decal,Beam} from './decals.js'
-import {folk} from './pieces.js'
+import {folk,lanternLine} from './pieces.js'
 import {S,mx,mz,near,mix,clamp} from './actors.js'
 export {S,mx,mz,near,mix,clamp}
 // Tilted diorama view: fog begins behind the pitch so rules stay crisp.
@@ -17,11 +17,20 @@ export class Arena{
     Object.assign(this,ctx);this.root=new THREE.Group();this.live=new THREE.Group();this.root.add(this.live);this.stage.scene.add(this.root)
     this.rich=this.stage.quality!=='low';this.rng=seeded(s.round*97+13);this.decals=[];this.cheer=0;this.mats=[]
     this.stage.setMood(this.constructor.mood);if(this.stage.sky?.material.uniforms?.stars)this.stage.sky.material.uniforms.stars.value=this.constructor.stars??1
-    const b=new Sculpt();this.scenery(b,s)
+    const b=new Sculpt();this.scenery(b,s);this.front(b)
     this.solid=this.material({ao:1});this.root.add(b.mesh(this.solid))
     const glsl=this.constructor.ground;this.ground=new Ground(this.stage,typeof glsl==='function'?glsl(s):glsl,b.lights,{warm:this.constructor.warm,drop:this.constructor.drop});this.root.add(this.ground.group)
     this.paint=this.material();this.build(s)
   }
+  // Phones held upright see past the near edge, so more relatives watch from there.
+  front(b){
+    const {deck}=this.constructor;if(deck)b.add(box(33,.5,6.4),'plank',0,-.26,14.4,{c:deck,snow:.35}).add(box(33,5,.4),'beam',0,-3,17.4,{c:'#4a2c1c'})
+    for(const x of [-15,-7.5,0,7.5,15])b.add(rod(.08,.11,3.3,8),'red',x,1.65,14.9).add(ball(.15,8),'gold',x,3.36,14.9)
+    for(const x of [-15,-7.5,0,7.5])lanternLine(b,[x,3.2,14.9],[x+7.5,3.2,14.9],5,{sag:.6,s:.56,light:2.2})
+    this.near=[];for(let i=0;i<34;i++){const row=i%2;this.near.push([(i-16.5)*.88,12.3+row*1.05+(this.rng()-.5)*.3,Math.PI+(this.rng()-.5)*.5])}
+  }
+  // Camera target between a player and what matters, never losing the player.
+  lean(p,t,wide){const a=this.actors.pos(p.id);return a&&t?{x:a.x+clamp((t.x-a.x)*.5,-wide*.3,wide*.3),z:a.z+clamp((t.z-a.z)*.4,-3.4,3.4)}:null}
   scenery(){} build(){} update(){} event(){} targets(){return []}
   material(o){const m=uber(o);this.mats.push(m);return m}
   decal(size,body,o){const d=new Decal(this.live,size,body,o);this.decals.push(d);return d}
@@ -30,9 +39,11 @@ export class Arena{
   crowd(spots){
     const list=this.rich?spots:spots.filter((_,i)=>i%2===0);if(!list.length)return
     const b=new Sculpt();folk(b);this.fans=this.material({crowd:true});const m=b.instanced(this.fans,list.length,{cast:this.stage.quality==='high'})
-    list.forEach(([x,z,a=0,y=0],i)=>place(m,i,x,y,z,{ry:a,s:.95+this.rng()*.3,c:COATS[i%COATS.length]}));commit(m,list.length);this.root.add(m)
+    const fill=(m,list)=>{list.forEach(([x,z,a=0,y=0],i)=>place(m,i,x,y,z,{ry:a,s:.95+this.rng()*.3,c:COATS[(i*5+(i>>2))%COATS.length]}));commit(m,list.length);this.root.add(m)}
+    fill(m,list);this.back=new THREE.InstancedMesh(m.geometry,this.fans,this.near.length);this.back.frustumCulled=false;this.back.setColorAt(0,new THREE.Color());fill(this.back,this.near)
   }
-  tick(dt){this.cheer=Math.max(0,this.cheer-dt*.7);if(this.fans)this.fans.userData.u.uHop.value=.05+.3*Math.min(1,this.cheer)}
+  tick(dt){this.cheer=Math.max(0,this.cheer-dt*.7);if(this.back)this.back.visible=this.stage.h>this.stage.w
+    if(this.fans)this.fans.userData.u.uHop.value=.05+.3*Math.min(1,this.cheer)}
   // Pool of identical decals for lists such as warning circles.
   pool(key,n,make){const a=this[key]??=[];while(a.length<n)a.push(make());for(let i=n;i<a.length;i++)a[i].hide();return a}
   dispose(){

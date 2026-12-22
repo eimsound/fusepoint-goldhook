@@ -7,6 +7,7 @@ const RISE=.46,LAMPS=['#ff3a22','#ff9a1f','#ffd83a','#5cff8a']
 export default class Rhythm extends Arena{
   static mood=mood({top:'#12082e',mid:'#5a1f6a',low:'#e0506a',fog:'#451a56',near:46,far:112,sun:'#ffd9b8',sunPower:2.1,sunAt:[-12,28,12],sky:'#c38cf5',ground:'#8a2f3e',fill:1.1,exposure:1.14})
   static warm='#ff8a4a'
+  static deck='#7a4630'
   static ground=`void surface(vec2 p,inout S s){
     float d=field(p);
     if(d<.05){

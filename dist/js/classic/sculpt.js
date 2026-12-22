@@ -5,6 +5,14 @@ import * as THREE from '../../vendor/three.js'
 import {NOISE} from '../kit/materials.js'
 
 export const clock={value:0}
+// Ending for premultiplied glow shaders. The kit's film curve lifts pure black, which
+// would draw a faint square around every glow, so that lift is taken off again.
+export const TONE=`
+#ifdef TONE_MAPPING
+gl_FragColor.rgb=max(vec3(0.),toneMapping(gl_FragColor.rgb*.66)-toneMapping(vec3(0.)));
+#endif
+#include <colorspace_fragment>
+`
 // colour, metalness, roughness, pattern, wear
 // patterns: 0 plain, 1 grain along y, 2 grain along x, 3 brick, 4 cloth, 5 fur, 6 scales, 7 lattice
 const LOOK={

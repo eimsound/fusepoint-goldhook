@@ -79,6 +79,7 @@ export default class Ball extends Arena{
     for(const k of [-1,1])for(let i=0;i<4;i++)fans.push([k*(16.4+i*.2),-6.6+i*.9,-k*1.1])
     this.crowd(fans)
   }
+  focus(s,p,wide){return this.lean(p,this.at,wide)}
   update(s,p,dt){
     const o=s.ball;if(!o)return
     const age=Math.min(.09,this.actors.age),x=mx(o.x+o.vx*age),z=mz(o.y+o.vy*age),far=!this.at||Math.hypot(this.at.x-x,this.at.z-z)>4

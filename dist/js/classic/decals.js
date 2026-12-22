@@ -2,7 +2,7 @@
 // Colours are premultiplied, so one blend mode covers both paint and glow.
 import * as THREE from '../../vendor/three.js'
 import {NOISE} from '../kit/materials.js'
-import {clock} from './sculpt.js'
+import {clock,TONE} from './sculpt.js'
 
 const TOOLS=`${NOISE}
 #define TAU 6.28318
@@ -18,7 +18,7 @@ void put(inout vec4 o,vec4 v){o=o*(1.-v.a)+v;}
 `
 const flat=(w,d=w)=>new THREE.PlaneGeometry(w,d).rotateX(-Math.PI/2)
 const settings={transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,blendEquation:THREE.AddEquation,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}
-const tail='gl_FragColor=o;\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n'
+const tail='gl_FragColor=o;'+TONE
 // body reads p (metres from the centre), R (radius), T (time), k (progress), C, D, V and writes o.
 export class Decal{
   constructor(parent,size,body,{color='#ffd98a',other='#ff5a3c',y=.02,order=1,depth}={}){
@@ -43,7 +43,7 @@ export const WARNING=`
   float m=max(edge(max(abs(p.x)-.13+p.y*.03,abs(p.y+.16)-.44)),edge(length(p-vec2(0.,.55))-.14));
   put(o,paint(vec3(1.,.9,.6)*1.3,m*(.55+.45*pulse)*step(.8,R)));`
 export const TEAM=['#ff4a34','#3f8dff'],TEAM_NAME=['红队','蓝队']
-// Up to 96 small floor marks in one draw call. Styles: 0 contact shadow, 1 ring,
+// Up to 128 small floor marks in one draw call. Styles: 0 contact shadow, 1 ring,
 // 2 own marker with dash (a) and fire (b) recharge, 3 countdown ring, 4 item glow.
 export class Marks{
   constructor(parent,max=128){

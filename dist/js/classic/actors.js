@@ -3,7 +3,7 @@
 import * as THREE from '../../vendor/three.js'
 import {Hero} from '../kit/character.js'
 import {CAST} from '../cast.js'
-import {Sculpt,uber,place,commit,clock,ball,rod,cone,box,soft,ring,lathe} from './sculpt.js'
+import {Sculpt,uber,place,commit,clock,TONE,ball,rod,cone,box,soft,ring,lathe} from './sculpt.js'
 import {Marks,TEAM} from './decals.js'
 export const S=1/40,mx=x=>(x-600)*S,mz=y=>(y-360)*S
 export const mix=(a,b,f)=>a+(b-a)*f,near=(k,dt)=>1-Math.exp(-dt*k),clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v))
@@ -23,10 +23,7 @@ export class Streaks{
     this.mesh=new THREE.Mesh(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,side:THREE.DoubleSide,uniforms:{T:clock},
       vertexShader:`attribute vec3 aAt,aDir;attribute vec4 aCol;attribute vec2 aWide;varying vec2 q;varying vec4 c;varying float m;
         void main(){q=position.xy;c=aCol;m=aWide.y;vec3 w=aAt+aDir*q.x;vec3 s=normalize(cross(aDir,cameraPosition-w))*aWide.x*(m>.5?1.:1.-q.x*.85);gl_Position=projectionMatrix*viewMatrix*vec4(w+s*q.y,1.);}`,
-      fragmentShader:`varying vec2 q;varying vec4 c;varying float m;uniform float T;void main(){float a=(1.-q.y*q.y);if(m>.5)a*=.45+.55*step(.45,fract(q.x*9.-T*2.));else a*=pow(1.-q.x,1.6);gl_FragColor=vec4(c.rgb*a,a*c.a);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        }`}))
+      fragmentShader:`varying vec2 q;varying vec4 c;varying float m;uniform float T;void main(){float a=(1.-q.y*q.y);if(m>.5)a*=.45+.55*step(.45,fract(q.x*9.-T*2.));else a*=pow(1.-q.x,1.6);gl_FragColor=vec4(c.rgb*a,a*c.a);${TONE}}`}))
     this.mesh.frustumCulled=false;this.mesh.renderOrder=7;parent.add(this.mesh)
   }
   begin(){this.n=0}
@@ -57,10 +54,7 @@ export class Actors{
     this.bell=new THREE.InstancedMesh(bell,new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,uniforms:{T:clock},
       vertexShader:'varying vec3 n,e;varying vec2 q;void main(){q=uv;vec4 m=modelViewMatrix*instanceMatrix*vec4(position,1.);n=normalMatrix*mat3(instanceMatrix)*normal;e=-m.xyz;gl_Position=projectionMatrix*m;}',
       fragmentShader:`varying vec3 n,e;varying vec2 q;uniform float T;void main(){float f=pow(1.-abs(dot(normalize(n),normalize(e))),2.2);float g=smoothstep(.93,1.,sin(q.y*34.))+smoothstep(.96,1.,sin(q.x*50.))*step(q.y,.6);
-        gl_FragColor=vec4(vec3(1.,.72,.25)*(f*.95+g*.16+.05+.12*pow(max(0.,sin(q.y*7.-T*3.)),12.)),1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        }`}),10)
+        gl_FragColor=vec4(vec3(1.,.72,.25)*(f*.95+g*.16+.05+.12*pow(max(0.,sin(q.y*7.-T*3.)),12.)),1.);${TONE}}`}),10)
     this.bell.frustumCulled=false;this.bell.renderOrder=5;this.root.add(this.bell)
   }
   pos(id){return this.heroes.get(id)?.at}

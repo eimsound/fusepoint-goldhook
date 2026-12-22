@@ -48,6 +48,7 @@ export class Ground{
     const mat=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:VERT,fragmentShader:FRAG(glsl),depthTest:false,depthWrite:false,
       uniforms:{uSize:{value:new THREE.Vector2()},uLights:{value:pack},uCount:{value:near.length},uSeed:{value:seed},uTexel:{value:.02},uOff:{value:0}}})
     const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),mat);quad.frustumCulled=false;scene.add(quad)
+    // Fog is worked out per corner, so large panes need plenty of corners.
     for(const [w,d,px,y,z] of [[34,22,2048,0,0],[120,100,1280,-drop,-14]]){
       const W=Math.round(px*k),H=Math.round(W*d/w)
       const rt=new THREE.WebGLRenderTarget(W,H,{count:2,depthBuffer:false,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter})
@@ -55,7 +56,7 @@ export class Ground{
       mat.uniforms.uSize.value.set(w,d);mat.uniforms.uTexel.value=w/W;mat.uniforms.uOff.value=z
       const keep=stage.renderer.getRenderTarget(),tone=stage.renderer.toneMapping
       stage.renderer.toneMapping=THREE.NoToneMapping;stage.renderer.setRenderTarget(rt);stage.renderer.render(scene,cam);stage.renderer.setRenderTarget(keep);stage.renderer.toneMapping=tone
-      const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),this.material(rt.textures));m.rotation.x=-Math.PI/2;m.position.set(0,y,z);m.receiveShadow=true;m.renderOrder=-2
+      const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d,Math.ceil(w/3),Math.ceil(d/3)),this.material(rt.textures));m.rotation.x=-Math.PI/2;m.position.set(0,y,z);m.receiveShadow=true;m.renderOrder=-2
       this.group.add(m);this.parts.push({rt,m})
     }
     quad.geometry.dispose();mat.dispose()

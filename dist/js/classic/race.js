@@ -1,7 +1,7 @@
 // 花灯竞速: everyone gallops a bamboo hobby horse through the lantern fair.
 import * as THREE from '../../vendor/three.js'
 import {Arena,Signs,mood,mx,mz,near,mix,clamp} from './arena.js'
-import {Sculpt,clock,place,commit,box,soft,ball,rod,cone,ring,pill,tube} from './sculpt.js'
+import {Sculpt,clock,TONE,place,commit,box,soft,ball,rod,cone,ring,pill,tube} from './sculpt.js'
 import {house,tree,pine,lanternLine,lantern,stall,outline,snowman,gift} from './pieces.js'
 import {POSES} from '../kit/character.js'
 import {coat} from './actors.js'
@@ -74,10 +74,7 @@ export default class Race extends Arena{
     this.ribbon=new THREE.Mesh(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,uniforms:this.way,
       vertexShader:'varying vec2 q;void main(){q=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader:`varying vec2 q;uniform float T,uL;void main(){float l=mod(q.x-uL+6.,6.),on=step(l,1.),nxt=step(1.,l)*step(l,2.);float f=fract(q.x*7.-abs(q.y)*.42-T*1.9);float a=smoothstep(.0,.08,f)*smoothstep(.52,.42,f)*smoothstep(1.,.86,abs(q.y));
-        float e=smoothstep(.1,.02,abs(abs(q.y)-.95));vec3 c=on*(vec3(1.,.74,.2)*2.1*a+vec3(1.,.5,.12)*(e*1.2+.1))+nxt*vec3(.75,.6,1.)*a*.4+(1.-on)*(1.-nxt)*vec3(.6,.6,1.)*a*.1;gl_FragColor=vec4(c,0.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        }`}))
+        float e=smoothstep(.1,.02,abs(abs(q.y)-.95));vec3 c=on*(vec3(1.,.74,.2)*2.1*a+vec3(1.,.5,.12)*(e*1.2+.1))+nxt*vec3(.75,.6,1.)*a*.4+(1.-on)*(1.-nxt)*vec3(.6,.6,1.)*a*.1;gl_FragColor=vec4(c,0.);${TONE}}`}))
     this.ribbon.renderOrder=1;this.live.add(this.ribbon)
     this.goal=this.decal(6.4,`float a=ang(p);put(o,paint(vec3(.32,.13,.0),edge(d-R)*.45));o+=glow(C*(.35+.25*sin(T*5.)),smoothstep(.2,1.,d/R)*edge(d-R));o+=glow(C*1.9,band(d-R+.06,.07));o+=glow(C*1.5,band(d-R*fract(1.-T*.8),.05));
       float s=smoothstep(.1,.0,abs(fract(a*12.+T*.3)-.5)-.16);o+=glow(C*1.3,s*band(d-R-.22,.07));`,{color:'#ffc02e',y:.05,order:2})
@@ -93,7 +90,7 @@ export default class Race extends Arena{
   dress(p,h,dt,t){
     if(h.tum>0)return
     const a=h.at,v=Math.min(1,Math.hypot(p.vx,p.vy)/180);h.trot=(h.trot||0)+dt*(3+v*12)
-    place(this.horses,this.h++,a.x,a.y+.06+Math.abs(Math.sin(h.trot))*.17*v,a.z,{ry:-a.a,rz:Math.sin(h.trot)*.16*v+(p.dashing>0?.45:0),c:coat(p)})
+    place(this.horses,this.h++,a.x,a.y+.1+Math.abs(Math.sin(h.trot))*.2*v,a.z,{ry:-a.a,rz:.12+Math.sin(h.trot)*.18*v+(p.dashing>0?.45:0),s:[1.42,1.42,1.6],c:coat(p)})
   }
   update(s,p,dt){
     commit(this.horses,this.h);this.h=0

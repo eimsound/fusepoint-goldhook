@@ -6,6 +6,7 @@ const PANIC=['快跑！','别过来！','要炸了！','救命！'],HOT=['烫烫
 export default class Bomb extends Arena{
   static mood=mood({top:'#0a0f2c',mid:'#33305f',low:'#a3504a',fog:'#2a2a55',near:44,far:100,sun:'#ffd3a8',sunPower:2.1,sky:'#8f9be6',ground:'#7a3f30',weather:{snow:.22}})
   static drop=6.5
+  static deck='#6d3a2c'
   static ground=`void surface(vec2 p,inout S s){
     float d=field(p);
     if(max(abs(p.x)-17.,abs(p.y)-11.)>0.){vec3 a=cobble(p*.9);s.c=mix(vec3(.03,.03,.04),vec3(.13,.12,.14),smoothstep(.02,.14,a.x));s.h=a.x*.1;s.r=.5;s.l=.5*smoothstep(.55,.8,f2(p*.16));snow(s,p,.4);return;}
