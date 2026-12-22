@@ -6,6 +6,7 @@ import {peerChannel} from './peer.js'
 import {drawQR} from './qr.js'
 import {MODES} from './sim.js'
 import {roomPath} from './room.js'
+import {doorOf,served} from './doors.js'
 import {GAMES} from './catalog.js'
 import {TIERS,book} from './expansion.js'
 import {RUNES} from './runes.js'
@@ -42,7 +43,9 @@ function level(){
 const sound=info.festive?new Festive():new Sound()
 const query=new URLSearchParams(location.search)
 const hosted=/^https?:$/.test(location.protocol)&&!document.body.hasAttribute('data-standalone')
-let transport=query.get('peer')==='1'||!hosted?'peer':'server'
+let transport=query.get('peer')==='1'||!hosted?'peer':'server',afar=false
+// On a plain web host nobody runs rooms, so the players' own devices do.
+const settled=hosted?served().then(ok=>{if(!ok){afar=true;if(transport==='server')transport='peer'}}):Promise.resolve()
 let config={bots:info.bots,difficulty:'normal',modes:[...modes],...read('config',{})}
 if(!Array.isArray(config.modes)||!config.modes.length||config.modes.some(k=>!modes.includes(k)))config.modes=[...modes]
 let edit,skin,screen='home',dialog='',room=null,net=null,me=null,connecting=false
@@ -206,9 +209,9 @@ function setup(){
 }
 const LINKS={server:'服务器',peer:'好友直连',tabs:'本机多窗口'}
 function network(){
-  const select=hosted?['server','peer']:['peer','tabs']
-  const msgs={server:'和群友打开同一个网址，用房间号集合。',peer:'经公共服务牵线，两边直接连，需要能上网。所有人都选「好友直连」，房主别切走页面。',tabs:'只限同一设备、同一浏览器的多个窗口。跨设备请选好友直连。'}
-  return `<details class="wires" ${hosted&&transport==='server'?'':'open'}><summary>联机方式：${LINKS[transport]}</summary><div class="group">${select.map(k=>button('network:'+k,LINKS[k],transport===k?'selected':'')).join('')}</div><p class="note">${msgs[transport]}</p></details>`
+  const select=hosted&&!afar?['server','peer']:['peer','tabs']
+  const msgs={server:'和群友打开同一个网址，用房间号集合。',peer:afar?'大家的设备直接连在一起，房主别切走页面，也别锁屏。':'经公共服务牵线，两边直接连，需要能上网。所有人都选「好友直连」，房主别切走页面。',tabs:'只限同一设备、同一浏览器的多个窗口。跨设备请选好友直连。'}
+  return `<details class="wires" ${transport==='server'||afar&&transport==='peer'?'':'open'}><summary>联机方式：${LINKS[transport]}</summary><div class="group">${select.map(k=>button('network:'+k,LINKS[k],transport===k?'selected':'')).join('')}</div><p class="note">${msgs[transport]}</p></details>`
 }
 function join(create=false){
   modal(create?'create':'join',create?info.host:'进哪个房间',`${create?'':`<label class="codeBox"><input id="code" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="go" maxlength="6" value="${esc(joinCode)}" aria-label="6 位房间号"><span class="digits" aria-hidden="true"></span></label>`}
@@ -221,11 +224,16 @@ function digits(){
 }
 function connect(create){
   if(!create){joinCode=$('code').value.trim();if(!/^\d{6}$/.test(joinCode))return toast('房间号是 6 位数字')}
-  if(create||transport!=='server')return openRoom(create)
+  if(create)return openRoom(true)
   enter()
 }
 // Ask which game the number belongs to, so nobody has to know in advance.
 async function enter(){
+  await settled
+  if(transport!=='server'){
+    if(hosted&&transport==='peer'&&doorOf(joinCode)!==game){location.href='./'+doorOf(joinCode)+'.html?room='+joinCode+'&peer=1&go=1';return}
+    return openRoom(false)
+  }
   modal('connecting','敲门中',`<div class="busy" aria-hidden="true"></div>${button('close','算了','pill')}`)
   const code=joinCode
   try{
@@ -240,16 +248,17 @@ async function enter(){
 function queueUp(code,people){
   modal('queue','里面正打着呢',`<div class="busy" aria-hidden="true"></div><p class="center">${people} 个人正在兴头上。<br>这局打完，门一开就自动进去。</p>${button('close','不等了','pill')}`)
   clearInterval(queueTimer)
+  if(transport==='peer'){queueTimer=setTimeout(()=>{if(dialog==='queue')openRoom(false,null,true)},4000);return}
   queueTimer=setInterval(async()=>{
     try{const res=await fetch('./api/room/'+code,{cache:'no-store'});if(dialog!=='queue')return;if(res.status===404){hide();toast('房间已经散了');return}
       if(res.ok&&!(await res.json()).playing&&dialog==='queue'){clearInterval(queueTimer);openRoom(false)}}catch{}
   },2500)
 }
-function openRoom(create,ticket=null){
+function openRoom(create,ticket=null,quiet=false){
   disconnect();connecting=true;errorText=''
-  modal('connecting',ticket?'正在回座位':create?'正在摆桌子':'正在进门',`<div class="busy" aria-hidden="true"></div><p class="center note">${transport==='peer'?'正在和好友牵线…':'马上就好'}</p>${button('close','算了','pill')}`)
+  if(!quiet)modal('connecting',ticket?'正在回座位':create?'正在摆桌子':'正在进门',`<div class="busy" aria-hidden="true"></div><p class="center note">${transport==='peer'?'正在和好友牵线…':'马上就好'}</p>${button('close','算了','pill')}`)
   const onEvent=msg=>{if(net===connection)receive(msg,create,ticket)}
-  const connection=transport==='server'?new Net(onEvent,ticket):new LocalNet(onEvent,transport==='peer'?peerChannel:undefined)
+  const connection=transport==='server'?new Net(onEvent,ticket):new LocalNet(onEvent,transport==='peer'?peerChannel:undefined,ticket)
   net=connection
 }
 function disconnect(){
@@ -258,10 +267,10 @@ function disconnect(){
 }
 // A tab remembers its seat, so a reload or a change of game keeps the player in the room.
 const SEAT='club:seat'
-const rememberSeat=()=>{try{if(net?.ticket)sessionStorage.setItem(SEAT,JSON.stringify({...net.ticket,at:Date.now()}))}catch{}}
+const rememberSeat=()=>{try{if(net?.ticket)sessionStorage.setItem(SEAT,JSON.stringify({...net.ticket,via:transport,at:Date.now()}))}catch{}}
 const forgetSeat=()=>{try{sessionStorage.removeItem(SEAT)}catch{}}
 function oldSeat(){
-  try{const s=JSON.parse(sessionStorage.getItem(SEAT));if(s&&Date.now()-s.at<42000)return {code:s.code,id:s.id,resume:s.resume}}catch{}
+  try{const s=JSON.parse(sessionStorage.getItem(SEAT));if(s&&Date.now()-s.at<42000)return {code:s.code,id:s.id,resume:s.resume,via:s.via}}catch{}
   return null
 }
 function receive(m,create,ticket){
@@ -289,7 +298,7 @@ function receive(m,create,ticket){
     if(connecting){
       connecting=false;disconnect()
       if(ticket){home();if(invited){joinCode=invited;profile(true)}toast('刚才的座位没了，重新进一下房间');return}
-      if(m.message?.includes('正在对战')&&transport==='server')return queueUp(joinCode,'好几')
+      if(m.message?.includes('正在对战')&&transport!=='tabs')return queueUp(joinCode,'好几')
       if(m.message?.includes('连接不上房间服务器'))transport='peer'
       join(create)
     }
@@ -313,7 +322,7 @@ function lobby(){
     <div class="lobbyRules"><div class="games" role="group" aria-label="换游戏">${transport==='server'?Object.entries(GAMES).map(([k,g])=>`<button data-act="${local?'swap:'+k:'swapAsk'}" class="${k===game?'selected':''}" aria-pressed="${k===game}">${g.name}</button>`).join(''):''}</div>
       <div class="setting"><span class="note">${people.length} 人到场${bots?'，'+bots+' 位电脑凑数':''} · ${diff[r.settings.difficulty]}${modes.length>1?'<br>'+playlist:''}</span>${button(local?'custom':'guide',local?'改规则':'怎么玩','pill',local?'sliders':'book')}</div></div>
     <footer class="actions">${local?button('start',people.length>1?`${people.length} 人到齐，${info.start.split('，').pop()}`:info.start.split('，').pop(),'btn primary','forward'):`<strong class="wait"><span class="dots" aria-hidden="true"></span>就等 ${esc(owner?.name||'房主')} 一声令下</strong>`}</footer>
-    ${transport==='server'?'':`<p class="note center">${LINKS[transport]}${transport==='peer'?' · 房主别切走页面':''}</p>`}</section>`
+    ${transport==='server'?'':`<p class="note center">${transport==='peer'?`${afar?'':LINKS.peer+' · '}房主别切走页面，也别锁屏`:LINKS.tabs}</p>`}</section>`
   if(link)try{drawQR($('miniQr'),r.shareUrl)}catch{document.querySelector('.qrThumb').hidden=true}
   seated=new Set(r.players.map(p=>p.id))
   backdrop?.crowd?.(r.players,me)
@@ -321,7 +330,7 @@ function lobby(){
 function invite(){
   const link=shareable()
   modal('invite','喊人来',`<div class="roomCode big">${[...room.code].map(d=>`<i>${esc(d)}</i>`).join('')}</div>
-  ${link?`<canvas id="qr"></canvas><p class="center note">手机相机扫一下就进门。同一个 Wi-Fi 才能连上家里的电脑。</p>`:`<div class="soft center">${transport==='peer'?'请好友打开同一份游戏文件，点「输房间号」，选「好友直连」。':'在本机同一浏览器再开一个窗口，选「本机多窗口」并输入房间号。'}</div>`}
+  ${link?`<canvas id="qr"></canvas><p class="center note">手机相机扫一下就进门。${transport==='peer'?'不在同一个 Wi-Fi 也能来。':'同一个 Wi-Fi 才能连上家里的电脑。'}</p>`:`<div class="soft center">${transport==='peer'?'请好友打开同一份游戏文件，点「输房间号」，选「好友直连」。':'在本机同一浏览器再开一个窗口，选「本机多窗口」并输入房间号。'}</div>`}
   ${button(link?'share':'copyCode',link?navigator.share?'发给群友':'复制邀请':'复制房间号','btn','copy')}`)
   if(link)try{drawQR($('qr'),room.shareUrl)}catch{$('qr').hidden=true}
 }
@@ -431,8 +440,8 @@ function action(act,arg,el){
       if(arg===game)break
       net.send({type:'settings',settings:{...room.settings,modes:GAMES[arg].modes,bots:room.settings.bots}});break
     case 'swapAsk':toast('换游戏得房主来点');break
-    case 'create':if(transport==='server')openRoom(true);else join(true);break
-    case 'join':joinCode='';join();break
+    case 'create':settled.then(()=>{if(transport==='server'||afar)openRoom(true);else join(true)});break
+    case 'join':settled.then(()=>{joinCode='';join()});break
     case 'network':
       if($('code'))joinCode=$('code').value
       transport=arg;join(dialog==='create');break
@@ -481,7 +490,7 @@ document.addEventListener('keydown',e=>{
   }
 })
 document.addEventListener('input',e=>{
-  if(e.target.id==='code'){e.target.value=e.target.value.replace(/\D/g,'').slice(0,6);digits();if(e.target.value.length===6&&transport==='server'){e.target.blur();action('connect')}}
+  if(e.target.id==='code'){e.target.value=e.target.value.replace(/\D/g,'').slice(0,6);digits();if(e.target.value.length===6&&(transport==='server'||afar)){e.target.blur();action('connect')}}
   if(e.target.id==='lookSpeed'){prefs.look=+e.target.value;write('prefs',prefs,'club')}
 })
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&screen==='battle'&&solo()&&!dialog)pause()})
@@ -490,8 +499,9 @@ addEventListener('pagehide',()=>{if(room)rememberSeat()})
 document.head.insertAdjacentHTML('beforeend','<style>'+SCENE_CSS+'</style>')
 $('stage').querySelector('.art').insertAdjacentHTML('afterbegin',scene(game))
 guard();updateAudio()
-seat=hosted&&transport==='server'?oldSeat():null
+seat=oldSeat()
+if(seat?.via==='server'&&!hosted)seat=null
 invited=/^\d{6}$/.test(query.get('room')||'')?query.get('room'):''
 home()
-if(seat&&(!invited||seat.code===invited))openRoom(false,seat)
+if(seat&&(!invited||seat.code===invited)){transport=seat.via||'server';openRoom(false,seat)}
 else if(invited){joinCode=invited;if(query.get('go')==='1'&&!firstVisit)enter();else profile(true)}

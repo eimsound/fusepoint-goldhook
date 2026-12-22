@@ -6,6 +6,7 @@ import { EventEmitter } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { LocalNet } from '../dist/js/localnet.js';
 import { peerChannel } from '../dist/js/peer.js';
+import { doorOf } from '../dist/js/doors.js';
 
 const broker=new Map();
 class Pipe extends EventEmitter {
@@ -118,11 +119,27 @@ test('Standalone direct room, ten players, host-only routing, network leave',asy
     const lost=clients[1];
     guestPeer.links[0].close();
     await delay(15);
-    assert.match(lost.errors[0],/中断/);
-    assert.equal(host.room.players.find(p=>p.id===lost.me).bot,true);
+    const seat=()=>host.room.players.find(p=>p.id===lost.me).bot;
+    assert.equal(seat(),true);
+    // A dropped phone walks back to its own seat in the running match.
+    const mine=lost.me;
+    await delay(500);
+    assert.equal(lost.me,mine);
+    assert.equal(seat(),false);
+    assert.equal(lost.errors.length,0);
+    const at=lost.state;
+    await delay(200);
+    assert.notEqual(lost.state,at);
+    const thief=add();
+    thief.net.ticket={code,id:mine,resume:'guess'};
+    thief.net.comeBack();
+    await delay(15);
+    assert.match(thief.errors[0],/失效/);
+    assert.equal(seat(),false);
+    clients.pop();
     host.net.close();
     await delay(15);
-    assert.ok(clients.slice(2).every(c=>c.errors.length===1));
+    assert.ok(clients.slice(1).every(c=>c.errors.length===1));
   } finally {
     for(const c of clients)c.net.close();
     assert.equal(broker.size,0);
@@ -144,6 +161,7 @@ test('Hosted direct invites open the right edition and reject the other one',asy
     for(const mode of ['mine','fuse']){
       const {room}=await connect({type:'create',settings:{bots:0,modes:[mode]}});
       const {code}=room;
+      assert.equal(doorOf(code),mode);
       assert.equal(room.shareUrl,'https://feast.invalid/'+mode+'.html?room='+code+'&peer=1');
       const other=mode==='mine'?'fuse':'mine';
       const rejected=await connect({type:'join',code,settings:{modes:[other]}});

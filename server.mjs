@@ -120,6 +120,7 @@ export function createPartyServer() {
   function lookup(req,res) {
     const reply = (status,body) => res.writeHead(status,{'Content-Type':TYPES['.json'],'Cache-Control':'no-store'}).end(JSON.stringify(body));
     if (req.method !== 'GET') return reply(405,{});
+    if (req.url === '/api/room/') return reply(200,{});
     const from = req.socket.remoteAddress, count = (lookups.get(from) || 0) + 1;
     lookups.set(from,count);
     if (count > 120) return reply(429,{message:'问得太快了，喝口茶再试'});

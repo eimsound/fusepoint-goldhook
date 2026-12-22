@@ -77,7 +77,7 @@ export function consumeInputs(room) {
 export const trimFloats = (_,v) => typeof v === 'number' && !Number.isInteger(v) ? Math.round(v*100)/100 : v;
 
 // Every playlist belongs to one page. Clients may omit the mode when joining.
-function edition(config) {
+export function edition(config) {
   const modes = config?.modes;
   if (!Array.isArray(modes) || !modes.length) return null;
   if (modes.every(m => PARTY_MODES.includes(m))) return 'party';

@@ -1,6 +1,7 @@
 // Front page: drawn posters at once, the live village on big screens a moment later,
 // and one box that takes any room number to the right game.
 import {scene,SCENE_CSS} from '../shell/scenes.js'
+import {doorOf,served} from '../doors.js'
 const $=id=>document.getElementById(id)
 document.head.insertAdjacentHTML('beforeend','<style>'+SCENE_CSS+'</style>')
 for(const el of document.querySelectorAll('[data-scene]'))el.insertAdjacentHTML('afterbegin',scene(el.dataset.scene))
@@ -14,10 +15,12 @@ function refuse(title,more){
   say(title,more);door.className='shake';setTimeout(()=>door.className='',450);code.value='';paint();code.focus()
 }
 let asking=false
+const server=served()
 async function enter(){
   if(asking)return
   const room=code.value;if(room.length<6)return refuse('还差几位','房间号是 6 位数字')
   asking=true;door.className='busy';say('敲门中','等一小下')
+  if(!await server){asking=false;location.href='./'+doorOf(room)+'.html?room='+room+'&peer=1&go=1';return}
   try{
     const res=await fetch('./api/room/'+room,{cache:'no-store'}),found=await res.json()
     if(!res.ok)refuse('没这间房',res.status===429?'敲太快了，歇几秒':'再看一眼号码')
