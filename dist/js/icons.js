@@ -1,0 +1,32 @@
+// 24-unit pictograms, shared by controls, HUD and the field guide.
+const paths={
+  scope:'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M12 2v5 M12 17v5 M2 12h5 M17 12h5 M11.5 12h1',
+  fuse:'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M12 2v5 M12 17v5 M2 12h5 M17 12h5',
+  mine:'M12 2v5 M9 7h6v4H9z M9 10l-6 5 6 6-2-6 4-4 M15 10l6 5-6 6 2-6-4-4',
+  forward:'M3 12h18m-6-6 6 6-6 6',
+  sound:'M4 9h4l5-5v16l-5-5H4z M16 8q4 4 0 8 M19 5q7 7 0 14',
+  mute:'M4 9h4l5-5v16l-5-5H4z M17 10l5 5m0-5-5 5',
+  gear:'M10 2h4l.8 2.6 2 .9 2.5-1.2 2.2 3.4-1.8 2 .2 2.4 2.2 1.7-1.5 3.7-2.8-.1-1.8 1.5-.3 2.9h-6l-.6-2.6-2-1.3-2.6.6-2.1-3.7 1.8-2.1v-2.3L2.4 8.1l2.2-3.6L7 5.6l2.2-1z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
+  edit:'M4 16 16 4q1-1 2 0l2 2q1 1 0 2L8 20l-5 1z M13 7l4 4',
+  play:'M9 6.5H6.5C3 6.5 2 13 1.7 17c0 2.8 2.7 3 4 1.6L8.5 16h7l2.8 2.6c1.3 1.4 4 1.2 4-1.6C22 13 21 6.5 17.5 6.5H15q-3 1-6 0Z M5.3 11.5H10 M7.7 9.2v4.6 M15 12.5h.2 M18 10.5h.2',
+  plus:'M3 10 12 2l9 8v9q0 2-2 2H5q-2 0-2-2Z M9 13h6m-3-3v6',
+  join:'M3 20v-2q0-5 6-5t6 5v2z M12.5 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M16 5q5 2 .5 6 M17.5 13q4.5.5 4 6H19',
+  book:'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14 M6 9l2 .3m8 0 2-.3 M6 13l2 .3m8 0 2-.3',
+  medal:'M6 4h12v5c0 8-12 8-12 0Z M6 6H2q0 7 6 6m10-6h4q0 7-6 6 M12 15v4m-4 2h8',
+  sliders:'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10 M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0 M13 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0 M7 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  x:'M6 6l12 12M6 18 18 6',check:'M4 12l5 5L20 6',copy:'M8 8h12v13H8zM4 16V3h12',
+  loot:'M3 5h18v15H3zM3 6l7 6h4l7-6M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+  bomb:'M16 15a7 7 0 1 1-14 0 7 7 0 1 1 14 0M13 9l1-4 4 3-3 3 M17 6l2-3 M6 14l1.5-1.5 M20 8l2-1',
+  ball:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 7l5 4-2 5H9l-2-5zM12 7V2m5 9 4-2m-6 7 2 4m-8-4-2 4m0-9-4-2',
+  boss:'M8 6 3 3l1 7q-4 11 8 11t8-11l1-7-5 3q-4-2-8 0zM7 11l2 1m8-1-2 1m-5 5h4',
+  zone:'M5 3v4h5V3h4v4h5V3h2v8l-3 2v7H6v-7l-3-2V3zM10 20v-5h4v5',
+  race:'M5 21V4q4-3 8 0t8 0v10q-4 3-8 0t-8 0',rhythm:'M9 17V6l12-3v12 M9 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M21 15a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  dash:'M13 2 4 14h7l-1 8 10-12h-8z',fire:'M12 1q3 6 3 9l3-3q9 14-6 15-14-1-7-14l3 4q0-5 4-11z',
+  pause:'M8 5v14m8-14v14',eye:'M2 12q10-15 20 0-10 15-20 0zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  full:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+  shield:'M12 2 3 6q0 13 9 16 9-3 9-16Z M8 12l3 3 5-6',
+  random:'M3 6h3c6 0 6 12 12 12h3M3 18h3q2 0 4-3M14 9q2-3 4-3h3 M18 3l3 3-3 3m0 6 3 3-3 3',
+  star:'M12 2l3 6.5 7 .7-5.2 5 .9 7.2-5.7-3.6-6.5 3.6 1.1-7.2-5-5L9 8.5Z',
+  minus:'M5 12h14',add:'M5 12h14M12 5v14',back:'M20 12H4m7 7-7-7 7-7'
+}
+export const icon=(id,size=24)=>'<svg class="icon" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(paths[id]||paths.star)+'"/></svg>'

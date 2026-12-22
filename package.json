@@ -1,0 +1,20 @@
+{
+  "name": "fusepoint-goldhook",
+  "type": "module",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test",
+    "build": "node duo.cjs"
+  },
+  "dependencies": {
+    "ws": "8.22.0"
+  },
+  "engines": {
+    "node": ">=20.17"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

@@ -1,0 +1,58 @@
+// Both the ray renderer and the authoritative simulation use this same floor plan.
+// The two festival plazas are symmetric about the river of lights at y=360.
+export const W=1200, H=720, R=20
+export const WALLS=[]
+function box(x,y,w,h,kind) {
+  const height=kind==='crate'?59:kind==='gate'?83:111
+  WALLS.push({x,y,w,h,kind,height})
+}
+function pair(x,y,w,h,kind) {box(x,y,w,h,kind);box(x,H-y-h,w,h,kind)}
+pair(170,148,78,115,'crate')
+pair(365,0,83,121,'wall')
+pair(585,44,72,72,'crate')
+pair(646,218,100,72,'gate')
+pair(965,205,72,92,'crate')
+box(397,282,100,156,'gate')
+box(818,289,74,142,'wall')
+
+export const SITES=[{name:'A',x:850,y:155,r:78},{name:'B',x:850,y:565,r:78}]
+
+// x/y identify the normal axis of the first wall hit, not its tangent.
+// dx,dy must have unit length for d to measure world distance.
+// A rising tracer may pass above low cover and hit a taller wall behind it.
+// The top rail of the perimeter fence reaches 59 units.
+export function raycast(x,y,dx,dy,slope=0) {
+  const ix=dx===0?Infinity:1/dx, iy=dy===0?Infinity:1/dy
+  const endX=((dx<0?0:W)-x)*ix,endY=((dy<0?0:H)-y)*iy
+  let d=Math.min(endX,endY), axis=endX<endY?'x':'y',index=-1
+  if(slope>0&&32+slope*d>59)d=Infinity
+  for(let i=0;i<WALLS.length;i++){
+    const w=WALLS[i]
+    if(!dx&&(x<w.x||x>w.x+w.w)||!dy&&(y<w.y||y>w.y+w.h))continue
+    const nearX=dx?(w.x+(dx<0?w.w:0)-x)*ix:-Infinity
+    const nearY=dy?(w.y+(dy<0?w.h:0)-y)*iy:-Infinity
+    const entry=Math.max(nearX,nearY)
+    if(entry>=d||entry<0||32+entry*slope>w.height)continue
+    if(dx&&entry>(w.x+(dx<0?0:w.w)-x)*ix)continue
+    if(dy&&entry>(w.y+(dy<0?0:w.h)-y)*iy)continue
+    index=i;d=entry;axis=nearX>nearY?'x':'y'
+  }
+  return {d,index,axis}
+}
+
+// Segment against expanded rectangles. With padding zero this is line of sight,
+// otherwise it's a collision-free path for an actor of the specified radius.
+export function clear(a,b,pad=0){
+  const dx=b.x-a.x,dy=b.y-a.y
+  const minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x)
+  const minY=Math.min(a.y,b.y),maxY=Math.max(a.y,b.y)
+  for(const w of WALLS){
+    const l=w.x-pad,r=w.x+w.w+pad,t=w.y-pad,bt=w.y+w.h+pad
+    if(maxX<l||minX>r||maxY<t||minY>bt)continue
+    if(dx===0||dy===0)return false
+    const enter=Math.max(((dx>0?l:r)-a.x)/dx,((dy>0?t:bt)-a.y)/dy)
+    const exit=Math.min(((dx>0?r:l)-a.x)/dx,((dy>0?bt:t)-a.y)/dy)
+    if(enter<=exit)return false
+  }
+  return true
+}

@@ -1,0 +1,274 @@
+import {createGame,step,snapshot} from './sim.js'
+import {book,SPECIAL} from './expansion.js'
+import {RUNES,TIERS} from './runes.js'
+import {icon} from './icons.js'
+import {MineView} from './mine-view.js'
+import {SoftPort} from './port-cpu.js'
+import {shotFx} from './port-sound.js'
+import {PortView} from './fuse-gl.js'
+const $=id=>document.getElementById(id)
+const set=(id,s)=>{const e=$(id);if(e&&e.textContent!==String(s))e.textContent=s}
+const clamp=(v,n=1)=>Math.max(-n,Math.min(n,v))
+const names=ids=>(ids||[]).map(i=>RUNES[i].name).join(' · ')
+export function controlGuide(fps,touch){
+  return fps?(touch?'左侧移动，右侧拖动视角。按住开火辅助瞄准，拖动开火键手动瞄准。':'WASD 移动　左键开火　右键开镜　R 换弹　空格冲刺　J 辅助开火　Q / E 转身'):(touch?'左侧移车，右侧下钩。召回会抛掉当前矿物。':'A / D 移车　左键或 J 下钩　空格召回并抛掉矿物')
+}
+export class Battle{
+  constructor(svc){
+    Object.assign(this,svc)
+    this.canvas=$('field');this.glCanvas=$('port');this.reset();this.bind()
+  }
+  reset(){
+    this.keys=new Set();this.holds=new Map();this.move={x:0,y:0}
+    this.mouse=this.fire=this.dash=this.tap=this.boost=this.ads=this.manual=false
+    this.reload=0;this.choice=this.reroll=-1;this.scoresOpen=false
+    if($('liveScores'))$('liveScores').hidden=true
+    if($('stick'))$('stick').style.transform=''
+    if(document.pointerLockElement===this.canvas)document.exitPointerLock?.()
+  }
+  stop(){
+    cancelAnimationFrame(this.raf);this.reset()
+    this.game=this.state=null;this.active=this.paused=false;this.phase='';this.lastEvent=0
+    this.glCanvas.hidden=true
+    for(const id of ['phase','hud','mobile']){$(id).hidden=true;$(id).innerHTML=''}
+  }
+  pause(on){
+    if(this.game){this.paused=on;this.sound.scene(on?'silent':this.phase==='play'?'play':'lobby')}
+    this.reset()
+  }
+  online(me,settings){
+    this.stop()
+    this.me=me;this.settings=settings;this.touchMode=this.touch()||navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches
+    this.active=true;this.elapsed=0;this.sinceSend=0;this.angle=this.pitch=0;this.prev=performance.now()
+    this.raf=requestAnimationFrame(t=>this.frame(t))
+  }
+  practice(me,roster,settings){
+    this.online(me,settings);this.game=createGame(roster,settings);this.accept(snapshot(this.game,me))
+  }
+  get person(){return this.state?.players.find(p=>p.id===this.me)}
+  choose(i){
+    if(this.phase!=='augment'||this.person.choice>=0||this.reroll>=0||this.choice>=0)return
+    this.choice=i;this.sinceSend=1
+  }
+  refresh(i){
+    if(this.phase!=='augment'||this.person.choice>=0||this.reroll>=0||this.choice>=0||this.person.rerolled&(1<<i))return
+    this.reroll=i;this.sinceSend=1
+  }
+  draft(s,p){
+    const mask=p.rerolled
+    if(this.reroll>=0&&(mask&(1<<this.reroll)))this.reroll=-1
+    const key=s.deal+'-'+mask+'-'+p.choice
+    if(this.drawKey!==key){
+      this.drawKey=key
+      const locked=p.choice>=0,cards=book(s.mode)
+      const list=p.offers.map((id,i)=>{
+        const c=cards[id],done=mask&(1<<i),hi=p.goldSlot===i
+        return `<article class="rune t${c.tier} ${p.choice===i?'picked':''}">
+          <button class="rCard" data-act="card:${i}" ${locked?'disabled':''}>
+          <small><i aria-hidden="true">${'▰'.repeat(c.tier)}</i> ${TIERS[c.tier]}</small>
+          <span class="rGem">${icon(c.icon,42)}</span>
+          <span class="rInfo"><b>${c.name}</b><em>${c.desc}</em></span>
+          <strong>${p.choice===i?'已锁定':locked?'':this.touchMode?'点按选择':'选择　[ '+(i+1)+' ]'}</strong></button>
+          <button class="rChange ${hi&&!done?'up':''}" data-act="reroll:${i}" ${locked||done?'disabled':''}>${icon(done?'check':'random',16)}${done?'已刷新':hi?'升阶刷新':'刷新'}</button></article>`
+      }).join('')
+      $('phase').innerHTML=`<section class="draftShell">
+        <header><div><small>第 ${s.stage} / 4 轮　·　Lv. ${s.level}</small><h1>${locked?'等待其他玩家':'选择强化'}</h1></div>
+        <div class="draftTime"><b id="count"></b><span id="ready"></span></div>
+        <button class="phasePause" data-act="pause" aria-label="暂停">${icon('pause')}</button></header>
+        <div class="draftCards">${list}</div>
+        <footer>${p.augments.length?'已获得　'+names(p.augments):'每张可单独刷新一次，强化保留到本局结束。'}<br>${s.stage>1?'当前 '+p.score+' 分　·　':''}${locked?'已锁定，所有人选好后开始':'倒计时结束自动选择第一项'}</footer>
+      </section>`
+    }
+    set('ready',s.players.filter(q=>q.choice>=0).length+' / '+s.players.length+' 就绪')
+  }
+  build(s,p){
+    const ph=$('phase'),hud=$('hud'),pad=$('mobile')
+    this.reset();this.drawKey='';this.fps=s.mode==='fuse';this.phase=s.phase;this.stage=s.stage
+    ph.className=s.phase;ph.hidden=s.phase==='play';hud.hidden=s.phase!=='play';pad.hidden=hud.hidden||!this.touchMode
+    this.sound.scene(s.phase==='play'?'play':s.phase==='result'?'result':'lobby')
+    this.onPhase(s);this.n=100;this.dead=false;this.winner=-1;this.plantTime=-1;this.reloading=false
+    if(s.phase==='result'){this.results(s);return}
+    if(s.phase==='augment'){this.draft(s,p);return}
+    const fps=this.fps
+    this.angle=p.angle;this.pitch=p.pitch||0
+    this.glCanvas.hidden=!fps||this.noGL===true
+    if(s.phase==='intro'){
+      const role=fps?(p.team===s.raid.attacker?'进攻方　·　进圈点燃 A 或 B':'防守方　·　守点或进圈拆除'):'瞄准矿物　·　抢先拉回矿车'
+      ph.innerHTML=`<div class="brief"><small>第 ${s.stage} 轮 · ${role}</small><b>${names(p.lastPick)}</b><p>${p.lastPick.map(k=>book(s.mode)[k].desc).join(' ')}</p><em>${controlGuide(fps,this.touchMode)}</em><i id="count"></i></div>`
+      return
+    }
+    hud.innerHTML=`<div class="matchBar">
+      <button class="matchSide" data-act="scores"><span>第 ${s.stage} / 4 轮</span><b id="personal"></b></button>
+      <div class="matchCenter"><strong id="timer"></strong><b id="hint"></b></div>
+      <div class="matchTools"><button data-act="scores" aria-label="排行榜">${icon('medal')}</button><button data-act="pause" aria-label="暂停">${icon('pause')}</button></div>
+    </div><div id="liveScores" hidden></div>
+    ${!this.touchMode&&!fps?'<div id="controlsHint"><div class="desktopHelp">'+controlGuide(false,false)+'</div></div>':''}`
+    pad.innerHTML=this.touchMode?`<div id="joystick" data-pad="move"><span id="stick"></span></div>
+      <button data-pad="fire" id="fireKey">${icon(fps?'scope':'mine')}${fps?'开火':'下钩'}</button>
+      <button data-pad="dash" id="dashKey">${icon('dash',20)}<span id="dashTime"></span></button>
+      ${fps?'<button id="reloadKey" data-pad="reload">换弹</button><button data-pad="ads" id="adsKey">开镜</button>':''}`:''
+  }
+  accept(s){
+    if(!this.active||!s)return
+    this.state=s
+    const p=this.person;if(!p)return
+    if(s.phase!==this.phase||s.stage!==this.stage)this.build(s,p)
+    if(s.phase==='result')return
+    const sec=Math.ceil(s.left)
+    if(this.n!==sec&&sec<=3&&sec>0)this.sound.play('count')
+    this.n=sec
+    if(s.phase==='augment')this.draft(s,p)
+    if(s.phase!=='play'){set('count',s.phase==='intro'?Math.min(3,sec):sec);return}
+    if(this.fps){
+      if(this.winner>=0&&s.raid.winner<0||this.dead&&!p.dead||p.aimLock&&!this.manual){this.angle=p.angle;this.pitch=p.pitch||0}
+      this.dead=!!p.dead;this.winner=s.raid.winner
+      const remain=s.raid.planted>=0?Math.ceil(s.raid.fuse):-1
+      if(remain>0&&remain!==this.plantTime)this.sound.play(remain>3?'count':'alert')
+      if(this.reloading&&!p.reload&&!p.dead)this.sound.play('reload')
+      this.reloading=p.reload>0;this.plantTime=remain
+    }
+    const r=s.raid
+    set('timer',(r?r.teams[0]+'　':'')+sec+'s'+(r?'　'+r.teams[1]:''))
+    set('personal',p.score+' 分 · 第 '+(s.players.filter(q=>q.score>p.score).length+1)+' 名')
+    set('hint',SPECIAL[s.mode].hint(s,p))
+    $('timer').classList.toggle('urgent',sec<=5)
+    if(this.scoresOpen)this.leaderboard()
+    if(this.touchMode){
+      for(const k of ['dash','fire'])$(k+'Key').style.setProperty('--progress',clamp(p[k+'Cd']/(p[k+'Max']||1))*360+'deg')
+      set('dashTime',p.dashCd>.05?p.dashCd.toFixed(1):this.fps?'冲刺':'召回')
+    }
+    for(const e of s.events){
+      if(e.id<=this.lastEvent)continue
+      this.lastEvent=e.id
+      if(this.fps&&e.type==='fire')shotFx(this.sound,e,p,this.angle)
+      else if(e.type==='burst')this.sound.play('boom')
+      else if(e.pid===this.me)this.sound.play(e.type)
+    }
+  }
+  leaderboard(open=true){
+    if(this.phase!=='play')return
+    const board=$('liveScores')
+    this.scoresOpen=open;board.hidden=!open
+    if(!open)return
+    const order=[...this.state.players].sort((a,b)=>b.score-a.score)
+    const key=order.map(p=>[p.id,p.score,p.kills,p.hauled].join('-')).join('.')
+    if(board.dataset.key===key)return
+    board.dataset.key=key
+    board.innerHTML='<span class="rankLine"><b>排名</b><b>得分</b><b>'+(this.fps?'击倒':'入库')+'</b></span>'+
+      order.map(p=>`<span class="rankLine ${p.id===this.me?'mine':''}"><span>${order.findIndex(q=>q.score===p.score)+1}　${this.fps?(p.team?'二队 · ':'一队 · '):''}${this.esc(p.name)}</span><b>${p.score}</b><b>${this.fps?p.kills:p.hauled}</b></span>`).join('')+
+      `<span class="gearLine">${names(this.person.augments)}</span>`
+  }
+  input(){
+    const k=a=>Number(this.keys.has(a))
+    let x=this.move.x+k('KeyD')-k('KeyA')+k('ArrowRight')-k('ArrowLeft')
+    let y=this.move.y+k('KeyS')-k('KeyW')+k('ArrowDown')-k('ArrowUp')
+    const c=Math.cos(this.angle),s=Math.sin(this.angle)
+    if(this.fps)[x,y]=[-s*x-c*y,c*x-s*y]
+    const assisted=k('KeyJ')||this.fire&&!this.manual&&!this.ads
+    return {x:clamp(x),y:clamp(y),ax:assisted?0:c,ay:assisted?0:s,pitch:this.pitch,ads:this.ads,deploy:this.reload,
+      fire:!!(this.tap||this.fire||this.mouse||k('KeyJ')),dash:!!(this.boost||this.dash||k('Space')||k('ShiftLeft')||k('KeyK')),
+      choice:this.choice,reroll:this.reroll,deal:this.state.deal}
+  }
+  frame(now){
+    if(!this.active)return
+    this.raf=requestAnimationFrame(t=>this.frame(t))
+    const dt=Math.max(.001,Math.min((now-this.prev)/1000,.18));this.prev=now
+    if(!this.state||this.paused||this.phase==='result')return
+    if(this.fps)this.angle+=(Number(this.keys.has('KeyE'))-Number(this.keys.has('KeyQ')))*dt*3
+    if(this.game){
+      this.elapsed+=dt
+      while(this.elapsed>=1/30&&this.phase!=='result'){
+        step(this.game,{[this.me]:this.input()},1/30)
+        this.reload=0;this.tap=this.boost=false;this.elapsed-=1/30
+        this.accept(snapshot(this.game,this.me))
+      }
+    }else{
+      this.sinceSend+=dt
+      if(this.sinceSend>=.036||this.tap||this.boost||this.reload){
+        this.send(this.input());this.reload=0;this.tap=this.boost=false;this.sinceSend=0
+      }
+    }
+    if(this.phase!=='intro'&&this.phase!=='play')return
+    if(!this.fps){this.mine??=new MineView(this.canvas);this.mine.render(this.state,this.me,dt);return}
+    const args=[this.state,this.me,dt,this.angle,this.touchMode,this.pitch,this.ads]
+    if(!this.noGL){
+      try{this.port??=new PortView(this.glCanvas,this.canvas);this.port.render(...args);return}
+      catch(error){console.warn('切换软件渲染',error);this.glCanvas.hidden=this.noGL=true;this.onToast('当前设备已启用软件渲染')}
+    }
+    this.fallback??=new SoftPort(this.canvas);this.fallback.render(...args)
+  }
+  bind(){
+    const enabled=()=>this.active&&!this.paused&&$('overlay').hidden
+    addEventListener('keydown',e=>{
+      if(!enabled())return
+      if(this.phase==='augment'&&/^Digit[123]$/.test(e.code)&&!e.repeat)this.choose(+e.code[5]-1)
+      if(this.phase!=='play')return
+      if(e.code==='Tab'){e.preventDefault();this.leaderboard();return}
+      if(!/^(Key[WASDQERJK]|Arrow(Up|Right|Down|Left)|Space|ShiftLeft)$/.test(e.code))return
+      e.preventDefault();if(e.repeat)return
+      this.keys.add(e.code)
+      if(e.code==='KeyJ')this.tap=true
+      if(e.code==='KeyR')this.reload=1
+      if(['Space','KeyK','ShiftLeft'].includes(e.code))this.boost=true
+    })
+    addEventListener('keyup',e=>{this.keys.delete(e.code);if(e.code==='Tab'&&this.active)this.leaderboard(false)})
+    addEventListener('blur',()=>this.reset())
+    const el=$('battle')
+    el.addEventListener('contextmenu',e=>e.preventDefault())
+    const motion=e=>{
+      if(!enabled()||this.phase!=='play')return
+      const p=this.holds.get(e.pointerId)
+      if(e.pointerType==='mouse'&&this.fps){
+        if(e.buttons!=null){this.mouse=!!(e.buttons&1);this.ads=!!(e.buttons&2)}
+        const k=this.ads?.00165:.003
+        this.angle+=clamp(e.movementX||0,130)*k;this.pitch=clamp(this.pitch-clamp(e.movementY||0,100)*k,1.15)
+      }
+      if(!p)return
+      const x=e.clientX-p.x,y=e.clientY-p.y,n=Math.max(32,Math.hypot(x,y))
+      if(p.kind==='move'){
+        this.move={x:x/n,y:y/n}
+        if($('stick'))$('stick').style.transform=`translate(${x/n*27}px,${y/n*27}px)`
+      }else if(this.fps&&(p.kind==='look'||p.kind==='fire')){
+        const gain=this.ads?.0035:.0067
+        if(Math.abs(x)+Math.abs(y)>2)this.manual=true
+        this.angle+=x*gain;this.pitch=clamp(this.pitch-y*gain,1.15);p.x=e.clientX;p.y=e.clientY
+      }
+    }
+    const release=e=>{
+      const p=this.holds.get(e.pointerId);if(!p)return
+      this.holds.delete(e.pointerId)
+      if(p.kind==='move'){this.move={x:0,y:0};if($('stick'))$('stick').style.transform=''}
+      if(p.kind==='dash')this.dash=false
+      if(p.kind==='ads')this.ads=false
+      if(p.kind==='mouse')this.mouse=false
+      if(p.kind==='fire'){this.fire=false;this.manual=false}
+    }
+    el.addEventListener('pointerdown',e=>{
+      if(!enabled()||this.phase!=='play'||e.target.closest('[data-act]'))return
+      let kind=e.target.closest('[data-pad]')?.dataset.pad
+      if(!kind)kind=e.pointerType==='mouse'?(e.button===2?(this.fps?'ads':'dash'):'mouse'):e.clientX<innerWidth*.45?'move':this.fps?'look':'fire'
+      if(e.pointerType!=="mouse")e.preventDefault()
+      const p={kind,x:e.clientX,y:e.clientY};this.holds.set(e.pointerId,p)
+      if(e.pointerType==='mouse'&&this.fps&&!document.pointerLockElement&&this.canvas.requestPointerLock){
+        try{this.canvas.requestPointerLock()?.catch?.(()=>{})}catch{}
+      }else try{el.setPointerCapture(e.pointerId)}catch{}
+      if(kind==='move'&&$('joystick')&&e.target.closest('[data-pad]')){
+        const r=$('joystick').getBoundingClientRect();p.x=r.left+r.width/2;p.y=r.top+r.height/2;motion(e)
+      }
+      if(kind==='mouse'){this.mouse=true;this.tap=true}
+      if(kind==='dash'){this.dash=true;this.boost=true}
+      if(kind==='fire'){this.fire=true;this.tap=true;this.manual=false}
+      if(kind==='ads')this.ads=true
+      if(kind==='reload')this.reload=1
+    })
+    el.addEventListener('pointermove',motion)
+    for(const t of ['pointerup','pointercancel','lostpointercapture'])addEventListener(t,release)
+    // A second physical mouse button does not dispatch a second pointerdown.
+    el.addEventListener('mousedown',e=>{if(enabled()&&this.phase==='play'&&this.fps&&!e.target.closest('[data-act]')){
+      if(e.button===2)this.ads=true
+      if(e.button===0){this.mouse=true;this.tap=true}
+    }})
+    addEventListener('mouseup',e=>{if(e.button===0)this.mouse=false;if(e.button===2)this.ads=false})
+    document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement){this.mouse=false;this.ads=false}})
+  }
+}

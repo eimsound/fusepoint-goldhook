@@ -1,0 +1,88 @@
+// Shared by the Node room server and browser-hosted matches.
+import { MODES } from './sim.js';
+import { sanitizeCourse } from './course.js';
+
+export const CAP = 10;
+const BOT_NAMES = ['沉舟','西岚','白昼','灰岩','猎风','月蚀','青铜','断崖','砾火','雾港'];
+const DEFAULTS = {modes:['loot','bomb','ball'], difficulty:'normal', bots:5};
+const limit = (n,lo,hi) => Math.max(lo, Math.min(hi, n));
+const axis = x => Number.isFinite(x) ? limit(x,-1,1) : 0;
+export const profile = (msg,p={}) => ({
+  name: (typeof msg.name === 'string' && [...msg.name.replace(/[<>\x00-\x1F\x7F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/gu, '').trim()].slice(0,10).join('')) || p.name || '玩家',
+  skin: Number.isInteger(msg.skin) ? limit(msg.skin, 0, 9) : (p.skin ?? 0)
+});
+export function settings(raw, previous = DEFAULTS) {
+  const modes = Array.isArray(raw?.modes)
+    ? raw.modes.filter(m => typeof m === 'string' && Object.hasOwn(MODES, m)).slice(0, 9) : [];
+  return {
+    modes: modes.length ? modes : previous.modes,
+    course: sanitizeCourse(raw?.course === undefined ? previous.course : raw.course),
+    difficulty: ['easy','normal','hard'].includes(raw?.difficulty) ? raw.difficulty : previous.difficulty,
+    bots: Number.isInteger(raw?.bots) ? limit(raw.bots,0,CAP-1) : previous.bots
+  };
+}
+export function roster(room) {
+  // Reserve seats for reconnects in an active match. Between matches, friends can
+  // always take bot seats, even when the host's chosen bot count fills the table.
+  if (room.game) return room.game.players.map(({id,name,skin,bot}) => ({id,name,skin,bot}));
+  const list = [...room.people.values()].filter(p => p.ws).map(({id,name,skin}) => ({id,name,skin,bot:false}));
+  const available = Array.from({length:10}, (_,i) => i).filter(n => !list.some(p => p.skin===n));
+  for (let i=0; i < room.settings.bots && list.length < CAP; i++) {
+    const skin = available[i] ?? i;
+    list.push({id:'b'+i, name:BOT_NAMES[skin], skin, bot:true});
+  }
+  return list;
+}
+
+export function receiveInput(room,id,v) {
+  if (!v || !room.game || room.game.phase === 'result') return;
+  const prev = room.inputs[id];
+  // Preserve quick button taps even when press and release arrive in the same tick.
+  const latch = prev?.pending;
+  room.inputs[id] = {
+    x:axis(v.x), y:axis(v.y), ax:axis(v.ax), ay:axis(v.ay),
+    pitch:Number.isFinite(v.pitch)?limit(v.pitch,-1.15,1.15):0, ads:v.ads===true,
+    fire:v.fire === true || !!(latch && prev.fire), dash:v.dash === true || !!(latch && prev.dash),
+    deploy:v.deploy === 1 || v.deploy === 2 ? v.deploy : latch ? prev.deploy : 0,
+    deal:Number.isInteger(v.deal)?v.deal:0,
+    reroll:Number.isInteger(v.reroll)&&v.reroll>=0&&v.reroll<=2?v.reroll:latch?prev.reroll:-1,
+    choice:Number.isInteger(v.choice) && v.choice>=0 && v.choice<=2 ? v.choice : latch ? prev.choice : -1,
+    pending:true, heldFire:v.fire === true, heldDash:v.dash === true, at:room.tick
+  };
+}
+
+export function expireInputs(room) {
+  for (const [id,input] of Object.entries(room.inputs)) {
+    if (room.tick - input.at > 21) delete room.inputs[id];
+  }
+}
+
+export function consumeInputs(room) {
+  for (const input of Object.values(room.inputs)) {
+    input.pending = false;
+    input.fire = input.heldFire;
+    input.dash = input.heldDash;
+    input.deploy = 0;
+    input.choice = -1;
+    input.reroll = -1;
+  }
+}
+
+export const trimFloats = (_,v) => typeof v === 'number' && !Number.isInteger(v) ? Math.round(v*100)/100 : v;
+
+// The two standalone front ends accept one game each. Other playlists still
+// use the party lobby and old clients can omit the mode when joining.
+function edition(config) {
+  const modes = config?.modes;
+  if (!Array.isArray(modes) || modes.length !== 1) return null;
+  return modes[0] === 'fuse' || modes[0] === 'mine' ? modes[0] : null;
+}
+export function roomPath(config, fallback='/') {
+  const mode=edition(config);
+  return mode ? '/'+mode+'.html' : fallback;
+}
+export function editionError(hostConfig,guestConfig) {
+  const mode=edition(hostConfig), requested=edition(guestConfig);
+  if (!mode || !requested || mode===requested) return '';
+  return '这是《'+MODES[mode].name+'》的房间，请用对应的游戏加入';
+}
