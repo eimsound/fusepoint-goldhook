@@ -39,7 +39,7 @@ function build(rng,count){
     }
     for(const z of [-3.3,3.3])box('post',-7.2*s,z,.6,4,.6)
     box('gate',-7.2*s,0,1.3,.5,8.4,4)
-    for(const [x,z] of [[-6.1,-7.6],[7.3,-4.3],[7.1,-9.3]])box('crate',x*s,z*s,CRATE,CRATE,CRATE)
+    for(const [x,z] of [[-6.1,-9.6],[7.3,-4.3],[7.1,-9.3]])box('crate',x*s,z*s,CRATE,CRATE,CRATE)
     if(count>4){
       box('crate',-15*s,-10.6*s,1.2,1.2,1.2);box('crate',-15*s,-11.8*s,1.2,2.4,1.2)
       if(count>6)fires.push([15.2*s,-11.4*s])
@@ -49,6 +49,8 @@ function build(rng,count){
   return {w,d:34,floor:0,grip:.8,solids,homes,stalls,houses,fires,gates:[-7.2,7.2],
     spawns:homes.map(({x,z,a},home)=>({x,y:0,z,a,home}))}
 }
+// Up the crate at the corner of a house, where the eaves are lowest.
+const climbs=k=>[{x:k*-6.1,y:CRATE,z:k*-9.8},{x:k*-7.4,y:2.8,z:k*-9.8}]
 // Every place goods can appear. `via` is the climb for bots.
 function spotsOf(level){
   const out=[]
@@ -57,7 +59,7 @@ function spotsOf(level){
     out.push({x:x+.4*s,y:AWNING,z,kind:'envelope',high:true})
   }
   for(const [i,o] of level.solids.entries())if(o.kind==='crate')out.push({x:o.x,y:o.h,z:o.z,high:o.h>2,kind:o.h>2?'envelope':KINDS[i%8]})
-  for(const [x,z] of level.houses)for(const i of [-1.8,1.8])out.push({x:x+i,y:3.85,z,kind:'envelope',high:true,via:[{x:Math.sign(-x)*-6.1,y:CRATE,z},{x:Math.sign(x)*7.4,y:3,z}]})
+  for(const [x,z] of level.houses)for(const i of [-1.8,1.8])out.push({x:x+i,y:3.85,z,kind:'envelope',high:true,via:climbs(Math.sign(-x))})
   for(const x of [-3.4,3.4])for(const z of [-1.2,1.2])out.push({x,y:0,z,kind:KINDS[(x>0?4:0)+(z>0?2:0)]})
   return out
 }
@@ -85,7 +87,8 @@ function field(g,to){
   if(f)return f
   if(g.fields.size>160)g.fields.clear()
   f=new Int16Array(g.wall.length).fill(-1);const q=[]
-  for(let i=0;i<f.length;i++)if(!g.wall[i]&&Math.hypot(g.x(i)-to.x,g.z(i)-to.z)<1.7){f[i]=0;q.push(i)}
+  // Close enough to reach it, which rules out the far side of a counter.
+  for(const r of [1.25,1.5,1.9])if(!q.length)for(let i=0;i<f.length;i++)if(!g.wall[i]&&f[i]<0&&Math.hypot(g.x(i)-to.x,g.z(i)-to.z)<r){f[i]=0;q.push(i)}
   for(let h=0;h<q.length;h++){
     const i=q[h],c=i%g.cols
     for(const [j,ok] of [[i-1,c>0],[i+1,c<g.cols-1],[i-g.cols,i>=g.cols],[i+g.cols,i+g.cols<f.length]])
@@ -104,9 +107,11 @@ function ledge(s,g,p,to){
   return out
 }
 function walk(s,api,p,to,extra){
+  // Anything up to chest height is picked up from the ground, no hopping needed.
+  if(to.y<1.3)to={x:to.x,z:to.z}
   const g=grid(s)
   if(p.y>1.6&&(to.y||0)<p.y-1)return api.steer(p,ledge(s,g,p,to),extra)
-  if(flat(p,to)<1.7||p.y>1||open(g,p,to))return api.steer(p,to,extra)
+  if(flat(p,to)<1.2||p.y>1&&p.ground||open(g,p,to))return api.steer(p,to,extra)
   const f=field(g,to);let i=g.at(p.x,p.z),way=to,best=f[i]
   for(let n=0;n<7;n++){
     let next=-1
@@ -216,7 +221,7 @@ function pigAt(s,api,x,z){
   const pig=s.act.pig={x,y:0,z,a:api.rng()*6.28}
   // moveBody only needs these fields, so the pig shares walls and gravity with people.
   s._.act.pig=hidden({x,y:.6,z,vx:0,vy:5,vz:0,a:pig.a,tumble:0,dash:0,size:.8,stack:[],sway:0,ground:false},
-    {mods:NEUTRAL,slow:.9,coyote:0,dx:1,dz:0,wait:.7})
+    {mods:NEUTRAL,slow:.9,coyote:0,dx:1,dz:0,wait:1.6})
   api.fx('oink',pig)
 }
 function runPig(s,api,dt){
@@ -226,10 +231,13 @@ function runPig(s,api,dt){
   const m=b._;m.wait-=dt
   let x=0,z=0,scared=0
   for(const p of s.players){const d=flat(p,b);if(d<6.5&&!(p.ice>0)){const k=(6.5-d)/6.5;x+=(b.x-p.x)/d*k;z+=(b.z-p.z)/d*k;scared=Math.max(scared,k)}}
-  if(!(m.turn>s.t)){m.turn=s.t+.35+api.rng()*.7;m.bend=(api.rng()-.5)*2.4;m.tired=!m.tired&&api.rng()<.28}
+  if(!(m.turn>s.t)){m.turn=s.t+.35+api.rng()*.7;m.bend=(api.rng()-.5)*2.4;m.tired=!m.tired&&api.rng()<.28;if(!m.tired&&!(m.charge>s.t-1.5)&&api.rng()<.5)m.charge=s.t+.7}
   const {w,d}=s._.level;x-=(b.x/(w/2))**5*1.4;z-=(b.z/(d/2))**5*1.4
+  // A cornered pig sometimes changes its mind and charges.
+  const foe=scared>.6&&s.t<m.charge&&api.near(b,s.players,p=>!(p.ice>0)&&p.tumble<=0,5)
+  if(foe){x=(foe.x-b.x)*9;z=(foe.z-b.z)*9;m.bend=0}
   const [ux,uz]=unit(x+Math.cos(b.a)*.25,z+Math.sin(b.a)*.25,b.a),c=Math.cos(m.bend),n=Math.sin(m.bend)
-  m.slow=scared?m.tired?.45:.88:.3
+  m.slow=scared?m.tired?.5:1:.3
   moveBody(s,b,{x:ux*c-uz*n,y:uz*c+ux*n},dt)
   if(Math.hypot(b.vx,b.vz)>.4)b.a=Math.atan2(b.vz,b.vx)
   if(b.ground&&scared&&api.rng()<dt*1.6)b.vy=6
@@ -237,6 +245,12 @@ function runPig(s,api,dt){
   if(m.wait>0)return
   for(const p of s.players){
     if(p.tumble>0||p.down||p._.noPick>0||Math.abs(p.y-b.y)>1.2||flat(p,b)>1.05*Math.max(1,p.size))continue
+    // Head on it bowls you over. From behind, or when it is out of breath, it is yours.
+    const [nx,nz]=unit(p.x-b.x,p.z-b.z,b.a)
+    if(!m.tired&&b.vx*nx+b.vz*nz>2.2){
+      if(api.hit(null,p,'trap',nx,nz,.7)){m.wait=.5;api.fx('oink',s.act.pig);api.say(p.name+' 被猪撞翻了',p)}
+      continue
+    }
     p.stack.push('pig');s.act.pig=null;s._.act.pig=null
     api.stat(p,'pigs');api.fx('oink',p,{pid:p.id});api.say(p.name+' 扛起了活猪，快撞他',p);return
   }
@@ -314,7 +328,7 @@ function plan(s,api,p){
   if(s.act.pig&&flat(p,s.act.pig)<b.hunt)return {live:s.act.pig,x:s.act.pig.x,z:s.act.pig.z,do:'pig'}
   let best=Infinity,to=null
   for(const o of s.items){
-    if(o.y>1.3&&o.y>p.y+1.4||b.skip===o.id)continue
+    if(o.y>1.3&&o.y>(p.ground?p.y:0)+1.4||b.skip.includes(o.id))continue
     const others=s.players.filter(q=>q!==p&&flat(q,o)<flat(p,o)).length
     const d=flat(p,o)+others*1.6+(o.kind===s.act.order?.k||o.kind==='gold'?-9:0)+((o.id*7+b.salt)%5)*.6
     if(d<best){best=d;to=o}
@@ -322,29 +336,30 @@ function plan(s,api,p){
   // A few climbers go for the red envelopes on the roof ridge.
   const gold=b.climb&&!b.route&&s.items.find(o=>o.kind==='gold'&&o.y>3)
   if(gold&&flat(p,gold)<16){
-    const x=gold.x,k=Math.sign(-x);b.route={steps:[{x:k*-6.1,y:CRATE,z:k*-7.6},{x,y:2.8,z:k*-5.7},{x,y:4.5,z:k*-3.7},{x,y:4.5,z:0}],until:s.t+12}
+    const x=gold.x,k=Math.sign(-x);b.route={steps:[...climbs(k),{x,y:3.8,z:k*-7.6},{x,y:2.8,z:k*-5.5},{x,y:4.5,z:k*-3.7},{x,y:4.5,z:0}],until:s.t+6}
   }
   if(b.climb&&n<4&&!b.route&&api.rng()<.25){
     const roof=s._.act.spots.find(o=>o.via&&s.items.some(i=>i.x===o.x&&i.z===o.z)&&flat(p,o)<13)
-    if(roof)b.route={steps:[...roof.via,roof],until:s.t+9}
+    if(roof)b.route={steps:[...roof.via,roof],until:s.t+5}
   }
   return to?{x:to.x,y:to.y,z:to.z,id:to.id,do:'grab'}:{x:b.seat[0]*3,z:b.seat[1]*3,do:'roam'}
 }
 function bot(s,api,p){
   const b=p._.brain,{rng}=api,level={easy:.55,normal:1,hard:1.5}[s.difficulty]||1
-  if(!b.greed)Object.assign(b,{greed:2+Math.floor(rng()*6),chilly:rng()<.3?2:.55+rng()*.35,salt:Math.floor(rng()*90),angle:rng()*6.28,hunt:4+rng()*8,climb:rng()<.35,mean:.4+rng(),seat:[(rng()-.5)*3.4,(rng()-.5)*2],think:0})
+  if(!b.greed)Object.assign(b,{greed:2+Math.floor(rng()*6),chilly:rng()<.3?2:.55+rng()*.35,salt:Math.floor(rng()*90),angle:rng()*6.28,hunt:4+rng()*8,climb:rng()<.35,mean:.4+rng(),seat:[(rng()-.5)*3.4,(rng()-.5)*2],skip:[],think:0})
   if(p.ice>0||p.tumble>0)return {x:0,y:0}
   const tri=s.act.tri,riding=aboard(p,tri)
   if(s.t>=b.think||!b.goal){
     const old=b.goal;b.goal=plan(s,api,p);b.think=s.t+.3+rng()*.45/level
     if(old?.id!==b.goal.id)b.since=s.t
-    else if(b.goal.id&&s.t-b.since>5){b.skip=b.goal.id;b.since=s.t}
+    else if(b.goal.id&&s.t-b.since>3){b.skip=[b.goal.id,...b.skip].slice(0,3);b.since=s.t}
   }
   const foe=api.near(p,s.players,q=>!q.down&&!(q.inv>0)&&Math.abs(q.y-p.y)<1.2,riding?3.4:4.6),k={}
   if(foe){
     const juicy=riding||foe.ice>0?3:foe.stack.length>=5?2.4:foe.stack.length?1:.25,[x,z]=unit(foe.x+foe.vx*.12-p.x,foe.z+foe.vz*.12-p.z)
     if(p.bench&&flat(p,foe)<2.4&&rng()<.09*level)return {x,y:z,ax:x,ay:z,fire:true}
-    if(p.dashCd<=0&&(riding||p.stack.length<4)&&rng()<.016*juicy*b.mean*level){
+    // In a crowd each one picks fewer fights, so a tall tower has a chance.
+    if(p.dashCd<=0&&(riding||p.stack.length<4)&&rng()<.016*juicy*b.mean*level*(riding?1:Math.min(1,6/(s.players.length+2)))){
       const e=(rng()-.5)*.5/level;return {x:x-z*e,y:z+x*e,ax:x,ay:z,dash:true}
     }
     if(!p.bench&&rng()<.012*b.mean*level){k.ax=x;k.ay=z;k.fire=true}
@@ -354,7 +369,7 @@ function bot(s,api,p){
     if(s.t>b.route.until||p.cold>.9){b.route=null}
     else{
       const [x,z]=unit(to.x-p.x,to.z-p.z),d=flat(p,to)
-      if(d<(last?.7:.55)&&p.y>to.y-.5&&p.ground){b.route.steps.shift();if(last)b.route=null}
+      if(d<(last?.7:.55)&&p.y>to.y-.5&&p.ground){b.route.steps.shift();b.route.until=s.t+3;if(last)b.route=null}
       else if(to.y>p.y+.45&&d>2.6||!p.ground&&p.y<1&&d>2.6)return walk(s,api,p,to,k)
       else return {x,y:z,ax:x,ay:z,jump:to.y>p.y+.45&&p.ground&&!p._.jump,...k}
     }
