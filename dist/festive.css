@@ -126,6 +126,10 @@ input::placeholder{color:#a98a79}
  .panel .skinGrid .skin{min-height:0}
  #overlay[data-kind=door],#overlay[data-kind=profile]{justify-items:start}#overlay:is([data-kind=door],[data-kind=profile]) .panel{width:58vw;margin-left:0}
 }
+/* Thumb keys */
+#mobile #jumpKey{right:calc(var(--side) + 12px);width:68px;height:68px;bottom:calc(var(--bottom) + 104px)}
+#joystick{opacity:.55;transition:opacity .2s}#joystick.held{opacity:1}
+@media(max-height:480px){#mobile #jumpKey{width:58px;height:58px;bottom:calc(var(--bottom) + 84px)}}
 /* The mirror: the picker leaves room for the model wearing the choice */
 #overlay:is([data-kind=door],[data-kind=profile]){background:linear-gradient(90deg,#120c2cc0,transparent 70%);backdrop-filter:none}
 @media(min-aspect-ratio:1/1) and (min-height:601px){#overlay:is([data-kind=door],[data-kind=profile]) .panel{margin-left:5vw;width:min(47vw,580px)}}
