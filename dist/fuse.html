@@ -328,5 +328,10 @@ a.round{display:grid;place-items:center;border-radius:var(--cut)}
 </div>
 <script type="module" src="js/launch.js"></script>
 <script type="module" src="js/pages/fuse.js"></script>
+<script type="module">
+import {attach} from './js/launch.js'
+import * as backdrop from './js/fuse3d/backdrop.js'
+attach({backdrop})
+</script>
 </body>
 </html>
