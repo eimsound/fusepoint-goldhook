@@ -31,13 +31,9 @@ export class FeastBattle extends BaseBattle{
     const act=new URLSearchParams(location.search).get('act')
     super.practice(me,roster,act?{...settings,acts:act.split(',')}:settings)
   }
-<<<<<<< HEAD
-  teardown(){this.play.close();this.endBanquet();this.view?.sweep();this.drawKey='';this.sound.urgent(false);this.play.taught=false;this.play.known.clear()}
-  endBanquet(){this.feast?.dispose();this.feast=null}
-=======
   // Level ids restart with every match, so the next one must not match the old map.
-  teardown(){if(this.view){this.view.sweep();this.view.levelId=-1}this.drawKey=''}
->>>>>>> origin/cursor/new-year-party-d162
+  teardown(){this.play.close();this.endBanquet();if(this.view){this.view.sweep();this.view.levelId=-1}this.drawKey='';this.sound.urgent(false);this.play.taught=false;this.play.known.clear()}
+  endBanquet(){this.feast?.dispose();this.feast=null}
   toggleView(){if(this.view)this.view.first=!this.view.first}
   follows(){return LOOK.has(this.state?.actId)&&!this.view?.first}
   incoming(s){if(s.level)this.level=s.level;else if(s.levelId===this.state?.levelId)s.level=this.level}
@@ -58,7 +54,6 @@ export class FeastBattle extends BaseBattle{
     else if(byMe&&e.type==='slam')this.buzz(35)
   }
   build(s,p){
-<<<<<<< HEAD
     const ph=$('phase');this.drawKey='';this.endBanquet();if(s.phase!=='play')this.play.close()
     if(s.phase==='intro'||s.phase==='play')this.sound.theme(s.actId)
     this.sound.urgent(false);this.sound.part(this.part='')
@@ -66,16 +61,6 @@ export class FeastBattle extends BaseBattle{
     if(s.phase==='intro'){this.yaw=p.a;this.camPitch=.42;ph.innerHTML=this.poster(s);this.sound.play('start')}
     else if(s.phase==='tally'){ph.innerHTML=this.tally(s);this.count(s);this.sound.play('gong')}
     else if(s.phase==='play')this.queue=true
-=======
-    const ph=$('phase'),act=ACTS.find(a=>a.id===(s.phase==='draft'?s.next:s.actId));this.drawKey=''
-    // Start every act looking where the player faces, so both teams see their goal.
-    if(s.phase==='intro'){this.yaw=p.a;this.camPitch=.42}
-    if(s.phase==='intro')ph.innerHTML=`<div class="brief"><small>第 ${s.round} / ${s.total} 幕</small><b>${act.name}</b><p>${act.line}</p><em>${feastGuide(this.touchMode)}</em><i id="count"></i></div>`
-    else if(s.phase==='tally')ph.innerHTML=`<div class="brief"><small>${act.name} · 本幕结算</small>${s.lastModeResult.slice(0,10).map(r=>{const q=s.players.find(v=>v.id===r.id);return `<span class="rankLine ${q.id===this.me?'mine':''}"><span>${r.rank}　${this.esc(q.name)}</span><b>${r.score}</b><b>+${r.gain}</b></span>`}).join('')}</div>`
-    else if(s.phase==='play')$('hud').innerHTML=`<div class="matchBar"><button class="matchSide" data-act="scores"><span>第 ${s.round} / ${s.total} 幕 · ${act.name}</span><b id="personal"></b></button>
-      <div class="matchCenter"><strong id="timer"></strong><b id="hint"></b></div>
-      <div class="matchTools"><button data-act="scores" aria-label="排行榜">${icon('medal')}</button><button data-act="pause" aria-label="暂停">${icon('pause')}</button></div></div><div id="liveScores" hidden></div>`
->>>>>>> origin/cursor/new-year-party-d162
   }
   pads(){super.pads();$('dashKey').innerHTML=icon('dash',22)+'冲撞';$('fireKey').innerHTML=icon('fire',26)+'放炮';$('jumpKey').textContent='跳'}
   update(s,p){
@@ -151,11 +136,8 @@ export class FeastBattle extends BaseBattle{
     if(s.phase==='draft'){if(s.t>.8){this.stagehand();this.booth.shoot()}return}
     this.stagehand()
     this.yaw=this.view.act?.yaw??this.yaw // an act seen from a fixed side keeps the pad aligned with the screen
-<<<<<<< HEAD
     if(s.phase==='intro')this.booth.shoot()
-=======
     this.view.sound=this.sound
->>>>>>> origin/cursor/new-year-party-d162
     this.view.render(s,this.me,dt,{yaw:this.yaw,pitch:this.camPitch})
     const turn=this.view.act?.takeYaw?.();if(turn!=null)this.yaw=turn
     if(s.phase==='play')this.play.frame(s,dt,this.view)
