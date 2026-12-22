@@ -29,7 +29,7 @@ export const LOOK={
   tile:{color:'#34424a',wear:'#1c2529',rough:.5,scale:5,amount:.5,bump:.4},
   roof:{color:'#46525a',wear:'#1f272c',rough:.6,scale:5,amount:.4,bump:.9,pat:'roof',rep:4},
   plaster:{color:'#e2d6c0',wear:'#a28f77',rough:.93,scale:2.4,amount:.5,bump:.35},
-  snow:{color:'#eef4fb',wear:'#a9c0dc',rough:.82,scale:1.4,amount:.45,bump:.5,pat:'snow',sss:.5},
+  snow:{color:'#e2eaf5',wear:'#a9c0dc',rough:.82,scale:1.4,amount:.45,bump:.5,pat:'snow',sss:.5},
   stone:{color:'#77787a',wear:'#43474c',rough:.84,scale:2.2,amount:.65,bump:.8},
   cloth:{color:'#c93a32',wear:'#8c1f22',rough:.92,scale:5,amount:.25,bump:.35,pat:'weave',rep:26},
   quilt:{color:'#c93a32',wear:'#7e191b',rough:.86,scale:5,amount:.18,bump:1,pat:'quilt',rep:8},
@@ -57,7 +57,7 @@ export const LOOK={
   dough:{color:'#f6ead2',wear:'#dcc29a',rough:.6,scale:5,amount:.3,bump:.16,sss:.85},
   paper:{color:'#f0c27a',wear:'#d98f43',rough:.95,scale:9,amount:.3,bump:.1,sss:.8},
   silk:{color:'#d92f22',wear:'#7e0f10',rough:.8,scale:4,amount:.2,bump:.2,pat:'lantern',rep:1,sss:.6},
-  ice:{color:'#a9d8f2',wear:'#e9f8ff',rough:.08,scale:2.5,amount:.7,bump:.5,sss:.9},
+  ice:{color:'#7cc4ee',wear:'#e4f6ff',rough:.07,scale:2.5,amount:.6,bump:.5,sss:1,glow:.1},
   ink:{color:'#b8201c',wear:'#1a1210',rough:.85,scale:5,amount:0,bump:.1,pat:'ink'},
   teeth:{color:'#fbf6ea',wear:'#c9b9a0',rough:.2,scale:3,amount:0,bump:.3,pat:'teeth',rep:1},
   glossy:{color:'#141114',wear:'#141114',rough:.08,scale:3,amount:0,bump:0},
@@ -121,165 +121,170 @@ export function glyph(ch){
   return cells.get(ch)
 }
 
+// Acts wrap these materials and add their own GLSL, so every global name here
+// carries `Kit` and every three.js include they might hook stays in place.
 const PARS=`
-uniform highp sampler3D uNoise;uniform sampler2D uInk;uniform vec3 uRim;uniform vec2 uCover;uniform float uTime;
-varying vec3 vObj;varying vec3 vUp;varying vec3 vObjN;
+uniform highp sampler3D uKitNoise;uniform sampler2D uKitInk;uniform vec3 uKitRim;uniform vec2 uKitCover;uniform float uKitTime;
+varying vec3 vKitObj;varying vec3 vKitUp;varying vec3 vKitObjN;
 #ifdef KIT_ATTR
-varying vec3 vWear;varying vec4 vMat;varying vec3 vPar;varying vec2 vRep;
+varying vec3 vKitWear;varying vec4 vKitMat;varying vec3 vKitPar;varying vec2 vKitRep;
 #else
-uniform vec3 uWear;uniform vec4 uMat;uniform vec3 uPar;uniform float uRep;uniform float uAxis;
+uniform vec3 uKitWear;uniform vec4 uKitMat;uniform vec3 uKitPar;uniform float uKitRep;uniform float uKitAxis;
 #endif
 #ifdef KIT_HERO
-varying vec4 uHero;
+varying vec4 uKitHero;
 #endif
-float gH,gRough,gMetal,gGlow,gSss,gSnow,gFuzz;
-float h21(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-float ln(float d,float w,float px){return 1.-smoothstep(w-px*.5,w+px,d);}
-const int KEY[8]=int[8](255,129,189,165,173,161,191,128);
+float gKitH,gKitRough,gKitMetal,gKitGlow,gKitSss,gKitSnow,gKitFuzz,gKitSheen;
+float kitHash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float kitLine(float d,float w,float px){return 1.-smoothstep(w-px*.5,w+px,d);}
+const int KIT_KEY[8]=int[8](255,129,189,165,173,161,191,128);
 void kitPattern(int id,vec2 u,float px,vec4 n,vec3 wear,inout vec3 c){
   float fade=1.-smoothstep(.22,.6,px);
   if(id==1){
-    float g=texture(uNoise,vec3(u.x*.42,u.y*.05,.31)).r,k=texture(uNoise,vec3(u.x*2.6,u.y*.11,.7)).g;
+    float g=texture(uKitNoise,vec3(u.x*.42,u.y*.05,.31)).r,k=texture(uKitNoise,vec3(u.x*2.6,u.y*.11,.7)).g;
     float r=fract(u.x*4.+g*7.),b=smoothstep(0.,.5,r)*(1.-smoothstep(.72,1.,r));
-    c=mix(c,wear,(1.-b)*.5*fade+(k-.45)*.7);gH+=(b*.35+k*.7)*fade;gRough+=(1.-b)*.1;
+    c=mix(c,wear,(1.-b)*.5*fade+(k-.45)*.7);gKitH+=(b*.35+k*.7)*fade;gKitRough+=(1.-b)*.1;
   }else if(id==2||id==3){
     if(id==3)for(int i=0;i<2;i++){
-      vec2 v=u*(i==0?.62:.95)+float(i)*3.7,gd=floor(v),p=fract(v)-.5-(vec2(h21(gd),h21(gd+5.))-.5)*.34;
-      float a=atan(p.y,p.x)+h21(gd+9.)*6.28,l=length(p),sz=i==0?.4:.2;
-      float lf=max(ln(abs(sin(a*1.5+1.))*l*1.1,.07,px*.5)*step(l,sz*1.28),0.);
+      vec2 v=u*(i==0?.62:.95)+float(i)*3.7,gd=floor(v),p=fract(v)-.5-(vec2(kitHash(gd),kitHash(gd+5.))-.5)*.34;
+      float a=atan(p.y,p.x)+kitHash(gd+9.)*6.28,l=length(p),sz=i==0?.4:.2;
+      float lf=max(kitLine(abs(sin(a*1.5+1.))*l*1.1,.07,px*.5)*step(l,sz*1.28),0.);
       c=mix(c,vec3(.03,.2,.07),lf*.95);
-      float pe=ln(l,sz*(.76+.24*abs(cos(a*2.5))),px*.6),q=ln(l,sz*.62*(.72+.28*abs(cos(a*2.5+1.2))),px*.6);
+      float pe=kitLine(l,sz*(.76+.24*abs(cos(a*2.5))),px*.6),q=kitLine(l,sz*.62*(.72+.28*abs(cos(a*2.5+1.2))),px*.6);
       vec3 petal=mix(wear,vec3(1.,.86,.88),smoothstep(sz*.25,sz,l));
       c=mix(c,petal*(.82+.18*cos(a*5.)),pe);c=mix(c,mix(wear*.8,vec3(1.,.9,.92),smoothstep(0.,sz*.6,l)),q);
-      c=mix(c,vec3(1.,.68,.1),ln(l,sz*.17,px*.5));
+      c=mix(c,vec3(1.,.68,.1),kitLine(l,sz*.17,px*.5));
     }
     vec2 d=fract(vec2(u.x+u.y,u.x-u.y)*.5);d=min(d,1.-d);float e=min(d.x,d.y);
     float puff=sqrt(clamp(d.x*d.y*4.,0.,1.));
-    float along=d.x<d.y?u.x-u.y:u.x+u.y,st=ln(e,.022,px*.5)*step(.4,fract(along*4.));
-    c*=mix(1.,.62+.42*smoothstep(0.,.42,puff),fade);c=mix(c,c*1.5+.05,st*.6*fade);gH+=puff*4.2*fade;
+    float along=d.x<d.y?u.x-u.y:u.x+u.y,st=kitLine(e,.022,px*.5)*step(.4,fract(along*4.));
+    c*=mix(1.,.62+.42*smoothstep(0.,.42,puff),fade);c=mix(c,c*1.5+.05,st*.6*fade);gKitH+=puff*4.2*fade;
   }else if(id==4){
-    float f=fract(u.y),p=sqrt(clamp(4.*f*(1.-f),0.,1.)),w=texture(uNoise,vec3(u.x*.9,u.y*.12,.2)).g;
-    c=mix(wear*.55,c,.25+.75*smoothstep(.05,.6,p));gH+=p*4.+(w-.5)*3.*(1.-p*.6);gRough-=p*.08;
+    float f=fract(u.y),p=sqrt(clamp(4.*f*(1.-f),0.,1.)),w=texture(uKitNoise,vec3(u.x*.9,u.y*.12,.2)).g;
+    c=mix(wear*.55,c,.25+.75*smoothstep(.05,.6,p));gKitH+=p*4.+(w-.5)*3.*(1.-p*.6);gKitRough-=p*.08;
   }else if(id==5){
     float s=abs(fract(u.x)-.5),y=fract(u.y+s*.9),v=smoothstep(0.,.28,y)*(1.-smoothstep(.7,1.,y))*smoothstep(0.,.14,s)*smoothstep(.5,.38,s);
-    c=mix(c,mix(wear*.7,c*1.06,v),fade);gH+=v*2.*fade;gFuzz=.7;
+    c=mix(c,mix(wear*.7,c*1.06,v),fade);gKitH+=v*2.*fade;gKitFuzz=.7;
   }else if(id==6){
-    float a=texture(uNoise,vec3(u.x*.55,u.y*.1,.13)).g,b=texture(uNoise,vec3(u.x*1.7,u.y*.22,.57)).g,s=a*.5+b*.62;
-    c=mix(wear*.6,c*1.18,smoothstep(.32,.74,s));gH+=s*3.4;gFuzz=1.;
+    float a=texture(uKitNoise,vec3(u.x*.55,u.y*.1,.13)).g,b=texture(uKitNoise,vec3(u.x*1.7,u.y*.22,.57)).g,s=a*.5+b*.62;
+    c=mix(mix(wear,c,.35),c*1.12,smoothstep(.3,.7,s));gKitH+=s*2.2*fade;gKitFuzz=1.;
   }else if(id==7){
     vec2 v=u;v.x+=.5*mod(floor(v.y),2.);vec2 p=fract(v)-.5;float l=length(p),a=atan(p.y,p.x);
-    float r=max(ln(abs(l-.38),.022,px*.6),ln(abs(l-.31),.012,px*.6));
-    float sw=ln(abs(sin(a*2.+l*26.))*.12,.045,px*.6)*step(l,.28)*step(.09,l);
-    float mid=ln(abs(max(abs(p.x),abs(p.y))-.055),.018,px*.5);
-    vec2 k=abs(fract(v+.5)-.5);float dia=ln(abs(k.x+k.y-.075),.018,px*.5);
+    float r=max(kitLine(abs(l-.38),.022,px*.6),kitLine(abs(l-.31),.012,px*.6));
+    float sw=kitLine(abs(sin(a*2.+l*26.))*.12,.045,px*.6)*step(l,.28)*step(.09,l);
+    float mid=kitLine(abs(max(abs(p.x),abs(p.y))-.055),.018,px*.5);
+    vec2 k=abs(fract(v+.5)-.5);float dia=kitLine(abs(k.x+k.y-.075),.018,px*.5);
     float m=max(max(r,sw),max(mid,dia));
-    c=mix(c*(1.-.14*ln(l,.4,px)),wear,m);gMetal=mix(gMetal,.75,m*fade);gRough=mix(gRough,.34,m);gH+=m*1.3*fade;
+    c=mix(c*(1.-.14*kitLine(l,.4,px)),wear,m);gKitMetal=mix(gKitMetal,.75,m*fade);gKitRough=mix(gKitRough,.34,m);gKitH+=m*1.3*fade;
   }else if(id==8){
     vec2 s=fract(u);float a=smoothstep(.5,.5+px,s.x)*.5+smoothstep(.5,.5+px,s.y)*.5;
-    float t=ln(abs(s.x-.25),.03,px)*.6+ln(abs(s.y-.25),.03,px)*.6;
+    float t=kitLine(abs(s.x-.25),.03,px)*.6+kitLine(abs(s.y-.25),.03,px)*.6;
     c=mix(c,wear,a*.85);c=mix(c,vec3(.95,.86,.7),t*.55);
-    gH+=sin((u.x+u.y)*60.)*.1*fade;
+    gKitH+=sin((u.x+u.y)*60.)*.1*fade;
   }else if(id==9){
-    float w=texture(uNoise,vec3(u*.12,.3)).r*3.4,s=sin(u.y*3.1+w*2.2+abs(sin(u.x*1.1))*1.6),k=texture(uNoise,vec3(u.x*.3,u.y*1.1,.6)).g;
-    c=mix(c*(.86+.28*k),wear,smoothstep(.42,.6,s+k*.2));gH+=k*1.4;gFuzz=.8;
+    float w=texture(uKitNoise,vec3(u*.12,.3)).r*3.4,s=sin(u.y*3.1+w*2.2+abs(sin(u.x*1.1))*1.6),k=texture(uKitNoise,vec3(u.x*.3,u.y*1.1,.6)).g;
+    c=mix(c*(.86+.28*k),wear,smoothstep(.42,.6,s+k*.2));gKitH+=k*1.4;gKitFuzz=.8;
   }else if(id==10){
-    float y=fract(u.y),b=max(ln(abs(y-.08),.03,px*.6),ln(abs(y-.92),.03,px*.6));
+    float y=fract(u.y),b=max(kitLine(abs(y-.08),.03,px*.6),kitLine(abs(y-.92),.03,px*.6));
     vec2 p=vec2(fract(u.x)-.5,(y-.5)*1.1);float a=atan(p.y,p.x),l=length(p);
-    float f=ln(l,.17*(.7+.3*cos(a*6.)),px)*(.55+.45*cos(a*12.)),vn=ln(abs(p.y-.2*sin(u.x*6.283)),.018,px*.6)*step(.2,l);
-    float lf=ln(length(vec2(abs(p.x)-.36,(p.y-.14)*2.)),.09,px);
+    float f=kitLine(l,.17*(.7+.3*cos(a*6.)),px)*(.55+.45*cos(a*12.)),vn=kitLine(abs(p.y-.2*sin(u.x*6.283)),.018,px*.6)*step(.2,l);
+    float lf=kitLine(length(vec2(abs(p.x)-.36,(p.y-.14)*2.)),.09,px);
     float m=clamp(max(max(b,f),max(vn,lf)),0.,1.);c=mix(c,wear*(.7+.6*n.g),m*.92);
   }else if(id==11){
     vec2 v=vec2(u.x,u.y*3.);float row=floor(v.y);v.x+=.5*mod(row,2.);vec2 b=floor(v),f=fract(v);
-    float e=min(min(f.x,1.-f.x),min(f.y,1.-f.y)*.36),m=smoothstep(.015,.045+px*.5,e),r=h21(b);
-    c=mix(wear,c*(.7+.62*r)*mix(vec3(1.),vec3(1.12,.94,.86),h21(b+4.)),m);gH+=m*3.4+r*m;
+    float e=min(min(f.x,1.-f.x),min(f.y,1.-f.y)*.36),m=smoothstep(.015,.045+px*.5,e),r=kitHash(b);
+    c=mix(wear,c*(.7+.62*r)*mix(vec3(1.),vec3(1.12,.94,.86),kitHash(b+4.)),m);gKitH+=m*3.4+r*m;
   }else if(id==12){
     float x=fract(u.x),y=fract(u.y),w=x<.62?sqrt(max(0.,1.-pow(x/.31-1.,2.))):-.45*sqrt(max(0.,1.-pow((x-.62)/.19-1.,2.)));
-    float r=h21(floor(u)+vec2(x<.62?0.:.5,0.));
-    c=mix(wear,c*(.75+.5*r),smoothstep(-.35,.5,w)*smoothstep(0.,.14+px,y));gH+=w*5.+y*2.4;
+    float r=kitHash(floor(u)+vec2(x<.62?0.:.5,0.));
+    c=mix(wear,c*(.75+.5*r),smoothstep(-.35,.5,w)*smoothstep(0.,.14+px,y));gKitH+=w*5.+y*2.4;
   }else if(id==13){
-    float x=abs(fract(u.x)-.5),rb=ln(.5-x,.045,px*.6),y=u.y;
+    float x=abs(fract(u.x)-.5),rb=kitLine(.5-x,.045,px*.6),y=u.y;
     float hot=exp(-pow((y-.47)*2.6,2.));
-    c=mix(c,wear,rb*.7);gGlow*=(.3+1.15*hot)*(1.-rb*.62)*(.82+.36*n.g);gH+=x*-2.;
+    c=mix(c,wear,rb*.7);c=mix(c,vec3(1.,.42,.1),hot*.3);gKitGlow*=(.3+1.15*hot)*(1.-rb*.62)*(.82+.36*n.g);gKitH+=x*-2.;
   }else if(id==14){
-    float a=texture(uInk,u).r,dry=.72+.4*n.g;a*=smoothstep(.18,.5,a*dry);
-    c=mix(c*(.88+.24*n.g),wear,a);gMetal*=a;gRough=mix(gRough,gMetal>.1?.3:.5,a);gGlow*=a;
+    float a=texture(uKitInk,u).r,dry=.72+.4*n.g;a*=smoothstep(.18,.5,a*dry);
+    c=mix(c*(.88+.24*n.g),wear,a);gKitMetal*=a;gKitRough=mix(gKitRough,gKitMetal>.1?.3:.5,a);gKitGlow*=a;
   }else if(id==15){
-    ivec2 k=ivec2(fract(vec2(u.x,u.y))*8.);float b=float((KEY[k.y]>>k.x)&1);b=mix(.55,b,1.-smoothstep(.06,.2,px));
-    c=mix(c,wear,b);gMetal=mix(gMetal,.8,b);gRough=mix(gRough,.32,b);gH+=b*fade;
+    ivec2 k=ivec2(fract(vec2(u.x,u.y))*8.);float b=float((KIT_KEY[k.y]>>k.x)&1);b=mix(.55,b,1.-smoothstep(.06,.2,px));
+    c=mix(c,wear,b);gKitMetal=mix(gKitMetal,.8,b);gKitRough=mix(gKitRough,.32,b);gKitH+=b*fade;
   }else if(id==16){
-    gRough-=(n.g-.5)*.12;
+    gKitRough-=(n.g-.5)*.12;
   }else if(id==17){
     vec2 v=vec2(u.x,u.y*1.6);float row=floor(v.y);v.x+=.5*mod(row,2.);vec2 f=vec2(fract(v.x)-.5,fract(v.y));
     float l=length(vec2(f.x,(f.y-1.)*.62+.02)),e=smoothstep(.62,.36,l);
-    c=mix(c*.62,mix(c,wear,.42+.4*h21(floor(v))),e*fade+.4*(1.-fade));gH+=e*2.4*fade;gRough+=(1.-e)*.3;
+    c=mix(c*.62,mix(c,wear,.42+.4*kitHash(floor(v))),e*fade+.4*(1.-fade));gKitH+=e*2.4*fade;gKitRough+=(1.-e)*.3;
   }else if(id==18){
-    vec2 g=floor(u),f=fract(u)-.5;float l=length(f),r=h21(g),tw=pow(max(0.,sin(r*40.+dot(vViewPosition,vec3(3.1,4.7,2.3))*2.+uTime*.6)),24.);
-    float d=ln(l,.42,px);c=mix(c*.45,c*(.7+.6*r),d);c+=wear*tw*d*1.6*max(fade,.35);gH+=(d-l)*1.1*fade;
+    vec2 g=floor(u),f=fract(u)-.5;float l=length(f),r=kitHash(g),tw=pow(max(0.,sin(r*40.+dot(vViewPosition,vec3(3.1,4.7,2.3))*2.+uKitTime*.6)),24.);
+    float d=kitLine(l,.42,px);c=mix(c*.45,c*(.7+.6*r),d);c+=wear*tw*d*1.6*max(fade,.35);gKitH+=(d-l)*1.1*fade;
   }else if(id==19){
-    float w=sin(u.x*6.283)*sin(u.y*6.283);c*=1.+w*.1*fade;gH+=w*.45*fade;gFuzz=.35;
+    float f2=1.-smoothstep(.1,.26,px),w=sin(u.x*14.)*sin(u.y*14.);c*=(1.+w*.09*f2)*(.94+.12*n.g);gKitH+=w*.2*f2;gKitFuzz=.35;
   }else if(id==20){
-    float f=fract(u.x+u.y),p=sqrt(4.*f*(1.-f));c=mix(wear,c,.2+.8*p);gH+=p*3.;
+    float f=fract(u.x+u.y),p=sqrt(4.*f*(1.-f));c=mix(wear,c,.2+.8*p);gKitH+=p*3.;
   }else if(id==21){
-    float x=fract(u.x),g=min(x,1.-x),m=ln(abs(u.y-.5),.03,px*.6);c=mix(c,wear,max(ln(g,.05,px*.6),m)*.85);gH+=smoothstep(0.,.2,g)*1.5;
+    float x=fract(u.x),g=min(x,1.-x),m=kitLine(abs(u.y-.5),.03,px*.6);c=mix(c,wear,max(kitLine(g,.05,px*.6),m)*.85);gKitH+=smoothstep(0.,.2,g)*1.5;
   }else if(id==22){
-    float sp=step(.985,texture(uNoise,vObj*2.9).a)*pow(max(0.,sin(dot(vViewPosition,vec3(9.,13.,7.))+n.a*50.)),6.);
-    gGlow+=sp*.9*fade;gRough-=n.g*.15;
+    float sp=step(.985,texture(uKitNoise,vKitObj*2.9).a)*pow(max(0.,sin(dot(vViewPosition,vec3(9.,13.,7.))+n.a*50.)),6.);
+    gKitGlow+=sp*.9*fade;gKitRough-=n.g*.15;
   }else if(id==23){
-    float s=texture(uNoise,vec3(u.x*.06,u.y*1.7,.4)).g;gRough+=(s-.5)*.34;c*=.86+.28*s;gH+=s*.5*fade;
+    float s=texture(uKitNoise,vec3(u.x*.06,u.y*1.7,.4)).g;gKitRough+=(s-.5)*.34;c*=.86+.28*s;gKitH+=s*.5*fade;
   }else if(id==24){
     vec2 g=floor(u),f=fract(u);float o=mod(g.x+g.y,2.),b=o>.5?f.y:f.x,k=o>.5?f.x:f.y;
-    float p=sin(b*3.1416)*(.55+.45*sin(k*3.1416)),st=texture(uNoise,o>.5?vec3(u.x*.1,u.y*2.,.2):vec3(u.x*2.,u.y*.1,.2)).g;
-    c=mix(wear*.7,c*(.8+.4*st),smoothstep(.05,.55,p));gH+=p*3.*fade;
+    float p=sin(b*3.1416)*(.55+.45*sin(k*3.1416)),st=texture(uKitNoise,o>.5?vec3(u.x*.1,u.y*2.,.2):vec3(u.x*2.,u.y*.1,.2)).g;
+    c=mix(wear*.7,c*(.8+.4*st),smoothstep(.05,.55,p));gKitH+=p*3.*fade;
   }else if(id==25){
     vec2 v=vec2(u.x,u.y*2.);float m=0.,rw=floor(v.y*2.);
     for(int i=-2;i<=1;i++){float r=rw+float(i);vec2 p=vec2(fract(v.x+.5*mod(r,2.))-.5,(v.y-r*.5)*.5);float l=length(p);
-      if(l<.5){m=ln(abs(fract(l*6.)-.5),.17,px*3.);m*=step(.09,l);m=max(m,ln(abs(l-.49),.03,px));break;}}
-    c=mix(c,wear,m*fade+.25*(1.-fade));gMetal=mix(gMetal,.6,m*fade);gH+=m*fade;
+      if(l<.5){m=kitLine(abs(fract(l*6.)-.5),.17,px*3.);m*=step(.09,l);m=max(m,kitLine(abs(l-.49),.03,px));break;}}
+    c=mix(c,wear,m*fade+.25*(1.-fade));gKitMetal=mix(gKitMetal,.6,m*fade);gKitH+=m*fade;
   }else if(id==26){
-    float v=abs(u.x),s=ln(abs(fract(u.y+v*.8)-.5),.05,px),m=ln(v,.06,px);c=mix(c*(.8+.4*n.g),wear,max(s*.5,m*.8));gH-=max(s,m)*1.4;
+    float v=abs(u.x),s=kitLine(abs(fract(u.y+v*.8)-.5),.05,px),m=kitLine(v,.06,px);c=mix(c*(.8+.4*n.g),wear,max(s*.5,m*.8));gKitH-=max(s,m)*1.4;
   }else if(id==27){
-    float k=abs(texture(uNoise,vec3(u*.2,.3)).b-texture(uNoise,vec3(u*.2+.02,.32)).b);c=mix(c,wear*.7,smoothstep(.045,.0,k)*.18);
+    float k=abs(texture(uKitNoise,vec3(u*.2,.3)).b-texture(uKitNoise,vec3(u*.2+.02,.32)).b);c=mix(c,wear*.7,smoothstep(.045,.0,k)*.18);
   }else if(id==28){
-    float a=texture(uNoise,vec3(u.x*1.1,u.y*.05,.2)).g,b=texture(uNoise,vec3(u.x*.4,u.y*.03,.6)).g;
-    c=mix(wear*.8,c*1.12,smoothstep(.34,.66,a*.7+b*.35));gH+=a*4.;
+    float a=texture(uKitNoise,vec3(u.x*1.1,u.y*.05,.2)).g,b=texture(uKitNoise,vec3(u.x*.4,u.y*.03,.6)).g;
+    c=mix(wear*.8,c*1.12,smoothstep(.34,.66,a*.7+b*.35));gKitH+=a*4.;
   }
 }`
 
 const COLOR=`#include <color_fragment>
   vec4 kMat;vec3 kPar,kWear;vec2 kU;
   #ifdef KIT_ATTR
-  kMat=vMat;kPar=vPar;kWear=vWear;kU=vRep;
+  kMat=vKitMat;kPar=vKitPar;kWear=vKitWear;kU=vKitRep;
   #else
-  kMat=uMat;kPar=uPar;kWear=uWear;
-  { vec3 a=abs(vObjN);
-    if(a.y>max(a.x,a.z))kU=uAxis<.5?vObj.zx:vObj.xz;else if(a.x>a.z)kU=uAxis>1.5?vObj.yz:vObj.zy;else kU=uAxis<.5?vObj.yx:vObj.xy;
-    kU*=uRep; }
+  kMat=uKitMat;kPar=uKitPar;kWear=uKitWear;
+  { vec3 a=abs(vKitObjN);
+    if(a.y>max(a.x,a.z))kU=uKitAxis<.5?vKitObj.zx:vKitObj.xz;else if(a.x>a.z)kU=uKitAxis>1.5?vKitObj.yz:vKitObj.zy;else kU=uKitAxis<.5?vKitObj.yx:vKitObj.xy;
+    kU*=uKitRep; }
   #endif
-  int kId=int(kMat.x);gSss=max(0.,(fract(kMat.x)-.05)*1.25);
-  vec3 kq=vObj*kPar.x*.25;vec4 kn=texture(uNoise,kq);
+  int kId=int(kMat.x);gKitSss=max(0.,(fract(kMat.x)-.05)*1.25);
+  // Tilted lookup: a slice at an odd angle through the volume never visibly repeats.
+  vec3 kq=mat3(.36,.48,-.8,-.8,.6,0.,.48,.64,.6)*vKitObj*kPar.x*.25;vec4 kn=texture(uKitNoise,kq);
   #ifndef KIT_LOW
-  vec4 kd=texture(uNoise,kq*3.7+.37);kn=mix(kn,kd,vec4(.26,.4,.3,1.));
+  vec4 kd=texture(uKitNoise,kq*3.7+.37);kn=mix(kn,kd,vec4(.26,.4,.3,1.));
   #endif
   vec2 kfw=fwidth(kU);float kpx=clamp(max(kfw.x,kfw.y),.0005,.5);
-  gRough=kMat.y;gMetal=kMat.z;gGlow=kMat.w;gH=kn.r*kPar.z*1.4;gFuzz=0.;
+  gKitRough=kMat.y;gKitMetal=kMat.z;gKitGlow=kMat.w;gKitH=kn.r*kPar.z*1.4;gKitFuzz=0.;
   diffuseColor.rgb=mix(diffuseColor.rgb,kWear,(kId==0||kId==1||kId==11||kId==12||kId>=20&&kId!=21?smoothstep(.44,.72,kn.r):smoothstep(.5,.8,kn.r)*.5)*kPar.y);
   kitPattern(kId,kU,kpx,kn,kWear,diffuseColor.rgb);
-  gRough+=(kn.g-.5)*.32*kPar.y;
-  { float up=normalize(vUp).y;
-    gSnow=uCover.x*smoothstep(.42,.72,up+.42*(kn.r-.5));
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.92,1.)*(.93+.12*kn.g),gSnow);gRough=mix(gRough,.8,gSnow);gMetal*=1.-gSnow;gH=mix(gH,kn.r*1.6+gSnow*1.4,gSnow);gGlow*=1.-gSnow*.8;gSss=max(gSss,gSnow*.4);
-    float wt=uCover.y*(1.-gSnow)*smoothstep(.3,.62,kn.r+up*.22);
-    diffuseColor.rgb*=1.-wt*.45;gRough=mix(gRough,.06,wt);gH*=1.-wt*.75; }
+  gKitRough+=(kn.g-.5)*.32*kPar.y;
+  { float up=normalize(vKitUp).y;
+    gKitSnow=uKitCover.x*smoothstep(.42,.72,up+.42*(kn.r-.5));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.92,1.)*(.93+.12*kn.g),gKitSnow);gKitRough=mix(gKitRough,.8,gKitSnow);gKitMetal*=1.-gKitSnow;gKitH=mix(gKitH,kn.r*1.6+gKitSnow*1.4,gKitSnow);gKitGlow*=1.-gKitSnow*.8;gKitSss=max(gKitSss,gKitSnow*.4);
+    float wt=uKitCover.y*(1.-gKitSnow)*smoothstep(.3,.62,kn.r+up*.22);
+    diffuseColor.rgb*=1.-wt*.45;gKitRough=mix(gKitRough,.06,wt);gKitH*=1.-wt*.75; }
+  // Snow, fur and cloth scatter light instead of mirroring a low sun.
+  gKitSheen=1.-max(kId==22?.88:0.,max(gKitSnow*.88,min(1.,gKitFuzz)*.7));
   #ifdef KIT_HERO
-  { float ic=uHero.x*smoothstep(.2,.65,kn.r+uHero.x*.5);
-    diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.45,.75,.95),vec3(.95),kn.g),ic*.86);gRough=mix(gRough,.12,ic);gH+=ic*kn.b*3.;
-    if(uHero.z>.01){ vec2 dp=mod(gl_FragCoord.xy,4.);float dt=fract(dp.x*.5+dp.y*.25+.125*mod(dp.x+dp.y,2.));if(dt<uHero.z*.62)discard;
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.35,.95,.8)*(.3+dot(diffuseColor.rgb,vec3(.33))),uHero.z*.8);gGlow+=uHero.z*.9; } }
+  { float ic=uKitHero.x*smoothstep(.2,.65,kn.r+uKitHero.x*.5);
+    diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.22,.55,.9),vec3(.8,.93,1.),smoothstep(.35,.7,kn.g))*(.55+.6*dot(diffuseColor.rgb,vec3(.33))),ic*.86);gKitRough=mix(gKitRough,.12,ic);gKitH+=ic*kn.b*3.;
+    if(uKitHero.z>.01){ vec2 dp=mod(gl_FragCoord.xy,4.);float dt=fract(dp.x*.5+dp.y*.25+.125*mod(dp.x+dp.y,2.));if(dt<uKitHero.z*.62)discard;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.85,.7)*(.12+dot(diffuseColor.rgb,vec3(.4))),uKitHero.z*.8);gKitGlow+=uKitHero.z*.55; } }
   #endif`
 
 const NORMAL=`#include <normal_fragment_maps>
   #ifndef KIT_LOW
-  { vec3 px=dFdx(vViewPosition),py=dFdy(vViewPosition);float hx=dFdx(gH),hy=dFdy(gH);
+  { vec3 px=dFdx(vViewPosition),py=dFdy(vViewPosition);float hx=dFdx(gKitH),hy=dFdy(gKitH);
     vec3 r1=cross(py,normal),r2=cross(normal,px);float det=dot(px,r1);
     vec3 b=(hx*r1+hy*r2)*sign(det)*.0055;float m=length(b)/max(abs(det),1e-9);
     normal=normalize(abs(det)*normal-b*min(1.,1.1/max(m,1e-4))); }
@@ -287,27 +292,27 @@ const NORMAL=`#include <normal_fragment_maps>
 
 // Rim light and cheap subsurface scattering use the main light only.
 const FINISH=`
-  { float fr=pow(1.-saturate(dot(normal,geometryViewDir)),3.2),sk=.45+.55*normalize(vUp).y;
-    outgoingLight+=uRim*fr*(diffuseColor.rgb*.85+.12)*max(.15,sk)*(1.+gFuzz*1.8)*(1.-gMetal*.6);
+  { float fr=pow(1.-saturate(dot(normal,geometryViewDir)),3.2),sk=.45+.55*normalize(vKitUp).y;
+    outgoingLight+=uKitRim*fr*(diffuseColor.rgb*.85+.12)*max(.15,sk)*(1.+gKitFuzz*1.8)*(1.-gKitMetal*.6);
     #if NUM_DIR_LIGHTS>0
     { vec3 L=directionalLights[0].direction;float nl=dot(normal,L),wr=max(0.,(nl+.65)/1.65)-max(0.,nl);
       float bk=pow(saturate(dot(geometryViewDir,-normalize(L-normal*.35))),3.);
-      outgoingLight+=diffuseColor.rgb*directionalLights[0].color*RECIPROCAL_PI*gSss*(wr*vec3(1.,.5,.38)*.75+bk*vec3(1.,.6,.4)*.55); }
+      outgoingLight+=diffuseColor.rgb*directionalLights[0].color*RECIPROCAL_PI*gKitSss*(wr*vec3(1.,.5,.38)*.75+bk*vec3(1.,.6,.4)*.55); }
     #endif
     #ifdef KIT_HERO
-    outgoingLight=mix(outgoingLight,vec3(2.2,2.1,1.9),uHero.y);
-    outgoingLight+=vec3(1.,.12,.04)*uHero.w*(.12+fr*1.4);
+    outgoingLight=mix(outgoingLight,vec3(1.25,1.15,1.),uKitHero.y);
+    outgoingLight+=vec3(1.,.12,.04)*uKitHero.w*(.12+fr*1.4);
     #endif
   }
   #include <opaque_fragment>`
 
-const VERT=`varying vec3 vObj;varying vec3 vUp;varying vec3 vObjN;
+const VERT=`varying vec3 vKitObj;varying vec3 vKitUp;varying vec3 vKitObjN;
 #ifdef KIT_ATTR
 attribute vec3 aWear;attribute vec4 aMat;attribute vec3 aPar;attribute vec2 aRep;
-varying vec3 vWear;varying vec4 vMat;varying vec3 vPar;varying vec2 vRep;
+varying vec3 vKitWear;varying vec4 vKitMat;varying vec3 vKitPar;varying vec2 vKitRep;
 #endif
 #ifdef KIT_HERO
-varying vec4 uHero;
+varying vec4 uKitHero;
 #endif`
 const all=new Set()
 function dress(m,k,mode){
@@ -316,27 +321,28 @@ function dress(m,k,mode){
   m.userData.cover=cover
   m.onBeforeCompile=sh=>{
     KIT.noise.value??=volume();inkPad()
-    Object.assign(sh.uniforms,{uNoise:KIT.noise,uInk:KIT.ink,uRim:KIT.rim,uTime:KIT.time,uCover:{value:cover},uWear:{value:wear},uMat:{value:mat},uPar:{value:par},uRep:{value:k.rep||1},uAxis:{value:{x:0,y:1,z:2}[k.axis]??1}})
+    Object.assign(sh.uniforms,{uKitNoise:KIT.noise,uKitInk:KIT.ink,uKitRim:KIT.rim,uKitTime:KIT.time,uKitCover:{value:cover},uKitWear:{value:wear},uKitMat:{value:mat},uKitPar:{value:par},uKitRep:{value:k.rep||1},uKitAxis:{value:{x:0,y:1,z:2}[k.axis]??1}})
     const defs=(mode?'#define KIT_ATTR\n':'')+(mode==='hero'?`#define KIT_HERO ${moodBone}\n`:'')+(KIT.quality==='low'?'#define KIT_LOW\n':'')
     sh.vertexShader=defs+sh.vertexShader.replace('#include <common>','#include <common>\n'+VERT)
       .replace('#include <begin_vertex>',`#include <begin_vertex>
-        vObj=position;vObjN=normal;vUp=objectNormal;
+        vKitObj=position;vKitObjN=normal;vKitUp=objectNormal;
         #ifdef USE_INSTANCING
-        vObj+=instanceMatrix[3].xyz*.37;vUp=mat3(instanceMatrix)*vUp;
+        vKitObj+=instanceMatrix[3].xyz*.37;vKitUp=mat3(instanceMatrix)*vKitUp;
         #endif
-        vUp=normalize(mat3(modelMatrix)*vUp);
+        vKitUp=normalize(mat3(modelMatrix)*vKitUp);
         #ifdef KIT_ATTR
-        vWear=aWear;vMat=aMat;vPar=aPar;vRep=aRep;
+        vKitWear=aWear;vKitMat=aMat;vKitPar=aPar;vKitRep=aRep;
         #endif
         #ifdef KIT_HERO
-        uHero=getBoneMatrix(float(KIT_HERO))[0];
+        uKitHero=getBoneMatrix(float(KIT_HERO))[0];
         #endif`)
     sh.fragmentShader=defs+sh.fragmentShader.replace('#include <common>','#include <common>\n'+PARS)
       .replace('#include <color_fragment>',COLOR)
-      .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(gRough,.04,1.);')
-      .replace('#include <metalnessmap_fragment>','float metalnessFactor=clamp(gMetal,0.,1.);')
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(gKitRough,.04,1.);')
+      .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=clamp(gKitMetal,0.,1.);')
       .replace('#include <normal_fragment_maps>',NORMAL)
-      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*gGlow;')
+      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*gKitGlow;')
+      .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.directSpecular*=gKitSheen;')
       .replace('#include <opaque_fragment>',FINISH)
   }
   m.customProgramCacheKey=()=>'kit'+(mode||'')+(KIT.quality==='low'?'L':'')

@@ -8,7 +8,7 @@ const quad=n=>{
 }
 export class Snowfall{
   // `area` is the size of the box that follows the camera.
-  constructor(scene,{count=900,area=34,height=17,wind=.9,size=.045}={}){
+  constructor(scene,{count=900,area=34,height=17,wind=.9,size=.04}={}){
     const g=quad(count),seed=new Float32Array(count*4);for(let i=0;i<seed.length;i++)seed[i]=Math.random()
     g.setAttribute('seed',new THREE.InstancedBufferAttribute(seed,4))
     this.mesh=new THREE.Mesh(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,
@@ -19,7 +19,7 @@ export class Snowfall{
           p=mod(p-eye+box*.5,box)-box*.5+eye;
           vec4 m=viewMatrix*vec4(p,1.);float d=-m.z;
           float s=size*(.55+seed.w*.9);s=max(s,d*.0011);
-          a=step(seed.y,amount)*smoothstep(.4,2.2,d)*(1.-smoothstep(box.x*.36,box.x*.5,d))*(.55+.45*seed.w);
+          a=step(seed.y,amount)*smoothstep(2.,5.5,d)*(1.-smoothstep(box.x*.36,box.x*.5,d))*(.55+.45*seed.w);
           m.xy+=position.xy*s;gl_Position=projectionMatrix*m;}`,
       fragmentShader:`varying vec2 q;varying float a;uniform vec3 tone;void main(){float d=dot(q,q);gl_FragColor=vec4(tone,a*smoothstep(1.,.1,d));
         #include <tonemapping_fragment>
@@ -60,9 +60,10 @@ export class Fireworks{
             c=mix(tone[i*2],tone[i*2+1],id.y)*f*f*3.4*tw+vec3(3.,2.8,2.4)*exp(-b*9.);}
           vec4 m=viewMatrix*vec4(p,1.),n=viewMatrix*vec4(v,0.);vec2 u=length(n.xy)>.001?normalize(n.xy):vec2(0.,1.);float L=min(length(n.xy)*.055,1.4);
           float z=max(1.,-m.z*.02);m.xy+=(u*position.y*(w*z+L)+vec2(u.y,-u.x)*position.x*w*z);gl_Position=projectionMatrix*m;}`,
-      fragmentShader:`varying vec2 q;varying vec3 c;void main(){float d=1.-smoothstep(0.,1.,length(q));gl_FragColor=vec4(c*d*d,1.);
+      fragmentShader:`varying vec2 q;varying vec3 c;void main(){float d=1.-smoothstep(0.,1.,length(q));gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        gl_FragColor.rgb*=d*d*min(1.,max(c.r,max(c.g,c.b))*6.);
       }`}))
     this.mesh.frustumCulled=false;this.mesh.renderOrder=21;scene.add(this.mesh)
     this.flash=0;this.flashColor=new THREE.Color()
