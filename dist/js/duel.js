@@ -3,7 +3,6 @@ import {book,SPECIAL} from './expansion.js'
 import {RUNES,TIERS} from './runes.js'
 import {icon} from './icons.js'
 import {MineView} from './mine-view.js'
-import {SoftPort} from './port-cpu.js'
 import {shotFx} from './port-sound.js'
 import {PortView} from './fuse-gl.js'
 const $=id=>document.getElementById(id)
@@ -88,10 +87,11 @@ export class Battle{
     this.sound.scene(s.phase==='play'?'play':s.phase==='result'?'result':'lobby')
     this.onPhase(s);this.n=100;this.dead=false;this.winner=-1;this.plantTime=-1;this.reloading=false
     if(s.phase==='result'){this.results(s);return}
-    if(s.phase==='augment'){this.draft(s,p);return}
+    if(s.phase==='augment'){this.draft(s,p);if(this.fps)setTimeout(()=>this.prepare(),60);return}
     const fps=this.fps;this.mine?.show(!fps)
     this.angle=p.angle;this.pitch=p.pitch||0
     this.glCanvas.hidden=!fps||this.noGL===true
+    $('noGL')?.toggleAttribute('hidden',!fps||!this.noGL)
     if(s.phase==='intro'){
       const role=fps?(p.team===s.raid.attacker?'进攻方　·　进圈点燃 A 或 B':'防守方　·　守点或进圈拆除'):'瞄准矿物　·　抢先拉回矿车'
       ph.innerHTML=`<div class="brief"><small>第 ${s.stage} 轮 · ${role}</small><b>${names(p.lastPick)}</b><p>${p.lastPick.map(k=>book(s.mode)[k].desc).join(' ')}</p><em>${controlGuide(fps,this.touchMode)}</em><i id="count"></i></div>`
@@ -193,9 +193,21 @@ export class Battle{
     const args=[this.state,this.me,dt,this.angle,this.touchMode,this.pitch,this.ads]
     if(!this.noGL){
       try{this.port??=new PortView(this.glCanvas,this.canvas);this.port.render(...args);return}
-      catch(error){console.warn('切换软件渲染',error);this.glCanvas.hidden=this.noGL=true;this.onToast('当前设备已启用软件渲染')}
+      catch(error){this.blocked(error)}
     }
-    this.fallback??=new SoftPort(this.canvas);this.fallback.render(...args)
+  }
+  // Builds the harbour behind the card screen so the round starts without a hitch.
+  prepare(){
+    if(!this.active||!this.fps||this.port||this.noGL||!this.state)return
+    try{this.port=new PortView(this.glCanvas,this.canvas);this.port.warm(this.state,this.me)}catch(error){this.blocked(error)}
+  }
+  blocked(error){
+    console.warn('无法显示三维画面',error);this.glCanvas.hidden=this.noGL=true
+    if($('noGL'))return
+    const box=document.createElement('div');box.id='noGL';box.setAttribute('role','alert')
+    box.style.cssText='position:absolute;inset:0;z-index:6;display:grid;place-content:center;gap:12px;padding:24px;text-align:center;background:#0b1014;color:#f0f0ea;font:16px/1.7 system-ui'
+    box.innerHTML='<b style="font-size:22px">这台设备打不开 3D 画面</b><span>浏览器没有开启 WebGL 2，所以看不到战场。</span><span>请更新浏览器，或在设置里打开硬件加速，然后刷新页面。<br>也可以换一台手机，用同一个房间号加入。</span><button data-act="pause" style="justify-self:center;padding:10px 26px;border:0;border-radius:8px;background:#ff8a4c;color:#15100c;font:inherit;font-weight:700">返回菜单</button>'
+    $('battle').append(box)
   }
   // Builds the mine behind the cards once they are on screen, then draws it.
   drawMine(dt){
