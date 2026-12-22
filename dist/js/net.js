@@ -1,10 +1,11 @@
 // Short-lived in-memory resume tickets keep mobile players in their seat after
 // a Wi-Fi handoff, without placing credentials in an invitation or shared URL.
 export class Net {
-  constructor(onEvent) {
+  // A ticket from the same tab lets a reloaded page take its seat back.
+  constructor(onEvent, ticket=null) {
     this.emit = onEvent;
     this.socket = null;
-    this.ticket = null;
+    this.ticket = ticket;
     this.pending = [];
     this.stopped = false;
     this.retry = 0;
