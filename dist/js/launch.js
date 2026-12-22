@@ -70,7 +70,8 @@ const services={sound,esc,portrait,send:input=>net?.send({type:'input',input}),t
 export function attach(parts){
   if(parts.controls)controls=parts.controls
   if(parts.make)battle=parts.make(services)
-  if(parts.backdrop){backdrop=parts.backdrop;if(screen!=='battle')stage(true)}
+  // On the way back into a match the menu scene would only be built to be thrown away.
+  if(parts.backdrop){backdrop=parts.backdrop;if(screen!=='battle'&&!connecting)stage(true)}
   if(battle&&waiting){const go=waiting;waiting=null;if(dialog==='loading')hide();go()}
 }
 function whenReady(go){
