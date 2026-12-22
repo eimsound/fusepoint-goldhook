@@ -1,6 +1,7 @@
 // Shared by the Node room server and browser-hosted matches.
 import { MODES } from './sim.js';
 import { sanitizeCourse } from './course.js';
+import { CAST } from './cast.js';
 
 export const CAP = 10;
 export const PARTY_MODES = ['loot','bomb','ball','boss','zone','race','rhythm'];
@@ -29,9 +30,10 @@ export function roster(room) {
   if (room.game) return room.game.players.map(({id,name,skin,bot}) => ({id,name,skin,bot}));
   const list = [...room.people.values()].filter(p => p.ws).map(({id,name,skin}) => ({id,name,skin,bot:false}));
   const available = Array.from({length:10}, (_,i) => i).filter(n => !list.some(p => p.skin===n));
+  const kin = ['feast','party'].includes(edition(room.settings));
   for (let i=0; i < room.settings.bots && list.length < CAP; i++) {
     const skin = available[i] ?? i;
-    list.push({id:'b'+i, name:BOT_NAMES[skin], skin, bot:true});
+    list.push({id:'b'+i, name:kin ? CAST[skin].name : BOT_NAMES[skin], skin, bot:true});
   }
   return list;
 }
