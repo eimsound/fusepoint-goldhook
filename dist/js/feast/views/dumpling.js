@@ -20,7 +20,7 @@ export default class DumplingView{
     setDetail(quality);this.room=new Room({stage,root,time});this.table=new Table({stage,quality,time});root.add(this.table.root);const k=this.table.k
     this.bits=new Bits(root);this.marks=new Marks(time);this.bars=new Bars();root.add(this.marks.mesh,this.bars.mesh)
     this.pots=new Pots({root,k,time,bits:this.bits,fx});this.soldiers=new Soldiers({root,quality,time,fx,marks:this.marks,bars:this.bars,bits:this.bits})
-    this.flags=new Flags(root,time,k);this.flags.attach(this.table.turn,k);this.signs=new Signs(root,k);this.sticks=new Chopsticks(root,k);this.golden=new Golden(root)
+    this.flags=new Flags(root,time,k,this.soldiers.hero);this.flags.attach(this.table.turn,k);this.signs=new Signs(root,k);this.sticks=new Chopsticks(root,k);this.golden=new Golden(root)
     this.sound=new Kitchen();this.hud=new Hud();this.heat=STOVES.map(()=>0);this.capes=new Map();this.peas=new Map();this.time0=0;this.units=[]
     const bag=sack(k).children[0].geometry;this.sacks=new THREE.InstancedMesh(bag,k.food,26);this.sacks.frustumCulled=false;this.sacks.castShadow=true;this.sacks.count=0;root.add(this.sacks);this.m=new THREE.Matrix4()
     const ring=[];STOVES.forEach(s=>{for(let i=0;i<14;i++){const a=i*TAU/14;ring.push([s.x+Math.cos(a)*.45,(s.x?0:TURN.h)+.6,s.z+Math.sin(a)*.45])}});this.fire=flames(time,ring);root.add(this.fire)

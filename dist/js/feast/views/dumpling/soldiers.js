@@ -119,6 +119,11 @@ function bearer(d,fine){
   flag(d,[-.36,.36,0],1.9,[0,0,.12])
 }
 const MODEL=[pork,prawn,pepper,bearer,pork,prawn,pepper]
+// Thins out whatever is right at the lens or stands between the lens and the player.
+export const SEE=`
+  vec2 lens=mix(vec2(1.5,3.6),vec2(3.,5.5),hero.w);float away=smoothstep(lens.x,lens.y,length(vViewPosition));
+  if(hero.w>.5){vec3 h=(viewMatrix*vec4(hero.xyz,1.)).xyz;float k=-dot(vViewPosition,h)/dot(h,h);if(k<.9)away=min(away,max(.14,smoothstep(.8,1.9,length(vViewPosition+h*k))));}
+  if(away<fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584)))))discard;`
 function skin(time,hero){
   const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.6})
   m.onBeforeCompile=sh=>{
@@ -140,10 +145,7 @@ function skin(time,hero){
       .replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nvec3 posed=position;pose(posed,objectNormal);vTag=aTag;vTeam=iTeam;vFlash=iB.y;')
       .replace('#include <begin_vertex>','vec3 transformed=posed;')
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vTag,vTeam;varying float vFlash;uniform vec4 hero;')
-      .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vTeam,step(.5,vTag.y));if(vTag.z<.5&&vTag.y<.5)diffuseColor.rgb*=vec3(1.04,.95,.8);\n#include <see_player>\nif(away<fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584)))))discard;')
-      // Thin out whoever is right at the lens or stands between the lens and the player.
-      .replace('#include <see_player>',`vec2 lens=mix(vec2(1.5,3.6),vec2(3.,5.5),hero.w);float away=smoothstep(lens.x,lens.y,length(vViewPosition));
-        if(hero.w>.5){vec3 h=(viewMatrix*vec4(hero.xyz,1.)).xyz;float k=-dot(vViewPosition,h)/dot(h,h);if(k<.9)away=min(away,max(.14,smoothstep(.8,1.9,length(vViewPosition+h*k))));}`)
+      .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vTeam,step(.5,vTag.y));if(vTag.z<.5&&vTag.y<.5)diffuseColor.rgb*=vec3(1.04,.95,.8);'+SEE)
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=vTag.z<.5?.58:vTag.z<1.5?.27:.2;')
       .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=step(.5,vTag.z)*step(vTag.z,1.5)*.85;')
       // Thin dough glows a little where light grazes it.

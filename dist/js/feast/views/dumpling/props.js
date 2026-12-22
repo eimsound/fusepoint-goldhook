@@ -4,7 +4,7 @@ import * as THREE from '../../../../vendor/three.js'
 import {glow,material} from '../../../kit/materials.js'
 import {PLATES,STOVES,TURN} from '../../acts/dumpling.js'
 import {Parts,ball,fuse,place,rod,slab,tint,tube} from './geo.js'
-import {RIBBON} from './soldiers.js'
+import {RIBBON,SEE} from './soldiers.js'
 
 const TAU=Math.PI*2
 // Every loose crumb and projectile is one instanced ball with its own colour.
@@ -38,19 +38,19 @@ export class Bits{
 }
 // Stove owners raise a flag that reads from the other end of the table.
 export class Flags{
-  constructor(root,time,k){
+  constructor(root,time,k,hero){
     this.root=root;const parts=new Parts(),place5=(m,g,c,w)=>STOVES.forEach(s=>{if(s.x)parts.add(m,g.clone(),c,w,{at:[s.x+Math.sign(s.x)*-1.5,0,s.z+.0],turn:[0,0,0]});else this.mid=[...(this.mid||[]),[m,g.clone(),c,w]]})
     place5(k.gold,rod(.05,.065,3.5,10),null,{at:[0,1.75,0]});place5(k.gold,ball(.13,14,10),null,{at:[0,3.55,0]});place5(k.lacquer,rod(.22,.3,.22,16),'#7a1613',{at:[0,.11,0]});parts.build(root)
     const s=new THREE.PlaneGeometry(1.75,1.05,14,5);s.translate(.93,0,0)
     this.material=new THREE.MeshStandardMaterial({side:THREE.DoubleSide,roughness:.82,vertexColors:false})
     this.material.onBeforeCompile=sh=>{
-      sh.uniforms.time=time
+      sh.uniforms.time=time;sh.uniforms.hero=hero
       sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float time;varying vec2 vF;')
         .replace('#include <begin_vertex>','#include <begin_vertex>\nvF=vec2(position.x/1.8,position.y/1.05);float k=vF.x;transformed.z+=sin(position.x*3.6-time*6.+instanceMatrix[3].x)*.16*k;transformed.y-=k*k*.12;transformed.x-=k*.06*abs(sin(time*3.));')
-      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vF;')
+      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vF;uniform vec4 hero;')
         .replace('#include <color_fragment>',`#include <color_fragment>
           vec2 q=abs(vF-vec2(.52,0.));float edge=max(q.x-.40,q.y-.36);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.66,.2),smoothstep(-.012,.0,edge)*smoothstep(.055,.035,edge));
-          vec2 c=(vF-vec2(.5,0.))*vec2(1.75,1.);float f=length(c*vec2(1.,.8)+vec2(0.,.06));float drop=max(length(c+vec2(0.,.08))-.17,-9.);float tip=abs(c.x)-(.22-c.y)*.36;float fire=min(drop,max(tip,max(-c.y-.05,c.y-.27)));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.9,.72),smoothstep(.012,-.012,fire));`)
+          vec2 c=(vF-vec2(.5,0.))*vec2(1.75,1.);float f=length(c*vec2(1.,.8)+vec2(0.,.06));float drop=max(length(c+vec2(0.,.08))-.17,-9.);float tip=abs(c.x)-(.22-c.y)*.36;float fire=min(drop,max(tip,max(-c.y-.05,c.y-.27)));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.9,.72),smoothstep(.012,-.012,fire));`+SEE)
     };this.material.customProgramCacheKey=()=>'dumpling-flag'
     this.mesh=new THREE.InstancedMesh(s,this.material,5);this.mesh.castShadow=true;this.mesh.frustumCulled=false;root.add(this.mesh);this.m=new THREE.Matrix4();this.lift=STOVES.map(()=>0);this.shade=STOVES.map(()=>new THREE.Color('#cbb79a'))
     STOVES.forEach((s,i)=>this.mesh.setColorAt(i,this.shade[i]))
