@@ -376,7 +376,7 @@ function circle(s,api,dt){
     const r=Math.hypot(v.x,v.z)
     if(r<a.ring||v.inv>0||v.tumble>0)continue
     // Trousers on fire: it hurts, but it also throws you back into the game.
-    if(hurt(s,api,v,1,-v.x/r,-v.z/r,{force:12,lift:9,tumble:.45,by:false}))api.fx('singe',v,{who:v.id})
+    if(hurt(s,api,v,1,-v.x/r,-v.z/r,{force:12,lift:11.5,tumble:.45,by:false}))api.fx('singe',v,{who:v.id})
   }
   const b=beastOf(s),r=Math.hypot(b.x,b.z)
   if(r>a.ring+.6&&(h.scorch-=dt)<=0){h.scorch=.5;wound(s,api,a.max*.008);api.fx('singe',{x:b.x,y:1,z:b.z})}
