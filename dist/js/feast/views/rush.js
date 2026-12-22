@@ -15,7 +15,7 @@ const mix=(a,b,f)=>a+(b-a)*f,clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const MOOD={...MOODS.night,top:'#040a1f',mid:'#122456',low:'#41528c',fog:'#1c2b58',near:34,far:158,sun:'#b4ccff',sunPower:2.5,sunAt:[-19,25,9],sky:'#8fabf0',ground:'#8a5c50',fill:1.25,exposure:1.3,rim:'#7ea6ff',rimPower:.9,env:.42,weather:{snow:.9,wind:3,fireworks:.14}}
 const PINK=new THREE.Color('#ff8fb4'),WHITE=new THREE.Color('#fff7ec'),GREEN=new THREE.Color('#2dff7e'),RED=new THREE.Color('#ff2a1c'),CALM=new THREE.Color(1,1,1),HOT=new THREE.Color(1.9,.7,.5)
 const COATS=['#c5362b','#2f6fb0','#e6a233','#3b8c65','#7a4aa8','#c9517f'].map(c=>new THREE.Color(c))
-const HIT=['哎哟！','我的箱子！','妈呀！','走你！'],FLAT=['压扁了','成煎饼了','好黏'],FALL=['掉坑里了','我先下去了','噗通']
+const FLAT=['压扁了','成煎饼了','好黏'],FALL=['掉坑里了','我先下去了','噗通']
 const pick=a=>a[Math.floor(Math.random()*a.length)]
 const one=new THREE.Matrix4(),two=new THREE.Matrix4(),UP=new THREE.Vector3(0,1,0),axis=new THREE.Vector3(),q1=new THREE.Quaternion(),pos=new THREE.Vector3(),scl=new THREE.Vector3()
 
@@ -62,7 +62,6 @@ export default class RushView{
   event(e,me){
     const {x,y,z}=e,mine=e.pid===me,near=Math.abs(z-this.stage.focus.z)<26
     if(e.type==='flat'){this.flat.set(e.pid,1);if(near)this.shouts.add(pick(FLAT),x,y+1.6,z,'#ffc2dc',mine?1.3:1)}
-    else if(e.type==='whack'&&near)this.shouts.add(pick(HIT),x,y+2.2,z,'#fff',mine?1.25:.9)
     else if(e.type==='splash'){this.fx.burst('puff',x,PIT+.5,z,2.2);this.fx.burst('ring',x,PIT+.3,z,1.6);if(near)this.shouts.add(pick(FALL),x,1.4,z,'#9fd4ff',mine?1.3:.9)}
     else if(e.type==='launch'||e.type==='boost'){this.fx.burst('spark',x,y+.3,z,1.5);if(mine)this.stage.kick(.3)}
     else if(e.type==='goal'){this.fx.burst('coins',x,y+1,z,1.6);this.fx.burst('confetti',x,y+2,z,1.3);this.shouts.add('进碗啦！',x,y+3.6,z,'#ffe27a',1.7)}
@@ -70,7 +69,6 @@ export default class RushView{
     else if(e.type==='boing')this.fx.burst('dust',x,y,z,.9)
     else if(e.type==='toss'&&near)this.shouts.add('闸机送你',x,y+2.4,z,'#8fe6ff')
     else if(e.type==='kick')this.fx.burst('star',x,y+1,z,1)
-    else if(e.type==='score'&&(mine&&e.text&&!/^\+\d+ (上车|汤圆)/.test(e.text)))this.shouts.add(e.text,x,y+1,z,'#ffe27a',.9)
   }
   update(s,me,dt){
     const play=s.phase==='play',c=this.course,live=play?s.t:s.phase==='intro'?s.t-6:s.phase==='tally'?80:0
