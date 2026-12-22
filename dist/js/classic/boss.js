@@ -80,7 +80,7 @@ export default class Boss extends Arena{
     if(s.reveal){
       const a=this.actors.pos(s.spy);this.show+=dt
       if(a){this.cage.visible=!!s.caught;const y=Math.max(a.y,9-this.show*this.show*26);this.cage.position.set(a.x,y,a.z);this.cage.rotation.y+=dt*(y>a.y?4:.5);if(s.caught&&y<=a.y&&!this.slam){this.slam=true;this.stage.kick(1);this.fx.burst('dust',a.x,.2,a.z,2.4);this.over.pop('逮住你了！',a.x,5.6,a.z,{size:28,color:'#ffe27a',life:1.6})}
-        if(!s.caught&&!this.slam){this.slam=true;this.fx.burst('boom',a.x,1.5,a.z,1.8);this.over.pop('嘿嘿，没想到吧',a.x,5,a.z,{size:25,color:'#ffd0ff',line:'#4a1050',life:1.6})}}
+        if(!s.caught&&!this.slam){this.slam=true;this.fx.burst('boom',a.x,1.5,a.z,1.8);this.over.pop('嘿嘿，没想到吧',a.x,3.6,a.z,{size:25,color:'#ffd0ff',line:'#4a1050',life:1.6})}}
     }
   }
   // Voters point at their suspect. At the reveal the traitor sulks or gloats.

@@ -76,7 +76,7 @@ const CSS=`
 @keyframes pUp{from{opacity:0;transform:translateY(60px) scale(.9)}to{opacity:1;transform:none}}
 .pBrief .no{display:grid;justify-items:center;font-size:12.500px;color:#f3cfa4;font-weight:700}.pBrief .no svg{width:46px;height:46px;color:var(--gold)}
 .pBrief h1{margin:0;font-size:clamp(28px,4.600vw,46px);line-height:1.1;color:var(--gold);text-shadow:0 3px 0 #2a070b;letter-spacing:.05em}.pBrief p{margin:5px 0 0;font-size:17px;font-weight:700;line-height:1.45}.pBrief p small{display:block;font-size:14px;font-weight:600;color:#f6d7b4}
-.pBrief .n{font-size:74px;line-height:1;color:#fff;min-width:.8em;text-align:center;text-shadow:0 4px 0 #a01d17}
+#phase .pBrief .n{font-size:74px;line-height:1;color:#fff;min-width:.8em;text-align:center;text-shadow:0 4px 0 #a01d17}
 .pBrief .role{grid-column:1/-1;border-top:1px dashed #e0a94a77;padding-top:8px;font-size:15px;font-weight:700;text-align:center;color:#ffeed6}.pBrief .role b{color:var(--gold)}
 #phase.draft{background:linear-gradient(#14040a99,transparent 24%,transparent 45%,#14040ad9);backdrop-filter:none;display:block;padding:0;overflow:hidden}
 .pDraft{position:absolute;inset:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) auto;gap:8px 16px}
@@ -94,7 +94,7 @@ const CSS=`
  .pMe{padding:4px 11px 4px 5px;gap:6px}.pMe b{font-size:16px}.pMe small{font-size:10.500px}.pMe .pFace{font-size:14px}.pTools button{width:38px;height:38px}
  .pMid{top:50px;max-width:94vw}.pClock{min-height:36px}.pClock>b{font-size:21px;min-width:54px;padding:1px 12px}.pClock span{font-size:18px;min-width:42px}.pLine{font-size:13.500px;padding:4px 12px}
  .touch .pCards{top:52px}.pVote{top:142px}.pSay{top:24%;font-size:17px;padding:7px 20px}
- .pBrief{grid-template-columns:auto minmax(0,1fr);padding:15px 17px;gap:7px 14px}.pBrief .n{position:absolute;right:16px;top:-62px;font-size:84px}.pBrief p{font-size:15.500px}.pBrief .role{font-size:13.500px}
+ .pBrief{grid-template-columns:auto minmax(0,1fr);padding:15px 17px;gap:7px 14px}#phase .pBrief .n{position:absolute;right:16px;top:-78px;font-size:84px}.pBrief p{font-size:15.500px}.pBrief .role{font-size:13.500px}
  .pDraft h1{font-size:25px}.pDraft .wait{width:50px;height:50px;font-size:24px}.pRank{width:186px}.pRank div{grid-template-columns:16px minmax(0,1fr) 26px;font-size:12px;gap:5px}.pRank .pFace,.pRank em{display:none}
  .pDeck{grid-template-columns:minmax(0,1fr);gap:9px;max-width:440px}.pCard{grid-template-columns:62px minmax(0,1fr);justify-items:start;text-align:left;align-items:center;padding:9px 14px 9px 12px;gap:0 12px;align-content:center;min-height:82px}.pCard svg{grid-row:1/3;width:58px;height:58px}.pCard b{align-self:end;font-size:19px}.pCard em{align-self:start;font-size:13px}.pCard kbd{display:none}.pCard.on{transform:scale(1.020)}.pCard:hover{transform:none}
  .pRow{grid-template-columns:20px 26px minmax(0,1fr) auto 38px 44px;gap:5px;font-size:13px}
@@ -103,7 +103,7 @@ const CSS=`
  .pTop{top:max(7px,env(safe-area-inset-top))}.pMe{padding:3px 11px 3px 5px;gap:6px}.pMe b{font-size:15px}.pMe small{font-size:10px;margin-top:0}.pMe .pFace{font-size:12px}.pTools button{width:36px;height:36px}
  .pMid{gap:3px;grid-auto-flow:row}.pClock{min-height:30px;border-radius:11px}.pClock>b{font-size:19px;min-width:48px;padding:0 10px}.pClock span{font-size:16px;min-width:38px}.pClock span small{display:none}.pLine{font-size:12px;padding:2px 11px 3px}.pBar{height:6px}
  .touch .pCards{top:47px}.pVote{top:66px;padding:6px 8px;gap:4px;width:min(66vw,590px)}.pVote h3{font-size:12.500px}.pVote button{min-height:44px;padding:3px 1px;font-size:11px}.pSay{top:24%;font-size:16px;padding:5px 20px}
- #phase.intro{padding-bottom:12px}.pBrief{padding:10px 20px;gap:4px 16px;width:min(80vw,640px)}.pBrief h1{font-size:26px}.pBrief p{font-size:14px;margin-top:2px}.pBrief p small{font-size:12px}.pBrief .no svg{width:34px;height:34px}.pBrief .n{font-size:54px}.pBrief .role{font-size:12.500px;padding-top:5px}
+ #phase.intro{padding-bottom:12px}.pBrief{padding:10px 20px;gap:4px 16px;width:min(80vw,640px)}.pBrief h1{font-size:26px}.pBrief p{font-size:14px;margin-top:2px}.pBrief p small{font-size:12px}.pBrief .no svg{width:34px;height:34px}#phase .pBrief .n{font-size:54px}.pBrief .role{font-size:12.500px;padding-top:5px}
  .pDraft{gap:4px 12px}.pDraft h1{font-size:20px}.pDraft h1 small{font-size:12px}.pDraft .wait{width:42px;height:42px;font-size:20px}.pRank{width:196px;padding:4px 7px;position:absolute;right:52px;top:0}.pRank div{font-size:11px;grid-template-columns:15px minmax(0,1fr) auto 26px}.pRank .pFace{display:none}.pRank div:nth-child(n+6):not(.me){display:none}
  .pPick{gap:4px}.pPick>p{font-size:12.500px}.pDeck{gap:9px;grid-template-columns:repeat(3,minmax(0,235px))}.pCard{grid-template-columns:44px minmax(0,1fr);justify-items:start;text-align:left;padding:8px 10px;gap:0 8px;align-items:center}.pCard svg{width:42px;height:42px;grid-row:1/3}.pCard b{font-size:15.500px}.pCard em{font-size:11.500px;line-height:1.35}.pCard kbd{display:none}.pCard.on{transform:translateY(-3px)}
  .pBoard{padding:7px 12px}.pBoard h3{font-size:16px;margin-bottom:3px}.pRow{padding:1px 6px;font-size:12px}.pRow .pFace{font-size:10px}

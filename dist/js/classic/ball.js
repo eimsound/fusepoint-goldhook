@@ -40,6 +40,7 @@ export default class Ball extends Arena{
       for(let i=0;i<4;i++)b.at(k*(8+i*7),0,-23-(i%2)*3,{},()=>pine(b,5.5+i%3))
       b.at(k*10,0,-27,{},()=>house(b,10,5,3,{lit:.7,ribs:.8,door:false}))
     }
+    b.add(soft(2.3,1.02,.1,.04),'gold',0,4.35,-11.7).add(soft(2.14,.86,.14,.04),'red',0,4.35,-11.69,{c:'#7a1216'})
     // Bleachers for the crowd.
     for(let r=0;r<2;r++)b.add(box(15,.35+r*.35,.8),'plank',0,.18+r*.17,-10.9-r*.8,{snow:.35})
   }
@@ -74,7 +75,7 @@ export default class Ball extends Arena{
     this.touch=this.decal(3.2,`float r=.86+.05*sin(T*8.);put(o,paint(vec3(.0,.02,.07),smoothstep(1.1,.2,d)*.5));o+=glow(C*1.7,band(d-1.12-.05*sin(T*6.),.05));o+=glow(C*.6,smoothstep(1.3,1.,d)*smoothstep(.7,1.1,d));`,{order:2})
     this.flash=[0,0]
     this.flags=[0,1].map(i=>new Banner(this.live,2.1,1.3,{color:TEAM[i],x:i?15.6:-15.6,y:4.5,z:-11.7,ry:i?Math.PI:0}))
-    const sg=new Signs(['元宵杯','红','蓝']);sg.put('元宵杯',0,3.0,-12.62,2.6,{rx:-.16});this.root.add(sg.mesh(1.7))
+    const sg=new Signs(['元宵杯','红','蓝']);sg.put('元宵杯',0,4.35,-11.58,2.3);this.root.add(sg.mesh(1.7))
     const fans=[];for(let r=0;r<2;r++)for(let i=0;i<15;i++)fans.push([(i-7)*.98+(r%2)*.4,-10.95-r*.8,0,.35+r*.35])
     for(const k of [-1,1])for(let i=0;i<4;i++)fans.push([k*(16.4+i*.2),-6.6+i*.9,-k*1.1])
     this.crowd(fans)

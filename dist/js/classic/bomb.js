@@ -25,6 +25,7 @@ export default class Bomb extends Arena{
     }
     const post=(x,z)=>{b.add(rod(.1,.13,4,8),'red',x,2,z).add(ball(.16,8),'gold',x,4.05,z)}
     for(const x of [-15.6,-7.8,0,7.8,15.6])post(x,-10.4);for(const k of [-1,1])for(const z of [-4,3])post(k*16.4,z)
+    b.add(soft(2.9,.92,.1,.04),'gold',0,4.62,-10.36,{rx:-.2}).add(soft(2.72,.76,.14,.04),'red',0,4.62,-10.34,{rx:-.2,c:'#6d1013'})
     for(let i=0;i<4;i++)lanternLine(b,[-15.6+i*7.8,3.9,-10.4],[-7.8+i*7.8,3.9,-10.4],4,{sag:.8,s:.6,light:2.2,colors:['#ff3a22','#ffb02e']})
     for(const k of [-1,1]){lanternLine(b,[k*15.6,3.9,-10.4],[k*16.4,3.9,-4],3,{sag:.6,s:.6,light:2.2});lanternLine(b,[k*16.4,3.9,-4],[k*16.4,3.9,3],3,{sag:.7,s:.6,light:2.4})
       for(const x of [3.9,11.7])crackers(b,k*x,3.0,-10.3,14,{s:1.1})
@@ -59,7 +60,7 @@ export default class Bomb extends Arena{
     this.bomb=m.mesh(this.paint);this.live.add(this.bomb)
     const w=new Sculpt();w.add(tube([[0,0,0],[.02,.2,0],[.12,.4,.03],[.3,.52,0]],.035,10,5),'dough',0,0,0,{c:'#d8c48f'});this.wick=w.mesh(this.paint);this.wick.position.y=1.12;this.bomb.add(this.wick)
     this.max=5.5;this.fuse=0;this.z={x:0,z:0,r:9.7};this.show=1;this.spark=0
-    const signs=new Signs(['爆','竹','小心火烛']);signs.put('小心火烛',0,4.15,-10.3,2.5,{rx:-.35});this.root.add(signs.mesh(1.6))
+    const signs=new Signs(['爆','竹','小心火烛']);signs.put('小心火烛',0,4.62,-10.24,2.5,{rx:-.2});this.root.add(signs.mesh(1.6))
     this.crowd([[-13.5,-9.7],[-12,-9.9],[-5,-9.8],[-3.8,-9.6],[-2.2,-9.9],[2,-9.8],[3.4,-9.6],[4.9,-9.9],[12.2,-9.8],[13.7,-9.6],[-15.7,-6,1.3],[-15.6,-2,1.4],[-15.7,1,1.5],[15.7,-6,-1.3],[15.6,-2,-1.4],[15.7,1,-1.5]])
   }
   stack(p){return p.id===this.holder?[1]:[]}
