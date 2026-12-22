@@ -113,6 +113,12 @@ const DRESS=`
   }else if(K==3||K==10){
     vec2 w=uvS*430.;float fade=clamp(1.-length(fwidth(w))*.35,0.,1.);
     float weave=sin(w.x)*sin(w.y);base*=.8+.3*grit.r+.16*weave*fade;
+    // Creases, lit as if from above.
+    vec2 fq=uvS*1.15;float fold=texture2D(uNoise,fq).r-texture2D(uNoise,fq+vec2(.014,.024)).r;base*=clamp(1.+fold*4.2,.55,1.5);
+    if(wear>.27&&wear<.36){float c=(wear<.32?vP.x:vP.y)/.052,e=fwidth(c)*1.2+.03,s=abs(fract(c)-.5);base=mix(base,vec3(.62,.58,.48),smoothstep(.31-e,.31+e,s));}
+    else if(wear>.36&&wear<.41){vec2 c=vec2(uvS.x+uvS.y,uvS.x-uvS.y)*5.2;vec2 s=.5-abs(fract(c)-.5);base*=.6+.62*smoothstep(0.,.3,min(s.x,s.y));}
+    else if(wear>.41&&wear<.46){vec2 c=uvS*5.4,i=floor(c);float h=hs(i);vec2 f=fract(c)-.5-(hs2(i+3.)-.5)*.3;float r=length(f),p=.27+.075*cos(atan(f.y,f.x)*5.+h*6.3);
+      vec3 petal=h>.66?vec3(.72,.62,.42):vec3(.62,.13,.27);if(h>.2){base=mix(base,petal*(.7+r*1.4),1.-smoothstep(p-.05,p,r));base=mix(base,vec3(.8,.5,.08),1.-smoothstep(.06,.09,r));}else base=mix(base,vec3(.1,.32,.2),1.-smoothstep(.1,.14,abs(f.x)+abs(f.y)*.45));}
     if(wear>.5){float c=texture2D(uNoise,uvS*1.05).r+.35*texture2D(uNoise,uvS*2.9+.4).g;base*=c<.6?.58:c<.74?1.:1.42;}
     slope=bp.xy;bump=.22;
   }else if(K==4||K==5){
