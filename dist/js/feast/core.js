@@ -265,8 +265,9 @@ export function collide(s,api,dt){
     const reach=TUNE.radius*(p.size+q.size),d=flat(p,q)
     const slamming=p.dash>0||q.dash>0
     if(d>reach+(slamming?.4:0))continue
-    const [nx,nz]=unit(q.x-p.x,q.z-p.z),gap=Math.max(0,reach-d)/2
-    p.x-=nx*gap;p.z-=nz*gap;q.x+=nx*gap;q.z+=nz*gap
+    // A heavier body (_.mass) gives way less. Everyone weighs 1 by default.
+    const share=(q._.mass||1)/((p._.mass||1)+(q._.mass||1)),[nx,nz]=unit(q.x-p.x,q.z-p.z),gap=Math.max(0,reach-d)
+    p.x-=nx*gap*share;p.z-=nz*gap*share;q.x+=nx*gap*(1-share);q.z+=nz*gap*(1-share)
     if(p.dash>0&&q.dash>0&&!allies(p,q)){
       p.dash=q.dash=0;api.hit(null,p,'slam',-nx,-nz,.8);api.hit(null,q,'slam',nx,nz,.8)
       api.fx('clash',{x:(p.x+q.x)/2,y:p.y+1,z:(p.z+q.z)/2});continue

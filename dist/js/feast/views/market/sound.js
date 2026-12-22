@@ -1,6 +1,5 @@
 // Market noises, synthesised on the spot. Uses the game's own audio bus when the
 // shell offers one, so mute and volume keep working.
-const muted=()=>{try{return JSON.parse(localStorage.getItem('feast:prefs')||'{}').sfx===false}catch{return false}}
 export class MarketSound{
   constructor(view){this.view=view;this.ear={x:0,z:0};this.last={}}
   get ctx(){
@@ -25,7 +24,7 @@ export class MarketSound{
     g.gain.setValueAtTime(vol,at);g.gain.exponentialRampToValueAtTime(.0008,at+dur);s.connect(b);b.connect(g);g.connect(to);s.start(at,Math.random()*.5);s.stop(at+dur+.02)
   }
   play(name,at,n=0){
-    const now=performance.now();if(now-(this.last[name]||0)<(name==='coin'?28:70)||muted())return
+    const now=performance.now();if(now-(this.last[name]||0)<(name==='coin'?28:70)||this.view.sound?.sfx===false)return
     const c=this.ctx;if(!c)return;this.last[name]=now;const o=this.out(c,at),T=(...a)=>this.tone(c,o,...a),H=(...a)=>this.hiss(c,o,...a)
     if(name==='coin'){const f=523*2**([0,2,4,7,9,12,14,16,19,21,24][Math.min(10,n)]/12);T(f,0,.22,{type:'triangle',vol:.22});T(f*2.01,0,.12,{vol:.08})}
     else if(name==='honk')for(const t of [0,.26]){const d=t?.55:.17;for(const f of [349,440,352])T(f,t,d,{type:'square',vol:.12,filter:900,attack:.012})}
