@@ -113,7 +113,7 @@ function show(which){
   screen=which;document.body.dataset.screen=which
   for(const id of ['home','room','battle'])$(id).hidden=id!==which
   $('stage').hidden=which==='battle'
-  stage(which!=='battle')
+  stage(which!=='battle');poseStage()
   keepAwake(which!=='home')
   if(which!=='battle'){battle?.stop();sound.scene(which==='room'?'lobby':'menu')}
 }
