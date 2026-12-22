@@ -8,6 +8,7 @@ import {material,glow} from '../kit/materials.js'
 import {goods,lantern,rocket} from '../kit/props.js'
 import {Fx} from '../kit/fx.js'
 import {CAST} from '../cast.js'
+import {Booth} from './booth.js'
 const FRONT=Math.PI/2,GOODS=['fish','bun','orange','envelope'],calm=matchMedia('(prefers-reduced-motion:reduce)')
 const rand=(a,b)=>a+Math.random()*(b-a),any=list=>list[Math.random()*list.length|0]
 const mix=(a,b,k)=>a+(b-a)*k,turn=(a,b,k)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*k
@@ -128,9 +129,9 @@ class Village{
     this.drawn=drawn
     this.canvas=document.createElement('canvas');this.canvas.className='villageView';el.append(this.canvas)
     const q=new URLSearchParams(location.search).get('q')||undefined
-    this.stage=new Stage(this.canvas,{quality:q,mood:'night'});this.scene=this.stage.scene;this.fx=new Fx(this.scene)
+    this.stage=new Stage(this.canvas,{quality:q,mood:'night'});this.scene=this.stage.scene;this.fx=new Fx(this.scene);this.booth=new Booth(this.stage)
     this.view={eye:new THREE.Vector3(0,3,14),look:new THREE.Vector3(0,1,0),fov:40,shift:[0,0]};this.fresh=true
-    this.extras=[];this.junk=[];this.guests=new Map();this.pose='home';this.next=2.2;this.faceAt=0;this.t=0;this.pointer=0
+    this.extras=[];this.junk=[];this.guests=new Map();this.pose='home';this.next=2.2;this.t=0;this.pointer=0
     this.build()
     this.move=e=>{this.pointer=(e.clientX/innerWidth-.5)*2};addEventListener('pointermove',this.move,{passive:true})
     this.prev=performance.now();this.frame=this.frame.bind(this);this.raf=requestAnimationFrame(this.frame)
@@ -181,7 +182,7 @@ class Village{
     })
     this.lamps.forEach((l,i)=>{l.rotation.z=Math.sin(t*1.3+i*.9)*.09;l.rotation.x=Math.cos(t*1.1+i)*.06})
     this.snow.material.uniforms.t.value=t;const px=this.stage.renderer.domElement.height;this.snow.material.uniforms.h.value=px
-    this.aim(dt);this.fx.update(dt,px);this.portraits();this.stage.render(dt)
+    this.aim(dt);this.fx.update(dt,px);if(t>.25)this.booth.shoot();this.stage.render(dt)
     // The drawn poster stays up until a real picture has replaced it.
     if(this.drawn&&this.t>.08){this.drawn();this.drawn=null}
   }
@@ -255,23 +256,6 @@ class Village{
     if(this.loading){this.loading=null;this.star.p.stack=[]}
   }
   poke(skin){for(const a of this.guests.values())if(a.skin===skin){a.fling(rand(-2,2),-1,6,.8);a.goal={...a.home};this.fx.burst('star',a.p.x,1,a.p.z,.9)}}
-  // Portraits for every list and label are photographs of the real models, one per frame.
-  portraits(){
-    if(this.faceAt>=CAST.length||this.t<.25)return
-    const i=this.faceAt++,r=this.stage.renderer,n=132,k=r.getPixelRatio(),el=r.domElement
-    if(el.height<n||el.width<n)return
-    if(!this.booth){
-      this.booth=new THREE.Scene();this.booth.environment=this.scene.environment;this.booth.environmentIntensity=.5
-      const key=new THREE.DirectionalLight('#fff1dc',2.6);key.position.set(-2,3,4);const rim=new THREE.DirectionalLight('#ffb36a',1.8);rim.position.set(3,2,-3)
-      this.booth.add(key,rim,new THREE.HemisphereLight('#dfe6ff','#8a5a44',1.3));this.lens=new THREE.PerspectiveCamera(27,1,.1,20)
-      this.lens.position.set(-.55,1.62,3.15);this.lens.lookAt(0,1.42,0)
-    }
-    const h=new Hero(i);h.update({x:0,y:0,z:0,a:FRONT,vx:0,vz:0,ground:true,size:1,stack:[]},.016,1);this.booth.add(h.group);this.booth.background=new THREE.Color(CAST[i].trim).lerp(new THREE.Color('#ffe2b0'),.35)
-    const shadows=r.shadowMap.autoUpdate;r.shadowMap.autoUpdate=false;r.setRenderTarget(null);r.setScissorTest(false);r.setViewport(0,0,n/k,n/k);r.setScissor(0,0,n/k,n/k);r.setScissorTest(true)
-    r.render(this.booth,this.lens);r.setScissorTest(false);r.setViewport(0,0,el.width/k,el.height/k);r.shadowMap.autoUpdate=shadows
-    const c=document.createElement('canvas');c.width=c.height=n;c.getContext('2d').drawImage(el,0,el.height-n,n,n,0,0,n,n);h.dispose()
-    document.documentElement.style.setProperty('--face'+i,`url(${c.toDataURL('image/jpeg',.86)})`)
-  }
   dispose(){
     cancelAnimationFrame(this.raf);removeEventListener('pointermove',this.move)
     for(const a of [this.star,...this.extras,...this.guests.values()])a.dispose()
