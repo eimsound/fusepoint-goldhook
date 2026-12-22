@@ -1,11 +1,11 @@
-// Independent tactical overlay for the GPU and software port renderers.
+// Tactical overlay drawn above the harbour.
 // Coordinates are CSS pixels. The caller owns device scaling and camera setup.
 import {W,H,WALLS,clear} from './fuse-map.js'
 import {aimTarget} from './fuse.js'
 
 const {sin,cos,PI,abs,hypot,max,min,round,atan2}=Math
 const TAU=PI*2,INK='#0d1011',GOLD='#efbd80',SITE=['#dfccad','#cbd1ce']
-const CHALK='#f0f0ea',AQUA='#c0cfc9',ALERT='#e99854',BG='#0b0f12bc'
+const CHALK='#f0f0ea',AQUA='#7fe3e0',ALERT='#ff8a4c',BG='#0b0f12bc'
 const hudCache=new WeakMap()
 const clamp=(n,a,b)=>min(b,max(a,n))
 const family='"PingFang SC","Microsoft YaHei",system-ui,sans-serif'
@@ -229,7 +229,7 @@ export function renderHUD(c,state,id,w,h,angle,touch=false,dt=1/60,options={}){
   }
   if(r.winner>=0||me.dead){
     const win=r.winner===me.team
-    fill(c,0,0,w,h,'#0b0f1288')
+    fill(c,0,0,w,h,r.winner>=0?'#0b0f121c':'#0b0f123c')
     const line=r.winner>=0?win?'本队得分':'对方得分':me.dead.toFixed(1)+' 秒后返场'
     hudLabel(c,line,cx,cy,r.winner<0?CHALK:win?AQUA:ALERT,small?21:27)
     if(r.winner>=0)hudLabel(c,'一队 '+r.teams[0]+'   /   '+r.teams[1]+' 二队',cx,cy+48,CHALK,16)
