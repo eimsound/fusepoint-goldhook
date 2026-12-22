@@ -17,8 +17,8 @@ function paint(){
   Object.entries(BOARDS).forEach(([key,[text,color,look]],i)=>{
     const x=(i%2)*W/2,y=Math.floor(i/2)*ROW,w=W/2
     c.fillStyle=look==='led'?'#090604':look==='plate'?'#8c1512':'#a5231c';c.fillRect(x,y,w,ROW)
-    c.font=`900 76px ${FONT}`;c.shadowColor=look==='led'?color:'#3a0605';c.shadowBlur=look==='led'?22:6;c.fillStyle=color
-    c.fillText(text,x+w/2,y+ROW/2+4,w-60);if(look==='led')c.fillText(text,x+w/2,y+ROW/2+4,w-60);c.shadowBlur=0
+    c.font=`900 76px ${FONT}`;c.shadowColor=look==='led'?color:'#3a0605';c.shadowBlur=look==='led'?12:6;c.fillStyle=color
+    c.fillText(text,x+w/2,y+ROW/2+4,w-60);c.shadowBlur=0
     if(look==='led'){c.fillStyle='#0906047a';for(let k=0;k<w;k+=5)c.fillRect(x+k,y,1.4,ROW);for(let k=0;k<ROW;k+=5)c.fillRect(x,y+k,w,1.4)}
     else{c.strokeStyle='#ffcf6a';c.lineWidth=6;c.strokeRect(x+9,y+9,w-18,ROW-18)}
     cells[key]=[x/W,1-(y+ROW)/H,(x+w)/W,1-y/H]
@@ -40,7 +40,7 @@ export class Signs{
   }
   build(root){
     const g=THREE.BufferGeometryUtils.mergeGeometries(this.list);this.list.forEach(q=>q.dispose())
-    const m=new THREE.MeshBasicMaterial({map:atlas.map,color:new THREE.Color(1.25,1.25,1.25)}),o=new THREE.Mesh(g,m);root.add(o);return o
+    const m=new THREE.MeshBasicMaterial({map:atlas.map,color:new THREE.Color(1.05,1.05,1.05)}),o=new THREE.Mesh(g,m);root.add(o);return o
   }
 }
 // The board over the last train counts down with the match clock.
@@ -48,7 +48,7 @@ export class Clock{
   constructor(root,w,h,at){
     this.canvas=document.createElement('canvas');this.canvas.width=512;this.canvas.height=128
     this.map=new THREE.CanvasTexture(this.canvas);this.map.colorSpace=THREE.SRGBColorSpace
-    const o=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:this.map,color:new THREE.Color(1.5,1.5,1.5)}))
+    const o=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:this.map,color:new THREE.Color(1.1,1.1,1.1)}))
     o.position.set(at.x,at.y,at.z);root.add(o);this.mesh=o
   }
   show(text,hot){

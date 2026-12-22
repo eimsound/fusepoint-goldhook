@@ -74,9 +74,9 @@ export function ticketMachine(W,x,z,w,h,d){
 }
 export function goalBowl(W,x,z){
   const f=frame(W,{x,y:1.75,z:z-.1,rx:Math.PI/2-.22})
-  f(bowlGeo(),{y:-1.75,s:2.62,sy:2.2},S.bowl);f(ring(2.66,.13,10,44),{y:.42,rx:Math.PI/2},tint(S.lantern,'#ff5a30',{p:7,g:2.4}))
+  f(bowlGeo(),{y:-1.75,s:2.62,sy:2.2},S.bowl);f(ring(2.66,.13,10,44),{y:.42,rx:Math.PI/2},tint(S.lantern,'#ff3a18',{p:7,g:1.5}))
   const g=frame(W,{x,y:0,z:z-2.1});for(const k of [-1,1]){g(tube(.09,.09,5.3,8),{x:k*2.72,y:2.65,z:.2},S.gold);g(orb(.2,12,9),{x:k*2.72,y:5.4,z:.2},S.bulb)}
-  g(soft(5.6,.95,.12,.04),{y:4.9,z:.2},S.dark);W.lamp?.(x,1.6,z+1,'#ff6a3a',1.5,7)
+  g(soft(5.6,.95,.12,.04),{y:4.9,z:.2},S.dark);W.lamp?.(x,1.8,z+2,'#ff7a4a',.5,6)
 }
 export function pine(W,x,y,z,s=1){
   const f=frame(W,{x,y,z,s,ry:x*3+z});f(tube(.16,.24,1.3,6),{y:.5},S.wood)

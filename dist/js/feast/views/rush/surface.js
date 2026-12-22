@@ -37,9 +37,9 @@ float snowy=vC.a;vec2 id;
 if(pat<.5){col*=.78+.42*n;gR+=(n-.5)*.22;}
 else if(pat<1.5){vec2 j=joints(uv,vec2(.66,.28),.5,id);float m=1.-smoothstep(.008,.026+px,j.x);
   col*=.68+.62*j.y;col=mix(col,vec3(.36,.35,.37),m*.75*gFade);gH+=(1.-m)*.7*gFade;col*=.7+.55*n;snowy=.35*step(.86,j.y);}
-else if(pat<2.5){vec2 j=joints(uv,vec2(1.15,1.15),.5,id);float m=1.-smoothstep(.01,.035+px,j.x),w=vnoise(vec3(P.xz*.32,4.));
+else if(pat<2.5){vec2 j=joints(uv,vec2(1.15,1.15),.5,id);float m=1.-smoothstep(.01,.035+px,j.x),w=vnoise(vec3(P.xz*.32,4.)),rut=vnoise(vec3(P.x*2.6,P.z*.09,1.))*.65+vnoise(vec3(P.x*8.,P.z*.2,5.))*.35;
   col*=.8+.34*j.y;col*=.76+.5*n;col=mix(col,col*.32,m*gFade);gH+=(1.-m)*.55*gFade;
-  float wet=smoothstep(.5,.66,w)*step(.6,A.y);col*=1.-.5*wet;gR=mix(gR,.07,wet);gH*=1.-wet*.85;snowy*=1.-wet;}
+  float wet=smoothstep(.5,.66,w)*step(.6,A.y);col*=1.-.5*wet;gR=mix(gR,.07,wet);gH*=1.-wet*.85;snowy*=(1.-wet)*smoothstep(.36,.62,rut+n*.25)*1.7;}
 else if(pat<3.5){vec2 j=joints(uv.yx,vec2(3.2,.38),.5,id);float m=1.-smoothstep(.006,.022+px,j.x),g=vnoise(vec3(uv.y*2.2,uv.x*26.,j.y*9.));
   col*=.62+.5*j.y+.3*g;col=mix(col,col*.25,m*gFade);gH+=g*.3+(1.-m)*.5;}
 else if(pat<4.5){float d=NOISEFN(P*.21+9.);col=mix(vec3(.5,.62,.86),vec3(.96,.98,1.),smoothstep(.28,.62,d*.55+n*.45));
@@ -50,11 +50,11 @@ else if(pat<6.5){float v=(vC.a-.5)*20.,cx=abs(fract(P.x/4.4+.5)-.5)*4.4,k=P.z+v*
   float s=v>0.?-1.:1.,a=fract((k+s*cx*.85)/2.3);float arrow=smoothstep(.0,.05,a)*(1.-smoothstep(.27,.32,a))*step(cx,1.55)*step(.6,A.y);
   col=mix(vec3(.045,.05,.06),vec3(.11,.115,.13),r);col*=.8+.5*n;gH=r*.7*gFade;gR=.62;vec3 e=v>0.?vec3(.02,.85,.3):vec3(1.,.07,.02);
   col=mix(col,e*.12,arrow*.95);gE+=e*arrow*(.62+.16*sin(uTime*5.));snowy=0.;}
-else if(pat<7.5){gE+=col*gG*(.82+.3*n);}
+else if(pat<7.5){gE+=col*gG*(.82+.3*n);col*=.22;}
 else if(pat<8.5){float c=NOISEFN(P*2.1+3.),l=smoothstep(.055,.02,abs(fract(c*5.)-.5));float band=step(.86,fract(P.y*.62+.12));
   col=mix(col,vec3(.05,.13,.5),max(l*.8,band*.85));gH=0.;gR=.09+.06*n;}
 else if(pat<9.5){float g=vnoise(P*7.);col*=.55+.9*g;gH=g*1.3*gFade;gR=.95;}
-else if(pat<10.5){float c=abs(vnoise(P*1.9+vSeed)-.5),k=1.-smoothstep(.006,.03,c);vec2 e=vec2(2.02,1.87)-abs(P.xz);float edge=1.-smoothstep(.12,.2,min(e.x,e.y));
+else if(pat<10.5){vec3 cq=P*1.15+vSeed+vnoise(P*4.)*.5;float d1=9.,d2=9.;for(int i=0;i<9;i++){vec2 g=vec2(float(i/3)-1.,mod(float(i),3.)-1.),h=floor(cq.xz)+g;vec2 o=vec2(h31(vec3(h,1.)),h31(vec3(h,7.)));float d=length(h+o-cq.xz);if(d<d1){d2=d1;d1=d;}else d2=min(d2,d);}float k=(1.-smoothstep(.02,.055+px,d2-d1))*step(.35,vnoise(P*.9+vSeed+3.));vec2 e=vec2(2.02,1.87)-abs(P.xz);float edge=1.-smoothstep(.12,.2,min(e.x,e.y));
   float st=step(.5,fract((P.x+P.z)*1.4));col*=.72+.5*n;col=mix(col,mix(vec3(.06),vec3(.95,.62,.08),st),edge*step(.6,A.y)*.9);col=mix(col,vec3(.05),k*.85);gH+=(1.-k)*.7;}
 else if(pat<11.5){float st=smoothstep(.45,.5,abs(fract((uv.x+uv.y)*.85)-.5)*2.);col=mix(col,vec3(.05,.05,.06),st);col*=.8+.35*n;}
 else if(pat<12.5){float r=abs(sin((A.x>A.z?P.z:P.x)*9.2));col*=.45+.75*r;gH=r*1.2*gFade;}

@@ -19,7 +19,7 @@ export function groundHeight(x,z){
 }
 function ground(){
   const xs=[0];for(let x=0,i=0;x<150;i++){x+=x<26?6.5:x<44?1.5:x<70?4:16;xs.push(x);xs.unshift(-x)}
-  const zs=[];for(let z=70;z>-470;z-=4.5)zs.push(z)
+  const zs=[];for(let z=-470;z<72;z+=4.5)zs.push(z)
   const b=new Batch(),g=new THREE.PlaneGeometry(1,1,xs.length-1,zs.length-1),p=g.attributes.position
   for(let j=0;j<zs.length;j++)for(let i=0;i<xs.length;i++)p.setXYZ(j*xs.length+i,xs[i],groundHeight(xs[i],zs[j]),zs[j])
   g.computeVertexNormals();b.put(g,{},S.snow);g.dispose();return b
@@ -33,7 +33,7 @@ function rails(W,x0,x1,z0,z1,y){
 
 export function buildScenery(root,c,mat,quality){
   const W=new World(),signs=new Signs(),vents=[],crowd=[],low=quality==='low',m=c.m
-  const sign=(key,z,y,w,x=0,o={})=>{gantry(W,z,o.x0??x-w/2-.7,o.x1??x+w/2+.7,y,w,{mid:x,base:o.base});signs.put(key,w,w/8,{x,y,z:z-.02});signs.put('back',w,w/8,{x,y,z:z-.36,ry:Math.PI})}
+  const sign=(key,z,y,w,x=0,o={})=>{y+=2.9;gantry(W,z,o.x0??x-w/2-.7,o.x1??x+w/2+.7,y,w,{mid:x,base:o.base});signs.put(key,w,w/8,{x,y,z:z-.02});signs.put('back',w,w/8,{x,y,z:z-.36,ry:Math.PI})}
   const banner=(i,x,y,z)=>{const f=frame(W,{x,y,z});f(tube(.05,.05,5.2,6),{y:2.6},S.gold);f(soft(1.08,.08,.1,.02),{y:5},S.gold);f(soft(.98,3.7,.04,.01),{y:3.06},S.red);signs.put('col'+i%4,.92,3.6,{x,y:y+3.06,z:z+.03})}
   const people=(x,z,w,d,n,y=0)=>{for(let i=0;i<(low?Math.ceil(n*.6):n);i++)crowd.push({x:x+(hash(i,x+z)-.5)*w,z:z+(hash(i+9,x-z)-.5)*d,y,k:hash(i+4,x*z+1),s:.82+hash(i+2,z)*.35})}
 
@@ -89,8 +89,8 @@ export function buildScenery(root,c,mat,quality){
   for(let i=0;i<5;i++)for(const [u,w] of [[22+i*4.6,7.3],[54+i*6.6,7.4],[219+i*5.4,11.7],[329+i*4.6,7.3]])if(i%2)for(const k of [-1,1])banner(i+(k>0?1:0),k*w,-.4,-u)
   for(const u of [8,34,58,80,121,156,173,220,238,281,301,321,342])for(const k of [-1,1])lampPost(W,k*(u>210&&u<246?10.2:u<14?7.3:u===121||u===156?(k*m>0?18.6:6.3):u>272&&u<284?6.1:6.35),u===281?3:0,-u,k)
   for(const u of [128,139,149])lampPost(W,19*m,0,-u,m)
-  for(const u of [27,40,66,82,108,133,167,184,226,243,268,312,334,350])lanternString(W,-u,-8.4,8.4,u===268?11.6:9.6,7)
-  for(const u of [27,40,66,82,108,133,167,184,226,243,268,312,334,350])for(const k of [-1,1]){W.put(tube(.09,.14,13.4+(u===268?2:0),7),{x:k*(u>210&&u<246?11.4:8.6),y:3.1+(u===268?1:0),z:-u},S.dark)}
+  for(const u of [27,40,66,82,108,133,167,184,226,243,268,312,334,350])lanternString(W,-u,-8.4,8.4,u===268?14.6:12,7)
+  for(const u of [27,40,66,82,108,133,167,184,226,243,268,312,334,350])for(const k of [-1,1]){W.put(tube(.09,.14,16+(u===268?2.6:0),7),{x:k*8.6,y:4.4+(u===268?1.3:0),z:-u},tint(S.steel,'#4d5f86',{m:.3,r:.6,snow:.3}))}
 
   // The bun wrecking ball hangs from this frame.
   {const f=frame(W,{x:0,y:PIT,z:c.bun.z});for(const k of [-1,1]){f(tube(.2,.28,14,10),{x:k*7.6*1,y:6.6,z:k*0,rz:k*.09},S.lacquer);f(tube(.24,.24,.3,10),{x:k*7,y:13.2},S.gold)}f(soft(15,.5,.5,.12),{y:13.5},S.lacquer);f(tube(.5,.5,.7,16),{y:13.3,rx:Math.PI/2},S.gold)}
@@ -125,7 +125,7 @@ export function buildScenery(root,c,mat,quality){
     if(i%3===0)house(W,x,groundHeight(x,z),z,k>0?-1.2-hash(i,5)*.5:1.2+hash(i,5)*.5,i)
     else for(let j=0;j<(low?2:4);j++){const a=x+(hash(i,j+20)-.5)*13,b=z+(hash(i,j+40)-.5)*9;if(Math.abs(a)>37+smooth(330,350,u)*24)pine(W,a,groundHeight(a,b)-.3,b,.9+hash(i,j)*1.1)}
   }
-  for(let i=0;i<34;i++){const x=(i-17)*4.6+hash(i)*3,z=-388-hash(i,2)*20;if(i%6===2)house(W,x,groundHeight(x,z),z,.2-hash(i),i);else pine(W,x,groundHeight(x,z)-.3,z,1+hash(i,3)*1.2)}
+  for(let i=0;i<34;i++){const x=(i-17)*4.6+hash(i)*3,z=-394-hash(i,2)*20;if(i%6===2)house(W,x,groundHeight(x,z),z,.2-hash(i),i);else pine(W,x,groundHeight(x,z)-.3,z,1+hash(i,3)*1.2)}
   for(let u=12;u<350;u+=26)for(const k of [-1,1]){
     if(c.lanes.some(l=>Math.abs(l.u-u)<5))continue
     const f=frame(W,{x:k*28.4,y:PIT,z:-u});f(tube(.14,.2,10,7),{y:5},S.concrete);f(soft(3.4,.12,.12,.03),{x:-k*1.3,y:9.2},S.dark);for(let i=0;i<2;i++)f(tube(.09,.09,.3,7),{x:-k*(.6+i*1.8),y:9.4},S.white)
@@ -138,8 +138,8 @@ export function buildScenery(root,c,mat,quality){
   }
   // Bed under the last train and the board above it.
   W.put(box(110,2.4,6.4),{x:0,y:PIT+1.2,z:-370.8},S.brick);rails(W,-54,54,-370.7,-370.7,-1.2)
-  {const f=frame(W,{x:0,y:0,z:-376});for(const k of [-1,1])f(tube(.3,.4,13,12),{x:k*9,y:4.4},S.lacquer);f(soft(19.6,3.7,.6,.12),{y:9.4},S.dark);f(soft(20.2,.3,.9,.08),{y:11.4},S.gold);f(lathed(),{y:11.4,sx:11.6,sy:2.6,sz:2.6},S.rooftile);W.lamp(0,8.4,-372,'#ffb63f',1.6,13)}
-  signs.put('train',12.4,1.55,{x:0,y:10.2,z:-375.66})
+  {const f=frame(W,{x:0,y:0,z:-383});for(const k of [-1,1])f(tube(.3,.4,13,12),{x:k*9,y:4.4},S.lacquer);f(soft(19.6,3.7,.6,.12),{y:9.4},S.dark);f(soft(20.2,.3,.9,.08),{y:11.4},S.gold);f(lathed(),{y:11.4,sx:11.6,sy:2.6,sz:2.6},S.rooftile);W.lamp(0,8.4,-372,'#ffb63f',1.6,13)}
+  signs.put('train',12.4,1.55,{x:0,y:10.2,z:-382.66})
   const earth=ground().bake(W.lamps).mesh(mat,false);root.add(earth)
   W.build(root,mat);signs.build(root)
   return {vents,crowd,trains,world:W}
@@ -150,7 +150,7 @@ function gantryArch(W,signs){
   const f=frame(W,{x:0,y:0,z:-13})
   for(const k of [-1,1]){f(soft(1.1,.8,1.1,.08),{x:k*7.4,y:.4},S.concrete);f(tube(.36,.4,8.4,16),{x:k*7.4,y:4.4},S.lacquer);f(ring(.42,.07,8,20),{x:k*7.4,y:7.6,rx:Math.PI/2},S.gold);f(soft(.7,.6,1.4,.08),{x:k*7.4,y:8.4},S.green)}
   f(soft(17,.7,.8,.08),{y:8.7},S.lacquer);f(soft(17.4,.16,1,.04),{y:9.1},S.gold);f(soft(14,1.7,.5,.08),{y:10},tint(S.red,'#7d1512'));f(lathed(),{y:10.8,sx:10.4,sy:2.9,sz:3.6},S.rooftile)
-  for(let i=-3;i<=3;i++)f(soft(.34,.34,1.3,.05),{x:i*2.2,y:8.95},i%2?S.gold:S.green);signs.put('arch',11.4,1.425,{x:0,y:10,z:-12.72});for(const k of [-1,1])W.lamp(k*5,7.6,-12,'#ffb050',1.4,10)
+  for(let i=-3;i<=3;i++)f(soft(.34,.34,1.3,.05),{x:i*2.2,y:8.95},i%2?S.gold:S.green);signs.put('arch',11.4,1.425,{x:0,y:10,z:-12.7});for(const k of [-1,1])W.lamp(k*5,7.6,-12,'#ffb050',1.4,10)
   for(const k of [-1,1]){f(orb(.62,16,12),{x:k*5.4,y:7.5,sy:.84},S.lantern);f(tube(.27,.27,.12,12),{x:k*5.4,y:8.05},S.gold);f(tube(.27,.27,.12,12),{x:k*5.4,y:6.95},S.gold);f(tube(.06,.02,.7,6),{x:k*5.4,y:6.5},S.gold)}
 }
 // The carriage everybody wants to be in. Origin is the centre of its floor.

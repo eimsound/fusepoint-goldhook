@@ -28,8 +28,8 @@ export default class RushView{
     this.cars=many((b,at)=>coach(b,{}),70,{shadow:false});this.noses=many((b,at)=>{const f=at();for(const k of [-1,1])f(orb(.2,12,8),{x:.05,y:-2.1,z:k*.3},S.bulb);f(soft(.12,.5,.9,.03),{x:0,y:-2.75},S.red);f(soft(.1,.7,.6,.04),{x:.02,y:-.9},S.lit)},24,{shadow:false})
     this.boxes=many((b,at)=>{const f=at({ry:Math.PI/2,sx:1.15,sy:1.55,sz:2.86,y:-.02});suitcase(f,'#ffffff',{tint:true})},14,{color:true})
     this.tiles=many((b,at)=>{const f=at();f(soft(4.05,.55,3.75,.07),{y:.275},{...S.paving,p:10,c:'#a59c8f',snow:.35},{tint:true})},18,{color:true})
-    this.gates=many((b,at)=>{const f=at();f(soft(2.2,2,.16,.06),{y:1},tint(S.lit,'#ff3524',{g:.85}));for(let i=0;i<3;i++)f(soft(2.1,.12,.2,.03),{y:.45+i*.55},S.white);f(soft(2.24,.14,.34,.04),{y:1.95},S.steel)},15,{shadow:false})
-    this.lights=many((b,at)=>{const f=at();f(soft(1.5,.5,.12,.05),{y:.02},S.dark,{});f(soft(1.3,.32,.14,.04),{z:.02},tint(S.lit,'#ffffff',{g:2.4}),{tint:true})},15,{color:true,shadow:false})
+    this.gates=many((b,at)=>{const f=at();f(soft(2.2,2,.16,.06),{y:1},tint(S.lit,'#ff2415',{g:.55}));for(let i=0;i<3;i++)f(soft(2.1,.12,.2,.03),{y:.45+i*.55},S.white);f(soft(2.24,.14,.34,.04),{y:1.95},S.steel)},15,{shadow:false})
+    this.lights=many((b,at)=>{const f=at();f(soft(1.15,.4,.2,.05),{},S.dark);f(soft(.98,.24,.22,.04),{},tint(S.lit,'#ffffff',{g:1.5}),{tint:true})},15,{color:true,shadow:false})
     this.sticks=many((b,at)=>{const f=at({rz:-Math.PI/2});f(tube(.24,.11,1,14),{y:.5},tint(S.lacquer,'#b3231a',{r:.2}));f(tube(.252,.236,.22,14),{y:.12},S.gold);for(let i=0;i<3;i++)f(tube(.245,.24,.018,14),{y:.27+i*.035},S.gold)},16)
     this.bun=new THREE.Mesh(batch((b,at)=>{const f=at();f(bunGeo(),{},{...S.dough,p:0,r:.55,c:'#fff0da'});f(tube(.05,.05,11.5,6),{y:6.3},S.dark);for(const k of [-1,1])f(orb(.1,10,8),{x:k*.3,y:.12,z:.93},S.rubber);f(ring(.2,.035,6,14),{y:-.16,z:.98},S.rubber);f(orb(.12,10,8),{y:.95},S.lacquer)}),this.mat);this.bun.castShadow=true;this.root.add(this.bun)
     this.balls=many((b,at)=>{const f=at();f(orb(1,34,24),{},S.dough,{tint:true})},26,{color:true})
@@ -40,7 +40,7 @@ export default class RushView{
     const T=this.train=new THREE.Group();T.position.set(0,0,-370.7);this.root.add(T)
     const hull=new THREE.Mesh(batch((b,at)=>lastTrain(b,at())),this.mat);hull.castShadow=hull.receiveShadow=true;T.add(hull)
     this.leaves=[-1,1].map(k=>{const o=new THREE.Mesh(batch((b,at)=>{const f=at();f(soft(4,3.2,.24,.06),{y:1.6},tint(S.green,'#27694a'));f(soft(2.6,1.2,.28,.04),{y:2.05},S.gold);f(soft(2.4,1,.3,.03),{y:2.05},S.lit);f(soft(.16,3.1,.32,.03),{x:-k*1.9,y:1.6},S.rubber);f(soft(3.9,.16,.27,.02),{y:.75},S.yellow)}),this.mat);T.add(o);return o})
-    this.clock=new Clock(T,11.6,1.45,{x:0,y:8.5,z:-4.94})
+    this.clock=new Clock(T,11.6,1.45,{x:0,y:8.5,z:-11.9})
     vents.push({x:m*37.4,y:3.8,z:-370.7,n:16,w:.5,size:3,rise:4.6,life:3.4,drift:1.6*m,color:'#dfe8ff'})
     for(const k of [-1,1])vents.push({x:k*9,y:-1,z:-368,n:5,w:1.4,size:1.7,rise:1.1,color:'#c8d6f2'})
     this.steam=new Steam(this.root,vents,low?.5:1);this.back=new Backdrop(this.root,stage.tier.far,low);this.snow=new Snowfall(this.root,low?380:quality==='medium'?750:1300);this.streaks=new Streaks(this.root)
@@ -85,7 +85,7 @@ export default class RushView{
     this.boxes.begin();c.boxes.forEach((q,i)=>{if(q.y>-1.2&&seen(q.z))this.boxes.put({x:q.x,y:q.y,z:q.z},COATS[i%6])});this.boxes.end()
     this.tiles.begin();for(const q of c.tiles)if(q.y>-12&&seen(q.z)){const k=q.drop>0&&q.drop<.8,w=k?Math.sin(time*60+q.i)*.035:0;this.tiles.put({x:q.x+w,y:q.y+(k?Math.sin(time*47)*.02:0),z:q.z,rz:q.drop>.8&&q.drop<3?(q.drop-.8)*(q.i%2?.35:-.35):w*.3,rx:q.drop>.8&&q.drop<3?(q.drop-.8)*.3:0},k?HOT:CALM)}this.tiles.end()
     this.gates.begin();this.lights.begin()
-    for(const row of c.gates)for(const q of row.doors)if(seen(q.z)){if(q.y>-1.95)this.gates.put({x:q.x,y:q.y,z:q.z});const soon=gateOpen(q,t)&&!gateOpen(q,t+.6);this.lights.put({x:q.x,y:3,z:q.z},gateOpen(q,t)?soon&&Math.sin(time*26)>0?RED:GREEN:RED)}
+    for(const row of c.gates)for(const q of row.doors)if(seen(q.z)){if(q.y>-1.95)this.gates.put({x:q.x,y:q.y,z:q.z});const soon=gateOpen(q,t)&&!gateOpen(q,t+.6);if(q.z<this.stage.focus.z-1.2)this.lights.put({x:q.x,y:2.5,z:q.z},gateOpen(q,t)?soon&&Math.sin(time*26)>0?RED:GREEN:RED)}
     this.gates.end();this.lights.end()
     this.sticks.begin();for(const q of c.sweeps)if(seen(q.z))for(let i=0;i<q.arms;i++)for(const k of [-1,1]){const g=barAngle(q,t)+i*Math.PI*2/q.arms;this.sticks.put({x:q.x+Math.sin(g)*k*.16,y:BAR.y+k*.03,z:q.z-Math.cos(g)*k*.16,ry:-g-k*.012,sx:q.len+.25})}this.sticks.end()
     const bun=bunAt(c,t);this.bun.position.set(bun.x,bun.y,bun.z);this.bun.rotation.z=-bun.x*.09;this.bun.visible=seen(bun.z)
