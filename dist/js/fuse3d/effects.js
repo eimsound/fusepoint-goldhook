@@ -23,7 +23,7 @@ class Sprites{
       vertexShader:`attribute vec4 at,to,tone;varying vec2 q;varying vec4 c;flat varying float k,s;
         void main(){q=position.xy;c=vec4(tone.rgb,at.w);k=floor(tone.a);s=fract(tone.a)*1.02;float size=to.w;vec3 p;
           // Paper and smoke right on the lens would cover the whole screen.
-          float gap=distance(at.xyz,cameraPosition);if(k==0.)c.a*=smoothstep(.4,3.2,gap);else if(k==1.)size=min(size,.004+gap*.011);else if(k==4.||k==6.){float near=smoothstep(.25,1.5,gap);c.a*=near;size*=mix(.3,1.,near);}else if(k==5.)c.a*=smoothstep(0.,size*1.6,gap);
+          float gap=distance(at.xyz,cameraPosition);if(k==0.)c.a*=smoothstep(.4,3.2,gap);else if(k==1.)size=min(size,.004+gap*.011);else if(k==4.||k==6.){float near=smoothstep(.4,3.4,gap);c.a*=near;size*=mix(.3,1.,near);}else if(k==5.)c.a*=smoothstep(0.,size*1.6,gap);
           if(k==1.){vec3 d=to.xyz-at.xyz;vec3 mid=mix(at.xyz,to.xyz,q.y*.5+.5);vec3 side=normalize(cross(d,cameraPosition-mid)+1e-6);p=mid+side*size*q.x;}
           else if(k==3.)p=at.xyz+vec3(q.x,0.,q.y)*size;
           else{float a=to.x;vec2 r=mat2(cos(a),-sin(a),sin(a),cos(a))*q*vec2(1.,k==4.?abs(cos(to.y))*.9+.1:1.);
@@ -91,8 +91,8 @@ export class Effects{
         vec3 v=p+d*q.y*(.22+.12*seed.w)+w*q.x*(.0022+far*.00055);c=near(p)*smoothstep(.7,2.2,far)*smoothstep(13.,8.,far)*.75;gl_Position=projectionMatrix*viewMatrix*vec4(v,1.);}`,
       `varying vec2 q;varying vec3 c;void main(){gl_FragColor=vec4(c*(1.-abs(q.x))*(1.-q.y*q.y),1.);${END}}`)
     this.splash=make('splash',Math.round(260*rate),`${lit}void main(){q=position.xy;float t=uTime*2.4+seed.w*5.,f=fract(t),n=floor(t);vec2 h=fract(vec2(seed.x,seed.z)+n*vec2(.754,.569));vec3 p=vec3(h.x*22.,.02,h.y*22.);
-        p.xz=mod(p.xz-cameraPosition.xz,22.)-11.+cameraPosition.xz;float s=.05+f*.1;p+=vec3(viewMatrix[0][0],0.,viewMatrix[2][0])*q.x*s;p.y+=(q.y+1.)*s*.55;c=near(p)*(1.-f)*1.5;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-      `varying vec2 q;varying vec3 c;void main(){vec2 p=vec2(q.x,q.y*.5+.5);float a=smoothstep(.16,0.,abs(length(p*vec2(1.,1.1)-vec2(0.,.0))-.75))*step(.05,p.y);gl_FragColor=vec4(c*a,1.);${END}}`)
+        p.xz=mod(p.xz-cameraPosition.xz,22.)-11.+cameraPosition.xz;float s=.03+f*.055;p+=vec3(viewMatrix[0][0],0.,viewMatrix[2][0])*q.x*s;p.y+=(q.y+1.)*s*.55;c=near(p)*(1.-f)*1.1;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+      `varying vec2 q;varying vec3 c;void main(){vec2 p=vec2(q.x,q.y*.5+.5);float a=smoothstep(.3,0.,abs(length(p*vec2(1.,1.25))-.62))*smoothstep(0.,.5,p.y)*.7;gl_FragColor=vec4(c*a,1.);${END}}`)
   }
   // Shield and spawn protection share one honeycomb bubble.
   bubble(scene,shared){

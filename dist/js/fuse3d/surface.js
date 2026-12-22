@@ -129,7 +129,7 @@ const DRESS=`
     float dist=length(vViewPosition),soft=smoothstep(480.,1100.,dist);
     lit=flatTop?vec3(0.):mix(tone*on*pane*(.3+1.2*hs(id+2.2)),vec3(.8,.6,.4)*wear*.22,soft)*1.7;rgh=.35;
   }else if(K==12){base*=.8+.4*mist.g;bump=.2;}
-  if(K==10)base*=uTeam*.8+.03;
+  if(K==10)base*=uTeam*.6+.02;
   float soak=uWet*(K==8?.25:1.);
   float film=soak*up*smoothstep(.34,.6,mist.r+.25*grit.g);
   base*=1.-soak*(met>.5?.12:.3)*(.45+.55*up);
@@ -154,7 +154,7 @@ vec3 lampAt(vec3 w,vec3 n,out float open){
 export const LIGHTS=`#include <lights_fragment_begin>
   {float open;vec3 wnP=transformNormalByInverseViewMatrix(normal,viewMatrix);vec3 lamp=lampAt(vW,wnP,open);
    irradiance=(irradiance*open+lamp*2.4);
-   vec3 toB=uBlast.xyz-vW;float bd=dot(toB,toB);irradiance+=vec3(1.,.55,.22)*uBlast.w*22./(1.+bd*.9)*max(.25,dot(wnP,normalize(toB)));
+   vec3 toB=uBlast.xyz-vW;float bd=dot(toB,toB);irradiance+=vec3(1.,.55,.22)*uBlast.w*22./(2.6+bd*1.05)*max(.25,dot(wnP,normalize(toB)));
    vec3 toA=uAlarm.xyz-vW;irradiance+=vec3(1.,.1,.04)*uAlarm.w*30./(3.+dot(toA,toA)*.7);
    openS=open;}`
 export const AFTER=`
