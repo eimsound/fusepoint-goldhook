@@ -69,16 +69,21 @@ export class Arena{
     this.root=new THREE.Group();stage.scene.add(this.root);this.quality=quality;this.level=level;this.props=new Map();this.o=new THREE.Object3D();this.time={value:0}
     const matte=new Parts(),gloss=new Parts(),gold=new Parts(),light=new Parts(),signs=[];this.lamps=[]
     for(const o of level.solids)this[o.kind]?.(o,matte,gloss,gold,light,signs)
-    this.gate(level.solids.filter(o=>o.kind==='pillar'),matte,gloss,gold,light,signs);this.village(matte,gloss,light)
+    this.village(matte,gloss,light)
+    // The gate comes last in every mesh, so it can be cut away without extra draws.
+    const before=[matte,gloss,gold].map(p=>p.list.reduce((n,g)=>n+g.attributes.position.count,0)),signed=signs.reduce((n,g)=>n+g.index.count,0)
+    this.gate(level.solids.filter(o=>o.kind==='pillar'),matte,gloss,gold,light,signs)
     const mat=(name,extra)=>material(name,{color:'#ffffff',wear:'#33211f',vertexColors:true,...extra})
     this.matte=mat('plaster',{rough:.82,amount:.34,snow:.95,bump:.55,scale:2.6});this.gloss=mat('lacquer',{rough:.34,amount:.3,snow:.35,scale:2.2,bump:.2})
     const add=(parts,m,shadow=true)=>{const q=new THREE.Mesh(parts.build(),m);q.castShadow=q.receiveShadow=shadow;q.matrixAutoUpdate=false;this.root.add(q);return q}
-    add(matte,this.matte);add(gloss,this.gloss);add(gold,material('gold',{snow:.3}));this.own=[]
+    this.gated=[add(matte,this.matte),add(gloss,this.gloss),add(gold,material('gold',{snow:.3}))].map((m,i)=>[m.geometry,before[i]]);this.own=[]
     const lit=new THREE.MeshBasicMaterial({vertexColors:true});this.own.push(lit);add(light,lit,false)
     const text=new THREE.MeshStandardMaterial({map:lettering(),roughness:.55,emissive:'#ffffff',emissiveIntensity:.22});text.emissiveMap=text.map;this.own.push(text)
-    const sign=new THREE.Mesh(THREE.BufferGeometryUtils.mergeGeometries(signs),text);signs.forEach(g=>g.dispose());this.root.add(sign)
+    const sign=new THREE.Mesh(THREE.BufferGeometryUtils.mergeGeometries(signs),text);signs.forEach(g=>g.dispose());this.root.add(sign);this.gated.push([sign.geometry,signed])
     this.ground();this.breakables();this.lanterns();this.banners()
   }
+  // A camera behind the gate looks straight through it.
+  cutaway(on){if(on===this.cut)return;this.cut=on;for(const [g,n] of this.gated)g.setDrawRange(0,on?n:Infinity)}
   // ── solids ──
   dais(o,m,g,au){
     m.add(box(o.w,.32,o.d,.06),'#8f9099',{at:[0,.14,0]}).add(box(o.w-.5,.08,o.d-.5,.03),'#a6a3a4',{at:[0,.27,0]});for(const [x,z] of [[1,1],[1,-1],[-1,1],[-1,-1]])m.add(box(.5,.06,.5,.02),'#6f727c',{at:[x*(o.w/2-.45),.31,z*(o.d/2-.45)]})
@@ -90,17 +95,16 @@ export class Arena{
     m.add(box(o.w-.3,.1,o.d-.3),'#1c1416',{at:[0,y+1.54,0]})
   }
   tower(o,m,g,au,light){
-    const {x,z,w,d}=o,face=x>0?Math.PI:0;m.add(box(w,1.5,d,.08),STONE,{at:[x,.75,z],tone:(p,i)=>.82+.18*Math.sin(p.getX(i)*9)}).add(box(w-.3,.2,d-.3),'#a4a3a6',{at:[x,1.56,z]})
+    const {x,z,w,d}=o;m.add(box(w,1.5,d,.08),STONE,{at:[x,.75,z],tone:(p,i)=>.82+.18*Math.sin(p.getX(i)*9)}).add(box(w-.3,.2,d-.3),'#a4a3a6',{at:[x,1.56,z]})
     for(const a of [-1,1])for(const b of [-1,1])g.add(cyl(.2,.22,3.6,12),RED,{at:[x+a*(w/2-.5),3.4,z+b*(d/2-.5)]}).add(cyl(.17,.17,1.6,10),RED,{at:[x+a*(w/2-1),6.4,z+b*(d/2-1)]})
     m.add(box(w-1.2,2.6,d-1.2),'#7d2a1f',{at:[x,2.95,z]});for(let i=0;i<4;i++){const t=i*Math.PI/2,r=(w-1.2)/2+.02;light.add(box(.05,1.15,1.7,.01),'#ff9b3d',{at:[x+Math.cos(t)*r,3.05,z+Math.sin(t)*r],turn:[0,-t,0],tone:()=>1.25});for(let j=-2;j<=2;j++)m.add(box(.09,1.2,.07,.01),DARK,{at:[x+Math.cos(t)*(r+.03)-Math.sin(t)*j*.38,3.05,z+Math.sin(t)*(r+.03)+Math.cos(t)*j*.38],turn:[0,-t,0]});m.add(box(.09,.08,1.7,.01),DARK,{at:[x+Math.cos(t)*(r+.03),3.05,z+Math.sin(t)*(r+.03)],turn:[0,-t,0]})}
     addRoof(m,x,4.85,z,w+1.5,d+1.5,.95,.5);m.add(box(w-1.4,.2,d-1.4),WOOD,{at:[x,5.7,z]});addRoof(m,x,7.15,z,w+.9,d+.9,1.7,.62)
     if(x<0){g.add(cyl(.72,.72,.95,20),'#b3201b',{at:[x,6.45,z],turn:[0,0,Math.PI/2]});for(const k of [-1,1]){m.add(cyl(.66,.66,.04,20),'#ead9b4',{at:[x+k*.49,6.45,z],turn:[0,0,Math.PI/2]});au.add(new THREE.TorusGeometry(.7,.05,6,22),GOLD,{at:[x+k*.48,6.45,z],turn:[0,Math.PI/2,0]})}}
     else au.add(new THREE.LatheGeometry([[.05,1.1],[.28,1.05],[.44,.75],[.5,.3],[.64,0],[.58,.02],[.4,.7]].map(q=>new THREE.Vector2(...q)),18),GOLD,{at:[x,5.88,z]})
     this.lamps.push([x-Math.sign(x)*3.1,4.5,z+2.2,1.15],[x-Math.sign(x)*3.1,4.5,z-1.9,1.15]);for(let i=0;i<3;i++)m.add(box(1.8-i*.35,.3,.5),STONE,{at:[x-Math.sign(x)*(w/2+.02)*0,.15+i*.3,z+d/2-.2],scale:[1,1,.6]})
-    void face
   }
   lion(o,m,g,au){
-    const base=this.lionGeo??=lion(),turn=Math.atan2(-(0-o.z)*.6,0-o.x)*.0+(o.z<0?-Math.PI/2:Math.PI/2);m.add(box(o.w,.62,o.d,.06),'#7c7f8a',{at:[o.x,.31,o.z]}).add(box(o.w-.22,.12,o.d-.22,.04),'#a5a6ad',{at:[o.x,.66,o.z]}).add(base,'#a3a5af',{at:[o.x,.7,o.z],turn:[0,turn,0],scale:.98,tone:(p,i)=>.62+.38*Math.min(1,p.getY(i)*.25+.35)})
+    const base=this.lionGeo??=lion(),turn=o.z<0?-Math.PI/2:Math.PI/2;m.add(box(o.w,.62,o.d,.06),'#7c7f8a',{at:[o.x,.31,o.z]}).add(box(o.w-.22,.12,o.d-.22,.04),'#a5a6ad',{at:[o.x,.66,o.z]}).add(base,'#a3a5af',{at:[o.x,.7,o.z],turn:[0,turn,0],scale:.98,tone:(p,i)=>.62+.38*Math.min(1,p.getY(i)*.25+.35)})
     au.add(ball(.14,12),GOLD,{at:[o.x+Math.cos(-turn)*.62,1.52,o.z+Math.sin(-turn)*.62]});g.add(new THREE.TorusGeometry(.42,.07,7,20),'#c21f1b',{at:[o.x+Math.cos(-turn)*.16,1.98,o.z+Math.sin(-turn)*.16],turn:[Math.PI/2-.3*Math.sign(o.z),0,0]})
   }
   drum(o,m,g,au){
@@ -125,14 +129,13 @@ export class Arena{
     m.add(box(54,1.9,.7,.05),'#a8988c',{at:[0,.95,edge]}).add(box(54.4,.22,1.1,.06),TILE,{at:[0,1.98,edge]})
     for(let i=0;i<19;i++){
       const a=i/19*TAU+.1,q=34+r()*7,x=Math.cos(a)*q,z=Math.sin(a)*q,w=6+r()*3.5,d=5+r()*2,h=2.8+r()*1.8;if(z<-24&&Math.abs(x)<7)continue
-      const M=(y,ox=0,oz=0)=>{const c=Math.cos(-a),s=Math.sin(-a);return [x+ox*c+oz*s,y,z-ox*s+oz*c]};const p=new Parts()
-      p.add(box(d,h,w),i%3?PALE:'#a99384',{at:[0,h/2,0]});const top=roof(d+1.5,w+1.6,1.7+r()*.6,.4);void M
+      const p=new Parts()
+      p.add(box(d,h,w),i%3?PALE:'#a99384',{at:[0,h/2,0]});const top=roof(d+1.5,w+1.6,1.7+r()*.6,.4)
       p.add(top,TILE,{at:[0,h,0],turn:[0,0,0]});const geo=p.build();geo.rotateY(-a);geo.translate(x,0,z);const col=geo.attributes.color.clone();m.list.push(geo);geo.setAttribute('color',col)
       for(const k of [-1,0,1]){if(r()<.25)continue;const c=Math.cos(a),s=Math.sin(a),ix=x-c*(d/2+.03)-s*k*w*.3,iz=z-s*(d/2+.03)+c*k*w*.3;light.add(box(.05,.95,.95,.01),'#ffae4a',{at:[ix,h*.52,iz],turn:[0,-a,0],tone:()=>1.05+r()*.3});m.add(box(.09,1,.07,.01),DARK,{at:[ix,h*.52,iz],turn:[0,-a,0]}).add(box(.09,.07,1,.01),DARK,{at:[ix,h*.52,iz],turn:[0,-a,0]})}
     }
-    // Pagoda on the hill and a ridge line behind everything.
+    // Pagoda on the hill.
     for(let i=0;i<6;i++){const w=7.4-i*.95,y=5+i*3.05;m.add(box(w-1.5,2.4,w-1.5),'#7a2a20',{at:[-26,y+1.1,-58]});addRoof(m,-26,y+2.35,-58,w+.7,w+.7,1,.6);for(const k of [-1,0,1])light.add(box(.75,1,.05,.01),'#ffa53f',{at:[-26+k*(w-1.5)*.29,y+1.15,-58+(w-1.45)/2],tone:()=>1.2})}
-    for(let i=0;i<16;i++){const a=i/16*TAU,q=78+r()*16,s=new THREE.ConeGeometry(20+r()*12,15+r()*15,9,3);const p=s.attributes.position;for(let j=0;j<p.count;j++)if(p.getY(j)<14)p.setXYZ(j,p.getX(j)*(.8+r()*.4),p.getY(j)*(.9+r()*.2),p.getZ(j)*(.8+r()*.4));s.computeVertexNormals();m.add(s,'#3c4a6a',{at:[Math.cos(a)*q,5,Math.sin(a)*q]})}
     // Plum trees lean over the wall.
     for(const [x,z,k] of [[-22.8,20.5,1],[23.2,21,.9],[-23.4,-23,1.1],[23.6,-23.2,1],[-29,4,1.2],[29,6,1.1]]){
       const branch=(from,dir,len,rad,depth)=>{const to=from.clone().addScaledVector(dir,len),mid=from.clone().lerp(to,.5).add(new THREE.Vector3(r()-.5,r()*.3,r()-.5).multiplyScalar(len*.35));m.add(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(from,mid,to),4,rad,5),'#3a2523');if(depth<=0){for(let i=0;i<5;i++)m.add(new THREE.IcosahedronGeometry(.13+r()*.1,0),i%3?'#f0719c':'#ffc2d4',{at:[to.x+(r()-.5)*1.1,to.y+(r()-.5)*.7,to.z+(r()-.5)*1.1],tone:()=>1.15});return}for(let i=0;i<3;i++){const t=r()*TAU;branch(to,dir.clone().multiplyScalar(.7).add(new THREE.Vector3(Math.cos(t)*.75,.25+r()*.3,Math.sin(t)*.75)).normalize(),len*.68,rad*.6,depth-1)}}
@@ -163,7 +166,8 @@ export class Arena{
         .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
           totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.42,.13)*gW*.62;float glint=step(.9965,h31(floor(vec3(vP*34.,1.))))*gS;totalEmissiveRadiance+=vec3(.7,.85,1.)*glint*pow(max(0.,sin(dot(normalize(vViewPosition),vec3(31.,17.,23.))*9.+h31(floor(vec3(vP*34.,2.)))*6.283)),12.)*1.6;`)
     }
-    const g=new THREE.PlaneGeometry(200,200);g.rotateX(-Math.PI/2);this.floor=new THREE.Mesh(g,m);this.floor.receiveShadow=true;this.root.add(this.floor)
+    // Finely split, because fog depth is interpolated between corners.
+    const g=new THREE.PlaneGeometry(180,180,60,60);g.rotateX(-Math.PI/2);this.floor=new THREE.Mesh(g,m);this.floor.receiveShadow=true;this.root.add(this.floor)
   }
   scar(x,z,r,n=140){
     const s=128/52,cx=(x+26)*s,cy=(z+26)*s,q=r*s
@@ -196,7 +200,7 @@ export class Arena{
   }
   update(t,gust){
     this.time.value=t;const o=this.o
-    this.lamps.forEach(([x,y,z,s],i)=>{o.position.set(x,y,z);o.rotation.set(Math.sin(t*1.5+i)*.07,i,Math.sin(t*1.9+i*2.1)*(.08+gust*.12));o.scale.setScalar(s);o.updateMatrix();this.bulbs.setMatrixAt(i,o.matrix)});this.bulbs.instanceMatrix.needsUpdate=true
+    this.lamps.forEach(([x,y,z,s],i)=>{o.position.set(x,y,z);o.rotation.set(Math.sin(t*1.5+i)*.07,i,Math.sin(t*1.9+i*2.1)*(.08+gust*.12));o.scale.setScalar(this.cut&&z<-19.5&&Math.abs(x)<8?0:s);o.updateMatrix();this.bulbs.setMatrixAt(i,o.matrix)});this.bulbs.instanceMatrix.needsUpdate=true
     if(this.dirty&&(this.meltAt||0)<t){this.meltAt=t+.12;this.dirty=false;this.meltTex.needsUpdate=true}
   }
   dispose(){

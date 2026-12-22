@@ -119,7 +119,8 @@ export class Marks{
           else if(type==5){float ring=smoothstep(.09,.05,abs(d-.86)),arc=step(fract(an/6.2832+.75),k);c=mix(vec3(.3,.75,1.),vec3(1.,.86,.4),arc);a=ring*(.45+arc*1.1)+smoothstep(1.,.1,d)*.2*(.7+.3*sin(time*4.));}
           else if(type==6){gl_FragColor=vec4(0.,0.,0.,smoothstep(1.,.2,d)*.55*f.w);return;}
           else if(type==7){float b=max(abs(q.x),abs(q.y));c=vec3(1.,.72,.25);a=smoothstep(.05,.02,abs(b-.95))*step(.35,fract((abs(q.x)>abs(q.y)?q.y:q.x)*5.+time*.8))*.9+smoothstep(.5,1.,b)*step(b,.95)*.16;}
-          else{float n=abs(sin(an*5.5+vnoise(vec3(q*3.,2.))*7.)),cr=smoothstep(.16*(1.-d)+.02,.0,n*d*.42)*smoothstep(1.,.55,d+vnoise(vec3(an*3.,1.,1.))*.3);
+          else{float w=(vnoise(vec3(q*4.,2.))-.5)*2.4+(vnoise(vec3(q*13.,5.))-.5)*1.3,n=abs(sin(an*3.5+w))*d/3.5,rim=abs(d-.38-w*.07);
+            float cr=smoothstep(.022*(1.-d)+.006,.0,n)*smoothstep(1.,.6,d+vnoise(vec3(an*3.,1.,1.))*.35);cr=max(cr,smoothstep(.016,.0,rim)*step(.45,vnoise(vec3(q*6.,9.))));
             float heat=max(0.,1.-k*1.6);gl_FragColor=vec4(vec3(1.,.32,.06)*cr*heat*2.2,(cr*.85+smoothstep(1.,.0,d)*.38)*(1.-k)*f.w);return;}
           a*=f.w;gl_FragColor=vec4(c*a*1.15,min(.62,a*.5));}`}),MARKS)
     this.mesh.frustumCulled=false;this.mesh.renderOrder=2;scene.add(this.mesh);this.m=new THREE.Object3D();this.n=0
@@ -196,22 +197,6 @@ export class Debris{
     if(any)this.mesh.instanceMatrix.needsUpdate=true
   }
   dispose(){this.mesh.geometry.dispose();this.mesh.dispose();this.mesh.removeFromParent()}
-}
-
-// ── Snowfall that follows the camera ──
-export class Snow{
-  constructor(scene,quality){
-    const n={high:1500,medium:800,low:350}[quality],p=new Float32Array(n*3);for(let i=0;i<p.length;i++)p[i]=Math.random()
-    this.geo=new THREE.BufferGeometry();this.geo.setAttribute('position',new THREE.BufferAttribute(p,3))
-    this.mesh=new THREE.Points(this.geo,new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time:{value:0},h:{value:700},eye:{value:new THREE.Vector3()},gust:{value:0}},
-      vertexShader:`uniform float time,h,gust;uniform vec3 eye;varying float a;void main(){vec3 box=vec3(44.,20.,44.);vec3 v=vec3(.9+gust,-1.6-position.x*1.3,.35);
-        vec3 p=position*box+v*time+vec3(sin(time*.8+position.y*40.),0.,cos(time*.6+position.x*40.))*.5;p=mod(p-eye,box)-box*.5+eye;p.y=mod(p.y,box.y);
-        vec4 m=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;gl_PointSize=min(14.,(.05+position.z*.06)*h/max(.5,-m.z));a=smoothstep(26.,8.,-m.z)*smoothstep(.6,2.,-m.z);}`,
-      fragmentShader:'varying float a;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vec3(.86,.92,1.),smoothstep(1.,.2,d)*a*.8);}'}))
-    this.mesh.frustumCulled=false;this.mesh.renderOrder=6;scene.add(this.mesh)
-  }
-  update(time,h,eye,gust){const u=this.mesh.material.uniforms;u.time.value=time;u.h.value=h;u.eye.value.copy(eye);u.gust.value=gust}
-  dispose(){this.geo.dispose();this.mesh.material.dispose();this.mesh.removeFromParent()}
 }
 
 // ── Lightning for the transformation ──

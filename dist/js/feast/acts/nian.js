@@ -53,7 +53,7 @@ function solidLayout(rng){
     const [w,h,d]={stall:[3.1,2.7,2],jars:[1.7,1.2,1.5],crates:[1.9,1.9,1.7],snowman:[1.3,2,1.3]}[kind]
     for(let tries=0;tries<40;tries++){
       const t=(i+rng()*.8)/n*TAU+(kind==='jars'?.5:0),r=r0+rng()*(r1-r0),x=Math.cos(t)*r,z=Math.sin(t)*r
-      if(z<-9&&Math.abs(x)<4||solids.some(o=>Math.abs(o.x-x)<(o.w+w)/2+1.7&&Math.abs(o.z-z)<(o.d+d)/2+1.7))continue
+      if(Math.hypot(x,z+11)<9.5||solids.some(o=>Math.abs(o.x-x)<(o.w+w)/2+1.7&&Math.abs(o.z-z)<(o.d+d)/2+1.7))continue
       add(kind,x,z,w,h,d,{brk:1});spots.push(t);break
     }
   }

@@ -1,23 +1,22 @@
 // Act five on screen. Rules state goes in, spectacle comes out: this file only
 // decides what is where and when; the models live in views/nian/.
 import * as THREE from '../../../vendor/three.js'
-import {material} from '../../kit/materials.js'
 import {NIAN} from '../acts/nian.js'
 import {Arena} from './nian/arena.js'
 import {Beast} from './nian/beast.js'
 import {Actors} from './nian/actors.js'
-import {Effects,Marks,MARK,Ring,Debris,Snow,Bolts} from './nian/effects.js'
+import {Effects,Marks,MARK,Ring,Debris,Bolts} from './nian/effects.js'
 import {NianHud} from './nian/hud.js'
 import {NianSound} from './nian/sound.js'
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=t=>t*t*(3-2*t),rnd=(a,b)=>a+Math.random()*(b-a)
-const NIGHT={top:'#060b22',mid:'#1b2856',low:'#8a4638',fog:'#1f2a52',near:30,far:125,sun:'#a7c1ff',sunPower:1.75,sunAt:[-15,27,13],sky:'#7d95dc',ground:'#6a3a2c',fill:.82,exposure:1.12}
+const NIGHT={top:'#060b22',mid:'#1b2856',low:'#8a4638',fog:'#1f2a52',near:30,far:125,sun:'#a7c1ff',sunPower:1.75,sunAt:[-15,27,13],sky:'#7d95dc',ground:'#6a3a2c',fill:.82,exposure:1.12,rim:'#8fb0ff',rimPower:.8,stars:1,cloud:.45,hills:'#141f42',env:.5,weather:{snow:.85,wind:1.1}}
 const SPLINTER={stall:['#8a5530','#c3231f','#f3e6cf','#5e2c1b'],jars:['#6d3a28','#8a4a34','#c4201d'],crates:['#93602f','#7a4a22','#5e2c1b'],snowman:['#eef4fb','#dbe6f5','#f0791f']}
 export default class NianView{
   constructor({stage,level,quality,view}){
-    Object.assign(this,{stage,view,quality});stage.setMood(NIGHT);stage.sky.material.uniforms.stars.value=1
+    Object.assign(this,{stage,view,quality});this.mood={...NIGHT};stage.setMood(this.mood)
     const scene=stage.scene;this.fx=new Effects(scene,quality);this.arena=new Arena(stage,level,quality);this.beast=new Beast(scene,quality);this.beast.group.visible=false;this.actors=new Actors(scene,quality,this.fx)
-    this.marks=new Marks(scene);this.ring=new Ring(scene,this.fx);this.debris=new Debris(scene);this.snow=new Snow(scene,quality);this.bolts=new Bolts(scene);this.sound=new NianSound();this.hud=new NianHud(stage.canvas)
+    this.marks=new Marks(scene);this.ring=new Ring(scene,this.fx);this.debris=new Debris(scene);this.bolts=new Bolts(scene);this.sound=new NianSound();this.hud=new NianHud(stage.canvas)
     this.battery=new THREE.PointLight('#ff9540',22,17,1.7);this.battery.position.set(0,4,0);this.glow=new THREE.PointLight('#ff7a35',0,15,1.7);scene.add(this.battery,this.glow)
     this.cracks=[];this.singed=new Map();this.fx.onBloom=s=>this.sound.play('bloom',s.x,s.z);this.move='';this.mt=0;this.t=0;this.hold=0;this.punch=0;this.gust=0;this.flash=new Map();this.sky=2;this.shown=0;this.solids=level.solids.filter(o=>['tower','pillar'].includes(o.kind))
     this.hemi=new THREE.Color(NIGHT.sky)
@@ -35,7 +34,7 @@ export default class NianView{
     const mine=this.body(me)?.at||b;this.sound.ear=mine
     this.catchUp(a);this.actors.begin(t);this.marks.begin(t,own)
     this.transform(s,a,bh,b,dt)
-    const prey=this.prey(s,b,me),act={...a,mt:this.mt};if(this.beast.group.visible){
+    const prey=this.prey(s,b),act={...a,mt:this.mt};if(this.beast.group.visible){
       this.beast.update(b,act,slow,t,prey);if(this.beast.landed&&s.phase==='play'){const f=this.beast.landed;this.sound.play('stomp',b.x,b.z);this.fx.puff(f.at.x,.15,f.at.z,2,1.6,'#b9c6de',{size:.7,life:.6,up:.5});this.arena.scar(f.at.x,f.at.z,.75,70);if(own||Math.hypot(mine.x-b.x,mine.z-b.z)<9)this.stage.kick(a.move==='charge'?.16:.055)}
       this.breath(a,b,dt)
     }
@@ -44,7 +43,8 @@ export default class NianView{
     this.actors.end();this.marks.end()
     const closing=a.ring>a.ringTo+.05;this.ring.update(a.ring,a.ringTo,t,dt,a.rage?1:closing?.8:0,(x,z)=>{if(s.phase==='play')this.sound.crackle(x,z)})
     this.atmosphere(s,a,b,dt)
-    const h=this.stage.h*this.stage.renderer.getPixelRatio();this.fx.update(slow,h);this.debris.update(slow);this.bolts.update(dt);this.snow.update(t,h,this.stage.camera.position,a.rage?1.6:.2);this.arena.update(t,a.rage?1:.2)
+    const h=this.stage.h*this.stage.renderer.getPixelRatio();this.fx.update(slow,h);this.debris.update(slow);this.bolts.update(dt);this.arena.update(t,a.rage?1:.2)
+    this.arena.cutaway(this.stage.camera.position.z<-17.6)
     const p=s.players.find(q=>q.id===me);this.hud.me=mine;this.hud.update(s,me,this.stage.camera,this.stage.w,this.stage.h,b,p&&!own&&!p.down&&!a.over&&Math.hypot(p.x,p.z)>a.ring-.6)
   }
   // Late joiners and lost packets: scenery follows the list, not the events.
@@ -53,7 +53,7 @@ export default class NianView{
     this.debris.burst(o.x,o.h*.5,o.z,o.kind==='stall'?16:11,SPLINTER[o.kind],8);this.fx.puff(o.x,.6,o.z,7,3,o.kind==='snowman'?'#dfe9f7':'#8d7a70',{size:1.2,up:1.6});this.fx.spark(o.x,1,o.z,16,6,['#ffd98a','#ff9a4a'],{size:.16})
     this.arena.scar(o.x,o.z,1.5,90);this.sound.play('smash',o.x,o.z)
   }
-  prey(s,b,me){let best=99,q=null;for(const p of s.players)if(p.id!==s.act.beast&&!p.down){const d=Math.hypot(p.x-b.x,p.z-b.z);if(d<best){best=d;q=p}}void me;return q}
+  prey(s,b){let best=99,q=null;for(const p of s.players)if(p.id!==s.act.beast&&!p.down){const d=Math.hypot(p.x-b.x,p.z-b.z);if(d<best){best=d;q=p}}return q}
   // ── Relative becomes monster, and back again ──
   transform(s,a,hero,b,dt){
     const morph=s.phase==='intro'?0:a.morph,omen=s.phase==='intro'?clamp(1-s.left/2.2,0,1):1,back=a.over==='village'&&this.mt>1.7,show=morph>.46&&!back
@@ -111,7 +111,7 @@ export default class NianView{
   }
   atmosphere(s,a,b,dt){
     for(const q of this.cracks)q.t+=dt;this.cracks=this.cracks.filter(q=>q.t<7)
-    const f=this.fx.flash,st=this.stage;st.hemi.intensity=NIGHT.fill*(1+f*1.5)*(a.rage&&!a.over?.9:1);st.hemi.color.copy(this.hemi).lerp(this.fx.flashColor,Math.min(.75,f))
+    const f=this.fx.flash,st=this.stage;this.mood.fill=NIGHT.fill*(1+f*1.5);st.hemi.color.copy(this.hemi).lerp(this.fx.flashColor,Math.min(.75,f))
     const load=a.fuse>0?1.6:a.load/a.need;this.battery.intensity=(16+load*22)*(.9+Math.sin(this.t*9)*.05+Math.random()*.06);this.arena.glowU.value[6].z=.7+load*1.1;this.arena.glowU.value[7].set(b.x,b.z,a.rage&&!a.over?1.1:0,4.6)
     if(Math.random()<dt*5)this.fx.smoke.emit(rnd(-.4,.4),1.6,10.6+rnd(-.4,.4),rnd(-.2,.4),1.1,0,'#8f96ab',1,3,.7,{grow:3,drag:.4})
     // Distant villages let off fireworks all night. Victory fills the sky.
@@ -169,8 +169,8 @@ export default class NianView{
     const b=this.body(a.beast)?.at||p,portrait=this.stage.w<this.stage.h,V=(x,y,z)=>new THREE.Vector3(x,y,z),fov=(portrait?70:58)-this.punch*5,own=this.me===a.beast
     // Everyone watches the transformation from the same low, close seat.
     if(s.phase==='intro'||a.morph<.93){
-      const grow=s.phase==='intro'?0:ease(clamp((a.morph-.4)/.35,0,1)),w=this.t*.12+1.35,d=(portrait?6.5:4.6)+grow*(portrait?9.5:6.8);this.pending=true
-      return {eye:V(b.x+Math.cos(w)*d*.55,1.25+grow*1.2,b.z+Math.sin(w)*d),look:V(b.x,b.y+1.3+grow*1.7,b.z),fov:portrait?64:52}
+      const grow=s.phase==='intro'?0:ease(clamp((a.morph-.4)/.35,0,1)),w=this.t*.07+.62,d=(portrait?6.4:4.6)+grow*(portrait?9.5:7);this.pending=true
+      return {eye:V(b.x+Math.cos(w)*d,1.3+grow*.9,b.z+Math.sin(w)*d),look:V(b.x,b.y+1.5+grow*1.1,b.z),fov:portrait?64:52}
     }
     if(this.pending){this.pending=false;this.yaw=own?Math.PI/2:Math.atan2(b.z-p.z,b.x-p.x);yaw=this.yaw;this.arrive=1}
     this.arrive=Math.max(0,(this.arrive||0)-.02)
@@ -196,5 +196,5 @@ export default class NianView{
     }
     return best<1?look.clone().addScaledVector(d,Math.max(.25,best-.03)):eye
   }
-  dispose(){for(const k of ['fx','arena','beast','actors','marks','ring','debris','snow','bolts','sound','hud'])this[k].dispose();this.battery.removeFromParent();this.glow.removeFromParent();this.battery.dispose();this.glow.dispose();void material}
+  dispose(){for(const k of ['fx','arena','beast','actors','marks','ring','debris','bolts','sound','hud'])this[k].dispose();this.battery.removeFromParent();this.glow.removeFromParent();this.battery.dispose();this.glow.dispose()}
 }

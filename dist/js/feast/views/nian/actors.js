@@ -6,12 +6,13 @@ import {CAST} from '../../../cast.js'
 import {Parts} from './sculpt.js'
 
 const TAU=Math.PI*2,cyl=(a,b,h,n=12)=>new THREE.CylinderGeometry(a,b,h,n),ball=(r,n=12)=>new THREE.SphereGeometry(r,n,Math.ceil(n*.7)),GOLD='#f3b642'
-// A batch that is refilled every frame.
+const WHITE=new THREE.Color(1,1,1)
+// A batch that is refilled every frame. `tint` compiles it with a colour per copy.
 class Batch{
-  constructor(scene,geo,mat,max,{shadow=false,info=0,order=0}={}){
+  constructor(scene,geo,mat,max,{shadow=false,info=0,order=0,tint=false}={}){
     this.mesh=new THREE.InstancedMesh(geo,mat,max);this.max=max;this.n=0;this.mesh.count=0;this.mesh.frustumCulled=false;this.mesh.castShadow=shadow;this.mesh.renderOrder=order;this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     if(info){this.info=new THREE.InstancedBufferAttribute(new Float32Array(max*4),4);this.info.setUsage(THREE.DynamicDrawUsage);geo.setAttribute('info',this.info)}
-    scene.add(this.mesh)
+    if(tint)this.mesh.setColorAt(0,WHITE);scene.add(this.mesh)
   }
   begin(){this.n=0}
   add(matrix,color,info){if(this.n>=this.max)return;this.mesh.setMatrixAt(this.n,matrix);if(color)this.mesh.setColorAt(this.n,color);if(info)this.info.setXYZW(this.n,...info);this.n++}
@@ -36,12 +37,12 @@ export class Actors{
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`}),10)
-    this.ghosts=new Batch(scene,this.ghostShape(),this.ghostSkin(),10,{info:1,order:3})
+    this.ghosts=new Batch(scene,this.ghostShape(),this.ghostSkin(),10,{info:1,order:3,tint:true})
     const lamp=new Parts();lamp.add(cyl(.04,.05,1.5,7),'#5a2a1c',{at:[-.42,.75,0]}).add(cyl(.03,.03,.5,6),'#5a2a1c',{at:[-.2,1.47,0],turn:[0,0,Math.PI/2]}).add(ball(.3,14),'#ff9a3c',{at:[0,1.05,0],scale:[1,.86,1],tone:(p,i)=>1.3+.7*Math.abs(Math.cos(Math.atan2(p.getZ(i),p.getX(i))*4))}).add(cyl(.13,.13,.07,10),GOLD,{at:[0,1.31,0]}).add(cyl(.13,.13,.07,10),GOLD,{at:[0,.79,0]}).add(cyl(.22,.3,.12,10),'#7d808a',{at:[-.42,.05,0]});this.lamps=new Batch(scene,lamp.build(),bright,10,{shadow:true})
-    const beam=cyl(.32,.62,7,14);beam.translate(0,3.5,0);this.beams=new Batch(scene,beam,new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,uniforms:{time:this.time},vertexShader:'varying float h;varying vec3 c;void main(){h=position.y/7.;c=instanceColor;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',fragmentShader:'varying float h;varying vec3 c;uniform float time;void main(){gl_FragColor=vec4(c*pow(1.-h,2.)*(.3+.06*sin(time*3.+h*9.)),1.);}'}),10,{order:3})
+    const beam=cyl(.32,.62,7,14);beam.translate(0,3.5,0);this.beams=new Batch(scene,beam,new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,uniforms:{time:this.time},vertexShader:'varying float h;varying vec3 c;void main(){h=position.y/7.;c=instanceColor;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',fragmentShader:'varying float h;varying vec3 c;uniform float time;void main(){gl_FragColor=vec4(c*pow(1.-h,2.)*(.3+.06*sin(time*3.+h*9.)),1.);}'}),10,{order:3,tint:true})
     this.badges=new Batch(scene,new THREE.PlaneGeometry(1,1),new THREE.ShaderMaterial({transparent:true,depthWrite:false,depthTest:false,uniforms:{time:this.time},
       vertexShader:'attribute vec4 info;varying vec4 f;varying vec2 q;void main(){f=info;q=position.xy*2.;vec4 c=viewMatrix*vec4(instanceMatrix[3].xyz,1.);float s=length(instanceMatrix[0].xyz);float a=f.x<.5?.27:f.x<1.5?.34:1.;c.xy+=position.xy*vec2(s,s*a)*clamp(-c.z/11.,.7,1.7);gl_Position=projectionMatrix*c;}',
-      fragmentShader:`varying vec4 f;varying vec2 q;uniform float time;float heart(vec2 p){p.x=abs(p.x);p.y+=.12;return length(p-vec2(clamp(p.x,0.,.42),clamp(p.y,-.05,.32)))-.0+max(0.,(p.x-p.y*-.9)-.62)*.0;}
+      fragmentShader:`varying vec4 f;varying vec2 q;uniform float time;
         float sdHeart(vec2 p){p.x=abs(p.x);if(p.y+p.x>1.)return sqrt(dot(p-vec2(.25,.75),p-vec2(.25,.75)))-.3535;return sqrt(min(dot(p-vec2(0.,1.),p-vec2(0.,1.)),dot(p-.5*max(p.x+p.y,0.),p-.5*max(p.x+p.y,0.))))*sign(p.x-p.y);}
         void main(){vec4 o=vec4(0.);
           if(f.x<.5){float n=f.z,x=(q.x*.5+.5)*n,i=floor(x);vec2 p=vec2(fract(x)-.5,q.y*.5)*1.36;p.y+=.52;float d=sdHeart(p),on=step(i+.5,f.y);vec3 c=mix(vec3(.13,.07,.1),mix(vec3(1.,.16,.2),vec3(1.,.95,.9),f.w),on);c+=on*.35*smoothstep(.16,.0,length(p-vec2(-.2,.78)));float a=smoothstep(.03,.0,d);o=vec4(mix(vec3(.05,.01,.02),c,smoothstep(-.03,-.07,d)),smoothstep(.09,.05,d));o.a*=mix(.75,1.,on);}
@@ -108,7 +109,7 @@ export class Actors{
     }else{g.visible=this.rise>.03;g.rotation.z=0;g.position.set(act.fuse>0?Math.sin(this.time.value*70)*.05:0,-2.55+this.rise*4.5,0);g.rotation.y=this.time.value*.5}
     if(act.fuse>0)for(let i=0;i<5;i++){const a=Math.random()*TAU;this.fx.fire.emit(Math.cos(a)*.9,2.3,Math.sin(a)*.9,Math.cos(a)*4,5+Math.random()*4,Math.sin(a)*4,i%2?'#fff0b0':'#ffa23a',2.6,.55,.24,{gravity:12})}
     this.missiles=this.missiles.filter(m=>{
-      m.t+=dt;if(m.t<0)return true;const k=Math.min(1,m.t/m.T),q=1-k,cx=Math.cos(m.a)*m.w+target.x*.4,cz=Math.sin(m.a)*m.w+target.z*.4,ty=(target.y||0)+2;for(let i=0;i<5;i++){const s=Math.max(0,k-i*.018),r=1-s;this.fx.fire.emit(r*r*m.x+2*r*s*cx+s*s*target.x,r*r*2.3+2*r*s*m.h*1.6+s*s*ty,r*r*m.z+2*r*s*cz+s*s*target.z,Math.random()-.5,Math.random()-.5,Math.random()-.5,i%2?'#ffe3a0':'#ff8a3a',2.6,.42,.36,{})}void q
+      m.t+=dt;if(m.t<0)return true;const k=Math.min(1,m.t/m.T),cx=Math.cos(m.a)*m.w+target.x*.4,cz=Math.sin(m.a)*m.w+target.z*.4,ty=(target.y||0)+2;for(let i=0;i<5;i++){const s=Math.max(0,k-i*.018),r=1-s;this.fx.fire.emit(r*r*m.x+2*r*s*cx+s*s*target.x,r*r*2.3+2*r*s*m.h*1.6+s*s*ty,r*r*m.z+2*r*s*cz+s*s*target.z,Math.random()-.5,Math.random()-.5,Math.random()-.5,i%2?'#ffe3a0':'#ff8a3a',2.6,.42,.36,{})}
       return k<1
     })
   }
