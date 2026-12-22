@@ -94,7 +94,7 @@ export function makeSurfaces(lit){
           #endif
           vWp=(modelMatrix*w_).xyz;}${tile?'vTile=slope;':''}`)
       sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\n'+(tile?'varying float vTile;':'')+'float mkWet,mkS;'+HELP+CUT)
-        .replace('#include <clipping_planes_fragment>',cut?'dissolve(vWp);':'')
+        .replace('#include <clipping_planes_fragment>',cut?tile?'if(cutaway(vWp,0.)<.97)discard;':'dissolve(vWp);':'')
         .replace('#include <roughnessmap_fragment>',`mkWet=mkS=0.;vec3 mkN=normalize(cross(dFdx(vWp),dFdy(vWp)));${PATTERN[pattern]}
           #include <roughnessmap_fragment>`)
         .replace('#include <metalnessmap_fragment>','roughnessFactor=mix(roughnessFactor,.16,mkWet);\n#include <metalnessmap_fragment>')

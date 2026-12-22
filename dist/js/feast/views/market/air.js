@@ -20,7 +20,7 @@ export function flames(fires,time){
     `uniform float uTime;varying vec2 u;varying float s;${NOISE}
       void main(){vec2 p=vec2(u.x-.5,u.y);float t=uTime*1.7+s;p.x+=(mn(vec2(u.y*3.2-t*1.9,s))-.5)*.42*u.y;
       float n=mn(vec2(p.x*6.,u.y*4.-t*3.2))*.6+mn(vec2(p.x*13.,u.y*9.-t*5.))*.4;
-      float w=mix(.40,.03,pow(u.y,.8));float b=1.-smoothstep(w*.35,w,abs(p.x));float f=b*smoothstep(0.,.06,u.y)*(1.15-u.y)-n*(.25+u.y*.75);
+      float w=mix(.40,.03,pow(max(0.,u.y),.8));float b=1.-smoothstep(w*.35,w,abs(p.x));float f=b*smoothstep(0.,.06,u.y)*(1.15-u.y)-n*(.25+u.y*.75);
       f=clamp(f*2.4,0.,1.);vec3 c=mix(vec3(.9,.10,.01),vec3(1.,.52,.08),smoothstep(.1,.5,f));c=mix(c,vec3(1.,.80,.36),smoothstep(.55,1.,f));
       gl_FragColor=vec4(c*f*1.35,1.);${OUT}}`,add)
   return cards(fires.flatMap(([x,z])=>[[x,.08,z,1],[x+.24,.1,z+.12,.62],[x-.22,.1,z-.1,.7]]),m)
@@ -47,7 +47,7 @@ export class Beacons{
   constructor(time,max=24){
     const g=new THREE.CylinderGeometry(1,1,1,20,1,true);g.translate(0,.5,0)
     this.mesh=new THREE.InstancedMesh(g,shader({uTime:time},`varying vec2 u;varying vec3 c;varying float e;void main(){u=uv;c=instanceColor;vec4 w=instanceMatrix*vec4(position,1.);vec3 n=normalize(vec3(position.x,0.,position.z));vec2 q=cameraPosition.xz-instanceMatrix[3].xz;e=abs(dot(n,normalize(vec3(q.x,0.,q.y))));e*=e;c*=smoothstep(2.,7.,length(q));gl_Position=projectionMatrix*viewMatrix*w;}`,
-      `uniform float uTime;varying vec2 u;varying vec3 c;varying float e;void main(){float a=pow(1.-u.y,2.1)*e;a*=.72+.28*sin(u.y*26.-uTime*5.);a+=smoothstep(.05,.0,u.y)*.5*e;gl_FragColor=vec4(c*a,1.);${OUT}}`,{...add,side:THREE.DoubleSide}),max)
+      `uniform float uTime;varying vec2 u;varying vec3 c;varying float e;void main(){float a=pow(max(0.,1.-u.y),2.1)*e;a*=.72+.28*sin(u.y*26.-uTime*5.);a+=smoothstep(.05,.0,u.y)*.5*e;gl_FragColor=vec4(c*a,1.);${OUT}}`,{...add,side:THREE.DoubleSide}),max)
     this.mesh.setColorAt(0,new THREE.Color());this.mesh.frustumCulled=false;this.mesh.renderOrder=3;this.m=new THREE.Matrix4();this.c=new THREE.Color();this.n=0;this.max=max
   }
   begin(){this.n=0}
@@ -88,7 +88,7 @@ export function frost(){
 }
 export function iceMaterial(time){
   return shader({uTime:time},`varying vec3 n,w,l;void main(){l=position;vec4 p=instanceMatrix*vec4(position,1.);w=p.xyz;n=normalize(mat3(instanceMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*p;}`,
-    `uniform float uTime;varying vec3 n,w,l;${NOISE}void main(){vec3 v=normalize(cameraPosition-w);float f=pow(1.-abs(dot(n,v)),2.2);
+    `uniform float uTime;varying vec3 n,w,l;${NOISE}void main(){vec3 v=normalize(cameraPosition-w);float f=pow(max(0.,1.-abs(dot(normalize(n),v))),2.2);
       float a=mn(l.xy*5.+l.z*3.),b=mn(l.zy*11.+4.),crack=smoothstep(.045,.0,abs(mn(l.xy*2.6+l.zx*2.2)-.5))*.8;float spec=pow(max(0.,dot(reflect(-v,n),normalize(vec3(-.5,.8,-.4)))),26.);
       vec3 c=mix(vec3(.18,.45,.72),vec3(.72,.92,1.),f+a*.35)+spec*1.6+crack*.5;gl_FragColor=vec4(c,clamp(.34+f*.55+b*.12+crack*.3+spec,0.,.95));${OUT}}`)
 }
