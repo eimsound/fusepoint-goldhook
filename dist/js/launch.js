@@ -78,13 +78,26 @@ function whenReady(go){
   waiting=go;modal('loading','马上就好',`<div class="busy" aria-hidden="true"></div><p class="center note">正在搬桌椅、挂灯笼，第一次打开会久一点。</p>`,false,null)
   setTimeout(()=>{if(waiting===go&&dialog==='loading')modal('loading','网有点慢',`<p class="center note">东西还没搬完。可以再等等，或者重新打开页面。</p>${button('reload','重新打开','btn','random')}`,false,null)},25000)
 }
+// The drawn poster stays until the canvas behind it holds a real picture: more than one
+// colour, read in the same frame it was painted.
+function painted(view,done){
+  const c=document.createElement('canvas');c.width=c.height=8;const g=c.getContext('2d',{willReadFrequently:true})
+  const look=()=>{
+    if(!mounted)return
+    const from=view.querySelector('canvas');let a=null
+    if(from?.width){g.clearRect(0,0,8,8);g.drawImage(from,0,0,8,8);a=g.getImageData(0,0,8,8).data}
+    if(a){let lo=255,hi=0;for(let i=0;i<a.length;i+=4){const v=a[i]+a[i+1]+a[i+2];lo=Math.min(lo,v);hi=Math.max(hi,v)}if(hi-lo>24)return done()}
+    requestAnimationFrame(look)
+  }
+  requestAnimationFrame(look)
+}
 function stage(on){
   if(!backdrop||on===mounted)return
   mounted=on
   try{
-    if(on){const live=()=>{if(mounted)document.body.classList.add('live')},shown=set=backdrop.mount($('stage').querySelector('.view'))
-      // The drawn poster stays until the scene has painted. Without a promise, two frames after the build is the best guess.
-      if(shown?.then)shown.then(live);else setTimeout(()=>requestAnimationFrame(()=>requestAnimationFrame(live)),150)
+    if(on){const view=$('stage').querySelector('.view'),live=()=>{if(mounted)document.body.classList.add('live')},shown=set=backdrop.mount(view)
+      view.addEventListener('webglcontextlost',()=>document.body.classList.remove('live'),true)
+      if(shown?.then)shown.then(live,()=>{backdrop=null;mounted=false});else painted(view,live)
       backdrop.wear?.(user.skin);poseStage()}
     else{(set?.dispose?set:backdrop).dispose();set=null;document.body.classList.remove('live')}
   }catch(err){console.warn('背景已停用',err);backdrop=null;document.body.classList.remove('live')}
