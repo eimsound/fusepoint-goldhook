@@ -21,6 +21,8 @@ const EXTRA={
   dance:{dark:'gasp',lit:'gong',vote:'click',cannon:'cannon',truth:'gong',bump:'poke',crunch:'rim',burp:'laugh',splat:'land',cheer:'cheer'}
 }
 const OWN={market:['pick'],dumpling:['boom'],nian:['boom']},LOOK=new Set(['market','dumpling','nian'])
+// Ten phones share one room, so in the dance nothing may sound louder on the thief's own.
+const HUSH={crunch:.35,burp:.2}
 const actOf=id=>ACTS.find(a=>a.id===id)||ACTS[0]
 
 export class FeastBattle extends BaseBattle{
@@ -44,7 +46,8 @@ export class FeastBattle extends BaseBattle{
     if(name){
       const dx=e.x-p.x,dz=e.z-p.z,d=Math.hypot(dx,dz),near=mine||byMe||e.type==='notice',side=(-Math.sin(this.yaw)*dx+Math.cos(this.yaw)*dz)/(d||1)
       const quiet=!near&&['jump','land','pick','score','dash'].includes(e.type)
-      if(!quiet)this.sound.play(name,near?{step:p.stack.length}:{pan:side*Math.min(1,d/7),far:Math.min(1,d/26)})
+      if(s.actId==='dance'&&HUSH[e.type])this.sound.play(name,{far:HUSH[e.type]})
+      else if(!quiet)this.sound.play(name,near?{step:p.stack.length}:{pan:side*Math.min(1,d/7),far:Math.min(1,d/26)})
     }
     if(mine){if(e.type==='slam')this.buzz([45,30,70]);else if(e.type==='poke'||e.type==='bonk')this.buzz(28);else if(e.type==='pick')this.buzz(8);else if(e.type==='spill')this.buzz([15,20,15,20,15])}
     else if(byMe&&e.type==='slam')this.buzz(35)
@@ -52,8 +55,8 @@ export class FeastBattle extends BaseBattle{
   build(s,p){
     const ph=$('phase');this.drawKey='';this.endBanquet();if(s.phase!=='play')this.play.close()
     if(s.phase==='intro'||s.phase==='play')this.sound.theme(s.actId)
-    this.sound.urgent(false)
-    // Every act starts facing the way its spawn points look.
+    this.sound.urgent(false);this.sound.part(this.part='')
+    // Every act starts facing the way its spawn points look, so level.face needs no special case.
     if(s.phase==='intro'){this.yaw=p.a;this.camPitch=.42;ph.innerHTML=this.poster(s);this.sound.play('start')}
     else if(s.phase==='tally'){ph.innerHTML=this.tally(s);this.count(s);this.sound.play('gong')}
     else if(s.phase==='play')this.queue=true
@@ -70,6 +73,7 @@ export class FeastBattle extends BaseBattle{
     if(s.phase!=='play')return
     if(this.queue){this.queue=false;this.play.open(s,p,actOf(s.actId))}
     this.sound.urgent(sec<=15&&s.actId!=='dance')
+    if(s.actId==='dance'&&s.act.step!==this.part){this.part=s.act.step;this.sound.part(this.part,s.act.loop);if(this.part==='tally'||this.part==='load')this.sound.play('roll')}
     if(s.act?.beat)this.sound.sync(s.t-s.act.beat.at,s.act.beat.bpm)
     this.play.update(s,p,hintFor(s,p))
   }
@@ -128,7 +132,7 @@ export class FeastBattle extends BaseBattle{
   draw(s,dt){
     if(s.phase==='draft'){this.glCanvas.hidden=true;return}
     this.glCanvas.hidden=false;this.stagehand()
-    this.yaw=this.view.act?.yaw??this.yaw
+    this.yaw=this.view.act?.yaw??this.yaw // an act seen from a fixed side keeps the pad aligned with the screen
     if(s.phase==='intro')this.booth.shoot()
     this.view.render(s,this.me,dt,{yaw:this.yaw,pitch:this.camPitch})
     const turn=this.view.act?.takeYaw?.();if(turn!=null)this.yaw=turn

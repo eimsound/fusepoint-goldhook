@@ -60,7 +60,7 @@ export class PlayHud{
         if(s.t>this.passed){
           const other=up?list[rank]:list[rank-2];this.passed=s.t+2.5
           if(other&&other.id!==p.id)this.line(up?`你超过了 ${this.who(other)}`:`${this.who(other)} 把你超了`,up?'good':'bad')
-          if(up&&rank===1){this.b.sound.play('gong',{gain:.7});this.big('你是第一！',this.w/2,this.h*.4,'gold')}
+          if(up&&rank===1&&!s.private){this.b.sound.play('gong',{gain:.7});this.big('你是第一！',this.w/2,this.h*.4,'gold')}
         }
       }
       this.rank=rank

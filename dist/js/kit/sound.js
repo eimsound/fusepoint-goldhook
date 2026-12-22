@@ -158,12 +158,14 @@ const THEMES={
   result:{bpm:108,key:0,scale:MAJOR,tune:HOOK,lead:HOOK,bass:'z.v.z.v.b.v.b.v.x.v.x.v.x.v.v.x.',beat:['r.m.r.m.r.m.r.mm'],heavy:['D...t.t.D.D.t.h.','G...t.t.D.D.t.CC'],mix:{pluck:.8,bass:.6,beat:.5,heavy:.62,lead:.3,pad:.35}}
 }
 const KIT={D:['drum',.8,'heavy'],t:['tap',.36,'beat'],r:['rim',.26,'beat'],m:['temple',.34,'beat'],c:['clap',.5,'heavy'],h:['choke',.26,'heavy'],C:['cymbal',.36,'heavy'],G:['gong',.5,'heavy'],g:['bell',.4,'heavy']}
+// How loud each layer is in the sections of the dance. The dark tiptoes, the lights kill the band.
+const PARTS={ready:{pluck:0,lead:0,heavy:.8},dance:{},dark:{pluck:.4,bass:.75,beat:.35,heavy:0,lead:0},lit:{pluck:0,bass:0,beat:0,heavy:0,lead:0},vote:{pluck:.25,lead:0,beat:1.5,heavy:1.15},tally:{pluck:0,bass:0,beat:0,heavy:0,lead:0},load:{pluck:0,bass:0,beat:0,heavy:0,lead:0},fly:{pluck:0,lead:0,heavy:0,beat:0},cheer:{lead:1.4,heavy:1.1}}
 const SCENE={menu:.5,lobby:.5,play:.46,result:.52,silent:0}
 const WARM=['click','back','pluck','drum','rim','temple','tap','bass','card','join','dash','jump','fire','slam','poke','pop','spill','score','land','count','choke','cymbal','clap','suona','gong','boom','bonk','alert','bank','start','cheer','laugh','win','lose','sheng','aww','gasp','roll','freeze','horn','roar','cannon','bell']
 
 export class Sound{
   constructor(){
-    this.ctx=null;this.mode='menu';this.act='';this.music=this.sfx=true;this.hot=false
+    this.ctx=null;this.mode='menu';this.act='';this.music=this.sfx=true;this.hot=false;this.section='';this.verse=1
     this.bank=Object.create(null);this.last=Object.create(null);this.voices=new Set();this.notes=0
     this._visibility=()=>{
       const c=this.ctx;if(!c||c.state==='closed')return
@@ -208,15 +210,17 @@ export class Sound{
     const c=this.ctx;if(!c)return
     const {mix}=this.tune,on=this.music?SCENE[this.mode]??.5:0,t=c.currentTime
     this.song.gain.setTargetAtTime(on,t,on?.25:.04)
-    for(const [k,g] of Object.entries(this.layers))g.gain.setTargetAtTime((mix[k]||0)*(this.hot&&(k==='heavy'||k==='beat')?1.25:1),t,.18)
+    for(const [k,g] of Object.entries(this.layers))g.gain.setTargetAtTime((mix[k]||0)*(this.hot&&(k==='heavy'||k==='beat')?1.25:1)*(PARTS[this.section]?.[k]??1),t,this.section==='lit'?.03:.15)
   }
   setMusic(on){this.music=!!on;this._mix()}
   setSfx(on){this.sfx=!!on;if(this.ctx)this.fx.gain.setTargetAtTime(Number(this.sfx),this.ctx.currentTime,.01)}
-  scene(name){if(this.mode===name)return;this.mode=name;this.hot=false;this.origin=null;this.step=null;this._mix()}
+  scene(name){if(this.mode===name)return;this.mode=name;this.hot=false;if(name!=='play'){this.section='';this.verse=1}this.origin=null;this.step=null;this._mix()}
   // Each act has its own arrangement. Unknown names keep the current one.
-  theme(id){if(!THEMES[id]||this.act===id)return;this.act=id;this.origin=null;if(this.mode==='play')this.step=null;this._mix()}
+  theme(id){if(!THEMES[id]||this.act===id)return;this.act=id;this.origin=null;this.section='';this.verse=1;if(this.mode==='play')this.step=null;this._mix()}
   // The last fifteen seconds: up a tone, faster, with a rolling drum.
   urgent(on){if(this.hot===!!on)return;this.hot=!!on;this._mix()}
+  // Sections of a danced act. The second verse is played a tone higher.
+  part(name,verse=1){if(this.section===name&&this.verse===verse)return;this.section=name;this.verse=verse;this._mix()}
   // Lock the beat to the act clock. Late packets only ever make the estimate too
   // large, so trust a smaller one at once and drift upwards slowly.
   sync(t,bpm=0){
@@ -238,7 +242,7 @@ export class Sound{
     }
   }
   _note(s,i,at,len){
-    const bar=floor(i/16),sub=i%16,lift=this.hot?2:0
+    const bar=floor(i/16),sub=i%16,lift=this.hot||this.verse>1?2:0
     for(const [lines,level] of [[s.beat,1],[s.heavy,1]]){const k=KIT[lines[bar%lines.length][sub]];if(k)this._hit(k[0],at,k[1]*level*(sub%4?.8:1),1,k[2])}
     if(this.hot&&sub%2===0)this._hit('tap',at,.16+.02*sub,1.15,'heavy')
     if(sub%2)return
