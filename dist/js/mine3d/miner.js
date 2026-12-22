@@ -115,7 +115,7 @@ export class Miner{
     else if(busy){hands[1].set(.46+cos(this.theta)*.2,1.02+sin(this.theta)*.2,.8);open=.05;brow=.3}
     else if(sin(u*.61)>.72){hands[1].set(-.1,1.52,.52);brow=-.25;lean+=.05}
     if(act==='cheer'){
-      const h=abs(sin(age*PI*3.5))*(1-age*.6);crouch+=h*.24;hands[0].set(-.72,1.92+h*.16+sin(u*22)*.05,.35);hands[1].set(.26,1.96+h*.16-sin(u*22)*.05,.35);open=.95;joy=1;brow=.8;lean=sin(u*13)*.12;roll2=sin(u*13)*.16;nodX=-.2;yaw=0;legs=.5*h;twist=0
+      const h=abs(sin(age*PI*3.5))*(1-age*.6);crouch+=h*.24;hands[0].set(-.74,1.56+h*.2+sin(u*22)*.06,.42);hands[1].set(.27,1.6+h*.2-sin(u*22)*.06,.42);open=.95;joy=1;brow=.8;lean=sin(u*13)*.12;roll2=sin(u*13)*.16;nodX=-.2;yaw=0;legs=.5*h;twist=0
     }else if(act==='robbed'){
       const s=min(1,age*7);hands[0].set(-.5,1.64,.34);hands[1].set(.02,1.66,.34);open=1.15*s;mouth=1.25;brow=1.1;wide=1.38;nodX=age<.35?-.15:.25;roll2=sin(u*17)*.13;crouch=-.1*s+(age<.18?.2:0);lean=sin(u*8)*.07;yaw=clamp((this.dir||0)*.7,-.7,.7)*(age<.3?1:.2);legs=0
       if(fx&&(this.drop-=dt*15)<0){this.drop=1;const e=this.point(b.head,0,.3,.3);fx.tears(e.x,e.y)}

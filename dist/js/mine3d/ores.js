@@ -42,12 +42,12 @@ const SHAPES={
     const p=[];for(let i=0;i<44;i++){const t=i/43,a=t*PI*4.4,r=.045+t*.27;p.push([cos(a)*r+.03,sin(a)*r,.5-t*.07])}b.add(tube(p,.052,60,7),{color:'#a29680',kind:ROCK,rough:.8,shade:(x,y)=>.72+.35*abs(sin(Math.atan2(y,x)*9))});return b
   }],
   crown:[()=>{
-    const b=new Build(10),pt={color:'#dfeaf5',kind:GOLD,metal:1,rough:.13};b.add(boulder(90,24,{x:1.15,y:.62,z:.8,soft:.15}),{at:[0,-.36,0],scale:.6,color:'#9fb0c0',kind:GOLD,metal:1,rough:.3,shade:cavity(.4)})
+    const b=new Build(10),pt={color:'#f1f7ff',glow:0,kind:GOLD,metal:1,rough:.13};b.add(boulder(90,24,{x:1.15,y:.62,z:.8,soft:.15}),{at:[0,-.36,0],scale:.6,color:'#b9c8d6',kind:GOLD,metal:1,rough:.3,shade:cavity(.4)})
     for(const [x,h,r,l] of [[0,1.2,.17,.02],[-.24,.98,.15,.3],[.25,1.02,.15,-.28],[-.44,.7,.12,.66],[.46,.72,.12,-.64],[-.1,.7,.1,.14],[.13,.62,.1,-.2]])b.add(crystal(r,h,6,0,.28,.02),{at:[x,-.45,r>.12?0:.2],rot:[r>.12?.05:.3,.3+x,l],...pt});return b
   },()=>{
-    const b=new Build(11),r=rng(12);b.add(boulder(95,24,{x:1.1,y:.7,z:.8,soft:.15}),{at:[0,-.28,-.05],scale:.6,color:'#8d9fb2',kind:GOLD,metal:1,rough:.3,shade:cavity(.4)})
+    const b=new Build(11),r=rng(12);b.add(boulder(95,24,{x:1.1,y:.7,z:.8,soft:.15}),{at:[0,-.28,-.05],scale:.6,color:'#a9bacb',kind:GOLD,metal:1,rough:.3,shade:cavity(.4)})
     // Hopper crystals: squares inside squares.
-    for(const [x,y,s,a] of [[-.05,.18,.5,.3],[.38,-.02,.38,-.35],[-.42,-.06,.36,.7],[.1,-.34,.34,.1],[.24,.48,.24,.9],[-.32,.42,.22,-.2]]){b.push([x,y,.12],[-.35+r()*.3,.4-r()*.5,a],s);for(let i=0;i<4;i++)b.add(box(1-i*.23,1-i*.23,.5,.02),{at:[0,0,i*.13],color:['#cfe0f2','#e9f1fb','#bcd3f0','#f4f0ff'][i],kind:GOLD,metal:1,rough:.1});b.pop()}
+    for(const [x,y,s,a] of [[-.05,.18,.5,.3],[.38,-.02,.38,-.35],[-.42,-.06,.36,.7],[.1,-.34,.34,.1],[.24,.48,.24,.9],[-.32,.42,.22,-.2]]){b.push([x,y,.12],[-.35+r()*.3,.4-r()*.5,a],s);for(let i=0;i<4;i++)b.add(box(1-i*.23,1-i*.23,.5,.02),{at:[0,0,i*.13],color:['#dbe9f8','#f4f9ff','#cfe2fb','#ffffff'][i],kind:GOLD,metal:1,rough:.1});b.pop()}
     return b
   }],
   bed:[()=>{

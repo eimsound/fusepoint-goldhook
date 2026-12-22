@@ -31,7 +31,7 @@ export class Labels{
       o.e.style.transform=`translate(${cx}px,${Math.max(8,y-o.rise*(1-(1-f)*(1-f)))}px) translate(-50%,-50%) rotate(${o.tilt*(1-f)}deg) scale(${pop})`;o.e.style.opacity=Math.min(1,(1-f)*3);return true
     })
     // Neighbours stand close together, so alternate the height of their names.
-    let i=0;for(const o of [...this.tags.values()].sort((a,b)=>a.x-b.x)){const [x,y]=screen(o.x,4);o.e.style.transform=`translate(${x}px,${y-8-(i++%2)*(view.scale<.6?15:0)}px) translate(-50%,-100%)`;o.e.style.opacity=o.alpha}
+    let i=0;for(const o of [...this.tags.values()].sort((a,b)=>a.x-b.x)){const [x,y]=screen(o.x,4);o.e.style.transform=`translate(${x}px,${y-8-(i++%2)*(view.scale<.9?15:0)}px) translate(-50%,-100%)`;o.e.style.opacity=o.alpha}
   }
   clear(){for(const o of this.list)this.drop(o);this.list.length=0;this.names(null)}
   dispose(){this.root.remove()}

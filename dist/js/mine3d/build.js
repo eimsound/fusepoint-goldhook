@@ -3,13 +3,16 @@ import * as THREE from '../../vendor/three.js'
 import {PLAIN} from './surface.js'
 import {rng} from './space.js'
 const {PI,cos,sin}=Math,tau=PI*2,DEFAULT={rough:.6,metal:0,glow:0,kind:PLAIN}
-export const box=(w,h,d,r=.02,n=1)=>r?new THREE.RoundedBoxGeometry(w,h,d,n,Math.min(r,w*.49,h*.49,d*.49)):new THREE.BoxGeometry(w,h,d)
-export const cyl=(a,b,h,n=14,open=false)=>new THREE.CylinderGeometry(a,b,h,n,1,open)
-export const ball=(r,n=16)=>new THREE.SphereGeometry(r,n,Math.ceil(n*.7))
-export const ring=(R,r,n=20,m=8,arc=tau)=>new THREE.TorusGeometry(R,r,m,n,arc)
-export const pill=(r,h,n=10)=>new THREE.CapsuleGeometry(r,h,4,n)
-export const tube=(points,r,n=12,m=7)=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),n,r,m,false)
-export const lathe=(points,n=18)=>new THREE.LatheGeometry(points.map(p=>new THREE.Vector2(...p)),n)
+// Phones get rounder shapes from fewer segments. Set before anything is built.
+export const detail={k:1}
+const seg=(n,least=5)=>Math.max(Math.min(n,least),Math.round(n*detail.k))
+export const box=(w,h,d,r=.02,n=1)=>r&&Math.min(w,h,d)>.045?new THREE.RoundedBoxGeometry(w,h,d,n,Math.min(r,w*.49,h*.49,d*.49)):new THREE.BoxGeometry(w,h,d)
+export const cyl=(a,b,h,n=14,open=false)=>new THREE.CylinderGeometry(a,b,h,seg(n),1,open)
+export const ball=(r,n=16)=>new THREE.SphereGeometry(r,seg(n,7),Math.ceil(seg(n,7)*.7))
+export const ring=(R,r,n=20,m=8,arc=tau)=>new THREE.TorusGeometry(R,r,seg(m,4),seg(n,10),arc)
+export const pill=(r,h,n=10)=>new THREE.CapsuleGeometry(r,h,3,seg(n,7))
+export const tube=(points,r,n=12,m=7)=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),seg(n,6),r,seg(m,4),false)
+export const lathe=(points,n=18)=>new THREE.LatheGeometry(points.map(p=>new THREE.Vector2(...p)),seg(n,10))
 
 function shell(tris,soft=0){
   const pos=[],nor=[],a=new THREE.Vector3(),b=new THREE.Vector3(),n=new THREE.Vector3(),v=new THREE.Vector3()

@@ -4,6 +4,7 @@ import * as THREE from '../../vendor/three.js'
 import {Stage} from '../kit/engine.js'
 import {ORE,RAIL} from '../mine.js'
 import {S,DIST,EDGE,REST,wx,wy,clamp,mix,damp,smooth,frame,seat,clawSize,hookPoint} from './space.js'
+import {detail} from './build.js'
 import {Surfaces} from './surface.js'
 import {Cave} from './cave.js'
 import {Miner,WEIGHT} from './miner.js'
@@ -33,8 +34,8 @@ const UI={vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=projectionMa
 export class MineScene{
   constructor(canvas,quality){
     const s=this.stage=new Stage(canvas,{quality,mood:MOOD});s.sky.visible=false;this.quality=''
-    const low=s.quality==='low';this.surfaces=new Surfaces(s.renderer,low);s.scene.environment=this.surfaces.env.texture;s.scene.environmentIntensity=.62
-    this.cave=new Cave(s.scene,this.surfaces,{low,lights:low?2:4});this.ores=new Ores(s.scene,this.surfaces);this.ropes=new Ropes(s.scene);this.fx=new Fx(s.scene,this.surfaces,low)
+    const low=s.quality==='low',lite=s.quality!=='high';detail.k=lite?.62:.8;this.surfaces=new Surfaces(s.renderer,low);s.scene.environment=this.surfaces.env.texture;s.scene.environmentIntensity=lite?.85:.66
+    this.cave=new Cave(s.scene,this.surfaces,{low,lite,lights:low?2:4});this.ores=new Ores(s.scene,this.surfaces);this.ropes=new Ropes(s.scene);this.fx=new Fx(s.scene,this.surfaces,low)
     this.flash=new THREE.PointLight('#ffb765',0,11,1.6);this.flash.visible=!low;s.scene.add(this.flash)
     this.miners=new Map();this.tracks=new Map();this.grips=new Map();this.ghosts=[];this.arcs=[];this.rockets=[];this.fuses=new Map();this.watch=new Watch();this.labels=new Labels(canvas)
     const ui=(shader,w,h)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.ShaderMaterial({vertexShader:UI.vertexShader,fragmentShader:shader,transparent:true,depthTest:false,depthWrite:false,uniforms:{uLen:{value:1},uOn:{value:1},uTime:this.surfaces.time,uWide:{value:.5}}}));m.renderOrder=9;m.frustumCulled=false;s.scene.add(m);return m}
@@ -44,7 +45,7 @@ export class MineScene{
   // Stage may step quality down mid-match. Follow it, and fit its shadow box to the cave.
   tune(){
     const s=this.stage;if(this.quality===s.quality)return
-    const first=!this.quality,low=s.quality==='low';this.quality=s.quality;const c=s.sun.shadow;Object.assign(c.camera,{left:-17,right:17,top:11,bottom:-12,near:1,far:60});c.camera.updateProjectionMatrix();c.bias=-.0006;c.normalBias=.03;c.radius=2.2
+    const first=!this.quality,low=s.quality==='low';this.quality=s.quality;if(s.bloom)Object.assign(s.bloom,{threshold:1.25,strength:.3});const c=s.sun.shadow;Object.assign(c.camera,{left:-17,right:17,top:11,bottom:-12,near:1,far:60});c.camera.updateProjectionMatrix();c.bias=-.0006;c.normalBias=.03;c.radius=2.2
     if(low&&!first&&!this.surfaces.low){this.surfaces.cheapen();this.cave.cheapen();this.fx.low=true;this.flash.visible=false}
   }
   // One hidden frame with everybody on stage, so no shader compiles mid-match.
@@ -62,10 +63,11 @@ export class MineScene{
   }
   camera(state,me,dt){
     const s=this.stage;s.resize();const {w,h}=s,f=frame(w,h),hooks=me.hooks||[]
-    // Portrait opens on the whole crew, then closes in on your own cart.
-    const wide=f.portrait&&state.phase==='intro'?smooth(.25,1.5,state.left??0):0,all=w/1290,scale=mix(f.scale,all,wide),top=mix(f.y,h*.2,wide),width=w/scale
-    const hx=hooks.reduce((n,o)=>n+o.x,0)/(hooks.length||1),target=hooks.length?clamp((me.x+hx)*.5,me.x-width*.35,me.x+width*.35):me.x,center=width>1200?600:clamp(target,width/2-14,1214-width/2)
-    this.focus=this.focus===undefined?center:mix(this.focus,center,wide>.01?1:damp(this.still?30:9,dt));this.view={scale,top,w,h,width,wide}
+    const {scale,y:top}=f,width=w/scale
+    const hx=hooks.reduce((n,o)=>n+o.x,0)/(hooks.length||1),target=hooks.length?clamp((me.x+hx)*.5,me.x-width*.35,me.x+width*.35):me.x,fit=x=>width>1200?600:clamp(x,width/2-14,1214-width/2),center=fit(target)
+    // Narrow screens meet the whole crew first: a ride along the carts to your own.
+    const far=state.phase==='intro'&&!this.still?[...this.at.values()].reduce((a,p)=>abs(p.x-me.x)>abs(a.x-me.x)?p:a,me):null,ride=far?smooth(.7,2.9,state.left??0):0
+    this.focus=far?mix(center,fit(far.x),ride):this.focus===undefined?center:mix(this.focus,center,damp(9,dt));this.view={scale,top,w,h,width}
     const c=s.camera,H=h/scale*S;this.cam.x=wx(this.focus);this.cam.y=wy((h/2-top)/scale);c.fov=2*Math.atan(H/2/DIST)*180/PI;c.position.set(this.cam.x,this.cam.y,DIST);c.rotation.set(0,0,0);c.updateProjectionMatrix();s.focus.set(0,0,0)
     this.fat=clamp(.74/scale,1,1.35)
   }
@@ -91,7 +93,7 @@ export class MineScene{
       const names=[[e.by,'gold'],[e.pid,'sad']];if(mine)for(const [id,tone] of names){const q=this.at.get(id);if(q&&id!==me.id)this.labels.show(this.miners.get(id)?.name||'',q.x,-8,{tone,life:1.6,size:15,rise:6,follow:()=>this.at.get(id)?.x})}
     }
   }
-  burst(x,y,power){this.flash.position.set(x,y,1.6);this.flashPower=max(this.flashPower||0,power*150)}
+  burst(x,y,power){this.flash.position.set(x,y,1.6);this.flashPower=max(this.flashPower||0,power*60)}
   event(e,me){
     const own=e.pid===me.id,X=wx(e.x),Y=wy(e.y),fx=this.fx,say=(tone,o)=>{if(own&&e.text)this.labels.show(e.text,e.x,e.y,{tone,...o})}
     switch(e.type){
@@ -154,13 +156,13 @@ export class MineScene{
       if(f<1)return true;const rock=q.o.k==='rock';m.play(rock?'empty':'cheer',rock?.6:.75+min(.5,q.value/60));fx.bank(wx(p.x),wy(RAIL)+.95,q.o.k,q.own,q.value);if(q.own&&!rock&&!this.still)this.stage.kick(.1+q.value/200);return false})
     ores.finish(t,dt,cam);this.extras(state,me,dt,t);ropes.finish();this.interface(state,me,dt,t)
     for(const map of [this.tracks,this.grips])for(const [k,v] of map)if(v.tick!==this.tick)map.delete(k)
-    this.flashPower=max(0,(this.flashPower||0)-dt*620);this.flash.intensity=this.flashPower;this.cave.update(t,dt);this.cave.uniforms.uPx.value=this.stage.renderer.getPixelRatio()*this.view.scale/S*DIST
+    this.flashPower=max(0,(this.flashPower||0)-dt*260);this.flash.intensity=this.flashPower;this.cave.update(t,dt);this.cave.uniforms.uPx.value=this.stage.renderer.getPixelRatio()*this.view.scale/S*DIST
     fx.update(dt);this.labels.update(dt,(x,y)=>this.screen(x,y),this.view);this.stage.render(dt)
   }
   interface(state,me,dt,t){
     const {guide,mark,bar,cam}=this,free=!me.hooks.length&&state.phase==='play',dx=sin(me.angle),dy=cos(me.angle),end=min(me.reach||460,(dx>0?EDGE.right-me.x:me.x-EDGE.left)/max(.001,abs(dx)),(EDGE.bottom-RAIL)/dy),z=.5
     guide.visible=free&&end>71;if(guide.visible){const from=REST+20;seat(guide.position,me.x+dx*from,RAIL+dy*from,z,cam);guide.rotation.z=me.angle;const k=(DIST-z)/DIST,l=(end-from)*S*k;guide.scale.set(this.fat,l,1);guide.material.uniforms.uLen.value=l/this.fat;guide.material.uniforms.uOn.value=me.fireCd>.08?.3:.92}
-    const m=this.miners.get(me.id);seat(mark.position,me.x,RAIL-112-sin(t*5)*4,1.2,cam);mark.scale.setScalar(this.view.wide>.3?2.3:this.fat);bar.visible=me.fireCd>0&&!me.hooks.length&&state.phase==='play';if(bar.visible){seat(bar.position,me.x,RAIL+17,1.25,cam);bar.scale.setScalar(this.fat);bar.material.uniforms.uOn.value=clamp(1-me.fireCd/(me.fireMax||1))}
+    const m=this.miners.get(me.id);seat(mark.position,me.x,RAIL-112-sin(t*5)*4,1.2,cam);mark.scale.setScalar(this.fat);bar.visible=me.fireCd>0&&!me.hooks.length&&state.phase==='play';if(bar.visible){seat(bar.position,me.x,RAIL+17,1.25,cam);bar.scale.setScalar(this.fat);bar.material.uniforms.uOn.value=clamp(1-me.fireCd/(me.fireMax||1))}
     this.fx.glow(m.mesh.position.x,m.mesh.position.y+.9,3.1,GLOWME,.24,.02,-1.4)
     if(state.phase==='intro'||state.t<1.6)this.labels.names([...this.at.values()].map(p=>({id:p.id,name:p.name,x:p.x,own:p===me})),state.phase==='intro'?1:1-state.t/1.6)
     else this.labels.names(null)

@@ -37,7 +37,7 @@ function cavern(renderer){
   const shell=new THREE.Mesh(new THREE.SphereGeometry(20,24,16),new THREE.ShaderMaterial({side:THREE.BackSide,vertexShader:'varying vec3 v;void main(){v=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:'varying vec3 v;void main(){float y=v.y*.5+.5;vec3 c=mix(vec3(.05,.035,.03),vec3(.11,.12,.17),smoothstep(.2,.9,y));c+=vec3(.16,.08,.03)*pow(max(0.,-v.y),2.);gl_FragColor=vec4(c,1.);}'}))
   s.add(shell);stuff.push(shell)
-  add(7,3,-7,8,7,'#ffd9a0',13);add(2,7,9,3,6,'#ffb060',9);add(3,2.4,3,9,-3,'#bcd6ff',9);add(1.4,1.4,-9,0,5,'#ff9c48',16);add(1,1,6,-6,8,'#ffc070',10);add(9,.8,0,-1,11,'#6d7fa8',2.4)
+  add(7,3,-7,8,7,'#ffd9a0',7);add(2,7,9,3,6,'#ffb060',5);add(3,2.4,3,9,-3,'#bcd6ff',6);add(1.4,1.4,-9,0,5,'#ff9c48',7);add(1,1,6,-6,8,'#ffc070',5);add(9,.8,0,-1,11,'#6d7fa8',2.4)
   const p=new THREE.PMREMGenerator(renderer),map=p.fromScene(s,.02);p.dispose()
   for(const o of stuff){o.geometry.dispose();o.material.dispose()}
   return map
@@ -72,12 +72,18 @@ if(kind==1){
   #ifdef STRATA
   vec4 B=texture2D(tSheet,vWorld.xy*vec2(.028,.05));
   float band=vWorld.y*.047+vWorld.x*.004+(B.a-.5)*.2+(B.r-.5)*.045;
-  base*=texture2D(tStrata,vec2(band,.5)).rgb*1.35;
+  base*=texture2D(tStrata,vec2(band,.5)).rgb*.86;base=mix(base,vec3(dot(base,vec3(.3,.55,.15)))*vec3(.86,.96,1.2),.38);
   float flow=texture2D(tSheet,vec2(vWorld.x*.19,vWorld.y*.021+vWorld.z*.05)).a,wet=smoothstep(.49,.66,flow*.72+B.a*.3)*vSurf.y;
   gMetal=0.;gRough=mix(gRough,.17,wet);base*=mix(1.,.6,wet);
   float vein=1.-smoothstep(0.,.045,abs(B.r-.53+(T.b-.5)*.05));base=mix(base,vec3(.36,.25,.12),vein*.3*smoothstep(.5,.62,B.a));
   #endif
-  base*=mix(.5,1.35,smoothstep(.22,.8,T.r))*mix(.5,1.,T.g);gRough=clamp(gRough+(T.b-.5)*.3,.08,1.);
+  
+  #ifdef STRATA
+  base*=mix(.7,1.16,smoothstep(.22,.8,T.r))*mix(.66,1.,T.g);
+  #else
+  base*=mix(.5,1.35,smoothstep(.22,.8,T.r))*mix(.5,1.,T.g);
+  #endif
+  gRough=clamp(gRough+(T.b-.5)*.3,.08,1.);
 }else if(kind==2){
   W=vec4(.3,.2,.55,0.);amp=.045;base*=mix(.45,1.3,smoothstep(.25,.75,T.b*.6+T.r*.4))*mix(.55,1.,T.g);gRough=.78+(T.b-.5)*.3;
 }else if(kind==3){
@@ -90,7 +96,7 @@ if(kind==1){
   W=vec4(.15,.1,.6,0.);amp=.02;float rust=smoothstep(.5,.68,T.a+(T.b-.5)*.3);
   base=mix(base*(.72+.5*T.b),vec3(.2,.082,.034)*(.6+T.r),rust*.85);gMetal=mix(gMetal,.15,rust);gRough=clamp(gRough+(T.b-.5)*.35+rust*.4,.12,1.);
 }else if(kind==6){
-  W=vec4(.5,0.,.12,0.);amp=.022;base*=mix(.7,1.08,smoothstep(.25,.7,T.r));gRough=clamp(gRough+(T.b-.4)*.22,.16,1.);
+  W=vec4(.5,0.,.12,0.);amp=.022;base*=mix(.7,1.08,smoothstep(.25,.7,T.r));gRough=clamp(gRough+.06+(T.b-.4)*.22,.23,1.);
 }else if(kind==7){
   gGlow=base*vSurf.z*8.;base*=.2;
 }else if(kind==8){W=vec4(0.,0.,.3,0.);amp=.006;gGlow=base*vec3(.10,.045,.03);}

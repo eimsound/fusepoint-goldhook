@@ -24,7 +24,7 @@ void main(){float d=length(u),a=0.,add=1.;vec3 k=c.rgb;
   #include <colorspace_fragment>
   gl_FragColor=vec4(gl_FragColor.rgb*a,a*(1.-add));}`
 const col=(h,p=1)=>new THREE.Color(h).multiplyScalar(p)
-const FIRE=[col('#fff2c4',4),col('#ffc04a',3.4),col('#ff7a22',3),col('#e63a16',2.4)],GOLDEN=[col('#ffe9a0',3),col('#ffc23e',2.6),col('#ff9d1e',2.4)]
+const FIRE=[col('#ffe6a4',2.6),col('#ffb03a',2),col('#ff6a1c',1.9),col('#dc3212',1.6)],GOLDEN=[col('#ffe9a0',3),col('#ffc23e',2.6),col('#ff9d1e',2.4)]
 export const TINT={gold:['#ffbe3a','#e8961c','#ffd76e'],ruby:['#ff2a50','#c9102f','#ff6a80'],rock:['#6d7178','#54585f','#83878c'],crown:['#dfeaf5','#a8bccf','#f4f8ff'],koi:['#d99632','#8f979d','#c94a2b'],dirt:['#5b4a3d','#463b34','#6f5843']}
 export class Fx{
   constructor(scene,surfaces,low){
@@ -65,8 +65,8 @@ export class Fx{
     this.add({kind:RING,x,y,z:.8,size:.25,grow:7,life:.36,c:c[0]});this.add({kind:STAR,x,y,z:1,size:1.5,grow:-2,life:.3,rot:.4,c:col('#fff',2)})
   }
   boom(x,y,size=1,colors=TINT.dirt){
-    this.add({kind:GLOWS,x,y,z:.9,size:2.3*size,grow:2,life:.2,c:col('#ffe0a0',3)});this.add({kind:RING,x,y,z:.7,size:.3*size,grow:9*size,life:.34,a:.8,c:col('#ffb35a',2)})
-    this.many(12*size,()=>{const a=random()*2*PI,s=random()*2.6*size;return {kind:GLOWS,x:x+cos(a)*.15,y:y+sin(a)*.15,z:.7+random()*.3,vx:cos(a)*s,vy:sin(a)*s+.8,drag:3,size:(.35+random()*.4)*size,grow:.6,life:.22+random()*.22,c:FIRE[1+(random()*3|0)]}})
+    this.add({kind:GLOWS,x,y,z:.9,size:1.5*size,grow:2,life:.16,c:col('#ffc271',1.3)});this.add({kind:RING,x,y,z:.7,size:.3*size,grow:9*size,life:.34,a:.8,c:col('#ffb35a',2)})
+    this.many(12*size,()=>{const a=random()*2*PI,s=random()*2.6*size;return {kind:GLOWS,x:x+cos(a)*.15,y:y+sin(a)*.15,z:.7+random()*.3,vx:cos(a)*s,vy:sin(a)*s+.8,drag:3,size:(.35+random()*.4)*size,grow:.6,life:.22+random()*.22,a:.7,c:FIRE[1+(random()*3|0)]}})
     this.many(13*size,()=>{const a=random()*2*PI,s=(1+random()*3)*size;return {kind:SMOKE,x,y,z:.4,vx:cos(a)*s,vy:sin(a)*s+.7,drag:3.2,size:(.35+random()*.4)*size,grow:1.1,life:.8+random()*.7,delay:.05,rot:random()*6,spin:random()-.5,a:.75,c:col('#4a4039',.62),s:random(),q:random()}})
     this.many(24*size,()=>{const a=random()*2*PI,s=(4+random()*9)*size;return {x,y,z:.8,vx:cos(a)*s,vy:sin(a)*s+2,g:11,size:.04,rot:.5,life:.35+random()*.4,c:FIRE[random()*4|0]}});this.throwSolid('chip',16*size,x,y,.4,colors,{speed:6*size,up:4,size:.12})
   }

@@ -25,8 +25,8 @@ function rock(x,y){
   const sill=716+noise(x*.017,8.5,6)*26;z=mix(z,-5.2+big*1.4,smooth(sill-4,sill+20,y))
   return mix(z,2.2+big*1.5,smooth(838,985,y+noise(x*.01,1.5,8)*40))
 }
-function wall(surfaces,low){
-  const step=low?.27:.17,W=54,top=-330,H=(1130-top)*S,nx=Math.round(W/step),ny=Math.round(H/step),n=(nx+1)*(ny+1)
+function wall(surfaces,step){
+  const W=54,top=-330,H=(1130-top)*S,nx=Math.round(W/step),ny=Math.round(H/step),n=(nx+1)*(ny+1)
   const z=new Float32Array(n),pos=new Float32Array(n*3),col=new Float32Array(n*3),surf=new Uint8Array(n*4),idx=new Uint32Array(nx*ny*6)
   for(let j=0,i=0;j<=ny;j++)for(let k=0;k<=nx;k++,i++){
     const x=600+(k/nx-.5)*W/S,y=top+j/ny*H/S;z[i]=rock(x,y);pos.set([wx(x),wy(y),z[i]],i*3)
@@ -92,7 +92,7 @@ function barrel(b,x,y,z,s=1){
   for(const k of [-.27,.2])b.add(ring(.335,.022,18,5),{at:[0,k,0],rot:[PI/2,0,0],color:RUST,kind:STEEL,metal:.8,rough:.5});b.pop()
 }
 function gemCluster(b,x,y,z,s,color,rot=0){
-  b.push([x,y,z],[0,0,rot],s);for(let i=0;i<7;i++){const a=(i/6-.5)*1.9,h=(1-abs(a)*.42)*(.7+b.r()*.6);b.add(crystal(.12+b.r()*.09,h,6,0),{at:[a*.32,0,(b.r()-.5)*.3],rot:[(b.r()-.3)*.5,b.r()*3,-a*.62],color,glow:.13,rough:.12,kind:GLOW})}
+  b.push([x,y,z],[0,0,rot],s);for(let i=0;i<7;i++){const a=(i/6-.5)*1.9,h=(1-abs(a)*.42)*(.7+b.r()*.6);b.add(crystal(.12+b.r()*.09,h,6,0),{at:[a*.32,0,(b.r()-.5)*.3],rot:[(b.r()-.3)*.5,b.r()*3,-a*.62],color,rough:.1})}
   b.pop()
 }
 function mineCart(b,x,y,z,s=1){
@@ -130,22 +130,22 @@ function teeth(b,y,count,seed,{from=-700,to=1900,up=false,z=-1.2,size=1,avoid}={
   }
 }
 function props(surfaces,low){
-  const b=new Build(19);bridge(b);gallery(b);dragon(b)
+  const b=new Build(19),gems=new Build(20);bridge(b);gallery(b);dragon(b)
   teeth(b,-118,low?20:44,3,{size:1.5,z:-1});teeth(b,x=>724+noise(x*.017,8.5,6)*20,low?24:52,7,{z:-.75,size:.75});teeth(b,880,22,9,{up:true,z:-3.4,size:1.2})
   // Side tunnels, seen on wide screens only.
   const [L,R]=TUNNELS;mineCart(b,wx(L.x+22),wy(L.y+82),-1.7);for(const z of [-2.1,-1.3])b.add(box(5,.06,.06,0),{at:[wx(L.x)-.4,wy(L.y+84),z],color:'#8a8f92',kind:STEEL,metal:.9,rough:.35})
   for(const s of [-1,1])b.add(box(.3,3.4,.34,.04),{at:[wx(L.x+s*100),wy(L.y+4),-.5],rot:[0,0,s*.05],color:TIMBER[1],kind:WOOD});b.add(box(4.6,.36,.38,.05),{at:[wx(L.x),wy(L.y-82),-.45],rot:[0,0,.03],color:TIMBER[2],kind:WOOD})
-  gemCluster(b,wx(R.x-20),wy(R.y+112),-2.4,1.9,'#2fb7c9');gemCluster(b,wx(R.x+62),wy(R.y+104),-2.1,1.1,'#6a5cf0',-.2);gemCluster(b,wx(R.x-84),wy(R.y+92),-1.9,1,'#2a8fd6',.3);gemCluster(b,wx(R.x+20),wy(R.y-116),-2.4,1.3,'#38c7b2',PI)
+  gemCluster(gems,wx(R.x-20),wy(R.y+112),-2.4,1.9,'#2fb7c9');gemCluster(gems,wx(R.x+62),wy(R.y+104),-2.1,1.1,'#6a5cf0',-.2);gemCluster(gems,wx(R.x-84),wy(R.y+92),-1.9,1,'#2a8fd6',.3);gemCluster(gems,wx(R.x+20),wy(R.y-116),-2.4,1.3,'#38c7b2',PI)
   crate(b,wx(-70),wy(772),-2.4,.7,true);crate(b,wx(560),wy(850),-1.6,.62,true);crate(b,wx(598),wy(856),-1.3,.5);barrel(b,wx(515),wy(853),-1.6);barrel(b,wx(1010),wy(842),-2)
   mineCart(b,wx(785),wy(868),-1.5,1.05);skeleton(b,wx(330),wy(872),-1.3);mineCart(b,wx(-250),wy(864),-1.6,1);skeleton(b,wx(1290),wy(866),-1.4)
-  for(const [x,y,s,c,r] of [[210,866,1.2,'#2a8fd6',0],[930,862,1.4,'#2fb7c9',.1],[440,730,.8,'#2a8fd6',PI],[1120,868,1.1,'#6a5cf0',-.1],[60,860,1,'#2fb7c9',.1],[690,736,.7,'#38c7b2',PI+.1]])gemCluster(b,wx(x),wy(y),-2.9,s,c,r)
+  for(const [x,y,s,c,r] of [[210,866,1.2,'#2a8fd6',0],[930,862,1.4,'#2fb7c9',.1],[440,730,.8,'#2a8fd6',PI],[1120,868,1.1,'#6a5cf0',-.1],[60,860,1,'#2fb7c9',.1],[690,736,.7,'#38c7b2',PI+.1]])gemCluster(gems,wx(x),wy(y),-2.9,s,c,r)
   // Ladder and service pipes at the edges of the face.
   for(const x of [-28,-6])b.add(cyl(.035,.045,10.6,7),{at:[wx(x),wy(440),-.02],color:TIMBER[0],kind:WOOD});for(let y=190;y<700;y+=26)b.add(cyl(.028,.028,.5,6),{at:[wx(-17),wy(y),0],rot:[0,0,PI/2+(b.r()-.5)*.1],color:TIMBER[2],kind:WOOD})
   for(const [x,r,c] of [[1212,.085,'#7d5a45'],[1226,.05,'#4f6a68']]){b.add(cyl(r,r,11,12),{at:[wx(x),wy(440),-.05],color:c,kind:STEEL,metal:.7,rough:.4});for(let y=220;y<700;y+=120)b.add(cyl(r*1.4,r*1.4,.09,12),{at:[wx(x),wy(y),-.05],color:c,kind:STEEL,metal:.8,rough:.4}).add(box(.34,.06,.12,.01),{at:[wx(x),wy(y+16),-.1],color:IRON,kind:STEEL,metal:.8,rough:.5})}
   b.add(ring(.2,.03,20,6),{at:[wx(1212),wy(330),.1],color:RED,kind:PAINT,rough:.4}).add(box(.36,.03,.03,0),{at:[wx(1212),wy(330),.1],color:RED,kind:PAINT}).add(box(.03,.36,.03,0),{at:[wx(1212),wy(330),.1],color:RED,kind:PAINT})
   // Loose cables between lamp posts.
   for(let x=-600;x<1800;x+=120)for(let k=0;k<2;k++)b.add(tube([[wx(x),wy(150),.5-k*.9],[wx(x+60),wy(150)-.26-b.r()*.24,.52-k*.9],[wx(x+120),wy(150),.5-k*.9]],.018,10,5),{color:'#17181a',rough:.6})
-  return mesh(b.geometry(),surfaces.solid())
+  return [mesh(b.geometry(),surfaces.solid()),mesh(gems.geometry(),surfaces.gem())]
 }
 function lampShape(){
   const b=new Build(3);b.add(cyl(.012,.012,.62,5),{at:[0,.62,0],color:'#1c1d1f',kind:STEEL,metal:.8,rough:.5})
@@ -161,7 +161,7 @@ function lanternShape(){
 const WATER={vertexShader:`varying vec3 w;varying float vFog;void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;vec4 m=viewMatrix*p;gl_Position=projectionMatrix*m;vFog=-m.z;}`,
   fragmentShader:`uniform sampler2D tSheet;uniform float uTime;uniform vec3 uLamp;varying vec3 w;varying float vFog;
   void main(){vec2 u=w.xz*vec2(.16,.34);float t=uTime*.035;float a=texture2D(tSheet,u+vec2(t,t*.4)).b,b=texture2D(tSheet,u*1.7-vec2(t*.7,t)).a;
-    float r=(a-.5)*.55+(b-.5)*.9,x=w.x+r*2.6;vec3 c=mix(vec3(.012,.03,.045),vec3(.03,.075,.09),smoothstep(-5.,1.,w.z));
+    float r=(a-.5)*.55+(b-.5)*.9,x=w.x+r*2.6;vec3 c=mix(vec3(.006,.016,.026),vec3(.016,.04,.052),smoothstep(-5.,1.,w.z));
     float lamps=0.;for(int i=0;i<4;i++){float d=abs(x-(-10.8+float(i)*7.2));lamps+=exp(-d*d*5.)*.9+exp(-d*1.4)*.22;}
     c+=uLamp*lamps*smoothstep(.36,.62,a*.6+b*.5);float d=length(fract(w.xz*vec2(.23,.4)+.5)-.5),k=fract(uTime*.35+floor(w.x*.23+.5)*.37);
     c+=vec3(.10,.17,.2)*smoothstep(.02,0.,abs(d-k*.42))*(1.-k);gl_FragColor=vec4(c,.93);
@@ -189,11 +189,11 @@ const MOTES={vertexShader:`attribute vec4 seed;uniform float uTime,uPx;varying f
   fragmentShader:`uniform vec3 uLamp;varying float a;varying float drip;void main(){vec2 p=gl_PointCoord-.5;float d=drip>.5?length(p*vec2(5.,1.))*2.:length(p)*2.;gl_FragColor=vec4(mix(uLamp*.5,vec3(.4,.55,.65),drip)*a*smoothstep(1.,.1,d),1.);}`}
 
 export class Cave{
-  constructor(scene,surfaces,{low=false,lights=4}={}){
+  constructor(scene,surfaces,{low=false,lite=low,lights=4}={}){
     this.group=new THREE.Group();scene.add(this.group);this.lampColor=new THREE.Color('#ffc27a')
     const own={tSheet:{value:surfaces.sheet.texture},uTime:surfaces.time,uLamp:{value:this.lampColor},uPower:{value:1},uPx:{value:900}};this.uniforms=own
     const shader=(s,o)=>new THREE.ShaderMaterial({...s,uniforms:own,transparent:true,depthWrite:false,...o})
-    this.wall=wall(surfaces,low);this.props=props(surfaces,low)
+    this.wall=wall(surfaces,low?.28:lite?.22:.17);this.props=props(surfaces,low)
     this.water=new THREE.Mesh(new THREE.PlaneGeometry(54,9),shader(WATER));this.water.rotation.x=-PI/2;this.water.position.set(0,wy(896),-1.4)
     this.beams=new THREE.Mesh(beams(),shader(SHAFT,{blending:THREE.AdditiveBlending,side:THREE.DoubleSide}));this.beams.renderOrder=6
     const r=rng(77),n=low?120:300,at=new Float32Array(n*3),seed=new Float32Array(n*4)
@@ -205,7 +205,7 @@ export class Cave{
     this.lampAt=[...LAMPS.map(x=>[wx(x),wy(150),.12]),[wx(TUNNELS[0].x-20),wy(TUNNELS[0].y-70),-1.6],[wx(690),wy(752),-2.6]]
     this.lanternAt=Array.from({length:20},(_,i)=>{const k=i%5;return [wx(-600+Math.floor(i/5)*600+k*150-(k===0?-40:0)),wy(-4+(k%2)*-20)+.55,-2.55-(i%3)*.12]})
     this.lights=LAMPS.slice(0,lights).map((x,i)=>{const l=new THREE.PointLight('#ffb46a',0,13,1.7);l.position.set(wx(lights<4?240+i*720:x),wy(LAMP_Y+34),2.1);this.group.add(l);return l})
-    this.power=lights<4?95:62;this.group.add(this.wall,this.props,this.water,this.beams,this.motes,this.lamps,this.lanterns)
+    this.power=lights<4?78:50;this.group.add(this.wall,...this.props,this.water,this.beams,this.motes,this.lamps,this.lanterns)
     this.o=new THREE.Object3D();this.gust=0;this.update(0,0)
   }
   update(t,dt){
@@ -213,7 +213,7 @@ export class Cave{
     hang(this.lamps,this.lampAt,.93,.05);hang(this.lanterns,this.lanternAt,.87,.045)
     this.lights.forEach((l,i)=>{l.intensity=this.power*(.94+.06*sin(t*9.1+i*2)*sin(t*3.7+i)-this.gust*.25*(sin(t*31+i)>0?1:0))})
   }
-  cheapen(){this.lights=this.lights.filter((l,i)=>{if(i%2)l.removeFromParent();else l.position.x=wx(240+i*360);return !(i%2)});this.power=95}
+  cheapen(){this.lights=this.lights.filter((l,i)=>{if(i%2)l.removeFromParent();else l.position.x=wx(240+i*360);return !(i%2)});this.power=78}
   dispose(){this.group.traverse(o=>{o.geometry?.dispose();if(o.isInstancedMesh)o.dispose()});for(const m of [this.water,this.beams,this.motes])m.material.dispose();this.group.removeFromParent()}
 }
 const DOWN=new THREE.Matrix4()
