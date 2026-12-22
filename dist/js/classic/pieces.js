@@ -41,9 +41,11 @@ export function roof(b,w,d,h,{look='tile',snow=1,ribs=.34,c}={}){
   b.add(tri,'plaster',w/2-.35,0,0,{c:'#8d4038'});b.add(tri,'plaster',-w/2+.35,0,0,{c:'#8d4038',ry:Math.PI})
 }
 export function lantern(b,x,y,z,s=1,{c='#ff3a22',glow=1.15,light=0,tint=0}={}){
+  // String lanterns are a few pixels wide and there are up to 154 of them.
+  const far=s<.72,n=far?6:10
   b.at(x,y,z,{s},()=>{
-    b.add(ball(.4,14,10),'paper',0,0,0,{s:[1,.84,1],c,glow,tint,shade:(k,px,py,pz)=>{const e=1-Math.abs(py)/.4,rib=.86+.14*Math.cos(Math.atan2(pz,px)*14);k.multiplyScalar(.45+.85*e*rib);k.g+=e*.16*k.r}})
-    b.add(rod(.17,.2,.1,10),'gold',0,.34,0).add(rod(.2,.17,.1,10),'gold',0,-.34,0).add(rod(.015,.07,.42,6),'cloth',0,-.6,0,{c:'#e8a82e'}).add(rod(.012,.012,.3,4),'dark',0,.52,0)
+    b.add(far?ball(.4,9,6):ball(.4,14,10),'paper',0,0,0,{s:[1,.84,1],c,glow,tint,shade:(k,px,py,pz)=>{const e=1-Math.abs(py)/.4,rib=.86+.14*Math.cos(Math.atan2(pz,px)*14);k.multiplyScalar(.45+.85*e*rib);k.g+=e*.16*k.r}})
+    b.add(rod(.17,.2,.1,n,far),'gold',0,.34,0).add(rod(.2,.17,.1,n,far),'gold',0,-.34,0).add(rod(.015,.07,.42,far?4:6,far),'cloth',0,-.6,0,{c:'#e8a82e'}).add(rod(.012,.012,.3,far?3:4,far),'dark',0,.52,0)
   })
   if(light)b.light(x,z,light,.8)
 }
