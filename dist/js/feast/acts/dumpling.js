@@ -22,7 +22,7 @@ const BOX=(kind,x,z,w,h,d,y=0)=>({x,y,z,w,h,d,kind})
 const HALF=[
   ROUND('pot',-27,0,POT.r,POT.h),ROUND('steamer',-25.6,-12.6,2.5,1.9),
   ROUND('rice',-20.2,15.3,2.3,1.75),ROUND('teapot',-17.6,-15.6,1.9,2),
-  ROUND('orange',-28.4,12.6,1.9,1.7),ROUND('sauce',-12.4,17.4,.8,2.6),
+  ROUND('orange',-28.4,12.6,1.9,2.2),ROUND('sauce',-12.4,17.4,.8,3.2),
   ROUND('cup',-7.3,-17.4,.95,.85),ROUND('cup',-14.9,4.6,.95,.85),ROUND('cup',-24.4,7.4,.95,.85),
   BOX('mahjong',-13.9,-3.9,2.7,.9,1.45),BOX('mahjong',-6.6,17.6,2.7,.9,1.45),
   BOX('stove',-12,-10,2.6,.6,2.2),BOX('stove',-12,10,2.6,.6,2.2),
@@ -384,7 +384,7 @@ function army(s,api,dt){
       on=u.tgt;tx=on.x;tz=on.z;stop=K.range+K.r+(on.pot!=null?POT.r:KINDS[on.k].r)
     }else if(u.k===3){tx=l.goal?.x??u.x;tz=l.goal?.z??u.z;stop=1}
     else{
-      const back=1.3+Math.floor(n/3)*1.15+(u.k>3?.9:0),side=(n%3-1)*1.15,c=Math.cos(l.a),q=Math.sin(l.a)
+      const row=n>>1,back=u.k>3?-.4:.15+row*.6,side=(n%2?1:-1)*(1.55+row*1.05+(u.k>3?1.1:0)),c=Math.cos(l.a),q=Math.sin(l.a)
       tx=l.x-c*back-q*side;tz=l.z-q*back+c*side;speed=Math.min(8.6,Math.max(2,flat(u,{x:tx,z:tz})*2.6))
     }
     let dx=tx-u.x,dz=tz-u.z;const d=Math.hypot(dx,dz)||1;dx/=d;dz/=d
