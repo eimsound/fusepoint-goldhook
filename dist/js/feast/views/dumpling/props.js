@@ -5,6 +5,7 @@ import {glow,material} from '../../../kit/materials.js'
 import {PLATES,STOVES,TURN} from '../../acts/dumpling.js'
 import {Parts,ball,fuse,place,rod,slab,tint,tube} from './geo.js'
 import {RIBBON,SEE} from './soldiers.js'
+import {THIN,seeThrough} from './surfaces.js'
 
 const TAU=Math.PI*2
 // Every loose crumb and projectile is one instanced ball with its own colour.
@@ -47,7 +48,7 @@ export class Flags{
       sh.uniforms.time=time;sh.uniforms.hero=hero
       sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float time;varying vec2 vF;')
         .replace('#include <begin_vertex>','#include <begin_vertex>\nvF=vec2(position.x/1.8,position.y/1.05);float k=vF.x;transformed.z+=sin(position.x*3.6-time*6.+instanceMatrix[3].x)*.16*k;transformed.y-=k*k*.12;transformed.x-=k*.06*abs(sin(time*3.));')
-      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vF;uniform vec4 hero;')
+      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vF;'+THIN)
         .replace('#include <color_fragment>',`#include <color_fragment>
           vec2 q=abs(vF-vec2(.52,0.));float edge=max(q.x-.40,q.y-.36);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.66,.2),smoothstep(-.012,.0,edge)*smoothstep(.055,.035,edge));
           vec2 c=(vF-vec2(.5,0.))*vec2(1.75,1.);float f=length(c*vec2(1.,.8)+vec2(0.,.06));float drop=max(length(c+vec2(0.,.08))-.17,-9.);float tip=abs(c.x)-(.22-c.y)*.36;float fire=min(drop,max(tip,max(-c.y-.05,c.y-.27)));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.9,.72),smoothstep(.012,-.012,fire));`+SEE)
@@ -110,15 +111,15 @@ export class Chopsticks{
   }
 }
 export class Golden{
-  constructor(root){
+  constructor(root,hero){
     const d=[],put=(g,c,w)=>d.push(tint(w?place(g,w):g,c)),body=ball(1,34,24),p=body.attributes.position
     for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);p.setXYZ(i,x*1.05*(1-.25*Math.max(0,y)),y*.86+Math.exp(-x*x*14)*Math.max(0,y)*.28,z*1.45*(1-.12*Math.max(0,y)))}
     body.computeVertexNormals();put(body,'#ffffff');const n=17
     for(let i=0;i<n;i++){const a=-1.25+i*2.5/(n-1);put(ball(.21,10,8),'#fff1c0',{at:[0,Math.cos(a)*1.12,Math.sin(a)*1.5],turn:[a,0,0],size:[.62,1.35,.72]})}
-    this.group=new THREE.Group();this.gold=material('gold',{color:'#ffffff',wear:'#b8741c',amount:.2,rough:.2,vertexColors:true,glow:'#ff9a1c',power:.32})
+    this.group=new THREE.Group();this.gold=seeThrough(material('gold',{color:'#ffffff',wear:'#b8741c',amount:.2,rough:.2,vertexColors:true,glow:'#ff9a1c',power:.32}),hero)
     const main=new THREE.Mesh(fuse(d.map(g=>{const c=g.attributes.color;for(let i=0;i<c.count;i++)c.setXYZ(i,c.getX(i)*1,c.getY(i)*.62,c.getZ(i)*.13);return g}),['position','normal','color']),this.gold);main.castShadow=true;this.group.add(main)
     const e=[];for(const s of [-1,1]){e.push(tint(place(ball(.17,14,10),{at:[.88,.3,s*.4],size:[.55,1.3,1]}),'#20100a'),tint(place(ball(.06,8,6),{at:[.98,.38,s*.4-.05]}),'#ffffff'),tint(place(ball(.15,10,8),{at:[.86,.0,s*.72],size:[.4,.7,1]}),'#ff6a3a'),tint(place(ball(.22,12,8),{at:[.15,-.92,s*.5],size:[1.4,.6,1]}),'#c4181a'))}
-    e.push(tint(place(ball(.14,12,8),{at:[.98,-.02,0],size:[.5,.8,1.4]}),'#7a1410'));this.face=new THREE.Mesh(fuse(e,['position','normal','color']),material('lacquer',{color:'#ffffff',amount:0,vertexColors:true}));this.group.add(this.face)
+    e.push(tint(place(ball(.14,12,8),{at:[.98,-.02,0],size:[.5,.8,1.4]}),'#7a1410'));this.face=new THREE.Mesh(fuse(e,['position','normal','color']),seeThrough(material('lacquer',{color:'#ffffff',amount:0,vertexColors:true}),hero));this.group.add(this.face)
     const halo=new THREE.Mesh(new THREE.TorusGeometry(1.95,.035,6,48),glow('#ffd35c',2.2));halo.rotation.x=Math.PI/2;halo.position.y=-.6;this.group.add(halo);this.halo=halo
     this.group.visible=false;root.add(this.group);this.at=new THREE.Vector3();this.hit=0;this.a=0;this.q=1
   }

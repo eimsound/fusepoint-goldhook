@@ -5,18 +5,19 @@ import {material} from '../../../kit/materials.js'
 import {LAKE,LAKES,PLATES,STOVES,TABLE,TURN,level} from '../../acts/dumpling.js'
 import {CELL,ROW,cloth,glaze,turntable} from './paint.js'
 import {Parts,ball,flatUv,picture,rod,slab,spin,tint,place,tube} from './geo.js'
-import {clothMaterial,soupMaterial} from './surfaces.js'
+import {clothMaterial,seeThrough,soupMaterial} from './surfaces.js'
 
 const TAU=Math.PI*2
 export function random(seed){let n=seed>>>0;return ()=>(n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296}
-export function kitchenware(env,quality){
+export function kitchenware(env,quality,hero){
   const atlas=glaze(quality==='high'?2048:1024)
   const china=new THREE.MeshStandardMaterial({map:atlas,color:'#e6e4e0',vertexColors:true,roughness:.2,envMap:env,envMapIntensity:.34})
-  return {atlas,china,
-    lacquer:material('lacquer',{color:'#ffffff',wear:'#2a0808',amount:.22,vertexColors:true}),
-    gold:material('gold',{amount:.2}),steel:material('steel',{amount:.3,rough:.3}),
-    bamboo:material('wood',{color:'#ffffff',wear:'#8a5a24',amount:.45,bump:.35,vertexColors:true}),
-    food:material('dough',{color:'#ffffff',wear:'#7a3a1c',amount:.16,rough:.42,scale:3,bump:.2,vertexColors:true})}
+  const see=(name,o)=>seeThrough(material(name,o),hero)
+  return {atlas,china:seeThrough(china,hero,true),
+    lacquer:see('lacquer',{color:'#ffffff',wear:'#2a0808',amount:.22,vertexColors:true}),
+    gold:see('gold',{amount:.2}),steel:see('steel',{amount:.3,rough:.3}),
+    bamboo:see('wood',{color:'#ffffff',wear:'#8a5a24',amount:.45,bump:.35,vertexColors:true}),
+    food:see('dough',{color:'#ffffff',wear:'#7a3a1c',amount:.16,rough:.42,scale:3,bump:.2,vertexColors:true})}
 }
 const RED='#b3151b',DARK='#57120f'
 const BUILD={
@@ -118,8 +119,8 @@ const BUILD={
   }
 }
 export class Table{
-  constructor({stage,quality,time}){
-    const k=this.k=kitchenware(stage.envMap?.texture||null,quality),root=this.root=new THREE.Group(),rnd=random(88)
+  constructor({stage,quality,time,hero}){
+    const k=this.k=kitchenware(stage.envMap?.texture||null,quality,hero),root=this.root=new THREE.Group(),rnd=random(88)
     const maps=cloth(quality==='low'?32:quality==='medium'?48:64),parts=new Parts()
     const top=new THREE.Mesh(new THREE.PlaneGeometry(TABLE.w,TABLE.d),clothMaterial(maps,quality));top.rotation.x=-Math.PI/2;top.receiveShadow=true;root.add(top);this.top=top
     const base=(m,g,c,w)=>parts.add(m,g,c||'#fff',w)

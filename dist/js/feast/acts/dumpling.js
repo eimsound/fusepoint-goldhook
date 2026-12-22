@@ -3,6 +3,8 @@
 import {clamp,flat,shuffled,unit} from '../core.js'
 
 export const TABLE={w:64,d:40},TURN={r:8.6,h:.25,orbit:5.9},LAKE={r:3.7,soup:3,h:.3,z:13.6},POT={r:3.1,h:2.5}
+// Whatever a prop has above this height thins out in front of its own player.
+export const SEE_FROM=.7
 export const TEAMS=['红汤队','清汤队']
 export const KINDS=[
   {name:'猪肉饺',hp:130,dmg:10,every:.8,range:.75,speed:5.2,r:.42},
@@ -48,7 +50,8 @@ export function level(){
     for(const t of [-1,1])solids.push(BOX('rest',x+t*5.8,z,1,.3,2))
   }
   for(const o of HALF)solids.push(o,{...o,x:-o.x,z:-o.z})
-  const spawns=[-1,1].flatMap(t=>[-4,-2,0,2,4].map(z=>({x:t*22.4,y:0,z,a:t<0?0:Math.PI})))
+  // Far enough from the pot that the follow camera starts above it, not behind it.
+  const spawns=[-1,1].flatMap(t=>[-5.2,-2.6,0,2.6,5.2].map(z=>({x:t*17,y:0,z,a:t<0?0:Math.PI})))
   return {w,d,floor:null,open:true,face:true,solids:solids.map(o=>({...o})),spawns}
 }
 
@@ -194,7 +197,8 @@ function start(s,api){
   A.pot=[A.max,A.max]
   for(const l of leads){
     if(!l.p)add(s,l.o,3,l.x,l.z)
-    for(let k=0;k<3;k++)add(s,l.o,k,l.x+(l.t?1:-1)*(k-1)*.2,l.z+(k-1)*.7)
+    // The first three line up ahead of their leader, never on top of him.
+    for(let k=0;k<3;k++)add(s,l.o,k,l.x+(l.t?-1:1)*1.7,l.z+(k-1)*.8)
   }
   s.act={win:-1,ev:null,gold:null,help:-1}
   publish(s)
