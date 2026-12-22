@@ -115,7 +115,7 @@ export function rolling(c,t,out=[]){
     for(let age=(t+q.phase)%q.period,n=Math.floor((t+q.phase)/q.period);age<life;age+=q.period,n--){
       const roll=age-ROLL.drop,u=ROLL.top-Math.max(0,roll)*ROLL.speed,over=(ROLL.end-u)/ROLL.speed
       const smooth=clamp((u-248.6)/1.3*.15+.08,0,3)
-      out.push({id:i*100+(((n%100)+100)%100),x:q.x,z:-u,y:roll<0?3+ROLL.lift*(1-(age/ROLL.drop)**2):over>0?-.5*G*over*over:smooth})
+      out.push({id:i*100+(((n%100)+100)%100),x:q.x,z:-Math.max(u,247.3),y:roll<0?3+ROLL.lift*(1-(age/ROLL.drop)**2):over>0?-.5*G*over*over:smooth})
     }
   }
   return out
@@ -273,6 +273,8 @@ export default {
       const gap=lead-m.best
       m.slow=RIDE*(1+clamp((gap-14)/110,0,.24))*(m.boost>0?1.5:1)
       if(p.y<PIT+.5||Math.abs(p.x)>27){tumbleDown(s,api,p);continue}
+      // Nobody rides a freight car out of the world.
+      if(Math.abs(p.x)>11.5&&c.lanes.some(l=>Math.abs(u-l.u)<l.d/2+.6)){tumbleDown(s,api,p);continue}
       if(p.y>-1.2)m.best=Math.max(m.best,Math.min(u,FINISH-1))
       p.score=Math.round(m.best/FINISH*500)+m.extra
       if(p.ground)for(let i=m.cp+1;i<c.cps.length;i++){const q=c.cps[i];if(u>=q.u&&u<q.u+16&&Math.abs(p.x-q.x)<=q.hw)m.cp=i}
