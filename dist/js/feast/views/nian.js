@@ -175,8 +175,7 @@ export default class NianView{
       const grow=s.phase==='intro'?0:ease(clamp((a.morph-.4)/.35,0,1)),w=this.t*.07+.62,d=(portrait?6.4:4.6)+grow*(portrait?9.5:7);this.pending=true
       return {eye:V(b.x+Math.cos(w)*d,1.3+grow*.9,b.z+Math.sin(w)*d),look:V(b.x,b.y+(portrait&&s.phase==='intro'?.1:1.5)+grow*1.1,b.z),fov:portrait?64:52}
     }
-    if(this.pending){this.pending=false;this.yaw=own?Math.PI/2:Math.atan2(b.z-p.z,b.x-p.x);yaw=this.yaw;this.arrive=1}
-    this.arrive=Math.max(0,(this.arrive||0)-.02)
+    if(this.pending){this.pending=false;this.yaw=own?Math.PI/2:Math.atan2(b.z-p.z,b.x-p.x);yaw=this.yaw;if(own){this.view.snap=true;this.arena.cutaway(true)}} // the beast's seat is behind it, so cut instead of flying through its head
     // A dunk is the best moment of the night: everybody close by sees it side on.
     if(a.move==='dunk'){this.star={id:a.dunker,t:this.t,side:this.star&&this.t-this.star.t<1?this.star.side:Math.atan2(this.stage.camera.position.z-b.z,this.stage.camera.position.x-b.x)}}
     if(this.star&&this.t-this.star.t<.85&&(own||this.star.id===this.me||Math.hypot(b.x-p.x,b.z-p.z)<13)){
