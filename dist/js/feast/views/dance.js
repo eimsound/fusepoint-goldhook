@@ -2,14 +2,16 @@
 // light, camera and motion. All secrets arrive in s.act.mine and concern only `me`.
 import * as THREE from '../../../vendor/three.js'
 import {release} from '../../kit/engine.js'
+import {KIT} from '../../kit/materials.js'
 import {CANNON,DIR,TABLE} from '../acts/dance.js'
 import {buildSet,CHAN} from './dance/set.js'
 import {Dishes} from './dance/dishes.js'
 import {Beams,Confetti,Crumbs,Fireworks,Snow,Strangers,Threads,TINTS} from './dance/effects.js'
-import {caught,dancer,rest,stuffed} from './dance/moves.js'
+import {act,caught,dancer,point,rest,stuffed} from './dance/moves.js'
 import {COLOR,Prompts} from './dance/hud.js'
 
-const MOOD={top:'#070d26',mid:'#1d2b5e',low:'#5a3a66',fog:'#1c2750',near:30,far:95,sun:'#ffe2c0',sunPower:1.35,sunAt:[-7,17,13],sky:'#8fa0f0',ground:'#5a2c3c',fill:.5,exposure:1}
+const MOOD={top:'#070d26',mid:'#1d2b5e',low:'#5a3a66',fog:'#1c2750',near:30,far:95,sun:'#ffe2c0',sunPower:1.35,sunAt:[-7,17,13],sky:'#8fa0f0',ground:'#5a2c3c',fill:.62,exposure:1.1,rim:'#8fa6ff',rimPower:.7,env:.5}
+const FILL=MOOD.fill
 const mix=(a,b,k)=>a+(b-a)*k,clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const V=(x,y,z)=>new THREE.Vector3(x,y,z)
 const white=new THREE.Color('#ffffff'),bad=new THREE.Color('#ff2a1a'),good=new THREE.Color('#ffd76a'),fair=new THREE.Color('#5dff9a')
@@ -17,8 +19,8 @@ export default class DanceView{
   // The stage is always seen from the front, so left on the screen is left on the pad.
   yaw=-Math.PI/2
   constructor({stage,level,quality,fx,view}){
-    Object.assign(this,{stage,level,quality,fx,view});stage.resize();stage.setMood(MOOD);stage.sky.material.uniforms.stars.value=1
-    this.env=stage.scene.environmentIntensity
+    Object.assign(this,{stage,level,quality,fx,view});stage.resize();MOOD.fill=FILL;stage.setMood(MOOD);stage.sky.material.uniforms.stars.value=1
+    this.env=stage.scene.environmentIntensity;this.rim=KIT.rim.value.clone()
     this.set=buildSet({level,T:TABLE,cannonAt:CANNON,quality});this.root=this.set.root
     this.dishes=new Dishes(level,TABLE.h+.03);this.beams=new Beams(quality==='low'?4:6);this.snow=new Snow(quality==='low'?260:520);this.fire=new Fireworks();this.confetti=new Confetti(quality==='low'?130:260)
     this.strangers=new Strangers();this.threads=new Threads();this.crumbs=new Crumbs()
@@ -36,7 +38,6 @@ export default class DanceView{
       vertexShader:'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader:`varying vec2 u;float h(vec2 p){return fract(sin(dot(p,vec2(12.98,78.2)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
         void main(){float r=length(u),d=smoothstep(.262,.25,r),c=.72+.28*smoothstep(.3,.7,n(u*13.)*.6+n(u*29.)*.4);gl_FragColor=vec4(vec3(1.,.93,.76)*d*c*1.05+vec3(.42,.5,.9)*exp(-r*4.2)*.42*(1.-smoothstep(.7,1.,r)),1.);
-        #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`}))
     m.position.set(-17,27,-58);return m
@@ -92,7 +93,7 @@ export default class DanceView{
     this.blink=Math.max(0,(this.blink||0)-dt);const want=dark?(this.blink>0&&Math.sin(this.blink*46)>0?.55:0):1
     this.light+=(want-this.light)*(1-Math.exp(-dt*(dark?26:15)))
     const k=this.light,{stage,set}=this,show=step==='load'||step==='tally'?.55:1,w=set.lamp.dim.value,night=1-k
-    stage.sun.intensity=mix(.05,MOOD.sunPower*(step==='vote'?1.15:1)*mix(.75,1,show),k);stage.hemi.intensity=mix(.2,MOOD.fill,k);stage.scene.environmentIntensity=mix(.05,this.env*.62,k)
+    stage.sun.intensity=mix(.05,MOOD.sunPower*(step==='vote'?1.15:1)*mix(.75,1,show),k);MOOD.fill=mix(.16,FILL,k);KIT.rim.value.copy(this.rim).multiplyScalar(mix(.22,1,k));stage.scene.environmentIntensity=mix(.05,this.env,k)
     w[CHAN.hall]=mix(.13,1,k);w[CHAN.lantern]=mix(.06,.92+.16*pulse,k);w[CHAN.ledA]=k*(Math.floor(beat)%2?.25+pulse:.3)*show;w[CHAN.ledB]=k*(Math.floor(beat)%2?.3:.25+pulse)*show;w[CHAN.bulb]=k;w[CHAN.far]=mix(.3,.9,k);set.lamp.beat.value=beat
     this.warm.intensity=mix(7,40+9*pulse,k);this.left.intensity=k*(16+34*pulse)*show;this.right.intensity=k*(16+34*(1-pulse)*.8)*show
     const hue=Math.floor(beat/4);this.left.color.set(TINTS[hue%TINTS.length]);this.right.color.set(TINTS[(hue+2)%TINTS.length])
@@ -117,16 +118,25 @@ export default class DanceView{
       const hide=dark&&p.id!==me&&!seen.has(p.id)
       // A figure stepping into reach must not slide in from where it was last seen.
       if(dark&&h.unseen&&!hide){Object.assign(h.at,{x:p.x,y:p.y,z:p.z,a:p.a});h.group.position.set(p.x,p.y,p.z)}
-      h.unseen=hide;h.group.visible=!hide;h.group.rotation.set(0,0,0);rest(h);this.heads.set(p.id,h.at)
-      if(hide)continue
+      h.unseen=hide;if(hide)h.group.visible=false;h.group.rotation.set(0,0,0);this.heads.set(p.id,h.at)
+      if(hide){rest(h);continue}
       const d=a.d?.[p.id]||[],still=step==='ready'||step==='dance'||step==='cheer'||step==='tally'
       if(p.id===out&&(step==='load'||step==='fly')){this.victim(h,p,step,t);continue}
-      if(p.tumble>0)continue
-      if(step==='lit'){caught(h,Math.PI/2,p.skin,t,1);continue}
-      if(dark||step==='vote')continue
+      if(p.tumble>0){rest(h);continue}
+      if(step==='lit'){caught(h,Math.PI/2,p.skin,dt);continue}
+      if(dark){
+        // Only my own hands may show what I am up to.
+        const greedy=p.id===me&&s.act.mine?.role!=='good',near=Math.abs(p.z-TABLE.z)<2.6&&Math.abs(p.x)<TABLE.w/2+.6
+        if(greedy&&p.ground!==false&&!(p.dash>0))act(h,near&&Math.hypot(p.vx,p.vz)<1?'eat':'sneak',beat);else rest(h);continue
+      }
+      if(step==='vote'){rest(h);continue}
+      if((step==='tally'||step==='load')&&a.out){
+        const to=s.players.find(o=>o.id===a.out.v[p.id]);if(p.id===out)act(h,'panic',beat);else if(to&&to.id!==p.id)point(h,Math.atan2(to.z-p.z,to.x-p.x),dt);else rest(h);continue
+      }
+      if(step==='cheer'&&a.out?.guilty!=null){const bad=a.out.thieves?.includes(p.id);act(h,bad!==a.out.guilty?'cheer':'sad',beat);continue}
       const speed=Math.hypot(h.at.vx||0,h.at.vz||0),away=a.d?.[p.id]?Math.hypot(p.x-d[0],p.z-d[1]):0
       h.walk=mix(h.walk||0,still&&(away>1.7||step!=='dance'&&step!=='ready'&&speed>1.5)?1:0,1-Math.exp(-dt*9))
-      dancer(h,{beat,t,facing:Math.PI/2,code:d[2],age:this.now-(d[3]||-9)-.02,amount:1-h.walk,streak:d[4],style:p.skin})
+      if(h.walk>.5)rest(h);else dancer(h,{beat,facing:Math.PI/2,code:d[2],age:this.now-(d[3]||-9),style:p.skin,dt})
     }
   }
   victim(h,p,step,t){
@@ -134,9 +144,10 @@ export default class DanceView{
     const {barrel}=this.set.gun.userData
     if(step==='load'&&this.age/this.span>.7){
       const c=Math.cos(barrel.rotation.z),n=Math.sin(barrel.rotation.z),g=this.set.gun.position
-      stuffed(h,{x:g.x-c*1.55-n*.0,y:g.y+.98+n*1.55,z:g.z},Math.PI/2+barrel.rotation.z+Math.PI,t);const up=h.group
-      up.rotation.set(0,0,Math.PI/2-barrel.rotation.z+Math.PI);up.position.set(g.x-c*2.5,g.y+.98+n*2.5,g.z);this.heads.set(p.id,{x:g.x-c*2.6,y:g.y+n*2.6,z:g.z});return
+      stuffed(h,{x:g.x-c*1.55-n*.0,y:g.y+.98+n*1.55,z:g.z},Math.PI/2+barrel.rotation.z+Math.PI);const up=h.group
+      up.rotation.set(0,0,Math.PI/2-barrel.rotation.z+Math.PI);h.at={...h.at,a:0};up.position.set(g.x-c*2.5,g.y+.98+n*2.5,g.z);this.heads.set(p.id,{x:g.x-c*2.6,y:g.y+n*2.6,z:g.z});return
     }
+    if(step==='load')act(h,'panic',0);else rest(h)
     if(step==='fly'&&p.y>1&&Math.random()<.7)this.fx.burst('spark',h.at.x,h.at.y+.6,h.at.z,.5)
   }
   floor(s,a,mine,now,beat,dt,me){
@@ -195,7 +206,7 @@ export default class DanceView{
       const [x,y,z]=this.project({x:h.x,y:h.y+1.98*(p.size||1),z:h.z});if(z>1||step==='load'&&p.id!==out?.id||x<-20||x>this.stage.w+20)continue
       hud.tag(p.id,clamp(x,26,this.stage.w-26),y,p.name,{me:p.id===me,big:step==='vote'||step==='lit'||step==='tally',votes:tally[p.id]||0,alpha:step==='dance'||step==='ready'?p.id===me?.95:.62:1})
     }
-    hud.root.classList.toggle('sky',step==='fly');hud.root.classList.toggle('gun',step==='load');hud.sweepTags();hud.tick(dt,p=>this.project(p));this.was=step
+    hud.root.classList.toggle('sky',step==='fly');hud.root.classList.toggle('gun',step==='load'||step==='tally');hud.sweepTags();hud.tick(dt,p=>this.project(p));this.was=step
   }
   camera(p){
     const {w,h}=this.stage,aspect=w/h||1.6,portrait=aspect<.8,a=this.step,k=this.age/(this.span||1),sway=Math.sin(this.stage.clock*.23)*.35
@@ -208,7 +219,7 @@ export default class DanceView{
   }
   dispose(){
     this.hud.dispose();for(const h of this.view.heroes.values()){h.group.rotation.set(0,0,0);rest(h)}
-    this.stage.scene.environmentIntensity=this.env;release(this.root)
+    this.stage.scene.environmentIntensity=this.env;release(this.root);MOOD.fill=FILL
   }
 }
 const changedTo=(v,step)=>v.step===step&&v.was!==step

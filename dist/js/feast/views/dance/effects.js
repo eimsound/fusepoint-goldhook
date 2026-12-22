@@ -2,6 +2,8 @@
 // dark, crumbs and the red threads that show who accused whom. One draw call each.
 import {Bin,THREE,NOISE,orb,rod} from './build.js'
 
+// Added light skips the kit's colour grade: its lifted blacks would show as blue panels.
+const GLOW='\n#include <colorspace_fragment>\n'
 const OUT='\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n'
 const up=new THREE.Vector3(0,-1,0),v=new THREE.Vector3(),q=new THREE.Quaternion(),m4=new THREE.Matrix4(),s3=new THREE.Vector3()
 export const TINTS=['#ff3f8f','#ffb63d','#2fd6ff','#7dff8a','#b06bff','#ff5a3c']
@@ -12,7 +14,7 @@ export class Beams{
     this.mesh=new THREE.InstancedMesh(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,uniforms:{power:{value:1},time:{value:0}},
       vertexShader:`varying float h;varying vec3 n,e,c,w;void main(){h=-position.y;c=instanceColor;vec4 p=modelMatrix*instanceMatrix*vec4(position,1.);w=p.xyz;n=normalize(normalMatrix*mat3(instanceMatrix)*normal);vec4 m=viewMatrix*p;e=normalize(-m.xyz);gl_Position=projectionMatrix*m;}`,
       fragmentShader:`varying float h;varying vec3 n,e,c,w;uniform float power,time;${NOISE}
-        void main(){float f=pow(abs(dot(normalize(n),e)),2.4),a=f*pow(1.-h,1.6)*(.55+.7*vnoise(w*.9+vec3(time*.25,0.,time*.1)));gl_FragColor=vec4(c*a*power*.26,1.);${OUT}}`}),n)
+        void main(){float f=pow(abs(dot(normalize(n),e)),2.4),a=f*pow(1.-h,1.6)*(.55+.7*vnoise(w*.9+vec3(time*.25,0.,time*.1)));gl_FragColor=vec4(c*a*power*.2,1.);${GLOW}}`}),n)
     this.n=n;for(let i=0;i<n;i++)this.mesh.setColorAt(i,new THREE.Color(TINTS[i%TINTS.length]));this.mesh.frustumCulled=false
   }
   update(beat,t,power,target){
@@ -54,7 +56,7 @@ export class Fireworks{
           vec3 p=s.xyz+position*power[k]*9.*(1.-exp(-2.3*t))/2.3*(.86+.25*info.y);p.y-=1.5*t*t;
           c=mix(tint[k],vec3(1.,.95,.8),info.z*.8+smoothstep(.12,.0,t))*f*f*(.55+.45*sin(time*34.+info.y*60.))*4.6;
           vec4 m=modelViewMatrix*vec4(p,1.);gl_Position=t<0.||f<=0.?vec4(2.,2.,2.,1.):projectionMatrix*m;gl_PointSize=(.27+.2*info.z)*h/max(1.,-m.z)*(.5+.5*f);}`,
-      fragmentShader:`varying vec3 c;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(c*pow(max(0.,1.-d),1.6),1.);${OUT}}`}))
+      fragmentShader:`varying vec3 c;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(c*pow(max(0.,1.-d),1.6),1.);${GLOW}}`}))
     this.mesh.frustumCulled=false
   }
   burst(x,y,z,color,power=1){const i=this.i=(this.i+1)%SHELLS;this.shell[i].set(x,y,z,this.u.time.value);this.tint[i].set(color);this.power[i]=power}
