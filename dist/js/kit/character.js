@@ -165,9 +165,11 @@ export class Hero{
 
     this.express(T,N,dt,time,jig)
     const free=this.idle&&!this.pose&&!p.down&&!air&&!sliding&&!tumbling&&!load&&this.fireAge>=.42&&!this.dazed&&this.ghost<.05
+    // Start with the inhale instead of cutting into the middle of a syllable.
+    if(!this.idleMix&&this.cast.id==='naiwa')this.idleTime=0
     this.idleMix=clamp(this.idleMix+dt*(free&&speed<.12?2.2:free?-6:-12),0,1)
     if(this.idleMix){
-      this.idleTime=(this.idleTime+dt)%IDLE_SECONDS
+      this.idleTime=(this.idleClock?.()??this.idleTime+dt)%IDLE_SECONDS
       const w=this.idleMix
       applyIdle(B,this.cast.id,this.idleTime,w*w*(3-2*w))
     }

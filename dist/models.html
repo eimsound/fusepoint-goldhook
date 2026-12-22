@@ -19,7 +19,7 @@ h1,h2,p{margin:0}
 h1{font-size:clamp(23px,3vw,32px);letter-spacing:.1em;display:flex;gap:.5em;align-items:center;font-weight:950}
 h1 b{display:block;letter-spacing:0;line-height:1;font-size:.51em;background:var(--red);border:2px solid var(--gold);color:var(--gold);padding:5px;transform:rotate(-7deg);box-shadow:3px 3px #150f23}
 a{text-decoration:none;color:inherit}
-nav{gap:19px;color:#ebc6bb;font-size:14px}
+nav{flex-wrap:wrap;gap:19px;color:#ebc6bb;font-size:14px}
 nav a:hover{color:white;text-decoration:underline}
 nav a:first-child{color:var(--gold)}
 main{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(345px,1fr);gap:20px}
@@ -34,6 +34,8 @@ h2{font-weight:900;font-size:22px}
 .label span,#counter,small{font:700 13px/1.4 ui-monospace,monospace;letter-spacing:.04em}
 .label span{color:#66425b}
 #counter{position:absolute;top:18px;left:20px;color:#54486d;font-size:14px}
+#voice{position:absolute;top:12px;right:13px;border:1px solid var(--ink);border-radius:7px;padding:6px 11px;font-size:13px;background:var(--paper);color:var(--ink)}
+#voice[aria-pressed=true]{background:var(--gold)}
 #hint{position:absolute;bottom:13px;width:100%;text-align:center;color:#5e527b;font-size:12px;pointer-events:none}
 #motion:not([hidden]){display:flex;align-items:center;gap:12px;padding:10px 14px 0;color:var(--gold);font-size:14px}
 #motion button{border-radius:6px;background:#654058;color:var(--paper);min-width:62px;padding:6px 9px}
@@ -85,7 +87,7 @@ footer a{font-weight:700;color:var(--gold)}
 <body>
 <header>
   <h1><b>开<br>席</b>年味图鉴</h1>
-  <nav aria-label="进入游戏"><a href="feast.html">开席！</a><a href="party.html">年味派对</a><a href="fuse.html">海克斯爆破</a><a href="mine.html">金钩夺宝</a></nav>
+  <nav aria-label="进入游戏"><a href="index.html">所有游戏</a><a href="feast.html">开席！</a><a href="party.html">年味派对</a><a href="fuse.html">海克斯爆破</a><a href="mine.html">金钩夺宝</a></nav>
 </header>
 <main>
   <article>
@@ -93,6 +95,7 @@ footer a{font-weight:700;color:var(--gold)}
     <div id="stage">
       <span id="counter"></span>
       <canvas aria-label="模型预览，拖动旋转，滚轮缩放"></canvas>
+      <button id="voice" type="button" hidden aria-pressed="false">开启笑声</button>
       <div id="hint">拖动旋转　·　滚轮缩放　·　双击复位</div>
       <div id="fail" hidden>浏览器没有启用 WebGL 2。请开启硬件加速后重新打开图鉴。</div>
     </div>

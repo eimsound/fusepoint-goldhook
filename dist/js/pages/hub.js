@@ -15,12 +15,20 @@ function refuse(title,more){
   say(title,more);door.className='shake';setTimeout(()=>door.className='',450);code.value='';paint();code.focus()
 }
 let asking=false
-const server=served()
+const server=document.body.hasAttribute('data-standalone')?Promise.resolve(false):served()
+const allGames=$('allGames')
+$('pickGame').onclick=()=>allGames.showModal()
+$('closeGames').onclick=()=>allGames.close()
+allGames.addEventListener('click',e=>{
+  if(e.target!==allGames)return
+  const box=allGames.getBoundingClientRect()
+  if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)allGames.close()
+})
 async function enter(){
   if(asking)return
   const room=code.value;if(room.length<6)return refuse('还差几位','房间号是 6 位数字')
   asking=true;door.className='busy';say('敲门中','等一小下')
-  if(!await server){asking=false;location.href='./'+doorOf(room)+'.html?room='+room+'&peer=1&go=1';return}
+  if(!await server){asking=false;location.href=document.querySelector('[data-scene="'+doorOf(room)+'"]').closest('a').href+'?room='+room+'&peer=1&go=1';return}
   try{
     const res=await fetch('./api/room/'+room,{cache:'no-store'}),found=await res.json()
     if(!res.ok)refuse('没这间房',res.status===429?'敲太快了，歇几秒':'再看一眼号码')
@@ -32,7 +40,7 @@ code.addEventListener('input',()=>{code.value=code.value.replace(/\D/g,'').slice
 door.addEventListener('submit',e=>{e.preventDefault();enter()})
 // Coming back with the back button restores the page exactly as it was left.
 addEventListener('pageshow',()=>{code.value='';door.className='';say('有房间号？','哪个游戏都能进');paint()})
-addEventListener('keydown',e=>{if(/^\d$/.test(e.key)&&document.activeElement!==code)code.focus()})
+addEventListener('keydown',e=>{if(!allGames.open&&/^\d$/.test(e.key)&&document.activeElement!==code)code.focus()})
 if(matchMedia('(min-width:1000px) and (min-height:560px)').matches&&!navigator.connection?.saveData)addEventListener('load',()=>{
-  const s=document.createElement('script');s.type='module';s.src='js/pages/hub3d.js';document.head.append(s)
+  import('./hub3d.js').catch(()=>document.body.classList.remove('live'))
 })

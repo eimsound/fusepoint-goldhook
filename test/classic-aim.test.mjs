@@ -9,7 +9,7 @@ function setup(t){
   globalThis.addEventListener=win.addEventListener.bind(win)
   t.after(()=>{delete globalThis.document;delete globalThis.addEventListener})
   const game=new ClassicBattle({sound:{}}),state={phase:'play',players:[{id:'me',x:100,y:100},{id:'other',x:100,y:200}]}
-  const view={ground:(x,y)=>[x,y],render(s,me,dt,options){this.last=options}}
+  const view={stage:{},actors:{heroes:new Map()},ground:(x,y)=>[x,y],render(s,me,dt,options){this.last=options}}
   Object.assign(game,{active:true,phase:'play',me:'me',state,view})
   function mouse(type,x,y,button=0){
     const target=type==='mouseup'?win:battle
@@ -19,6 +19,18 @@ function setup(t){
 }
 
 const aim=({ax,ay})=>[ax,ay]
+test('only the local actor supplies the idle voice and the draft stops it',t=>{
+  const {game}=setup(t)
+  const me={cast:{id:'naiwa'}},voices=[]
+  game.view.actors.heroes.set('other',{cast:{id:'naiwa'}})
+  game.view.actors.heroes.set('me',me)
+  game.sound.idleVoice=actor=>voices.push(actor)
+  game.draw(game.state,1/60)
+  game.draw({...game.state,phase:'draft'},1/60)
+  assert.equal(voices[0],me)
+  assert.equal(voices[1],null)
+})
+
 test('a click, flick and second button aim immediately before the next draw',t=>{
   const {game,mouse}=setup(t)
   assert.deepEqual(aim(game.input()),[0,0])

@@ -50,4 +50,4 @@ export function place(mesh,i,x,y,z,{rx=0,ry=0,rz=0,s=1,c}={}){
   dummy.position.set(x,y,z);dummy.rotation.set(rx,ry,rz,'YXZ');Array.isArray(s)?dummy.scale.set(...s):dummy.scale.setScalar(s)
   dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);if(c)mesh.setColorAt(i,c.isColor?c:_c.set(c))
 }
-export function commit(mesh,n){mesh.count=n;mesh.visible=n>0;mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true}
+export {commitInstances as commit} from '../kit/buffer.js'

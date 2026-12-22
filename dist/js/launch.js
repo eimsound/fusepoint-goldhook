@@ -47,6 +47,8 @@ function level(){
 }
 const sound=info.festive?new Festive():new Sound()
 const query=new URLSearchParams(location.search)
+const route=game==='party'&&(query.get('mode')||query.get('act'))
+const single=PROGRAM.includes(route)?route:null
 const hosted=/^https?:$/.test(location.protocol)&&!document.body.hasAttribute('data-standalone')
 let transport=query.get('peer')==='1'||!hosted?'peer':'server',afar=false
 // On a plain web host nobody runs rooms, so the players' own devices do.
@@ -55,7 +57,7 @@ let config={bots:info.bots,difficulty:'normal',modes:[...modes],...read('config'
 if(!Array.isArray(config.modes)||!config.modes.length||config.modes.some(k=>!modes.includes(k)))config.modes=[...modes]
 if(fps||game==='party')config.map=mapChoice(query.get('map')||config.map)
 if(game==='party'){
-  config.pool=poolFor(config.pool)
+  config.pool=single?[single]:poolFor(config.pool)
   config.order=config.order==='random'?'random':'vote'
 }
 let edit,skin,screen='home',dialog='',room=null,net=null,me=null,connecting=false
@@ -109,7 +111,7 @@ function stage(on){
   if(!backdrop||on===mounted)return
   mounted=on
   try{
-    if(on){const view=$('stage').querySelector('.view'),live=()=>{if(mounted)document.body.classList.add('live')},shown=set=backdrop.mount(view)
+    if(on){const view=$('stage').querySelector('.view'),live=()=>{if(mounted)document.body.classList.add('live')},shown=set=backdrop.mount(view,{sound})
       view.addEventListener('webglcontextlost',()=>document.body.classList.remove('live'),true)
       if(shown?.then)shown.then(live,()=>{backdrop=null;mounted=false});else painted(view,live)
       backdrop.wear?.(user.skin);poseStage()}
@@ -156,13 +158,21 @@ function updateAudio(){
   // Act scenes with their own instruments read the mute switch from the page's own key.
   write('prefs',prefs)
   const on=prefs.music||prefs.sfx
-  $('tools').innerHTML=(hosted?`<a class="round" href="./" title="所有游戏" aria-label="所有游戏">${icon('home')}</a>`:'')+circ('mute',on?'sound':'mute',on?'静音':'打开声音')+(canFull?circ('full','full','全屏'):'')+circ('settings','gear','游戏设置')
+  $('tools').innerHTML=`<a class="round" href="${hosted?'./':'index.html'}" title="所有游戏" aria-label="所有游戏">${icon('home')}</a>`+circ('mute',on?'sound':'mute',on?'静音':'打开声音')+(canFull?circ('full','full','全屏'):'')+circ('settings','gear','游戏设置')
 }
 function identity(){
   $('identity').innerHTML=button('profile',`<span class="avatar">${portrait(user.skin)}</span><span>${esc(user.name)}</span><small class="lv">Lv.${level().n}</small>${icon('edit',17)}`,'profile')
 }
 function home(){
   hide();show('home');identity()
+  if(single){
+    const selected=config.pool.length===1?PLAY[config.pool[0]].name:null
+    const title=selected||info.name
+    document.title=title+' · 年味派对'
+    document.querySelector('.wordmark small').textContent=selected?'年味派对 · 单项玩法':'年味派对 · 自选玩法'
+    document.querySelector('.wordmark h1').innerHTML=[...title].map(c=>'<i>'+esc(c)+'</i>').join('')
+    document.querySelector('.wordmark p').textContent=selected?'单独开局，最多 10 人同玩':'已选 '+config.pool.length+' 个玩法'
+  }
   $('menu').innerHTML=button('create',info.host,'btn primary','plus')+button('join','输房间号','btn secondary','join')+button('quick',info.quick,'btn secondary',info.icon)+button('custom','练习设置','custom','sliders')
   $('extras').innerHTML=button('guide',info.guide,'glass','book')+button('records','我的战绩','glass','medal')
 }
@@ -474,7 +484,7 @@ function action(act,arg,el){
     case 'difficulty':edit.difficulty=arg;setup();break
     case 'apply':
       if(!edit.modes.length||edit.pool?.length===0)return toast('至少留一个玩法')
-      config=edit;write('config',config);hide()
+      config=edit;if(!single)write('config',config);hide()
       if(room)net.send({type:'settings',settings:edit})
       else startPractice(edit)
       break

@@ -2,6 +2,7 @@
 // two damped modes driven by how its ends move, which gives slack, twang and
 // swing at a fraction of the cost of a particle chain.
 import * as THREE from '../../vendor/three.js'
+import {uploadUsed} from '../kit/buffer.js'
 import {clamp} from './space.js'
 const SEG=22,MAX=120,{sin,hypot,PI,min,abs}=Math
 export const CHAIN=0,CABLE=1,ARC=2
@@ -53,7 +54,9 @@ export class Ropes{
     }
   }
   finish(){
-    const g=this.mesh.geometry;g.setDrawRange(0,this.n*SEG*6);this.mesh.visible=this.n>0;for(const k of ['position','side','tone'])g.attributes[k].needsUpdate=true
+    const g=this.mesh.geometry;g.setDrawRange(0,this.n*SEG*6);this.mesh.visible=this.n>0
+    const vertices=this.n*(SEG+1)*2
+    for(const k in g.attributes)uploadUsed(g.attributes[k],vertices)
     for(const [k,s] of this.state)if(s.tick!==this.tick)this.state.delete(k)
   }
   dispose(){this.mesh.geometry.dispose();this.mesh.material.dispose();this.mesh.removeFromParent()}

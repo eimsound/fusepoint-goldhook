@@ -40,7 +40,9 @@ export class MineScene{
     this.miners=new Map();this.tracks=new Map();this.grips=new Map();this.ghosts=[];this.arcs=[];this.rockets=[];this.fuses=new Map();this.watch=new Watch();this.labels=new Labels(canvas)
     const ui=(shader,w,h)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.ShaderMaterial({vertexShader:UI.vertexShader,fragmentShader:shader,transparent:true,depthTest:false,depthWrite:false,uniforms:{uLen:{value:1},uOn:{value:1},uTime:this.surfaces.time,uWide:{value:.5}}}));m.renderOrder=9;m.frustumCulled=false;s.scene.add(m);return m}
     this.guide=ui(UI.guide,.5,1);this.mark=ui(UI.mark,.44,.44);this.bar=ui(UI.bar,1.1,.13);this.guide.geometry.translate(0,-.5,0)
-    this.still=globalThis.matchMedia?.('(prefers-reduced-motion:reduce)').matches;this.cam={x:0,y:0};this.v=new THREE.Vector3();this.w=new THREE.Vector3();this.seen=0;this.tune()
+    this.reduced=globalThis.matchMedia?.('(prefers-reduced-motion:reduce)').matches
+    this.still=this.reduced;this.at=new Map();this.top=new THREE.Vector3()
+    this.cam={x:0,y:0};this.v=new THREE.Vector3();this.w=new THREE.Vector3();this.seen=0;this.tune()
   }
   // Stage may step quality down mid-match. Follow it, and fit its shadow box to the cave.
   tune(){
@@ -52,14 +54,19 @@ export class MineScene{
   warm(state,id){this.crew(state,id);this.stage.render(.001)}
   show(on){this.stage.canvas.style.display=this.labels.root.style.display=on?'block':'none'}
   reset(){
+    this.sample=null;this.at.clear()
     this.watch.reset();this.ores.clear();this.tracks.clear();this.grips.clear();this.fuses.clear();this.fx.clear();this.labels.clear();this.ghosts.length=this.arcs.length=this.rockets.length=0;this.focus=undefined;this.seen=0
   }
   // Follows a value that arrives in steps, without lagging behind fast hooks.
   track(key,x,y,dt,rate=45,jump=190){
     let a=this.tracks.get(key);if(!a||hypot(x-a.tx,y-a.ty)>jump){a={x,y,tx:x,ty:y,vx:0,vy:0,age:0};this.tracks.set(key,a)}
     a.age+=dt;a.tick=this.tick
-    if(x!==a.tx||y!==a.ty){const e=max(a.age,.016);a.vx=(x-a.tx)/e;a.vy=(y-a.ty)/e;a.age=0;a.tx=x;a.ty=y}
-    const lead=a.age>.1?0:min(a.age,.034),f=damp(rate,dt);a.x=mix(a.x,x+a.vx*lead,f);a.y=mix(a.y,y+a.vy*lead,f);return a
+    // A stationary snapshot cancels the previous velocity immediately.
+    if(this.fresh||x!==a.tx||y!==a.ty){
+      const e=max(a.age,.016);a.vx=(x-a.tx)/e;a.vy=(y-a.ty)/e
+      a.age=0;a.tx=x;a.ty=y
+    }
+    const lead=min(a.age,.034)*clamp((.12-a.age)/.06),f=damp(rate,dt);a.x=mix(a.x,x+a.vx*lead,f);a.y=mix(a.y,y+a.vy*lead,f);return a
   }
   camera(state,me,dt){
     const s=this.stage;s.resize();const {w,h}=s,f=frame(w,h),hooks=me.hooks||[]
@@ -121,9 +128,20 @@ export class MineScene{
   }
   render(state,id,dt){
     const t=this.surfaces.time.value+=dt;this.tick=(this.tick||0)+1;this.tune()
-    const players=state.players.map(p=>{const q=this.track('c'+p.id,p.x,RAIL,dt,34,300);return {...p,x:q.x,raw:p}}),me=players.find(p=>p.id===id)||players[0]
-    this.at=new Map(players.map(p=>[p.id,p]));this.crew(state,me.id)
-    for(const p of players)p.hooks=(p.raw.hooks||[]).map(h=>{const q=this.track('h'+h.id,h.x,h.y,dt,h.mode==='cast'?60:38);return {...h,x:q.x,y:q.y}})
+    this.fresh=this.sample!==state
+    if(this.fresh){
+      this.sample=state;this.at.clear()
+      for(const p of state.players)this.at.set(p.id,{...p,hooks:(p.hooks||[]).map(h=>({...h,raw:h})),raw:p})
+      this.crew(state,this.at.has(id)?id:state.players[0].id)
+    }
+    const me=this.at.get(id)||this.at.values().next().value
+    for(const p of this.at.values()){
+      p.x=this.track('c'+p.id,p.raw.x,RAIL,dt,34,300).x
+      for(const h of p.hooks){
+        const q=this.track('h'+h.id,h.raw.x,h.raw.y,dt,h.mode==='cast'?60:38)
+        h.x=q.x;h.y=q.y
+      }
+    }
     this.camera(state,me,dt)
     if(state.phase==='play')for(const e of this.watch.read(state.players))this.act(state,e,me)
     for(const e of state.events||[])if(e.id>this.seen){this.seen=e.id;this.event(e,me)}
@@ -131,12 +149,12 @@ export class MineScene{
     for(const o of state.mine.ores){const q=o.k==='koi'?this.track('k'+o.id,o.x,o.y,dt,24):o;ores.item(o.k==='koi'?{...o,x:q.x,y:q.y}:o,t,dt,cam)
       if(o.k==='koi'&&Math.random()<dt*14)fx.puff(wx(q.x)-(o.dir||1)*.5,wy(q.y),'#8a7a6a',1)
       else if(o.k!=='rock'&&Math.random()<dt*.22)fx.glint(wx(o.x)+(Math.random()-.5)*o.r*S,wy(o.y)+Math.random()*o.r*S*.6,o.k==='ruby'?'#ff9aae':o.k==='crown'?'#dff0ff':'#fff0b8')}
-    for(const p of players){
+    for(const p of this.at.values()){
       const m=this.miners.get(p.id),own=p===me,main=p.hooks.find(h=>h.ratio===1)||p.hooks[0],giant=p.augments?.includes(PERK),load=main?.cargo&&(p.hooks.find(h=>h.cargo)||main)
       seat(m.mesh.position,p.x,RAIL,m.lane,cam);m.mesh.scale.setScalar((giant?1.12:1)*(own?1.06:1));m.line??=m.color
       const hp=main&&hookPoint(p,main),len=main?hypot(hp.x-p.x,hp.y-RAIL):REST
       m.update(p,{hook:hp,mode:main?.mode,cargo:!!load,weight:load?WEIGHT[load.cargo.k]:0,length:len},dt,t,m.lane,fx)
-      const top=m.b.sheave.getWorldPosition(new THREE.Vector3());top.z=.95
+      const top=m.b.sheave.getWorldPosition(this.top);top.z=.95
       const tone=own?GOLDROPE:m.line,line=(key,h)=>{
         let g=this.grips.get(key);const pt=h?hookPoint(p,h):{x:p.x+sin(p.angle)*REST,y:RAIL+cos(p.angle)*REST},side=h&&h.ratio!==1
         if(!g){const from=!h&&m.lastTip;g={x:from?from.x:pt.x,y:from?from.y:pt.y,gap:0,open:.2,free:from?0:1};this.grips.set(key,g)}g.tick=this.tick

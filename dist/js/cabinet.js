@@ -12,6 +12,7 @@ import {decode} from './kit/library.js'
 import {facade} from './kit/town.js'
 import {costume,rig} from './kit/relatives.js'
 import {applyIdle,IDLE_NAMES,IDLE_SECONDS} from './kit/idle.js'
+import {LaughTrack} from './kit/laugh.js'
 
 const $=s=>document.querySelector(s)
 // Namespace new props so old bookmarks such as #orange keep working.
@@ -50,10 +51,31 @@ function cabinet(){
   const press=(b,on)=>b.setAttribute('aria-pressed',String(on))
   const wire=$('#wire'),roll=$('#spin'),angles=[...document.querySelectorAll('[data-angle]')]
   const motion=$('#motion'),play=$('#play'),scrub=$('#scrub')
+  const voice=$('#voice'),laugh=new LaughTrack()
+  let audioCtx,muted=false
+  function unlockLaugh(){
+    if(actor?.id!=='naiwa'||muted)return
+    const Audio=window.AudioContext||window.webkitAudioContext
+    if(!Audio){voice.disabled=true;voice.textContent='声音不可用';return}
+    audioCtx??=new Audio()
+    if(audioCtx.state!=='running')audioCtx.resume().catch(()=>{})
+    laugh.prepare(audioCtx)
+    press(voice,true);voice.textContent='关闭笑声'
+  }
+  voice.onclick=()=>{
+    muted=voice.getAttribute('aria-pressed')==='true'
+    if(muted){
+      laugh.stop();press(voice,false);voice.textContent='开启笑声'
+    }else{
+      unlockLaugh();seek(0);playback(true)
+    }
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)laugh.stop()})
   const auto=!matchMedia('(prefers-reduced-motion:reduce)').matches
   let actor,playing=auto,seconds=0
   function playback(on){
     playing=on
+    if(!on)laugh.stop()
     play.textContent=on?'Ⅱ 暂停':'▶ 播放'
   }
   function seek(value){
@@ -62,7 +84,7 @@ function cabinet(){
     applyIdle(actor.bone,actor.id,seconds)
     dirty=true
   }
-  play.onclick=()=>playback(!playing)
+  play.onclick=()=>{if(!playing)unlockLaugh();playback(!playing)}
   scrub.oninput=()=>{playback(false);seek(Number(scrub.value)/30)}
   $('#bind').onclick=()=>{
     playback(false);seconds=0;scrub.value=0
@@ -73,7 +95,11 @@ function cabinet(){
   function frame(t){
     const dt=Math.min(.1,(t-last)/1000)
     if(spin){yaw+=dt*.78;dirty=true}
-    if(actor&&playing)seek((seconds+dt)%IDLE_SECONDS)
+    if(actor&&playing&&!document.hidden){
+      const next=(seconds+dt)%IDLE_SECONDS
+      const clock=actor.id==='naiwa'&&!muted&&audioCtx?laugh.play(audioCtx,audioCtx.destination,next,.85):null
+      seek((clock?.()??next)%IDLE_SECONDS)
+    }
     if(dirty){
       root.rotation.set(pitch,base+yaw,0,'XYZ')
       camera.zoom=zoom;camera.updateProjectionMatrix()
@@ -99,6 +125,8 @@ function cabinet(){
     yaw=angle*Math.PI/180;pitch=tilt*Math.PI/180;zoom=1;dirty=true
   }
   function model(id,label){
+    laugh.stop()
+    voice.hidden=id!=='naiwa'
     const g=decode(all[id])
     g.computeBoundingBox()
     g.boundingBox.getSize(size)
@@ -150,9 +178,10 @@ function cabinet(){
         b.append(note)
       }
       b.append(label);items.append(b)
-      b.onclick=()=>{
+      b.onclick=e=>{
         for(const o of items.children)press(o,o===b)
         model(k,label)
+        if(e.isTrusted)unlockLaugh()
         history.replaceState(null,'','#'+k)
       }
     }

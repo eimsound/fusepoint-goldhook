@@ -303,7 +303,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   server.listen(port,host,()=>{
     const actual = server.address().port;
     const local = 'http://localhost:'+actual+'/';
-    console.log('开席！ · 年味派对 · 燃点行动 · 金钩夺宝  '+local);
+    console.log('开席！ · 年味派对 · 海克斯爆破 · 金钩夺宝  '+local);
     if (host === '0.0.0.0') for (const addr of localAddresses()) {
       console.log('同一局域网的朋友可打开  http://'+addr+':'+actual+'/');
     }

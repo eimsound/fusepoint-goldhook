@@ -2,6 +2,7 @@
 // once into a small buffer, then a step sequencer and the game only schedule those
 // buffers, so phones never synthesise inside the audio graph. Same outer interface
 // as Sound in industrial-audio.js, plus theme, urgent, sync and options on play.
+import {LaughTrack} from './laugh.js'
 const RATE=24000,TAU=Math.PI*2
 const {sin,exp,min,max,pow,floor,random,abs}=Math
 const noise=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)|0)/2147483648)
@@ -175,6 +176,7 @@ export function sampleData(name){
 }
 export class Sound{
   constructor(){
+    this.laugh=new LaughTrack()
     this.ctx=null;this.mode='menu';this.act='';this.music=this.sfx=true;this.hot=false;this.section='';this.verse=1
     this.bank=Object.create(null);this.last=Object.create(null);this.voices=new Set();this.notes=0
     this._visibility=()=>{
@@ -245,8 +247,13 @@ export class Sound{
     for(const [k,g] of Object.entries(this.layers))g.gain.setTargetAtTime((mix[k]||0)*(this.hot&&(k==='heavy'||k==='beat')?1.25:1)*(PARTS[this.section]?.[k]??1),t,this.section==='lit'?.03:.15)
   }
   setMusic(on){this.music=!!on;this._mix()}
-  setSfx(on){this.sfx=!!on;if(this.ctx)this.fx.gain.setTargetAtTime(Number(this.sfx),this.ctx.currentTime,.01)}
-  scene(name){if(this.mode===name)return;this.mode=name;this.hot=false;if(name!=='play'){this.section='';this.verse=1}this.origin=null;this.step=null;this._mix()}
+  setSfx(on){this.sfx=!!on;if(!this.sfx)this.laugh.stop();if(this.ctx)this.fx.gain.setTargetAtTime(Number(this.sfx),this.ctx.currentTime,.01)}
+  scene(name){if(this.mode===name)return;this.laugh.stop();this.mode=name;this.hot=false;if(name!=='play'){this.section='';this.verse=1}this.origin=null;this.step=null;this._mix()}
+  // One voice for the local actor. Other guests and spectators stay silent.
+  idleVoice(hero){
+    if(!this.sfx||this.mode==='silent'||hero?.cast?.id!=='naiwa'||hero.idleMix<.9)return this.laugh.stop()
+    hero.idleClock=this.laugh.play(this.ctx,this.fx,hero.idleTime,.54)
+  }
   // Each act has its own arrangement. Unknown names keep the current one.
   theme(id){if(!THEMES[id]||this.act===id)return;this.act=id;this.origin=null;this.section='';this.verse=1;if(this.mode==='play')this.step=null;this._mix()}
   // The last fifteen seconds: up a tone, faster, with a rolling drum.
@@ -320,6 +327,7 @@ export class Sound{
     if(dip&&far<.5){const d=this.duck.gain;d.cancelScheduledValues(now);d.setTargetAtTime(dip,now,.015);d.setTargetAtTime(1,now+min(1.3,b.duration*.55),.22)}
   }
   destroy(){
+    this.laugh.stop()
     this._stopWarm()
     globalThis.document?.removeEventListener?.('visibilitychange',this._visibility)
     clearInterval(this.clock)

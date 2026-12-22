@@ -25,6 +25,40 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;height:100vh;height:100dvh;display:grid;grid-template:repeat(3,minmax(0,1fr))/minmax(0,1.72fr) minmax(0,1fr);gap:var(--gap);padding:max(var(--gap),env(safe-area-inset-top)) max(var(--gap),env(safe-area-inset-right)) max(var(--gap),env(safe-area-inset-bottom)) max(var(--gap),env(safe-area-inset-left));user-select:none;-webkit-user-select:none;overflow:hidden}
 a{color:inherit;text-decoration:none}
+button{font:inherit;cursor:pointer;color:inherit}
+.hubNav{grid-area:1/1;place-self:start end;z-index:2;display:flex;align-items:center;gap:10px;margin:clamp(12px,2vw,28px)}
+.hubNav>*{min-height:48px;display:inline-flex;align-items:center;gap:8px;border:2px solid #ffc366;border-radius:12px;background:#461935ed;color:#ffe6ad;box-shadow:0 4px #310e27;padding:6px 15px;font-size:16px;font-weight:850}
+.hubNav>*:is(:hover,:focus-visible){background:#a32b32}
+.hubNav img{width:32px;height:32px;image-rendering:pixelated}
+.hubNav svg{width:22px;height:22px;fill:currentColor}
+#allGames{padding:clamp(16px,3vw,34px);max-height:88dvh;width:min(92vw,810px);border:2px solid #ffcf70;border-radius:24px;background:linear-gradient(140deg,#582045,#24142e 70%);color:var(--cream);box-shadow:0 7px 0 #350d21,0 20px 90px #100920aa}
+#allGames::backdrop{background:#120b23bb;backdrop-filter:blur(6px)}
+#allGames header{display:flex;align-items:center;justify-content:space-between;gap:14px}
+#allGames h2{font:900 clamp(23px,4vw,36px)/1.2 "Microsoft YaHei",sans-serif}
+#allGames h3{font-size:15px;font-weight:800;color:#ffcb74;margin:18px 0 8px}
+#allGames button{border:1px solid #ffc36699;background:#ffffff0c;border-radius:50%;width:40px;height:40px;line-height:1;font-size:24px}
+#allGames nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#allGames nav:first-of-type{grid-template-columns:repeat(5,minmax(0,1fr))}
+#allGames nav:last-of-type{grid-template-columns:1fr 1fr}
+#allGames a{display:flex;align-items:center;justify-content:center;background:#fff2d8;color:#411330;min-height:54px;padding:7px 2px;font-weight:900;border-radius:11px;box-shadow:0 3px 0 #d48f64;font-size:clamp(14px,1.8vw,18px)}
+#allGames a:is(:hover,:focus-visible),#allGames button:hover{background:#ffbf39;box-shadow:0 3px 0 #ba5821;color:#381421}
+@media(max-width:680px){
+  #allGames nav,#allGames nav:first-of-type{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #allGames a{min-height:44px}
+  #allGames h3{margin:14px 0 6px}
+  #allGames nav:not(:last-of-type) a:last-child{grid-column:span 2}
+}
+@media(max-width:900px),(max-height:480px){
+  .hubNav{gap:6px;margin:10px}
+  .hubNav>*{padding:5px 9px;min-height:36px;font-size:13px;gap:4px;border-radius:10px}
+  .hubNav svg{width:16px;height:16px}
+  .hubNav img{width:22px;height:22px}
+}
+@media(max-aspect-ratio:1/1){
+  .hubNav{flex-direction:column;align-items:stretch}
+  .hubNav>*{justify-content:center}
+}
+@media(max-width:350px),(max-height:380px){.hubNav img,.hubNav svg{display:none}}
 .card{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;overflow:hidden;border-radius:clamp(16px,1.8vw,28px);isolation:isolate;background:#1a1336;transition:transform .3s cubic-bezier(.2,1.5,.4,1);container-type:size}
 .hero{grid-area:1/1/4/2}.card:not(.hero){grid-column:2}
 .art,.art>*,.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -68,17 +102,28 @@ label:focus-within .next{border-color:var(--red);animation:blink 1s steps(2) inf
  .digits{gap:4px}.digits i{width:min(9.400vw,46px);height:clamp(42px,11.500vw,56px)}
 }
 @media(max-height:480px) and (orientation:landscape){form{padding:6px 8px 6px 12px;margin-bottom:12px}.digits i{height:38px;width:30px;font-size:22px}form b{font-size:13px}.hero .words{translate:0 -15cqh}h1{font-size:min(17cqw,31cqh)}.tag{margin-bottom:.4em;font-size:11px}.play{margin-top:9px;font-size:15px}.hero p:not(.tag){font-size:12px}}
-.cabinet{grid-area:1/1;align-self:start;justify-self:end;z-index:1;display:flex;align-items:center;gap:7px;padding:8px 16px 8px 11px;margin:clamp(14px,2vw,28px);font-weight:850;color:#ffe6ad;border:2px solid #ffc366;background:#461935e6;box-shadow:0 4px #310e27;border-radius:12px}
-.cabinet:hover,.cabinet:focus-visible{background:#a32b32}
-.cabinet img{width:36px;height:36px;image-rendering:pixelated}
-@media(max-aspect-ratio:1/1){.cabinet{padding:5px 9px;gap:5px;font-size:13px}.cabinet img{width:26px;height:26px}}
-@media(max-width:360px),(max-height:450px){.cabinet img{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}@view-transition{navigation:none}}
 </style>
 </head>
 <body>
 <a class="card hero" href="feast.html"><div class="art" data-scene="feast"><div class="view"></div></div><div class="words"><p class="tag">全村就一张主桌</p><h1 aria-label="开席！"><i>开</i><i>席</i><i>！</i></h1><p>十个亲戚，抢完年货抢座位</p><span class="play">入席</span></div></a>
-<a class="cabinet" href="models.html"><img alt="" src="covers/whale.png">年味图鉴</a>
+<nav class="hubNav" aria-label="更多入口">
+  <button type="button" id="pickGame" aria-haspopup="dialog" aria-controls="allGames"><svg aria-hidden="true" viewBox="0 0 22 22"><rect x="1" y="1" width="8.5" height="8.5" rx="2"/><rect x="12.5" y="1" width="8.5" height="8.5" rx="2"/><rect x="1" y="12.5" width="8.5" height="8.5" rx="2"/><rect x="12.5" y="12.5" width="8.5" height="8.5" rx="2"/></svg>全部玩法</button>
+  <a class="cabinet" href="models.html"><img alt="" src="covers/whale.png">年味图鉴</a>
+</nav>
+<dialog id="allGames" aria-labelledby="pickTitle">
+  <header><h2 id="pickTitle">挑一个单独玩</h2><button id="closeGames" aria-label="关闭" type="button">×</button></header>
+  <h3>开席五幕</h3>
+  <nav aria-label="开席五幕">
+    <a href="party.html?mode=market">抢年货</a><a href="party.html?mode=dumpling">饺子大战</a><a href="party.html?mode=rush">末班春运</a><a href="party.html?mode=dance">谁偷吃了</a><a href="party.html?mode=nian">年兽来了</a>
+  </nav>
+  <h3>经典七关</h3>
+  <nav aria-label="经典七关">
+    <a href="party.html?mode=loot">年货夺金</a><a href="party.html?mode=bomb">烫手鞭炮</a><a href="party.html?mode=ball">元宵足球</a><a href="party.html?mode=boss">年兽疑云</a><a href="party.html?mode=zone">炮塔争夺</a><a href="party.html?mode=race">花灯竞速</a><a href="party.html?mode=rhythm">节拍擂台</a>
+  </nav>
+  <h3>强化对战</h3>
+  <nav aria-label="强化对战"><a href="fuse.html">海克斯爆破</a><a href="mine.html">金钩夺宝</a></nav>
+</dialog>
 <form id="door" autocomplete="off"><b><span id="say">有房间号？</span><small id="more">哪个游戏都能进</small></b><label><input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="6" enterkeyhint="go" aria-label="6 位房间号"><span class="digits" aria-hidden="true"></span></label></form>
 <a class="card" href="party.html"><div class="art" data-scene="party"></div><div class="words"><h2>年味派对</h2><p>十四个小游戏，投票选下一局</p></div></a>
 <a class="card" href="fuse.html"><div class="art" data-scene="fuse"></div><div class="words"><h2>海克斯爆破</h2><p>三张地图，四轮攻守，一人一命</p></div></a>

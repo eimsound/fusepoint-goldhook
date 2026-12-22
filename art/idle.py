@@ -31,6 +31,16 @@ def curves(action):
                 yield from bag.fcurves
 
 
+def add_laugh(scene):
+    path = ROOT/'dist'/'audio'/'naiwa-laugh.mp3'
+    track = scene.sequence_editor_create().strips.new_sound(
+        '奶娃 · 捧腹大笑', str(path), 1, scene.frame_start)
+    track.sound.pack()
+    scene.sync_mode = 'AUDIO_SYNC'
+    scene.use_audio = True
+    assert track.duration == scene.frame_end-scene.frame_start+1
+
+
 def bake(scene, cast):
     up = Matrix.Rotation(pi/2, 3, 'X')
     scene.render.fps, scene.render.fps_base = FPS, 1
@@ -80,6 +90,7 @@ if __name__ == '__main__':
     bpy.ops.wm.open_mainfile(filepath=str(STUDIO/'cast.blend'), use_scripts=False)
     bpy.context.preferences.filepaths.save_version = 0
     bake(bpy.context.scene, clips)
+    add_laugh(bpy.context.scene)
     bpy.ops.wm.save_as_mainfile(filepath=str(STUDIO/'cast-idle.blend'), compress=True)
     if os.environ.get('GLB'):
         # Include the repeated key at exactly 8.0 seconds for interpolating

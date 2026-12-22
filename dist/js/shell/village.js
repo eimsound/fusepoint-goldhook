@@ -71,7 +71,8 @@ const POSES={
 class Village{
   // `drawn` runs once a real picture is up, `failed` when there will never be one. `picky`
   // also gives up on a device too slow to be worth it.
-  constructor(el,{drawn,failed,picky}={}){
+  constructor(el,{drawn,failed,picky,sound}={}){
+    this.sound=sound
     this.drawn=drawn;this.failed=failed;this.picky=picky
     this.canvas=document.createElement('canvas');this.canvas.className='villageView';el.append(this.canvas)
     const q=new URLSearchParams(location.search).get('q')||undefined
@@ -132,6 +133,7 @@ class Village{
     this.star.hero.group.visible=!crowd
     if(!crowd)this.star.step(dt,t,this.pose==='mirror'?FRONT+Math.sin(t*.7)*.55:face)
     for(const a of this.extras)a.step(dt,t,a.p.a);for(const a of this.guests.values())a.step(dt,t,face)
+    this.sound?.idleVoice?.(crowd?this.guests.get(this.me)?.hero:this.star.hero)
     this.extras=this.extras.filter(a=>{if(Math.abs(a.p.x)<10)return true;a.dispose();return false})
     this.junk=this.junk.filter(j=>{
       j.life-=dt;j.v.y-=j.g*dt;j.m.position.addScaledVector(j.v,dt)
@@ -196,6 +198,7 @@ class Village{
     if(loud){this.star.p.a=old.a+5;this.star.hop(6.5);this.fx.burst('gold',0,1.2,.3,1.3)}
   }
   crowd(players,me){
+    this.me=me
     const list=[...players].sort((a,b)=>(b.id===me)-(a.id===me)||a.bot-b.bot),keep=new Set(list.map(p=>p.id))
     for(const [id,a] of this.guests)if(!keep.has(id)||a.skin!==list.find(p=>p.id===id).skin){this.fx.burst('dust',a.p.x,.8,a.p.z,1.2);a.dispose();this.guests.delete(id)}
     const wide=this.size()[2]?4:5
@@ -215,6 +218,7 @@ class Village{
   }
   poke(skin){for(const a of this.guests.values())if(a.skin===skin){a.fling(rand(-2,2),-1,6,.8);a.goal={...a.home};this.fx.burst('star',a.p.x,1,a.p.z,.9)}}
   dispose(){
+    this.sound?.idleVoice?.(null)
     cancelAnimationFrame(this.raf);removeEventListener('pointermove',this.move)
     for(const a of [this.star,...this.extras,...this.guests.values()])a.dispose()
     this.fx.dispose();this.rocketPaint.dispose();release(this.set);release(this.snow);for(const j of this.junk)release(j.m)

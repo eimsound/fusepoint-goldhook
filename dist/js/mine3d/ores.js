@@ -1,6 +1,7 @@
 // Everything a hook can grab. One instanced mesh per shape, sized so that its
 // outline matches the radius used by the rules.
 import * as THREE from '../../vendor/three.js'
+import {commitInstances,uploadUsed} from '../kit/buffer.js'
 import {ORE} from '../mine.js'
 import {S,mix,clamp,damp,seat} from './space.js'
 import {prop} from '../kit/lantern.js'
@@ -53,11 +54,14 @@ export class Ores{
     const solid=surfaces.solid(),gem=surfaces.gem()
     for(const [k,list] of Object.entries(SHAPES))this.pools[k]=list.map(key=>{const m=new THREE.InstancedMesh(oreMesh(key),k==='ruby'?gem:solid,k==='bed'?CAP*2:CAP);m.castShadow=k!=='bed';m.receiveShadow=true;m.frustumCulled=false;m.count=0;this.group.add(m);return m})
     const j=oreMesh('grab');this.claws=new THREE.InstancedMesh(j,surfaces.solid({jaw:true}),160);this.tint=new THREE.InstancedBufferAttribute(new Float32Array(640),4);j.setAttribute('tint',this.tint)
+    this.batches=Object.values(this.pools).flat()
+    for(const m of [...this.batches,this.claws])m.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    this.tint.setUsage(THREE.DynamicDrawUsage)
     this.claws.castShadow=true;this.claws.receiveShadow=true;this.claws.frustumCulled=false;this.group.add(this.claws);this.nClaw=0
     this.moles=Array.from({length:4},()=>{const r=mole(solid);r.mesh.visible=false;this.group.add(r.mesh);return r});this.clear()
   }
   clear(){this.live.clear();this.fresh=true}
-  begin(){for(const l of Object.values(this.pools))for(const m of l)m.count=0;this.nClaw=0;this.nMole=0;for(const m of this.moles)m.mesh.visible=false}
+  begin(){for(const m of this.batches)m.count=0;this.nClaw=0;this.nMole=0;for(const m of this.moles)m.mesh.visible=false}
   put(kind,variant,x,y,z,rx,ry,rz,s,cam,hot){
     const list=this.pools[kind],m=list[variant%list.length];if(m.count>=m.instanceMatrix.count)return
     seat(P,x,y,z,cam);M.compose(P,Q.setFromEuler(E.set(rx,ry,rz)),typeof s==='number'?K.set(s,s,s):K.set(...s));m.setMatrixAt(m.count++,M)
@@ -69,12 +73,12 @@ export class Ores{
   // o is what the rules hold; held tells where a hook has it and how it hangs.
   item(o,t,dt,cam,held){
     let a=this.live.get(o.id);const r=ORE[o.k].r
-    if(!a){a={born:this.fresh?-1:0,x:o.x,y:o.y,z:0,rot:0,pull:0,seed:o.id*1.921%1};this.live.set(o.id,a)}
-    a.seen=t;a.born+=dt;a.o=o
+    if(!a){a={born:this.fresh?.34:0,x:o.x,y:o.y,z:0,rot:0,pull:0,seed:o.id*1.921%1};this.live.set(o.id,a)}
+    a.seen=t;a.born=min(.34,a.born+dt);a.o=o
     const f=held?damp(26,dt):1;a.x=mix(a.x,held?held.x:o.x,f);a.y=mix(a.y,held?held.y:o.y,f)
     a.pull=held?min(1,a.pull+dt*7):0;a.rot=held?mix(a.rot,held.angle+sin(t*9+a.seed*9)*held.shake,damp(11,dt)):(a.seed-.5)*.7
     if(!held&&o.k!=='koi'){if(a.home===undefined){a.home=[o.x,o.y];a.bed=1}}
-    const grow=a.born<0?1:clamp(a.born/.34),pop=grow<1?1+sin(grow*PI)*.22:1,s=grow*pop*(held?.scale??1)
+    const grow=a.born/.34,pop=grow<1?1+sin(grow*PI)*.22:1,s=grow*pop*(held?.scale??1)
     if(o.k==='koi'){this.mole(o,a,t,dt,cam,held);return a}
     const z=held?.z??mix(grow<1?-.5+.5*grow:0,.42,a.pull),yaw=(a.seed-.5)*.5+(held?sin(t*4+a.seed*7)*held.shake*2:0)
     this.put(o.k,o.id,a.x,a.y,z,held?0:(a.seed*7%1-.5)*.3,yaw,a.rot,s,cam);return a
@@ -89,14 +93,14 @@ export class Ores{
     for(const [id,a] of this.live){
       if(a.home){
         // An emptied socket stays open for a moment, then the rock settles.
-        const here=a.seen===t&&!a.pull;a.bed=here?1:max(0,a.bed-dt*.8);const s=ORE[a.o.k].r*S*(a.born<0?1:clamp(a.born/.2))*min(1,a.bed*2.4)
+        const here=a.seen===t&&!a.pull;a.bed=here?1:max(0,a.bed-dt*.8);const s=ORE[a.o.k].r*S*clamp(a.born/.2)*min(1,a.bed*2.4)
         if(s>.01)this.put('bed',0,a.home[0],a.home[1],-.12,0,0,a.seed*6.28,[s,s,1],cam)
       }
       if(a.seen!==t&&!(a.bed>0&&a.home))this.live.delete(id)
     }
     this.fresh=false
-    for(const l of Object.values(this.pools))for(const m of l){m.visible=m.count>0;m.instanceMatrix.needsUpdate=true}
-    this.claws.count=this.nClaw;this.claws.instanceMatrix.needsUpdate=true;this.tint.needsUpdate=true
+    for(const m of this.batches)commitInstances(m,m.count)
+    commitInstances(this.claws,this.nClaw);uploadUsed(this.tint,this.nClaw)
   }
   dispose(){this.group.traverse(o=>{o.geometry?.dispose();if(o.isInstancedMesh)o.dispose();o.skeleton?.dispose()});this.group.removeFromParent()}
 }

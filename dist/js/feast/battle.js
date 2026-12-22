@@ -154,7 +154,8 @@ export class FeastBattle extends BaseBattle{
     if(!s.level)return
     this.stagehand()
     this.view.stage.steady=this.prefs.steady!==false
-    this.view.render(s,this.me,dt,{yaw:this.yaw,pitch:this.camPitch,age:this.game?this.elapsed:undefined})
+    this.view.render(s,this.me,dt,{yaw:this.yaw,pitch:this.camPitch,age:this.game||this.driven?this.elapsed:undefined})
+    this.sound.idleVoice?.(s.phase==='play'?this.view.heroes.get(this.me):null)
     const turn=this.view.act?.takeYaw?.();if(turn!=null)this.yaw=turn
     if(s.phase==='play')this.play.frame(s,dt,this.view)
   }

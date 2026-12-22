@@ -2,7 +2,7 @@
 // the menu is already visible while the interactive 3D backdrop is starting.
 export function scene(id){
   if(!['feast','party','fuse','mine'].includes(id))return ''
-  const src=typeof GAME_COVER==='undefined'?'covers/'+id+'.webp':GAME_COVER
+  const src=typeof HUB_COVERS!=='undefined'?HUB_COVERS[id]:typeof GAME_COVER==='undefined'?'covers/'+id+'.webp':GAME_COVER
   return '<img class="scene scene-'+id+'" aria-hidden="true" alt="" src="'+src+'">'
 }
 export const SCENE_CSS=`

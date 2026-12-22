@@ -31,10 +31,11 @@ export class BaseBattle{
     for(const id of ['phase','hud','mobile']){$(id).hidden=true;$(id).innerHTML=''}
   }
   pause(on){if(this.game){this.paused=on;this.sound.scene(on?'silent':this.phase==='play'?'play':'lobby')}this.reset()}
-  online(me,settings){
+  online(me,settings,driven=false){
     this.stop();this.me=me;this.settings=settings;this.touchMode=this.touch()||isTouch()
     this.active=true;this.elapsed=0;this.sinceSend=0;this.prev=performance.now()
-    this.raf=requestAnimationFrame(t=>this.frame(t))
+    this.driven=driven
+    if(!driven)this.raf=requestAnimationFrame(t=>this.frame(t))
   }
   practice(me,roster,settings){
     this.online(me,settings);this.game=this.sim.create(roster,settings)
@@ -105,8 +106,9 @@ export class BaseBattle{
         this.sinceSend=this.sinceSend>=1/30?this.sinceSend%(1/30):0
       }
     }
-    if(this.active&&this.phase!=='result')this.guard(()=>this.draw(this.state,dt))
+    this.paint(dt)
   }
+  paint(dt){if(this.active&&this.phase!=='result')this.guard(()=>this.draw(this.state,dt))}
   // A frame that cannot be drawn ends in a friendly reload prompt, not a frozen picture.
   guard(paint){
     try{paint()}catch(err){

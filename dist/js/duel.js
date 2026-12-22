@@ -38,11 +38,12 @@ export class Battle{
     if(this.game){this.paused=on;this.sound.scene(on?'silent':this.phase==='play'?'play':'lobby')}
     this.reset()
   }
-  online(me,settings){
+  online(me,settings,driven=false){
     this.stop()
-    this.me=me;this.settings=settings;this.touchMode=this.touch()||navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches
+    this.me=me;this.settings=settings;this.touchMode=this.touch()||matchMedia('(pointer:coarse)').matches
     this.active=true;this.elapsed=0;this.sinceSend=0;this.angle=this.pitch=0;this.prev=performance.now()
-    this.raf=requestAnimationFrame(t=>this.frame(t))
+    this.driven=driven
+    if(!driven)this.raf=requestAnimationFrame(t=>this.frame(t))
   }
   practice(me,roster,settings){
     this.online(me,settings);this.game=createGame(roster,settings);this.accept(snapshot(this.game,me))
@@ -182,26 +183,34 @@ export class Battle{
       fire:!!(this.tap||this.fire||this.mouse||k('KeyJ')),dash:!!(this.boost||this.dash||this.mouseDash||k('Space')||k('ShiftLeft')||k('ShiftRight')||k('KeyK')),
       choice:this.choice,reroll:this.reroll,deal:this.state.deal}
   }
+  steer(dt){if(this.fps)this.angle+=(Number(this.keys.has('KeyE'))-Number(this.keys.has('KeyQ')))*dt*3}
+  spent(){this.reload=0;this.tap=this.boost=this.inputChanged=false}
   frame(now){
     if(!this.active)return
     this.raf=requestAnimationFrame(t=>this.frame(t))
     const dt=Math.max(.001,Math.min((now-this.prev)/1000,.18));this.prev=now
     if(!this.state||this.paused||this.phase==='result')return
-    if(this.fps)this.angle+=(Number(this.keys.has('KeyE'))-Number(this.keys.has('KeyQ')))*dt*3
+    if(this.phase==='play')this.steer(dt)
     if(this.game){
       this.elapsed+=dt
+      let moved=false
       while(this.elapsed>=1/30&&this.phase!=='result'){
         step(this.game,{[this.me]:this.input()},1/30)
-        this.reload=0;this.tap=this.boost=false;this.elapsed-=1/30
-        this.accept(snapshot(this.game,this.me))
+        this.spent();this.elapsed-=1/30;moved=true
+        if(this.game.phase!==this.phase){this.accept(snapshot(this.game,this.me));moved=false}
       }
+      if(moved)this.accept(snapshot(this.game,this.me))
     }else{
       this.sinceSend+=dt
       if(this.sinceSend>=1/30||this.inputChanged||this.tap||this.boost||this.reload){
-        this.send(this.input());this.reload=0;this.tap=this.boost=this.inputChanged=false
+        this.send(this.input());this.spent()
         this.sinceSend=this.sinceSend>=1/30?this.sinceSend%(1/30):0
       }
     }
+    this.paint(dt)
+  }
+  paint(dt){
+    if(!this.active||this.phase==='result')return
     if(!this.fps&&this.drawMine(dt))return
     if(this.phase!=='intro'&&this.phase!=='play')return
     const args=[this.state,this.me,dt,this.angle,this.touchMode,this.pitch,this.ads]
@@ -227,7 +236,7 @@ export class Battle{
   drawMine(dt){
     if(this.phase==='augment'&&(this.warm=(this.warm||0)+1)<4||this.noMine)return true
     try{
-      this.mine??=new MineView(this.canvas)
+      this.mine??=new MineView(this.canvas,this.prefs)
       if(this.phase==='augment')this.mine.prepare(this.state,this.me)
       else this.mine.render(this.state,this.me,dt)
     }catch(error){console.error(error);this.noMine=true;this.onToast('这台设备画不出 3D 矿洞，请换个浏览器试试')}
@@ -255,7 +264,7 @@ export class Battle{
     const turn=e=>{
       const gain=(this.ads?.00165:.003)*(this.prefs?.look||1)
       if(Number.isFinite(e.movementX))this.angle+=e.movementX*gain
-      if(Number.isFinite(e.movementY))this.pitch=clamp(this.pitch-e.movementY*gain,1.15)
+      if(Number.isFinite(e.movementY))this.pitch=clamp(this.pitch+(this.prefs?.invert?1:-1)*e.movementY*gain,1.15)
     }
     this.canvas.addEventListener('mousemove',e=>{
       if(this.fps&&playing()&&document.pointerLockElement===this.canvas)turn(e)
@@ -268,7 +277,10 @@ export class Battle{
       const p=this.holds.get(e.pointerId)
       if(e.pointerType==='mouse'&&!p){
         // A drag can leave the window when the browser denied pointer lock.
-        if(!document.pointerLockElement&&!e.buttons&&(this.mouse||this.mouseDash||this.ads&&!this.holds.size))clearMouse()
+        if(!document.pointerLockElement&&Number.isInteger(e.buttons)){
+          if(!(e.buttons&1)&&this.mouse){this.mouse=false;this.inputChanged=true}
+          if(!(e.buttons&2)&&(this.mouseDash||this.ads&&!this.holds.size)){this.mouseDash=this.ads=false;this.inputChanged=true}
+        }
         if(this.fps&&!document.pointerLockElement&&e.target===this.canvas&&((e.buttons&3)||!e.buttons&&!this.released))turn(e)
         return
       }
@@ -280,7 +292,7 @@ export class Battle{
       }else if(this.fps&&(p.kind==='look'||p.kind==='fire')){
         const gain=(this.ads?.0035:.0067)*(this.prefs?.look||1)
         if(Math.abs(x)+Math.abs(y)>2)this.manual=true
-        this.angle+=x*gain;this.pitch=clamp(this.pitch-y*gain,1.15);p.x=e.clientX;p.y=e.clientY
+        this.angle+=x*gain;this.pitch=clamp(this.pitch+(this.prefs?.invert?1:-1)*y*gain,1.15);p.x=e.clientX;p.y=e.clientY
       }
     }
     const release=e=>{

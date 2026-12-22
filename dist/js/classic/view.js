@@ -40,14 +40,14 @@ export class ClassicView{
     return this.fieldPoint
   }
   frame(){const {w,h}=this.stage;return w<h*.85?FRAMES.tall:h<520?FRAMES.flat:FRAMES.desk}
-  render(s,me,dt,{aim,aimLine,podium}){
+  render(s,me,dt,{aim,aimLine,podium,age}){
     // Without a real size the first camera position is NaN and never recovers.
     this.stage.resize();const key=s.round+s.mode
     if(this.key!==key){
       this.stand?.removeFromParent();this.arena?.dispose();this.actors.sweep();this.fx.clear();this.key=key;this.snap=true
       this.arena=new ARENAS[s.mode]({stage:this.stage,fx:this.fx,actors:this.actors,over:this.over},s)
     }
-    clock.value+=dt;this.actors.age+=dt
+    clock.value+=dt;this.actors.age=age??this.actors.age+dt
     const p=s.players.find(q=>q.id===me)||s.players[0]
     this.actors.aim=aim;this.actors.aimLine=aimLine
     if(this.wasParty&&!podium)for(const h of this.actors.heroes.values())h.pose=null

@@ -7,6 +7,46 @@ function silent(){
   s.ctx={state:'running',currentTime:0,createBuffer(_,n,rate){const d=new Float32Array(n);return {d,duration:n/rate,getChannelData:()=>d}}};
   return s;
 }
+
+test('The frog follows one laugh through slow frames, and releases it on mute or movement',()=>{
+  const s=silent(),starts=[],stops=[]
+  const param={setValueAtTime(){},linearRampToValueAtTime(){},setTargetAtTime(){},cancelScheduledValues(){}}
+  s.fx={gain:param}
+  s.ctx.createGain=()=>({gain:param,connect(){},disconnect(){}})
+  s.ctx.createBufferSource=()=>({
+    connect(){},disconnect(){},
+    start(t,offset){starts.push(offset)},stop(t){stops.push(t)}
+  })
+  s.laugh.ctx=s.ctx
+  s.laugh.clip={duration:8}
+  const hero={cast:{id:'naiwa'},idleMix:1,idleTime:.45}
+  s.idleVoice({cast:{id:'dou'},idleMix:1})
+  assert.equal(starts.length,0)
+  s.idleVoice(hero)
+  const clock=hero.idleClock
+  for(let i=1;i<=15;i++){
+    s.ctx.currentTime=i*.18
+    hero.idleTime+=.06
+    s.idleVoice(hero)
+    assert.ok(Math.abs(hero.idleClock()-(.45+s.ctx.currentTime))<.00001)
+  }
+  assert.deepEqual(starts,[.45])
+  s.setSfx(false)
+  assert.equal(clock(),undefined)
+  s.idleVoice(hero)
+  assert.equal(starts.length,1)
+  assert.equal(stops.length,1)
+  s.setSfx(true)
+  hero.idleTime=3.85
+  s.idleVoice(hero)
+  assert.equal(starts[1],3.85)
+  assert.equal(clock(),undefined)
+  hero.idleMix=.6
+  s.idleVoice(hero)
+  assert.equal(stops.length,2)
+  assert.equal(hero.idleClock(),undefined)
+})
+
 test('every instrument renders to a finite, audible, bounded buffer',()=>{
   const s=silent();let seconds=0;
   for(const name of Object.keys(SCORE.RECIPE)){

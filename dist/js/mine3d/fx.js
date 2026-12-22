@@ -1,6 +1,7 @@
 // Particles. Sprites (sparks, smoke, tears, rings) share one instanced quad;
 // rubble and coins are real lit geometry that falls and tumbles.
 import * as THREE from '../../vendor/three.js'
+import {commitInstances,uploadUsed} from '../kit/buffer.js'
 import {clamp,rng} from './space.js'
 import {Build,boulder,box,cyl} from './build.js'
 import {ROCK,GOLD} from './surface.js'
@@ -38,7 +39,7 @@ export class Fx{
     const s=new THREE.Shape();s.absarc(0,0,1,0,2*PI);const h=new THREE.Path();h.moveTo(-.3,-.3);h.lineTo(-.3,.3);h.lineTo(.3,.3);h.lineTo(.3,-.3);h.closePath();s.holes.push(h)
     coin.add(new THREE.ExtrudeGeometry(s,{depth:.2,bevelEnabled:true,bevelSize:.08,bevelThickness:.06,bevelSegments:1,curveSegments:9}),{at:[0,0,-.1],color:'#ffc23e',kind:GOLD,metal:1,rough:.2})
     const m=surfaces.solid();this.chips=new THREE.InstancedMesh(chip,m,150);this.coins=new THREE.InstancedMesh(coin.geometry(),m,150)
-    for(const q of [this.chips,this.coins]){q.frustumCulled=false;q.castShadow=!low;q.count=0;q.setColorAt(0,new THREE.Color());scene.add(q)}
+    for(const q of [this.chips,this.coins]){q.frustumCulled=false;q.castShadow=!low;q.count=0;q.setColorAt(0,new THREE.Color());q.instanceMatrix.setUsage(THREE.DynamicDrawUsage);q.instanceColor.setUsage(THREE.DynamicDrawUsage);scene.add(q)}
     this.o=new THREE.Object3D()
   }
   add(p){if(this.list.length>=MAX)this.list.shift();this.list.push({z:.6,vx:0,vy:0,vz:0,g:0,drag:0,age:0,life:.5,size:.1,grow:0,kind:SPARK,rot:0,spin:0,a:1,c:FIRE[1],delay:0,...p})}
@@ -87,14 +88,14 @@ export class Fx{
       const fade=p.flat?1:p.kind===SMOKE?min(1,f*7)*(1-f)*(1-f*.3):p.kind===RING?1-f*f:p.kind===DROP?1-f*f*f:1-f*f,i=n*4;n++
       at.array.set([p.x,p.y,p.z,size],i);go.array.set([p.vx,p.vy,p.vz,0],i);tone.array.set([p.c.r,p.c.g,p.c.b,p.a*fade],i);form.array.set([p.kind,p.rot+p.spin*p.age,p.s||0,p.q||0],i)
     }
-    this.list=keep.filter(p=>p.delay>0||p.age<p.life||!p.shown);this.mesh.geometry.instanceCount=n;this.mesh.visible=n>0;for(const k in this.buf)this.buf[k].needsUpdate=true
+    this.list=keep.filter(p=>p.delay>0||p.age<p.life||!p.shown);this.mesh.geometry.instanceCount=n;this.mesh.visible=n>0;for(const k in this.buf)uploadUsed(this.buf[k],n)
     let a=0,b=0;const o=this.o
     this.solid=this.solid.filter(p=>{
       p.age+=dt;if(p.age<0)return true;if(p.age>p.life)return false
       p.vy-=12*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z=min(2.5,p.z+p.vz*dt);const f=p.age/p.life,m=p.kind==='coin'?this.coins:this.chips,i=p.kind==='coin'?b:a;if(i>=150)return true
       o.position.set(p.x,p.y,p.z);o.rotation.set(p.rx+p.sx*p.age,p.ry+p.sy*p.age,p.rx);o.scale.setScalar(p.size*min(1,(1-f)*4));o.updateMatrix();m.setMatrixAt(i,o.matrix);m.setColorAt(i,p.kind==='coin'?WHITE:p.c);if(p.kind==='coin')b++;else a++;return true
     })
-    for(const [m,k] of [[this.chips,a],[this.coins,b]]){m.count=k;m.visible=k>0;m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true}
+    commitInstances(this.chips,a);commitInstances(this.coins,b)
   }
   clear(){this.list.length=this.solid.length=0}
   dispose(){for(const m of [this.mesh,this.chips,this.coins]){m.geometry.dispose();m.dispose?.();m.removeFromParent()}this.mesh.material.dispose()}

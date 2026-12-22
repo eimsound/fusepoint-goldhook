@@ -6,6 +6,7 @@ const outDir=path.resolve(process.argv[2]||'standalone')
 fs.mkdirSync(outDir,{recursive:true})
 const read=file=>fs.readFileSync(path.join(root,file),'utf8').replace(/\r\n/g,'\n')
 const has=file=>fs.existsSync(path.join(root,file))
+const laugh=JSON.stringify(fs.readFileSync(path.join(root,'audio/naiwa-laugh.mp3')).toString('base64'))
 const steel=read('steel.css'),festive=steel+read('festive.css')
 const styles={fuse:steel,mine:steel,party:festive+read('relay.css'),feast:festive+read('feast.css')}
 const soundWorker=esbuild.buildSync({
@@ -70,6 +71,7 @@ ${scripts}
   fs.writeFileSync(path.join(root,id+'.html'),html)
   const cover=fs.readFileSync(path.join(root,'covers',id+'.webp')).toString('base64')
   const define={GAME_COVER:JSON.stringify('data:image/webp;base64,'+cover),SOUND_BANK_WORKER:JSON.stringify(soundWorker)}
+  if(id==='feast'||id==='party')define.NAIWA_LAUGH=laugh
   const {outputFiles:[{text:js}]}=esbuild.buildSync({define,stdin:{contents:`import './js/pages/${id}.js'\n${extra}`,resolveDir:root},bundle:true,platform:'browser',format:'iife',write:false,target:'es2020',minify:true,legalComments:'inline',charset:'utf8'})
   const joined=html.replace('body data-game','body data-standalone="1" data-game')
     .replace(scripts,()=>'<script>'+js.replace(/<\/script/gi,'<\\/script')+'</script>')
@@ -81,6 +83,7 @@ ${scripts}
 // The cabinet uses the same exported Blender data as the four games.
 const cabinetSource=read('models.html')
 const cabinetScript=esbuild.buildSync({
+  define:{NAIWA_LAUGH:laugh},
   entryPoints:[path.join(root,'js/cabinet.js')],bundle:true,platform:'browser',
   format:'iife',target:'es2020',write:false,minify:true,legalComments:'inline',charset:'utf8'
 }).outputFiles[0].text
@@ -89,3 +92,20 @@ let cabinet=cabinetSource.replace('<script type="module" src="js/cabinet.js"></s
 for(const [id,base] of games)cabinet=cabinet.replaceAll('href="'+id+'.html"','href="'+base+'.html"')
 fs.writeFileSync(path.join(outDir,'Models-3D.html'),cabinet)
 console.log('Models-3D.html',Buffer.byteLength(cabinet))
+
+// The offline front door points to its neighbouring HTML files. Keep mode
+// queries intact and bundle the same live village used on the web homepage.
+const dataUrl=(file,type)=>'data:image/'+type+';base64,'+fs.readFileSync(path.join(root,'covers',file)).toString('base64')
+const covers=Object.fromEntries(games.map(([id])=>[id,dataUrl(id+'.webp','webp')]))
+const hubScript=esbuild.buildSync({
+  entryPoints:[path.join(root,'js/pages/hub.js')],define:{HUB_COVERS:JSON.stringify(covers)},
+  bundle:true,platform:'browser',format:'iife',target:'es2020',write:false,minify:true,charset:'utf8'
+}).outputFiles[0].text
+let hub=read('index.html').replace('<body>','<body data-standalone="1">')
+  .replace('src="covers/whale.png"','src="'+dataUrl('whale.png','png')+'"')
+  .replace('href="models.html"','href="Models-3D.html"')
+for(const [id,base] of games)hub=hub.replaceAll('href="'+id+'.html','href="'+base+'.html')
+hub=hub.replace('<script type="module" src="js/pages/hub.js"></script>',
+  ()=>'<script>'+hubScript.replace(/<\/script/gi,'<\\/script')+'</script>')
+fs.writeFileSync(path.join(outDir,'index.html'),hub)
+console.log('index.html',Buffer.byteLength(hub))

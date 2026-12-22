@@ -3,10 +3,10 @@ import {ClassicBattle,classicGuide} from '../classic/battle.js'
 import {FeastBattle,feastGuide} from '../feast/battle.js'
 import {Battle,controlGuide} from '../duel.js'
 import {village} from '../shell/village.js'
-import {createGame,step,snapshot} from '../sim.js'
-import {receiveInput,consumeInputs} from '../room.js'
+import {createGame} from '../sim.js'
+import {receiveInput} from '../room.js'
+import {practiceFrame,practiceState} from '../play/practice.js'
 import {PLAY} from '../catalog.js'
-import {PROGRAM} from '../relay.js'
 import {icon} from '../icons.js'
 
 const $=id=>document.getElementById(id)
@@ -64,25 +64,18 @@ export class PartyBattle{
     this.stop();this.me=me;this.settings=settings;this.tick=0
   }
   practice(me,roster,settings){
-    const one=query.get('mode')||query.get('act')
-    if(PROGRAM.includes(one))settings={...settings,modes:['relay'],pool:[one]}
     this.online(me,settings)
     this.game=createGame(roster,settings)
-    this.accept(structuredClone(snapshot(this.game,me)))
+    this.accept(practiceState(this))
     this.last=performance.now();this.elapsed=0
     this.raf=requestAnimationFrame(this.loop)
   }
   frame(now){
     if(!this.game||this.phase==='result')return
     this.raf=requestAnimationFrame(this.loop)
-    if(!this.paused)this.elapsed+=Math.min(.18,(now-this.last)/1000)
+    const dt=Math.max(0,Math.min(.18,(now-this.last)/1000))
     this.last=now
-    if(this.paused||this.elapsed<1/30)return
-    while(this.elapsed>=1/30&&this.game.phase!=='result'){
-      this.tick++;step(this.game,this.inputs,1/30);consumeInputs(this)
-      this.elapsed-=1/30
-    }
-    this.accept(structuredClone(snapshot(this.game,this.me)))
+    practiceFrame(this,dt,$('overlay').hidden)
   }
   submit(input){
     if(this.game)receiveInput(this,this.me,input)
@@ -104,7 +97,7 @@ export class PartyBattle{
       this.controllers.set(kind,new Controller({...this.svc,send:i=>this.submit(i)}))
     }
     this.child=this.controllers.get(kind)
-    this.child.online(this.me,this.settings)
+    this.child.online(this.me,this.settings,!!this.game)
   }
   accept(s){
     const before=this.phase
@@ -129,6 +122,7 @@ export class PartyBattle{
     this.submit({nextVote:i,turn:s.round})
   }
   ballot(s){
+    this.tallyKey=''
     const {portrait,esc,sound}=this.svc,{options,vote}=s.ballot
     sound.play('gong')
     const top=[...s.players].sort((a,b)=>b.points-a.points)
@@ -144,6 +138,9 @@ export class PartyBattle{
       <div class="relayRank">${top.map(p=>`<div class="${p.id===this.me?'here':''}"><i>${top.findIndex(t=>t.points===p.points)+1}</i>${portrait(p.skin)}<b>${esc(p.name)}</b><em>+${gain(p)}</em><strong>${p.points} 分</strong></div>`).join('')}</div></section>`
   }
   tally(s){
+    const key=Math.ceil(s.left)+'/'+s.myVote+'/'+s.ballot.counts.join(',')
+    if(this.tallyKey===key)return
+    this.tallyKey=key
     $('voteSecs').textContent=Math.ceil(s.left)
     $('phase').querySelectorAll('.voteOptions button').forEach((b,i)=>{
       const mine=s.myVote===i

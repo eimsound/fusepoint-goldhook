@@ -1,6 +1,7 @@
 // Everything that flashes, burns or drips. Particles, beams, rain and lamp
 // glow are instanced quads, so a full firefight costs a handful of draws.
 import * as THREE from '../../vendor/three.js'
+import {commitInstances,uploadUsed} from '../kit/buffer.js'
 import {mapFor} from '../fuse-map.js'
 import {Build,dice} from './build.js'
 import {U,built,HASH} from './surface.js'
@@ -46,7 +47,7 @@ class Sprites{
   put(kind,x,y,z,alpha,tx,ty,tz,size,r,g,b,seed=0){
     if(this.n>=MAX)return;const i=this.n++*4;this.a[i]=x;this.a[i+1]=y;this.a[i+2]=z;this.a[i+3]=alpha;this.b[i]=tx;this.b[i+1]=ty;this.b[i+2]=tz;this.b[i+3]=size;this.c[i]=r;this.c[i+1]=g;this.c[i+2]=b;this.c[i+3]=kind+min(.96,max(.001,seed))
   }
-  end(){this.g.instanceCount=this.n;for(const k of ['at','to','tone']){const t=this.g.attributes[k];t.clearUpdateRanges();t.addUpdateRange(0,this.n*4);t.needsUpdate=true}}
+  end(){this.g.instanceCount=this.n;for(const k of ['at','to','tone'])uploadUsed(this.g.attributes[k],this.n)}
   dispose(){this.g.dispose();this.m.dispose()}
 }
 // Where a shot met the world: which wall face, or the floor.
@@ -201,7 +202,7 @@ export class Effects{
       if(q.burn>0&&!self&&random()<.6)this.spark(0,x+(random()-.5)*.5,.5+random()*1.2,z+(random()-.5)*.5,0,1.6,0,.5,.14,[2.6,.9,.18],{grow:.16,alpha:.8})
       if(q.rush>0&&!self&&hypot(q.vx,q.vy)>60&&random()<.4)this.spark(6,x,.1,z,(random()-.5),.8,(random()-.5),.5,.03,[2.4,1.7,.4])
     }
-    this.foot.count=n;this.bub.count=k;this.foot.instanceMatrix.needsUpdate=this.bub.instanceMatrix.needsUpdate=this.bub.instanceColor.needsUpdate=true
+    commitInstances(this.foot,n);commitInstances(this.bub,k)
   }
   trail(t,now){
     const x=t.x*U,z=t.y*U,X=t.tx*U,Z=t.ty*U,L=hypot(X-x,Z-z),n=min(9,Math.ceil(L*1.4)),a=min(1,t.ttl*2)
