@@ -88,7 +88,7 @@ export function frost(){
 }
 export function iceMaterial(time){
   return shader({uTime:time},`varying vec3 n,w,l;void main(){l=position;vec4 p=instanceMatrix*vec4(position,1.);w=p.xyz;n=normalize(mat3(instanceMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*p;}`,
-    `uniform float uTime;varying vec3 n,w,l;${NOISE}void main(){vec3 v=normalize(cameraPosition-w);float f=pow(max(0.,1.-abs(dot(normalize(n),v))),2.2);
-      float a=mn(l.xy*5.+l.z*3.),b=mn(l.zy*11.+4.),crack=smoothstep(.045,.0,abs(mn(l.xy*2.6+l.zx*2.2)-.5))*.8;float spec=pow(max(0.,dot(reflect(-v,n),normalize(vec3(-.5,.8,-.4)))),26.);
-      vec3 c=mix(vec3(.18,.45,.72),vec3(.72,.92,1.),f+a*.35)+spec*1.6+crack*.5;gl_FragColor=vec4(c,clamp(.34+f*.55+b*.12+crack*.3+spec,0.,.95));${OUT}}`)
+    `uniform float uTime;varying vec3 n,w,l;${NOISE}void main(){vec3 v=normalize(cameraPosition-w),m=normalize(n);float f=pow(max(0.,1.-abs(dot(m,v))),2.2);
+      float a=mn(l.xy*5.+l.z*3.),b=mn(l.zy*11.+4.),crack=smoothstep(.045,.0,abs(mn(l.xy*2.6+l.zx*2.2)-.5))*.8;float spec=pow(max(0.,dot(reflect(-v,m),normalize(vec3(-.5,.8,-.4)))),26.);
+      vec3 c=mix(vec3(.18,.45,.72),vec3(.72,.92,1.),f+a*.35)+spec*.8+crack*.35;gl_FragColor=vec4(c,clamp(.34+f*.55+b*.12+crack*.3+spec,0.,.95));${OUT}}`)
 }
