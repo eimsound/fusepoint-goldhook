@@ -103,7 +103,7 @@ export class Chopsticks{
   update(ev,dt,t){
     const g=this.group;this.hold=Math.max(0,this.hold-dt)
     if(ev?.k==='chop'){
-      if(this.hold<=0){const k=Math.min(1,ev.t/1.1),goal=ev.t<.16?ev.t*50:8+k*5+Math.sin(t*9)*.3;this.y+=(goal-this.y)*Math.min(1,dt*(ev.t<.16?30:7));this.x=THREE.MathUtils.lerp(this.x??ev.x,ev.x,Math.min(1,dt*7));this.z=THREE.MathUtils.lerp(this.z??ev.z,ev.z,Math.min(1,dt*7))}
+      if(this.hold<=0){const k=Math.min(1,ev.t/1.1),goal=ev.t<.16?ev.t*50:3.6+k*4.4+Math.sin(t*9)*.25;this.y+=(goal-this.y)*Math.min(1,dt*(ev.t<.16?30:7));this.x=THREE.MathUtils.lerp(this.x??ev.x,ev.x,Math.min(1,dt*7));this.z=THREE.MathUtils.lerp(this.z??ev.z,ev.z,Math.min(1,dt*7))}
       g.visible=true
     }else if(this.hold<=0){this.y+=dt*38;if(this.y>42){g.visible=false;this.x=this.z=undefined}}
     if(g.visible)g.position.set(this.x||0,Math.max(0,this.y),this.z||0),g.rotation.set(.08,.5,.12+(this.hold>0?Math.sin(t*60)*.012:0))

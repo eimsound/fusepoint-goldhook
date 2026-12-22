@@ -60,7 +60,7 @@ export function soupMaterial(time,{base,oil,deep,boil=.5,scale=1}){
 export function enamelMaterial(map,env){
   const u={uHurt:{value:0},uHit:{value:0},time:{value:0}}
   const m=patch(new THREE.MeshStandardMaterial({map,vertexColors:true,roughness:.24,metalness:.35,envMap:env,envMapIntensity:.6}),'enamel',{bump:.4,uniforms:u,
-    varyings:'varying vec3 vIn;',vertex:'vIn=position;float dent=uHurt*smoothstep(.5,.85,vnoise(position*1.1+3.));transformed-=normal*dent*.34*step(.25,position.y);',
+    varyings:'varying vec3 vIn;',vertex:'vIn=position;float dent=uHurt*smoothstep(.5,.85,vnoise(position*1.1+3.));transformed-=normal*dent*.3*smoothstep(.95,1.3,position.y)*smoothstep(2.35,2.1,position.y);',
     head:`uniform float uHurt,uHit,time;
       vec2 crack(vec3 p){vec3 i=floor(p),f=fract(p);float a=9.,b=9.;
         for(int z=-1;z<2;z++)for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec3 g=vec3(float(x),float(y),float(z)),s=i+g;vec3 o=vec3(h31(s),h31(s+4.7),h31(s+9.1));float d=length(g+o-f);if(d<a){b=a;a=d;}else if(d<b)b=d;}return vec2(b-a,a);}`,
@@ -68,7 +68,7 @@ export function enamelMaterial(map,env){
       float seam=smoothstep(.075,.012,ck)*area,soot=smoothstep(.45,.8,fbm(vIn*.9))*uHurt;
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.035,.02,.015),max(seam,soot*.72));gH=-seam*.4;`,
     rough:'roughnessFactor=clamp(roughnessFactor+soot*.5+seam*.5,.05,1.);',metal:'metalnessFactor*=1.-soot;',
-    glow:'totalEmissiveRadiance+=vec3(1.7,.42,.06)*smoothstep(.04,.0,ck)*area*smoothstep(.3,.8,uHurt)*(.75+.35*sin(time*5.+vIn.y*3.))+uHit*vec3(.55,.3,.18);'})
+    glow:'totalEmissiveRadiance+=vec3(1.1,.17,.015)*smoothstep(.04,.0,ck)*area*smoothstep(.3,.8,uHurt)*(.75+.35*sin(time*5.+vIn.y*3.))+uHit*vec3(.55,.3,.18);'})
   m.onBeforeCompile=(f=>sh=>{f(sh);sh.vertexShader=sh.vertexShader.replace('varying vec3 vAt;','varying vec3 vAt;uniform float uHurt;'+NOISE)})(m.onBeforeCompile)
   m.userData.u=u;return m
 }
