@@ -1,6 +1,8 @@
 // Weather, fire, smoke, light and signals. Everything is animated on the GPU and
 // each effect is one draw call.
 import * as THREE from '../../../../vendor/three.js'
+import {CUT} from './surface.js'
+const {clamp}=THREE.MathUtils
 const NOISE=`float mh(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float mn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mh(i),mh(i+vec2(1,0)),f.x),mix(mh(i+vec2(0,1)),mh(i+vec2(1,1)),f.x),f.y);}`
 const OUT='\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n'
@@ -31,8 +33,8 @@ export function flames(fires,time){
       void main(){vec2 p=vec2(u.x-.5,u.y);float t=uTime*1.7+s;p.x+=(mn(vec2(u.y*3.2-t*1.9,s))-.5)*.42*u.y;
       float n=mn(vec2(p.x*6.,u.y*4.-t*3.2))*.6+mn(vec2(p.x*13.,u.y*9.-t*5.))*.4;
       float w=mix(.40,.03,pow(u.y,.8));float b=1.-smoothstep(w*.35,w,abs(p.x));float f=b*smoothstep(0.,.06,u.y)*(1.15-u.y)-n*(.25+u.y*.75);
-      f=clamp(f*2.4,0.,1.);vec3 c=mix(vec3(.9,.10,.01),vec3(1.,.52,.08),smoothstep(.1,.5,f));c=mix(c,vec3(1.,.93,.55),smoothstep(.55,1.,f));
-      gl_FragColor=vec4(c*f*2.3,1.);${OUT}}`,add)
+      f=clamp(f*2.4,0.,1.);vec3 c=mix(vec3(.9,.10,.01),vec3(1.,.52,.08),smoothstep(.1,.5,f));c=mix(c,vec3(1.,.80,.36),smoothstep(.55,1.,f));
+      gl_FragColor=vec4(c*f*1.35,1.);${OUT}}`,add)
   return cards(fires.flatMap(([x,z])=>[[x,.08,z,1],[x+.24,.1,z+.12,.62],[x-.22,.1,z-.1,.7]]),m)
 }
 export function smoke(list,time,color='#8f9bb8',strength=.2){
@@ -46,10 +48,10 @@ export function smoke(list,time,color='#8f9bb8',strength=.2){
   const o=cards(rows,m,4);o.renderOrder=4;return o
 }
 // Soft halos around lamps plus one low disc of light under every loose good.
-export function halos(list,time){
-  const m=shader({uTime:time},`attribute vec4 spot;uniform float uTime;varying vec2 u;varying float a;void main(){u=uv;vec4 v=viewMatrix*vec4(spot.xyz,1.);
-      a=(.88+.12*sin(uTime*2.3+spot.x*3.+spot.z*5.))*smoothstep(2.5,6.,-v.z)*smoothstep(75.,30.,-v.z);v.xy+=position.xy*spot.w*3.1;v.z+=.4;gl_Position=projectionMatrix*v;}`,
-    `varying vec2 u;varying float a;void main(){float d=length(u-.5)*2.;float f=pow(max(0.,1.-d),2.4);gl_FragColor=vec4(vec3(1.,.36,.12)*f*a*.5,1.);${OUT}}`,add)
+export function halos(list,time,uMe){
+  const m=shader({uTime:time,uMe},`${CUT.split('void dissolve')[0]}attribute vec4 spot;uniform float uTime;varying vec2 u;varying float a;void main(){u=uv;vec4 v=viewMatrix*vec4(spot.xyz,1.);
+      a=(.88+.12*sin(uTime*2.3+spot.x*3.+spot.z*5.))*smoothstep(2.5,6.,-v.z)*smoothstep(75.,30.,-v.z)*cutaway(spot.xyz,.6);v.xy+=position.xy*spot.w*3.1;v.z+=.4;gl_Position=projectionMatrix*v;}`,
+    `varying vec2 u;varying float a;void main(){float d=length(u-.5)*2.;float f=pow(max(0.,1.-d),2.4);gl_FragColor=vec4(vec3(1.,.36,.12)*f*a*.42,1.);${OUT}}`,add)
   return cards(list,m)
 }
 export function fireworks(time){
@@ -73,8 +75,8 @@ export function moon(){
 export class Beacons{
   constructor(time,max=24){
     const g=new THREE.CylinderGeometry(1,1,1,20,1,true);g.translate(0,.5,0)
-    this.mesh=new THREE.InstancedMesh(g,shader({uTime:time},`varying vec2 u;varying vec3 c;varying float e;void main(){u=uv;c=instanceColor;vec4 w=instanceMatrix*vec4(position,1.);vec3 n=normalize(vec3(position.x,0.,position.z));e=abs(dot(n,normalize(cameraPosition-w.xyz)));gl_Position=projectionMatrix*viewMatrix*w;}`,
-      `uniform float uTime;varying vec2 u;varying vec3 c;varying float e;void main(){float a=pow(1.-u.y,2.1)*(.35+.65*e);a*=.72+.28*sin(u.y*26.-uTime*5.);a+=smoothstep(.05,.0,u.y)*.8;gl_FragColor=vec4(c*a,1.);${OUT}}`,{...add,side:THREE.DoubleSide}),max)
+    this.mesh=new THREE.InstancedMesh(g,shader({uTime:time},`varying vec2 u;varying vec3 c;varying float e;void main(){u=uv;c=instanceColor;vec4 w=instanceMatrix*vec4(position,1.);vec3 n=normalize(vec3(position.x,0.,position.z));vec2 q=cameraPosition.xz-instanceMatrix[3].xz;e=abs(dot(n,normalize(vec3(q.x,0.,q.y))));e*=e;c*=smoothstep(2.,7.,length(q));gl_Position=projectionMatrix*viewMatrix*w;}`,
+      `uniform float uTime;varying vec2 u;varying vec3 c;varying float e;void main(){float a=pow(1.-u.y,2.1)*e;a*=.72+.28*sin(u.y*26.-uTime*5.);a+=smoothstep(.05,.0,u.y)*.5*e;gl_FragColor=vec4(c*a,1.);${OUT}}`,{...add,side:THREE.DoubleSide}),max)
     this.mesh.setColorAt(0,new THREE.Color());this.mesh.frustumCulled=false;this.mesh.renderOrder=3;this.m=new THREE.Matrix4();this.c=new THREE.Color();this.n=0;this.max=max
   }
   begin(){this.n=0}
@@ -90,26 +92,28 @@ export class Marks{
         if(k.x<.5){a=(smoothstep(1.,.96,r)*smoothstep(.86,.9,r)+smoothstep(1.,.0,r)*.22+step(abs(r-.74),.018)*.6)*(.62+.38*k.y*sin(uTime*6.));o*=1.+k.y*.8;}
         else if(k.x<1.5){a=pow(max(0.,1.-r),1.6)*.75+smoothstep(.12,.0,abs(r-.62-.1*sin(uTime*3.)))*.35;a*=k.y;}
         else if(k.x<2.5){vec2 p=u*2.;float w=0.;for(int i=0;i<3;i++){float x=p.x+.62-float(i)*.52;float d=abs(x+abs(p.y)*.62-.3);w=max(w,smoothstep(.13,.07,d)*step(abs(p.y),.62)*(.45+.55*sin(uTime*7.-float(i)*1.3)));}a=w*k.y;}
+        else if(k.x>3.5)a=smoothstep(1.,.1,r)*k.y;
         else{vec2 p=u*2.;float d=min(length((p-vec2(.22,0.))/vec2(.5,.42)),length((p+vec2(.42,0.))/vec2(.32,.36)));a=smoothstep(1.,.7,d)*k.y*.5;}
         if(a<.004)discard;gl_FragColor=vec4(o,min(1.,a));${OUT}}`,{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),max)
     this.mesh.setColorAt(0,new THREE.Color());this.mesh.frustumCulled=false;this.mesh.renderOrder=1;this.o=new THREE.Object3D();this.c=new THREE.Color();this.n=0;this.max=max
   }
   begin(){this.n=0}
-  // kind: 0 rug, 1 glow, 2 arrow, 3 footprint
+  // kind: 0 rug, 1 glow, 2 arrow, 3 footprint, 4 soft shadow
   put(kind,x,y,z,size,turn,color,power=1){
     if(this.n>=this.max)return;const o=this.o;o.position.set(x,y,z);o.rotation.y=-turn;o.scale.setScalar(size);o.updateMatrix()
     this.mesh.setMatrixAt(this.n,o.matrix);this.mesh.setColorAt(this.n,this.c.set(color));this.kind.setXY(this.n++,kind,power)
   }
   end(){this.mesh.count=this.n;this.mesh.instanceMatrix.needsUpdate=this.mesh.instanceColor.needsUpdate=this.kind.needsUpdate=true}
 }
-// Ice crystals creep in from the screen edge as you get cold.
+// Ice ferns creep in from the screen edge as you get cold.
 export function frost(){
   const m=new THREE.Mesh(new THREE.PlaneGeometry(2,2),shader({k:{value:0},asp:{value:1.7}},'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
     `uniform float k,asp;varying vec2 u;${NOISE}
-      float vein(vec2 p){float r=1.;for(int i=0;i<3;i++){float n=abs(mn(p)-.5)*2.;r=min(r,n+float(i)*.12);p=p*2.1+vec2(3.1,7.7);}return r;}
-      void main(){vec2 p=(u-.5)*2.;float e=max(abs(p.x),abs(p.y));e=mix(e,length(p)*.78,.5);vec2 q=u*vec2(asp,1.)*7.;float n=mn(q)*.5+mn(q*2.7)*.3;
-      float a=smoothstep(1.12-k*.62,1.32-k*.35,e+n*.34);float v=smoothstep(.13,.0,vein(q*.8))*smoothstep(.0,.35,a);
-      gl_FragColor=vec4(mix(vec3(.62,.8,1.),vec3(1.),v),min(.86,a*.62+v*.5)*step(.01,k));${OUT}}`,{depthTest:false}))
+      float edge(vec2 p){vec2 i=floor(p),f=fract(p);float a=9.,b=9.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(x,y);float d=length(g+vec2(mh(i+g),mh(i+g+31.))-f);if(d<a){b=a;a=d;}else b=min(b,d);}return b-a;}
+      void main(){vec2 p=(u-.5)*2.;vec2 s=vec2(asp,1.)/min(asp,1.);float e=mix(max(abs(p.x),abs(p.y)),length(p)*.74,.45);vec2 q=u*s;
+      float n=mn(q*5.)*.6+mn(q*13.)*.4,a=smoothstep(1.13-k*.5,1.24-k*.18,e+(n-.5)*.42);
+      vec2 w=q*9.+vec2(mn(q*17.),mn(q*17.+9.))*.5;float v=max(smoothstep(.07,.0,edge(w)),smoothstep(.12,.0,edge(w*2.7))*.6);float grain=mh(floor(q*420.));
+      gl_FragColor=vec4(mix(vec3(.45,.66,.92),vec3(.93,.98,1.),v*.8+n*.25),min(.8,a*(.34+v*.42+grain*.07+a*a*.18))*step(.01,k));${OUT}}`,{depthTest:false}))
   m.frustumCulled=false;m.renderOrder=999;return m
 }
 export function iceMaterial(time){
@@ -128,10 +132,10 @@ export class Popups{
     g.save();g.translate(256,66);g.scale(fit,fit);g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';g.lineWidth=16;g.strokeStyle=edge;g.strokeText(text,0,0);g.fillStyle=color;g.fillText(text,0,0);g.restore();p.map.needsUpdate=true
     Object.assign(p,{live:life,life,x,y,z,size});p.mesh.visible=true
   }
-  update(dt){
+  update(dt,eye){
     for(const p of this.pool){
       if(!p.live)continue;p.live-=dt;if(p.live<=0){p.live=0;p.mesh.visible=false;continue}
-      const t=1-p.live/p.life,k=t<.14?t/.14*1.25:t<.24?1.25-(t-.14)*2.5:1
+      const t=1-p.live/p.life,near=clamp(eye.distanceTo(p.mesh.position)/9,.3,1.5),k=near*(t<.14?t/.14*1.25:t<.24?1.25-(t-.14)*2.5:1)
       p.mesh.position.set(p.x,p.y+t*1.15,p.z);p.mesh.scale.set(2.8*p.size*k,.7*p.size*k,1);p.mesh.material.opacity=Math.min(1,(1-t)*3.4)
     }
   }

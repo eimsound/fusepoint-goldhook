@@ -5,8 +5,9 @@ import {Builder,noise,paint} from './surface.js'
 const {CapsuleGeometry:Capsule,ConeGeometry:Cone,CylinderGeometry:Tube,SphereGeometry:Ball,TorusGeometry:Ring,BoxGeometry:Box}=THREE
 const HALF=Math.PI/2
 // Goods are small on screen and drawn by the hundred, so spheres stay coarse.
-const ball=(r,n=14)=>{n=r<.05?5:r<.1?7:Math.min(n,r<.2?9:14);return new Ball(r,n,Math.max(4,Math.ceil(n*.65)))}
-const lathe=(pts,n=16)=>new THREE.LatheGeometry(pts.map(([x,y])=>new THREE.Vector2(x,y)),n)
+let lite=false
+const ball=(r,n=14)=>{n=r<.05?5:r<.1?7:Math.min(n,r<.2?9:14);if(lite)n=Math.max(4,Math.round(n*.62));return new Ball(r,n,Math.max(4,Math.ceil(n*.65)))}
+const lathe=(pts,n=16)=>new THREE.LatheGeometry(pts.map(([x,y])=>new THREE.Vector2(x,y)),lite?9:n)
 // Repaints by position, for gradients such as a cabbage or a glazed duck.
 export function shade(g,fn){
   if(!g.attributes.color)g=paint(g,'#fff')
@@ -45,7 +46,7 @@ const MODELS={
   fish:b=>fishBody(b,1,'#e2442a','#ffd9a8','#f58a2e'),
   gold:b=>fishBody(b,1.45,'#ff9d12','#ffe79a','#ffb52e'),
   bun(b){
-    b.add('m',new Tube(.27,.25,.12,18,1,true),'#c08a4c',0,.06).add('m',new Ring(.262,.018,5,18),'#8a5a2a',0,.11,0,{rx:HALF}).add('m',new Tube(.24,.24,.02,14),'#e8d9b8',0,.05)
+    b.add('m',new Tube(.27,.25,.12,18,1,true),'#c08a4c',0,.06).add('m',new Ring(.262,.018,4,14),'#8a5a2a',0,.11,0,{rx:HALF}).add('m',new Tube(.24,.24,.02,14),'#e8d9b8',0,.05)
     for(let i=0;i<3;i++){const a=i*2.094;b.add('m',ball(.135,12),'#fff6e6',Math.cos(a)*.115,.15,Math.sin(a)*.115,{s:[1,.82,1]}).add('m',ball(.025,6),'#d8362c',Math.cos(a)*.115,.255,Math.sin(a)*.115)}
     b.add('m',ball(.14,12),'#fffaf0',0,.27,0,{s:[1,.85,1]}).add('m',ball(.03,6),'#d8362c',0,.385)
   },
@@ -54,17 +55,17 @@ const MODELS={
     b.add('m',new Cone(.07,.16,4),'#3f8a3c',.06,.46,.02,{rz:-1.1,s:[1,1,.35]}).add('m',new Cone(.07,.15,4),'#55a048',-.04,.46,.03,{rz:1,ry:.6,s:[1,1,.35]}).add('m',new Tube(.012,.014,.06,5),'#5b3a22',0,.46)
   },
   duck(b){
-    const t=mixed('#7d2c10','#d9762a'),g=ball(.2,16);g.scale(1.4,.95,1);b.add('m',shade(g,(x,y,z)=>t(y*2.6+.42+.18*noise(x*18,z*18))),'#fff',-.03,.19)
-    b.add('m',new Ring(.13,.045,8,12,2.3),'#b9541e',.2,.28,0,{rz:-.55}).add('m',ball(.07,10),'#c4602a',.33,.37).add('m',new Cone(.035,.13,6),'#e8a13a',.42,.36,0,{rz:-HALF,s:[1,1,.7]})
+    const t=mixed('#7d2c10','#d9762a'),g=ball(.19,16);g.scale(1.47,.95,1);b.add('m',shade(g,(x,y,z)=>t(y*2.6+.42+.18*noise(x*18,z*18))),'#fff',-.03,.19)
+    b.add('m',new Ring(.13,.045,6,7,2.3),'#b9541e',.2,.28,0,{rz:-.55}).add('m',ball(.07,10),'#c4602a',.33,.37).add('m',new Cone(.035,.13,6),'#e8a13a',.42,.36,0,{rz:-HALF,s:[1,1,.7]})
     for(const z of [-1,1])b.add('m',ball(.095,10),'#a8481a',-.13,.15,z*.15,{s:[1.4,.9,.7]}).add('m',new Tube(.018,.022,.16,6),'#f1dfb8',-.29,.17,z*.15,{rz:HALF}).add('m',ball(.09,8),'#c05e24',.03,.22,z*.18,{s:[1.3,.8,.4]})
     b.add('m',new Ring(.05,.013,5,10),'#d02a22',.21,.2,0,{ry:HALF})
   },
   sausage(b){
-    for(let i=0;i<5;i++){const a=(i-2)*.32,c=['#8e2420','#a83328','#7c1d1c'][i%3];b.add('m',new Capsule(.056,.24,4,9),c,Math.sin(a)*.24,.19+(i%2)*.02,(i%2)*.07-.03,{rz:-a*.9}).add('m',new Ring(.04,.012,5,8),'#f0dcae',Math.sin(a)*.12,.35,(i%2)*.05-.02,{rx:HALF})}
-    b.add('m',new Ring(.07,.02,6,12),'#c8a25a',0,.38,0).add('m',new Capsule(.056,.2,4,9),'#93281f',0,.09,.08,{rz:HALF})
+    for(let i=0;i<5;i++){const a=(i-2)*.32,c=['#8e2420','#a83328','#7c1d1c'][i%3];b.add('m',new Capsule(.056,.24,2,7),c,Math.sin(a)*.24,.19+(i%2)*.02,(i%2)*.07-.03,{rz:-a*.9}).add('m',new Ring(.04,.012,3,6),'#f0dcae',Math.sin(a)*.12,.35,(i%2)*.05-.02,{rx:HALF})}
+    b.add('m',new Ring(.07,.02,4,8),'#c8a25a',0,.38,0).add('m',new Capsule(.056,.2,2,7),'#93281f',0,.09,.08,{rz:HALF})
   },
   wine(b){
-    b.add('m',lathe([[0,0],[.14,.0],[.155,.03],[.155,.24],[.13,.31],[.055,.37],[.05,.46],[0,.46]],16),'#f2efe6').add('m',new Tube(.158,.158,.13,16,1,true),'#c4201d',0,.15).add('m',new Tube(.06,.06,.08,12),'#d8261f',0,.47).add('m',new Ring(.157,.009,5,18),'#e8b04a',0,.22,0,{rx:HALF}).add('m',new Ring(.157,.009,5,18),'#e8b04a',0,.08,0,{rx:HALF}).add('m',new Box(.01,.09,.09),'#f6d67a',.157,.15,0,{rx:.785})
+    b.add('m',lathe([[0,0],[.14,.0],[.155,.03],[.155,.24],[.13,.31],[.055,.37],[.05,.46],[0,.46]],16),'#f2efe6').add('m',new Tube(.158,.158,.13,16,1,true),'#c4201d',0,.15).add('m',new Tube(.06,.06,.08,12),'#d8261f',0,.47).add('m',new Ring(.157,.009,3,14),'#e8b04a',0,.22,0,{rx:HALF}).add('m',new Ring(.157,.009,3,14),'#e8b04a',0,.08,0,{rx:HALF}).add('m',new Box(.01,.09,.09),'#f6d67a',.157,.15,0,{rx:.785})
   },
   cabbage(b){
     const t=mixed('#f7f7e6','#5fae3f');
@@ -78,19 +79,21 @@ const MODELS={
     b.add('m',ball(.032,8),'#ffe08a',0,.35)
   },
   envelope(b){
-    for(const [i,a] of [.32,-.12,-.5].entries())b.soft('m',.27,.38,.035,['#d8231f','#b81a1c','#e8372a'][i],(i-1)*-.07,.22,(i-1)*.04,{rz:a*.8,ry:.1},.012).add('m',new Tube(.062,.062,.012,14),'#f5c64f',(i-1)*-.07,.22,(i-1)*.04+.022,{rx:HALF,rz:a})
-    b.soft('m',.27,.38,.035,'#df2b22',0,.2,-.075,{},.012).add('m',new Tube(.062,.062,.012,14),'#f5c64f',0,.22,-.097,{rx:HALF})
+    for(const [i,a] of [.32,-.12,-.5].entries())b.box('m',.27,.38,.035,['#d8231f','#b81a1c','#e8372a'][i],(i-1)*-.07,.22,(i-1)*.04,{rz:a*.8,ry:.1}).add('m',new Tube(.062,.062,.012,10),'#f5c64f',(i-1)*-.07,.22,(i-1)*.04+.022,{rx:HALF,rz:a})
+    b.box('m',.27,.38,.035,'#df2b22',0,.2,-.075).add('m',new Tube(.062,.062,.012,10),'#f5c64f',0,.22,-.097,{rx:HALF})
   },
   pig:null
 }
-export const goodsGeometry=kind=>kind==='pig'?(()=>{const p=pigParts(),b=new Builder();b.add('m',p.body,'#fff',0,-.05,0,{s:.92});for(const [x,z] of [[.2,.14],[.2,-.14],[-.22,.14],[-.22,-.14]])b.add('m',p.leg.clone(),'#fff',x,.1,z,{rz:HALF*.9});p.leg.dispose();return b.merge('m')})():merged(MODELS[kind]||MODELS.gift)
+const build=kind=>kind==='pig'?(()=>{const p=pigParts(),b=new Builder();b.add('m',p.body,'#fff',0,-.05,0,{s:.92});for(const [x,z] of [[.2,.14],[.2,-.14],[-.22,.14],[-.22,-.14]])b.add('m',p.leg.clone(),'#fff',x,.1,z,{rz:HALF*.9});p.leg.dispose();return b.merge('m')})():merged(MODELS[kind]||MODELS.gift)
+// `small` drops half the triangles, for goods stacked on tables and stalls.
+export function goodsGeometry(kind,small){lite=small;const g=build(kind);lite=false;return g}
 
 export function lanternGeometry(){
   return merged(b=>{
-    const g=new Ball(.4,16,8);g.scale(1,.8,1)
+    const g=new Ball(.4,12,7);g.scale(1,.8,1)
     // Ribs are painted, not modelled: the bright skin sits between darker wires.
-    b.add('m',shade(g,(x,y,z)=>{const rib=Math.abs(Math.sin(Math.atan2(z,x)*4));return new THREE.Color('#ff3a1c').multiplyScalar(.5+.6*rib)}))
-    for(const s of [-1,1])b.add('m',new Tube(.17,.19,.09,8),'#a86b12',0,s*.33)
+    b.add('m',shade(g,(x,y,z)=>{const rib=Math.abs(Math.sin(Math.atan2(z,x)*3));return new THREE.Color('#ff3a1c').multiplyScalar(.5+.6*rib)}))
+    for(const s of [-1,1])b.add('m',new Tube(.17,.19,.09,7),'#a86b12',0,s*.33)
     b.add('m',new Tube(.012,.012,.2,4),'#8a5a12',0,.45).add('m',new Tube(.02,.05,.34,6),'#ffb52e',0,-.55).add('m',ball(.045,6),'#ffb52e',0,-.4)
   })
 }

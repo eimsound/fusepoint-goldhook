@@ -1,7 +1,7 @@
 // Everything that never moves: houses, stalls, gates, walls, trees and hills.
 // Playable pieces are built from the same solids the rules collide with.
 import * as THREE from '../../../../vendor/three.js'
-import {Builder,SPAN,bake,hash,makeSurfaces,noise} from './surface.js'
+import {Builder,CUT,SPAN,bake,hash,makeSurfaces,noise} from './surface.js'
 const {smoothstep}=THREE.MathUtils
 const {CylinderGeometry:Tube,SphereGeometry:Ball,TorusGeometry:Ring,PlaneGeometry:Plane}=THREE
 const HALF=Math.PI/2
@@ -273,12 +273,12 @@ export function village(level,quality){
     })
   }
   const lit=bake(lights,paths,level.solids.filter(o=>o.y<.1&&o.kind!=='tri'&&o.kind!=='bench')),surf=makeSurfaces(lit),{make}=surf,vc={vertexColors:true,color:'#fff'}
-  const windows=new THREE.ShaderMaterial({vertexColors:true,fog:true,uniforms:{...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),uTime:surf.shared.uTime},
-    vertexShader:'varying vec2 vUv;varying vec3 vC;\n#include <fog_pars_vertex>\nvoid main(){vUv=uv;vC=color;vec4 mvPosition=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mvPosition;\n#include <fog_vertex>\n}',
+  const windows=new THREE.ShaderMaterial({vertexColors:true,fog:true,uniforms:{...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),uTime:surf.shared.uTime,uMe:surf.shared.uMe},
+    vertexShader:'varying vec2 vUv;varying vec3 vC,vW;\n#include <fog_pars_vertex>\nvoid main(){vUv=uv;vW=(modelMatrix*vec4(position,1.)).xyz;vC=color;vec4 mvPosition=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mvPosition;\n#include <fog_vertex>\n}',
     // Lattice, warm paper and a snowflake paper cutting, folded eight times like a real one.
-    fragmentShader:`varying vec2 vUv;varying vec3 vC;uniform float uTime;
+    fragmentShader:`varying vec2 vUv;varying vec3 vC,vW;uniform float uTime;${CUT}
       #include <fog_pars_fragment>
-      void main(){vec2 p=vUv-.5;float lamp=1.15-dot(p,p)*1.7;vec3 c=mix(vec3(1.,.42,.11),vec3(1.,.78,.40),lamp)*lamp;
+      void main(){dissolve(vW);vec2 p=vUv-.5;float lamp=1.15-dot(p,p)*1.7;vec3 c=mix(vec3(1.,.42,.11),vec3(1.,.78,.40),lamp)*lamp;
       float d=vC.g>.5?1.:0.;
       if(d<.5){float a=atan(p.y,p.x),r=length(p)*2.3;a=abs(mod(a+.3927,.7854)-.3927);vec2 q=vec2(cos(a),sin(a))*r;
         float cut=step(r,.8)*step(.0,sin(q.x*21.+vC.b*9.)*sin(q.y*30.+1.2)+.22)+step(abs(r-.8),.035);
@@ -292,6 +292,10 @@ export function village(level,quality){
       #include <fog_fragment>
       }`})
   const signs=new THREE.MeshStandardMaterial({map,roughness:.6,emissiveMap:map,emissive:'#ffb074',emissiveIntensity:.42,side:THREE.DoubleSide})
+  signs.onBeforeCompile=sh=>{
+    sh.uniforms.uMe=surf.shared.uMe;sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vW;').replace('#include <project_vertex>','#include <project_vertex>\nvW=(modelMatrix*vec4(transformed,1.)).xyz;')
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vW;'+CUT).replace('#include <clipping_planes_fragment>','dissolve(vW);')
+  }
   const look={
     wood:make('wood',{...vc,snow:.12}),plank:make('wood',vc,'plank'),brick:make('brick',{...vc,snow:.5},'brick'),stone:make('stone',{...vc,snow:.55}),
     tile:make('tile',{...vc},'tile'),snow:make('snow',{color:'#f2f7ff'},'snow'),hill:make('snow',{...vc},'none'),ground:make('snow',{color:'#fff'},'ground'),

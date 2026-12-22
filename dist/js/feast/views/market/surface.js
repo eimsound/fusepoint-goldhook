@@ -26,7 +26,7 @@ export function bake(lights,paths,blocks){
       if(d<1.3)shade=Math.max(shade,(1-d/1.3)**1.6)
     }
     const at=(j*n+i)*4
-    data[at]=255*(1-Math.exp(-warm*.72));data[at+1]=255*walk;data[at+2]=255*shade;data[at+3]=255
+    data[at]=255*(1-Math.exp(-warm*.56));data[at+1]=255*walk;data[at+2]=255*shade;data[at+3]=255
   }
   const t=new THREE.DataTexture(data,n,n);t.magFilter=t.minFilter=THREE.LinearFilter;t.needsUpdate=true
   t.sample=(x,z)=>data[(clamp(Math.floor((z/SPAN+.5)*n),0,n-1)*n+clamp(Math.floor((x/SPAN+.5)*n),0,n-1))*4]/255
@@ -69,12 +69,19 @@ const PATTERN={
     mkH=mix(a*1.6+b*.8-prints*1.1,stone*.7+b*.2,bare);mkWet=bare*(1.-.45*b);mkS=1.-walk;}`,
   shine:'mkH=0.;mkWet=.35;'
 }
+// Scenery between the camera and you dissolves, so nobody is ever lost behind a
+// roof. w switches it off for first person.
+export const CUT=`
+uniform vec4 uMe;
+float cutaway(vec3 p,float room){vec3 a=cameraPosition-uMe.xyz,q=p-uMe.xyz;float t=dot(q,a)/dot(a,a);if(uMe.w<.5||t<.1)return 1.;
+  float r=1.7*(1.-t)+.35+room;return min(smoothstep(3.1,4.3,length(p-cameraPosition)),max(smoothstep(r*.78,r,length((q-a*t)*vec3(1.,.62,1.))),smoothstep(1.05,1.2,t)));}
+void dissolve(vec3 p){if(cutaway(p,0.)<=fract(52.983*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;}`
 export function makeSurfaces(lit){
-  const shared={uLit:{value:lit},uTime:{value:0},uWarm:{value:1}},all=new Map()
+  const shared={uLit:{value:lit},uTime:{value:0},uMe:{value:new THREE.Vector4()}},all=new Map()
   // Wraps a kit material, so improvements to the kit show up here for free.
   const make=(name,options={},pattern='none')=>{
     const key=name+pattern+JSON.stringify(options);if(all.has(key))return all.get(key)
-    const {boost=0}=options,base=material(name,options),m=base.clone();m.userData={}
+    const {boost=0,cut=pattern!=='ground'}=options,base=material(name,options),m=base.clone();m.userData={}
     m.onBeforeCompile=(sh,r)=>{
       base.onBeforeCompile.call(m,sh,r);Object.assign(sh.uniforms,shared)
       const tile=pattern==='tile'
@@ -85,7 +92,9 @@ export function makeSurfaces(lit){
           w_=instanceMatrix*w_;
           #endif
           vWp=(modelMatrix*w_).xyz;}${tile?'vTile=slope;':''}`)
-      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\n'+(tile?'varying float vTile;':'')+'uniform float uWarm;float mkWet,mkS;'+HELP)
+      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\n'+(tile?'varying float vTile;':'')+'float mkWet,mkS;'+HELP+CUT)
+        .replace('#include <clipping_planes_fragment>',cut?'dissolve(vWp);':'')
+        .replace('#include <opaque_fragment>','{float top=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));if(top>.7)outgoingLight*=(.7+(top-.7)/(1.+(top-.7)*1.5))/top;}\n#include <opaque_fragment>')
         .replace('#include <roughnessmap_fragment>',`mkWet=mkS=0.;vec3 mkN=normalize(cross(dFdx(vWp),dFdy(vWp)));${PATTERN[pattern]}
           #include <roughnessmap_fragment>
           roughnessFactor=mix(roughnessFactor,.16,mkWet);`)
@@ -97,13 +106,13 @@ export function makeSurfaces(lit){
           vec2 g=vec2(texture2D(uLit,at+vec2(e,0)).r-texture2D(uLit,at-vec2(e,0)).r,texture2D(uLit,at+vec2(0,e)).r-texture2D(uLit,at-vec2(0,e)).r);
           vec3 wn=inverseTransformDirection(normal,viewMatrix);
           float face=clamp(.42+.72*dot(wn,normalize(vec3(g.x*5.,.42,g.y*5.))),0.,1.2);
-          float w=pow(lm.r,1.35)*face*exp(-max(0.,vWp.y-2.8)*.3)*uWarm;
+          float w=pow(lm.r,1.6)*face*exp(-max(0.,vWp.y-2.8)*.3);
           totalEmissiveRadiance+=diffuseColor.rgb*mix(vec3(1.,.33,.08),vec3(1.,.56,.24),lm.r)*w*1.7;
           float ao=1.-lm.b*.62*exp(-max(0.,vWp.y)*2.4);diffuseColor.rgb*=ao;totalEmissiveRadiance*=ao;
           float glint=step(.9965,mh(floor(vWp.xz*34.)+floor(vWp.y*20.)))*mkS*far*(.5+.5*sin(uTime*1.7+mh(floor(vWp.xz*34.))*40.+vViewPosition.x*3.));
           totalEmissiveRadiance+=vec3(.8,.9,1.)*glint*1.1+diffuseColor.rgb*${boost.toFixed(3)};}`)
     }
-    m.customProgramCacheKey=()=>base.customProgramCacheKey()+'market'+pattern+boost
+    m.customProgramCacheKey=()=>base.customProgramCacheKey()+'market'+pattern+boost+cut
     all.set(key,m);return m
   }
   return {make,shared,dispose(){for(const m of all.values())m.dispose();lit.dispose()}}
