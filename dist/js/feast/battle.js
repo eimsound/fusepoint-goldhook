@@ -26,6 +26,7 @@ export class FeastBattle extends BaseBattle{
   }
   build(s,p){
     const ph=$('phase'),act=ACTS.find(a=>a.id===(s.phase==='draft'?s.next:s.actId));this.drawKey=''
+    if(s.phase==='intro'){this.yaw=p.a;this.camPitch=.42}
     if(s.phase==='intro')ph.innerHTML=`<div class="brief"><small>第 ${s.round} / ${s.total} 幕</small><b>${act.name}</b><p>${act.line}</p><em>${feastGuide(this.touchMode)}</em><i id="count"></i></div>`
     else if(s.phase==='tally')ph.innerHTML=`<div class="brief"><small>${act.name} · 本幕结算</small>${s.lastModeResult.slice(0,10).map(r=>{const q=s.players.find(v=>v.id===r.id);return `<span class="rankLine ${q.id===this.me?'mine':''}"><span>${r.rank}　${this.esc(q.name)}</span><b>${r.score}</b><b>+${r.gain}</b></span>`}).join('')}</div>`
     else if(s.phase==='play')$('hud').innerHTML=`<div class="matchBar"><button class="matchSide" data-act="scores"><span>第 ${s.round} / ${s.total} 幕 · ${act.name}</span><b id="personal"></b></button>
@@ -62,6 +63,7 @@ export class FeastBattle extends BaseBattle{
     if(s.phase==='draft'){this.glCanvas.hidden=true;return}
     this.glCanvas.hidden=false
     this.view??=new FeastView(this.glCanvas,new URLSearchParams(location.search).get('q')||undefined)
+    this.view.sound=this.sound
     this.view.render(s,this.me,dt,{yaw:this.yaw,pitch:this.camPitch})
   }
 }
