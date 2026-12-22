@@ -12,11 +12,11 @@ const FRONT=Math.PI/2,GOODS=['fish','bun','orange','envelope'],calm=matchMedia('
 const rand=(a,b)=>a+Math.random()*(b-a),any=list=>list[Math.random()*list.length|0]
 const mix=(a,b,k)=>a+(b-a)*k,turn=(a,b,k)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*k
 const put=(o,x,y,z,ry=0)=>{o.position.set(x,y,z);o.rotation.y=ry;return o}
-const solid=(g,m,x=0,y=0,z=0)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;return o}
-const box=(w,h,d,r=.05)=>new THREE.RoundedBoxGeometry(w,h,d,2,Math.min(r,w/2.1,h/2.1,d/2.1))
+export const solid=(g,m,x=0,y=0,z=0)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;return o}
+export const box=(w,h,d,r=.05)=>new THREE.RoundedBoxGeometry(w,h,d,2,Math.min(r,w/2.1,h/2.1,d/2.1))
 
 // Brushed characters on red paper, painted into a canvas at start-up.
-function banner(text,w,h,{vertical=false,ink='#1a0b08',tilt=0}={}){
+export function banner(text,w,h,{vertical=false,ink='#1a0b08',tilt=0}={}){
   const c=document.createElement('canvas'),k=150;c.width=w*k;c.height=h*k
   const g=c.getContext('2d'),n=[...text];g.fillStyle='#c81f1c';g.fillRect(0,0,c.width,c.height)
   for(let i=0;i<260;i++){g.fillStyle=`rgba(255,${190+Math.random()*50|0},90,${Math.random()*.16})`;g.fillRect(Math.random()*c.width,Math.random()*c.height,2,2)}
@@ -32,7 +32,7 @@ function snowCap(w,d,h=.3){
   for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),up=p.getY(i)>0;p.setY(i,p.getY(i)+(up?.05*Math.sin(x*2.3+z)+.04*Math.sin(z*3.1):-.09*Math.abs(Math.sin(x*3.4+z*.7))))}
   g.computeVertexNormals();return g
 }
-function house(w,h,d,warm){
+export function house(w,h,d,warm){
   const g=new THREE.Group(),wall=material('plaster',{color:'#a99683',wear:'#6d5647',snow:.1}),wood=material('wood'),red=material('lacquer')
   g.add(solid(box(w,h,d,.06),wall,0,h/2),solid(box(w+.1,.5,d+.1,.04),material('brick'),0,.25))
   const slope=Math.atan2(1.25,d/2+.5),len=Math.hypot(1.25,d/2+.5)+.12

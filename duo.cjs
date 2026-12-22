@@ -7,6 +7,7 @@ fs.mkdirSync(outDir,{recursive:true})
 const read=file=>fs.readFileSync(path.join(root,file),'utf8').replace(/\r\n/g,'\n')
 const has=file=>fs.existsSync(path.join(root,file))
 const steel=read('steel.css'),festive=steel+read('festive.css')
+const styles={fuse:steel,mine:steel,party:festive,feast:festive+read('feast.css')}
 const games=[
   ['fuse','Fusepoint-3D','燃点行动','FUSEPOINT','雨港攻防　·　第一人称射击','#0b0e10'],
   ['mine','GoldHook-3D','金钩夺宝','GOLD HOOK','深井采掘　·　多人夺矿','#120f0c'],
@@ -37,7 +38,7 @@ ${extra}
 <meta name="format-detection" content="telephone=no">
 <title>${title} · ${sub}</title>
 <link rel="icon" href="data:,">
-<style>${id==='fuse'||id==='mine'?steel:festive}</style>
+<style>${styles[id]}</style>
 </head>
 <body data-game="${id}">
 <div id="game">

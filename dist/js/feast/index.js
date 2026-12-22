@@ -53,6 +53,12 @@ function finishAct(s){
   s.finishedMode=def.id;s.private=false;s.shots=[]
   s.phase='tally';s.t=0;s.left=TIMES.tally
 }
+// Six phrases to shout during an act. They ride on the two draft fields, which mean
+// nothing while an act is running, so talking adds no new message to the network.
+function shout(s,api,p,k){
+  if(!(k?.choice>=0)||s.t<(p._.hush||0))return
+  p._.hush=s.t+1.6;api.fx('emote',p,{pid:p.id,n:k.choice+(k.reroll>=0?3:0)})
+}
 // Every title quotes that player's own number.
 const TITLES=[
   ['falls',n=>'自由落体爱好者·掉下去'+n+'次'],['spilled',n=>'散财童子·撒了'+n+'件年货'],
@@ -125,6 +131,7 @@ function tick(s,inputs,dt){
   for(const p of s.players){
     const k=p.bot?def.bot(s,api,p)||{}:inputs[p.id]||{}
     p._.input=k
+    if(!p.bot)shout(s,api,p,k)
     updateBody(s,api,p,k,dt)
   }
   collide(s,api,dt);updateShots(s,api,dt);updateItems(s,api,dt)

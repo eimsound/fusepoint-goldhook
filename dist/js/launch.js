@@ -123,6 +123,8 @@ function hide(){
 }
 function updateAudio(){
   sound.setMusic(prefs.music);sound.setSfx(prefs.sfx);write('prefs',prefs,'club')
+  // Act scenes with their own instruments read the mute switch from the page's own key.
+  write('prefs',prefs)
   const on=prefs.music||prefs.sfx
   $('tools').innerHTML=(hosted?`<a class="round" href="./" title="所有游戏" aria-label="所有游戏">${icon('home')}</a>`:'')+circ('mute',on?'sound':'mute',on?'静音':'打开声音')+(canFull?circ('full','full','全屏'):'')+circ('settings','gear','游戏设置')
 }

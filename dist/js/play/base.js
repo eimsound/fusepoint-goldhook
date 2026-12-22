@@ -15,7 +15,7 @@ export class BaseBattle{
   reset(){
     this.keys=new Set();this.holds=new Map();this.move={x:0,y:0}
     this.fire=this.dash=this.jump=false;this.tapFire=this.tapDash=this.tapJump=false
-    this.deploy=0;this.choice=-1;this.manual=false;this.pad=IDLE;this.restStick()
+    this.deploy=0;this.choice=this.reroll=-1;this.manual=false;this.pad=IDLE;this.restStick()
     if(document.pointerLockElement===this.canvas)document.exitPointerLock?.()
   }
   restStick(){
@@ -73,9 +73,10 @@ export class BaseBattle{
     const assisted=this.touchMode?!this.manual:!!k('KeyJ')
     return {x:-s*sx-c*sy,y:c*sx-s*sy,ax:assisted?0:c,ay:assisted?0:s,pitch:0,ads:false,
       fire:!!(this.fire||this.tapFire||g.fire||k('KeyJ')),dash:!!(this.dash||this.tapDash||g.dash||k('ShiftLeft','KeyK')),
-      jump:!!(this.jump||this.tapJump||g.jump||k('Space')),deploy:this.deploy,choice:this.choice,reroll:-1,deal:this.state.deal}
+      jump:!!(this.jump||this.tapJump||g.jump||k('Space')),deploy:this.deploy,choice:this.choice,reroll:this.reroll,deal:this.state.deal}
   }
-  spent(){this.tapFire=this.tapDash=this.tapJump=false;this.deploy=0}
+  // During a draft the choice stays, in play it is a phrase to shout once.
+  spent(){this.tapFire=this.tapDash=this.tapJump=false;this.deploy=0;if(this.phase==='play')this.choice=this.reroll=-1}
   frame(now){
     if(!this.active)return
     this.raf=requestAnimationFrame(t=>this.frame(t))
@@ -92,7 +93,7 @@ export class BaseBattle{
       if(moved)this.accept(structuredClone(this.sim.snapshot(this.game,this.me)))
     }else{
       this.sinceSend+=dt
-      if(this.sinceSend>=.036||this.tapFire||this.tapDash||this.tapJump||this.deploy){this.send(this.input());this.spent();this.sinceSend=0}
+      if(this.sinceSend>=.036||this.tapFire||this.tapDash||this.tapJump||this.deploy||this.phase==='play'&&this.choice>=0){this.send(this.input());this.spent();this.sinceSend=0}
     }
     if(this.active&&this.phase!=='result')this.guard(()=>this.draw(this.state,dt))
   }
@@ -127,14 +128,14 @@ export class BaseBattle{
       if(this.phase==='draft'&&/^Digit[123]$/.test(e.code)&&!e.repeat)this.choose(+e.code[5]-1)
       if(!playing())return
       if(e.code==='Tab'){e.preventDefault();this.leaderboard(true);return}
-      if(!/^(Key[WASDJKVQE]|Digit[123]|Arrow(Up|Right|Down|Left)|Space|ShiftLeft)$/.test(e.code))return
+      if(!/^(Key[WASDJKVQE]|Digit[1-6]|Arrow(Up|Right|Down|Left)|Space|ShiftLeft)$/.test(e.code))return
       e.preventDefault();if(e.repeat)return
       this.keys.add(e.code)
       if(e.code==='KeyJ')this.tapFire=true
       if(e.code==='Space')this.tapJump=true
       if(e.code==='ShiftLeft'||e.code==='KeyK')this.tapDash=true
       if(e.code==='KeyV')this.toggleView?.()
-      if(/^Digit[12]$/.test(e.code))this.deploy=+e.code[5]
+      if(/^Digit/.test(e.code)){if(this.emote)this.emote(+e.code[5]-1);else if(+e.code[5]<3)this.deploy=+e.code[5]}
     })
     addEventListener('keyup',e=>{this.keys.delete(e.code);if(e.code==='Tab'&&this.active)this.leaderboard(false)})
     addEventListener('blur',()=>this.reset())

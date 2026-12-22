@@ -1,0 +1,202 @@
+// Everything drawn over a running act: score, ladder, timer, feed, name tags, speech
+// bubbles, comic pop-ups, pointers to things off screen and the first-minute coaching.
+// Plain DOM above the canvas. Positions change by transform only.
+import * as THREE from '../../../vendor/three.js'
+import {icon} from '../../icons.js'
+const $=id=>document.getElementById(id)
+const el=(tag,cls,html='')=>{const e=document.createElement(tag);e.className=cls;e.innerHTML=html;return e}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
+const from=(list,n)=>list[Math.abs(n)%list.length]
+export const PHRASES=[['过年好！','laugh'],['红包拿来','smug'],['吃了没？','smile'],['你等着！','angry'],['哈哈哈哈','laugh'],['我错了','sad']]
+// Every line is chosen by event number, so all ten screens tell the same joke.
+const SHOVE=['撞飞','拱翻','坐飞','顶翻','一屁股送走'],OUCH=['哎哟','谁啊！','我的腰','有没有王法','新衣服！','飞喽'],GLOAT=['让让','没看见','不好意思啊','借过']
+const COMBO=['','撞飞！','双响炮！','三连撞！','四喜丸子！','五福临门！','全村最强！']
+const STEPS=[['move','走两步','WASD'],['dash','冲过去撞人','右键'],['fire','放窜天猴','左键'],['jump','跳','空格']]
+const CROWN='<svg class="crown" viewBox="0 0 24 24"><path d="M3 19 1.500 7l6 4.500L12 4l4.500 7.500 6-4.500L21 19z" fill="#ffd34d" stroke="#6b2c0c" stroke-width="1.800" stroke-linejoin="round"/></svg>'
+const WHERE={home:'home',order:'star',fire:'fire'}
+
+export class PlayHud{
+  constructor(battle){this.b=battle;this.v=new THREE.Vector3();this.tags=new Map();this.pops=[];this.marks=new Map();this.known=new Set()}
+  open(s,p,act){
+    this.close();const b=this.b,touch=b.touchMode
+    this.act=s.actId;this.rank=0;this.hits=[];this.said=0;this.passed=0;this.sec=null;this.w=innerWidth;this.h=innerHeight
+    $('hud').innerHTML=`<div class="matchBar"><button class="matchSide" data-act="scores" aria-label="排行榜"><span class="rankBig"><b id="rank">1</b><i>名</i></span><span class="mine"><b id="personal">0</b><small>分</small></span></button>
+      <div class="matchCenter"><strong id="timer"></strong><b id="hint"></b></div>
+      <div class="matchTools"><button data-act="emotes" aria-label="喊话">${icon('emote')}</button><button data-act="pause" aria-label="暂停">${icon('pause')}</button></div></div>
+      <div id="ladder" aria-hidden="true"></div><div id="feed" aria-live="off"></div>
+      <div id="talk" hidden>${PHRASES.map(([t],i)=>`<button data-act="emote:${i}">${touch?'':`<kbd>${i+1}</kbd>`}${t}</button>`).join('')}</div>
+      <div id="liveScores" hidden></div>${touch?'':`<div id="keys">${STEPS.map(([k,,key])=>`<span data-key="${k}"><kbd>${key}</kbd>${{move:'走',dash:'冲撞',fire:'放炮',jump:'跳'}[k]}</span>`).join('')}</div>`}`
+    this.layer=el('div','world');this.sub=el('div','subtitle');this.sub.hidden=true;this.layer.append(this.sub);$('hud').prepend(this.layer)
+    $('hud').classList.toggle('touch',touch);$('hud').dataset.act=s.actId;$('mobile').dataset.act=s.actId
+    this.nodes={timer:$('timer'),hint:$('hint'),rank:$('rank'),personal:$('personal'),ladder:$('ladder'),feed:$('feed')};this.rows=new Map()
+    this.keys=Object.fromEntries([...document.querySelectorAll('#keys [data-key],#mobile [data-pad]')].map(e=>[e.dataset.key||e.dataset.pad,e]))
+    if(s.round===1&&s.t<3&&s.actId!=='dance'&&!this.taught)this.coach={done:new Set(),x:p.x,z:p.z,until:10}
+    this.here=s.t<2?4:0
+  }
+  close(){
+    for(const m of [this.tags,this.marks])m.clear()
+    this.pops=[];this.coach=null;this.layer?.remove();this.layer=null
+    delete $('hud').dataset.act
+    for(const e of document.querySelectorAll('.coach'))e.remove()
+  }
+  text(k,v){const e=this.nodes[k];v=String(v);if(e.textContent!==v){e.textContent=v;return true}}
+  bump(e,cls){e.classList.remove('up','down','hop');void e.offsetWidth;e.classList.add(cls)}
+  order(s){return [...s.players].sort((a,b)=>b.score-a.score||b.points-a.points)}
+
+  update(s,p,hint){
+    if(!this.layer)return
+    const sec=Math.ceil(s.left),n=this.nodes
+    if(sec!==this.sec){
+      this.sec=sec;this.text('timer',sec);n.timer.classList.toggle('urgent',sec<=15)
+      if(sec<=5&&sec>0){this.b.sound.play('count',{pitch:sec===1?1.4:1});this.b.buzz(12);const big=el('div','last',String(sec));this.layer.append(big);setTimeout(()=>big.remove(),900)}
+    }
+    this.text('hint',hint)
+    if(this.text('personal',p.score))this.bump(n.personal,'hop')
+    const list=this.order(s),rank=list.findIndex(q=>q.score===p.score)+1
+    if(rank!==this.rank){
+      this.text('rank',rank)
+      if(this.rank&&s.t>4){
+        const up=rank<this.rank;this.bump(n.rank.parentNode,up?'up':'down')
+        if(s.t>this.passed){
+          const other=up?list[rank]:list[rank-2];this.passed=s.t+2.5
+          if(other&&other.id!==p.id)this.line(up?`你超过了 ${this.who(other)}`:`${this.who(other)} 把你超了`,up?'good':'bad')
+          if(up&&rank===1){this.b.sound.play('gong',{gain:.7});this.big('你是第一！',this.w/2,this.h*.4,'gold')}
+        }
+      }
+      this.rank=rank
+    }
+    this.climb(list,p);this.lead=list[0].score>0?list[0].id:null
+    for(const k of ['dash','fire'])this.keys[k]?.style.setProperty('--progress',Math.min(1,p[k+'Cd']/(p[k+'Max']||1))*360+'deg')
+    if(this.b.scoresOpen)this.b.board(true)
+    this.teach(s,p)
+  }
+  // Top three and the player. Rows glide to their new place.
+  climb(list,p){
+    const mine=list.indexOf(p),show=list.slice(0,mine>3?3:4);if(mine>3)show.push(p)
+    const seen=new Set()
+    show.forEach((q,i)=>{
+      seen.add(q.id);let r=this.rows.get(q.id)
+      if(!r){r=el('div','step'+(q===p?' me':''),`<i></i>${this.b.portrait(q.skin)}<b>${this.b.esc(q.name)}</b><em></em>`);if(q.team!=null)r.dataset.team=q.team;r.at=-1;this.rows.set(q.id,r);this.nodes.ladder.append(r)}
+      const place=list.indexOf(q)+1
+      if(r.at!==i||r.place!==place){r.at=i;r.place=place;r.style.transform=`translateY(${i*29}px)`;r.firstChild.textContent=place}
+      if(r.score!==q.score){r.score=q.score;r.lastChild.textContent=q.score}
+    })
+    for(const [id,r] of this.rows)if(!seen.has(id)){r.remove();this.rows.delete(id)}
+  }
+  who(p){return p.id===this.b.me?'你':`${this.b.portrait(p.skin)}<b>${this.b.esc(p.name)}</b>`}
+  line(html,cls=''){
+    const f=this.nodes?.feed;if(!f)return
+    const e=el('p',cls,html);f.append(e);while(f.children.length>4)f.firstChild.remove()
+    setTimeout(()=>{e.classList.add('gone');setTimeout(()=>e.remove(),300)},3600)
+  }
+  // Notices read like film subtitles, clear of thumbs and of the acts' own banners.
+  subtitle(text){
+    if(!this.sub)return
+    this.sub.hidden=false;this.sub.textContent=text;this.bump(this.sub,'hop');clearTimeout(this.subT);this.subT=setTimeout(()=>{if(this.sub)this.sub.hidden=true},2300)
+  }
+  event(e,s,p){
+    if(!this.layer)return
+    const me=this.b.me,find=id=>s.players.find(q=>q.id===id),victim=find(e.pid),by=find(e.by)
+    if(e.type==='notice')this.subtitle(e.text)
+    if(e.type==='slam'&&victim){
+      if(by){
+        this.line(`${this.who(by)} <u>${from(SHOVE,e.id)}</u> ${this.who(victim)}`,by.id===me?'good':victim.id===me?'bad':'')
+        if(by.id===me){
+          this.hits=this.hits.filter(t=>s.t-t<5);this.hits.push(s.t);const n=Math.min(6,this.hits.length)
+          this.pop(COMBO[n],e.x,e.y+1.2,e.z,'combo c'+n,1.1)
+          if(n>1)this.b.sound.play(n>2?'cheer':'bell',{pitch:1+n*.06})
+        }
+      }
+      if(victim.id===me)this.hurt()
+      if(this.act!=='market'&&this.act!=='dance'&&e.id%2===0)this.say(victim.id,from(OUCH,e.id),1.1)
+      else if(by?.bot&&e.id%5===0)this.say(by.id,from(GLOAT,e.id),1.2)
+    }
+    if(e.type==='emote'&&victim){
+      const [text,mood]=PHRASES[e.n]||PHRASES[0];this.say(victim.id,text,2.4,true)
+      this.b.view?.heroes.get(victim.id)?.react?.(mood,2)
+    }
+    if(e.type==='score'&&e.pid===me){const m=/^\+?(-?\d+)\s*(.*)$/.exec(e.text||'');if(m)this.pop(`${m[1]>0?'+':''}${m[1]}${m[2]?`<small>${this.b.esc(m[2])}</small>`:''}`,e.x,e.y+.4,e.z,m[1]>0?'gain':'loss',1.2)}
+  }
+  hurt(){const e=el('div','ouch');this.layer.append(e);setTimeout(()=>e.remove(),500)}
+  pop(html,x,y,z,cls,life){
+    if(this.pops.length>9)this.pops.shift().e.remove()
+    const e=el('div','pop',`<span class="${cls}">${html}</span>`);e.style.opacity=0;this.layer.append(e);this.pops.push({e,x,y,z,t:life,rise:0})
+  }
+  big(text,x,y,cls){const e=el('div','pop big',`<span class="combo ${cls}">${text}</span>`);e.style.transform=`translate(${x}px,${y}px)`;this.layer.append(e);setTimeout(()=>e.remove(),1500)}
+  say(id,text,time,loud){
+    const t=this.tag(id);clearTimeout(t.timer);t.bubble.textContent=text;t.bubble.hidden=false;this.bump(t.bubble,'hop');t.bubble.classList.toggle('loud',!!loud)
+    t.timer=setTimeout(()=>t.bubble.hidden=true,time*1000)
+  }
+  tag(id){
+    let t=this.tags.get(id)
+    if(!t){t=el('div','tag','<div class="bubble" hidden></div><span></span>');t.bubble=t.firstChild;t.name=t.lastChild;t.label='';this.layer.append(t);this.tags.set(id,t)}
+    return t
+  }
+  // World point to screen pixels. z above 1 means behind the camera.
+  spot(x,y,z,cam){const v=this.v.set(x,y,z).project(cam);return [(v.x*.5+.5)*this.w,(-v.y*.5+.5)*this.h,v.z]}
+
+  frame(s,dt,view){
+    if(!this.layer||!view)return
+    const cam=view.stage.camera,me=this.b.me,self=s.players.find(q=>q.id===me);cam.updateMatrixWorld();this.w=innerWidth;this.h=innerHeight
+    this.here=Math.max(0,this.here-dt)
+    const quiet=this.act==='dance'||this.act==='nian'&&s.act.morph<1
+    for(const p of s.players){
+      const hero=view.heroes.get(p.id),at=hero?.at||p,t=this.tag(p.id),size=p.size||1
+      const [x,y,z]=this.spot(at.x,(at.y||0)+(p.down?1:1.95*size+(p.stack?.length||0)*.3),at.z,cam),d=cam.position.distanceTo(this.v.set(at.x,at.y||0,at.z))
+      const talking=!t.bubble.hidden,mine=p.id===me,on=z<1&&x>-60&&x<this.w+60&&y>-20&&y<this.h+40&&!(mine&&view.first)
+      const named=on&&!quiet&&d<34&&!(this.act==='nian'&&p.id===s.act.beast)&&(!mine||this.here>0)
+      t.style.visibility=on&&(named||talking)?'visible':'hidden'
+      if(!on)continue
+      const label=mine?'here':p.name+(p.id===this.lead?'*':'')
+      if(t.label!==label){t.label=label;t.name.className=mine?'here':'';t.name.innerHTML=mine?'你在这儿':(p.id===this.lead?CROWN:'')+this.b.esc(p.name);if(p.team!=null)t.dataset.team=p.team}
+      t.name.style.opacity=named?clamp((34-d)/9,0,1):0
+      t.style.transform=`translate(${x.toFixed(1)}px,${clamp(y,talking?70:24,this.h-20).toFixed(1)}px) scale(${clamp(1.22-d*.022,.66,1).toFixed(3)})`
+    }
+    for(const [id,t] of this.tags)if(!s.players.some(p=>p.id===id)){t.remove();this.tags.delete(id)}
+    this.pops=this.pops.filter(q=>{
+      q.t-=dt;if(q.t<=0){q.e.remove();return false}
+      q.rise+=dt*.9;const [x,y,z]=this.spot(q.x,q.y+q.rise,q.z,cam);q.e.style.opacity=z<1?1:0
+      q.e.style.transform=`translate(${clamp(x,70,this.w-70).toFixed(1)}px,${clamp(y,110,this.h-130).toFixed(1)}px)`;return true
+    })
+    this.point(s,self,cam)
+  }
+  // Acts can list beacons. The market home is worth pointing at whenever goods are carried.
+  beacons(s,p){
+    const list=[...s.act?.beacons||[]]
+    if(this.act==='market'&&p?.stack?.length){
+      const i=s.act.homes?.findIndex(h=>h[0]===p.id),h=this.b.level?.homes?.[i];if(h)list.push({key:'home',x:h.x,y:2.2,z:h.z,icon:'home',label:'你家'})
+    }
+    return list
+  }
+  point(s,p,cam){
+    const seen=new Set(),pad=46,top=108,foot=this.b.touchMode?Math.min(190,this.h*.32):96
+    this.beacons(s,p).forEach((m,i)=>{
+      const key=m.key||m.icon+i;seen.add(key);let e=this.marks.get(key)
+      if(!e){e=el('div','marker',`<i></i><span>${icon(WHERE[m.icon]||m.icon||'star',20)}</span><b></b>`);this.marks.set(key,e);this.layer.append(e)}
+      let [x,y,z]=this.spot(m.x,m.y??1,m.z,cam);const cx=this.w/2,cy=this.h/2,out=z>1||x<pad||x>this.w-pad||y<top||y>this.h-foot
+      if(out){
+        let dx=x-cx,dy=y-cy;if(z>1){dx=-dx;dy=-dy;if(Math.abs(dy)<40)dy=80}
+        const k=Math.min((cx-pad)/Math.max(1,Math.abs(dx)),(dy<0?cy-top:this.h-foot-cy)/Math.max(1,Math.abs(dy)));x=cx+dx*k;y=cy+dy*k;e.firstChild.style.transform=`rotate(${Math.atan2(dy,dx)}rad)`
+      }
+      e.classList.toggle('out',out);e.lastChild.textContent=m.label||'';e.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`
+    })
+    for(const [k,e] of this.marks)if(!seen.has(k)){e.remove();this.marks.delete(k)}
+  }
+  // Ten seconds of coaching, one control at a time, stuck to the control itself.
+  teach(s,p){
+    const c=this.coach;if(!c)return
+    if(Math.hypot(p.x-c.x,p.z-c.z)>2)c.done.add('move')
+    if(p.dash>0||p.dashCd>.1)c.done.add('dash');if(p.fireCd>0)c.done.add('fire');if(!p.ground&&p.vy>1)c.done.add('jump')
+    for(const [k] of STEPS)if(c.done.has(k)&&!this.known.has(k)){this.known.add(k);this.keys[k]?.classList.add('learnt');this.keys[k]?.classList.remove('learn');if(s.t<c.until)this.b.sound.play('card',{gain:.6})}
+    const next=s.t<c.until&&STEPS.find(([k])=>!c.done.has(k))
+    if(next?.[0]===c.now)return
+    c.now=next?.[0];for(const e of document.querySelectorAll('.coach'))e.remove();for(const e of Object.values(this.keys))e.classList.remove('learn')
+    if(!next){this.coach=null;this.taught=true;for(const e of Object.values(this.keys))e.classList.remove('learnt');return}
+    const [k,say]=next,key=this.keys[k];if(!key)return
+    const r=key.getBoundingClientRect(),host=$('battle').getBoundingClientRect(),tip=el('div','coach',say),right=r.left+r.width/2>this.w*.6
+    key.classList.add('learn');tip.style.bottom=host.height-r.top+16+'px'
+    if(right&&this.b.touchMode)tip.style.right=Math.max(12,host.width-r.right)+'px';else{tip.style.left=r.left+r.width/2+'px';tip.classList.add('mid')}
+    tip.classList.toggle('right',right&&this.b.touchMode);$('battle').append(tip)
+  }
+  talk(open=$('talk')?.hidden){const t=$('talk');if(t){t.hidden=!open;clearTimeout(this.talkT);if(open)this.talkT=setTimeout(()=>{t.hidden=true},5000)}}
+}
