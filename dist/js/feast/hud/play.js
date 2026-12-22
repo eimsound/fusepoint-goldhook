@@ -72,7 +72,7 @@ export class PlayHud{
   }
   // Top three and the player. Rows glide to their new place.
   climb(list,p){
-    const mine=list.indexOf(p),show=list.slice(0,mine>3?3:4);if(mine>3)show.push(p)
+    const mine=list.indexOf(p),top=this.h<480?2:3,show=list.slice(0,mine>top?top:top+1);if(mine>top)show.push(p)
     const seen=new Set()
     show.forEach((q,i)=>{
       seen.add(q.id);let r=this.rows.get(q.id)

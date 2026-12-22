@@ -37,7 +37,7 @@ export class Banquet{
     const ground=solid(new THREE.PlaneGeometry(70,70,40,40),snow),g=ground.geometry.attributes.position;ground.castShadow=false
     for(let i=0;i<g.count;i++){const x=g.getX(i),y=g.getY(i),far=Math.max(0,Math.hypot(x,y)-7);g.setZ(i,Math.min(1.2,far*.09)*(1+.5*Math.sin(x*.7+y*.4)))}
     ground.geometry.computeVertexNormals();ground.rotation.x=-Math.PI/2;set.add(ground)
-    const mat=solid(cyl(5.1,5.1,.06,64),material('cloth',{color:'#9c1b20'}),0,.02);mat.castShadow=false;const rim=solid(new THREE.TorusGeometry(5.05,.07,6,64),material('gold'),0,.05);rim.rotation.x=Math.PI/2;set.add(mat,rim)
+    const mat=solid(cyl(5.1,5.1,.06,64),material('cloth',{color:'#8c1512'}),0,.02);mat.castShadow=false;const rim=solid(new THREE.TorusGeometry(5.05,.07,6,64),material('gold'),0,.05);rim.rotation.x=Math.PI/2;set.add(mat,rim)
     const main=put(house(8.6,3.1,3.4,'#ffb14d'),0,0,-8.2),top=put(banner('今晚谁坐主位',3.1,.6),0,2.62,1.86);main.add(top);set.add(main,put(house(5,2.5,3,'#ffc46b'),-8.4,.2,-6.6,.5),put(house(5,2.5,3,'#ff9f45'),8.4,.2,-6.6,-.5))
     const table=new THREE.Group();table.add(solid(cyl(2.1,2.1,.08,56),red,0,.86),solid(new THREE.CylinderGeometry(2.08,2.2,.42,56,1,true),material('cloth',{color:'#c8242a'}),0,.64),solid(cyl(.5,.8,.8,20),wood,0,.4),solid(cyl(1.02,1.02,.06,44),material('steel',{color:'#d7dbe0'}),0,.95));set.add(table)
     const pot=solid(cyl(.42,.32,.28,30),material('steel',{color:'#d8a24a'}),0,1.12),soup=solid(cyl(.38,.38,.02,30),material('lacquer',{color:'#c22a1b'}),0,1.265);table.add(pot,soup)
@@ -46,7 +46,7 @@ export class Banquet{
     const low=new THREE.Group();put(low,KIDS[0]+.1,0,KIDS[1]+.72);low.add(solid(cyl(.5,.5,.06,30),material('lacquer',{color:'#ffb52e'}),0,.42),solid(cyl(.07,.1,.42,10),wood,0,.2));const milk=solid(cyl(.07,.07,.2,14),material('porcelain'),.2,.55,.06),cake=Props.goods('bun');put(cake,-.16,.48,.02);low.add(milk,cake);set.add(low)
     this.balloons=['#ff5a4a','#ffd34d','#4fb3ff'].map((c,i)=>{const g=new THREE.Group(),ball=solid(new THREE.SphereGeometry(.19,18,14),material('lacquer',{color:c}),0,.95+i*.1);ball.scale.y=1.2;g.add(ball,solid(cyl(.006,.006,.9,4),wood,0,.45));put(g,KIDS[0]-.62+i*.12,.35,KIDS[1]-.3-i*.1);g.rotation.z=(i-1)*.25;set.add(g);return g})
     this.lamps=[];for(let i=0;i<9;i++){const l=Props.lantern(.8),u=i/8;l.position.set((u-.5)*13,4.7-Math.sin(u*Math.PI)*.9,-3.6);this.lamps.push(l);set.add(l)}
-    const warm=new THREE.PointLight('#ffa14f',46,17,1.6);warm.position.set(0,4.4,.6);const front=new THREE.PointLight('#ffd6a0',22,15,1.6);front.position.set(-1.5,4,6.5);set.add(warm,front)
+    const warm=new THREE.PointLight('#ff9a3d',34,17,1.6);warm.position.set(0,4.4,.6);const front=new THREE.PointLight('#ffc27a',13,15,1.6);front.position.set(-1.5,4,6.5);set.add(warm,front)
   }
   // Rank one sits at the far side facing the camera, the others alternate around.
   seat(p,i){
@@ -72,7 +72,7 @@ export class Banquet{
   }
   skip(){for(const g of this.guests)if(!g.hero){this.drop(g);g.at.y=1+Math.random()*2}this.step=this.guests.length;this.finish()}
   finish(){
-    if(this.done)return;this.done=true;const ph=$('phase');ph.querySelector('.gala')?.remove();ph.querySelector('.seating').hidden=false;ph.classList.add('done')
+    if(this.done)return;this.done=true;const ph=$('phase');ph.querySelector('.gala')?.remove();ph.querySelector('.seating').hidden=false;ph.classList.add('done');const own=ph.querySelector('.seatRow.self');if(own.offsetTop+own.offsetHeight>own.closest('.seating').clientHeight-70)own.scrollIntoView({block:'center'})
     this.stage.weather?.({snow:.5,fireworks:1})
   }
   update(dt){
@@ -94,7 +94,7 @@ export class Banquet{
   aim(dt,phone){
     const c=this.stage.camera,g=this.now,k=1-Math.exp(-dt*(this.done?2:3.4)),sway=Math.sin(this.t*.22)
     let eye,look,shift
-    if(this.done||!g){eye=phone?[sway*1.4,7.2,15.5]:[sway*1.8,5,12.4];look=[0,.9,-.2];shift=this.done?phone?[0,.255]:[.21,0]:[0,0]}
+    if(this.done||!g){eye=phone?[sway*1.4,8,18.4]:[sway*1.8,5,12.4];look=[0,.9,-.2];shift=this.done?phone?[0,.29]:[.21,0]:[0,0]}
     else{const u=g.kid?.98:.62,d=phone?7.6:5.8;eye=[g.x*u+(g.kid?.6:0),2.9+(phone?.8:0),g.z*u+d];look=[g.x*.92,1.05,g.z];shift=[0,phone?.04:.05]}
     this.eye.lerp(new THREE.Vector3(...eye),k);this.look.lerp(new THREE.Vector3(...look),k);this.shift=this.shift.map((v,i)=>v+(shift[i]-v)*k)
     c.position.copy(this.eye);c.lookAt(this.look);c.fov=phone?46:40;const w=innerWidth,h=innerHeight;c.setViewOffset(w,h,this.shift[0]*w,this.shift[1]*h,w,h);this.stage.focus.set(0,0,0)

@@ -49,7 +49,7 @@ let edit,skin,screen='home',dialog='',room=null,net=null,me=null,connecting=fals
 let lastSolo,toastTimer,fieldGuide='modes',reconnect=false,seated=new Set(),queueTimer
 let errorText='',joinCode='',lastSound
 let seat=null,invited=''
-let battle=null,backdrop=null,mounted=false,controls=()=>'',waiting=null
+let battle=null,backdrop=null,set=null,mounted=false,controls=()=>'',waiting=null
 const host=()=>!!room&&me===room.host
 const solo=()=>!room
 const botNames=info.festive?SKINS.map(s=>s.name):['沉舟','西岚','白昼','灰岩','猎风','月蚀','青铜','断崖','砾火','雾港']
@@ -82,8 +82,11 @@ function stage(on){
   if(!backdrop||on===mounted)return
   mounted=on
   try{
-    if(on){const live=()=>{if(mounted)document.body.classList.add('live')},wait=backdrop.mount($('stage').querySelector('.view'));if(wait?.then)wait.then(live);else live();backdrop.wear?.(user.skin);poseStage()}
-    else{backdrop.dispose();document.body.classList.remove('live')}
+    if(on){const live=()=>{if(mounted)document.body.classList.add('live')},shown=set=backdrop.mount($('stage').querySelector('.view'))
+      // The drawn poster stays until the scene has painted. Without a promise, two frames after the build is the best guess.
+      if(shown?.then)shown.then(live);else setTimeout(()=>requestAnimationFrame(()=>requestAnimationFrame(live)),150)
+      backdrop.wear?.(user.skin);poseStage()}
+    else{(set?.dispose?set:backdrop).dispose();set=null;document.body.classList.remove('live')}
   }catch(err){console.warn('背景已停用',err);backdrop=null;document.body.classList.remove('live')}
 }
 function poseStage(){backdrop?.pose?.(['profile','door'].includes(dialog)?'mirror':screen==='room'?'crowd':'home');if(screen==='room'&&room)backdrop?.crowd?.(room.players,me)}
