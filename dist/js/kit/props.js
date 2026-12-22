@@ -261,7 +261,7 @@ const MAKE={
   },
   // ---- decorations
   lantern(b){
-    b.add(warp(new THREE.SphereGeometry(1,KIT.quality==='high'?32:16,KIT.quality==='low'?6:9).scale(.4,.33,.4),v=>{const a=Math.atan2(v.z,v.x),k=1-Math.abs(Math.cos(a*8))*(KIT.quality==='high'?.055:0)*(1-Math.abs(v.y)*1.8);v.x*=k;v.z*=k}),'silk',{uv:[16,1],rep:1,glow:1.35,color:'#e8301e',wear:'#6e0d0c'})
+    b.add(warp(new THREE.SphereGeometry(1,KIT.quality==='high'?32:16,KIT.quality==='low'?6:9).scale(.4,.33,.4),v=>{const a=Math.atan2(v.z,v.x),k=1-Math.abs(Math.cos(a*8))*(KIT.quality==='high'?.055:0)*(1-Math.abs(v.y)*1.8);v.x*=k;v.z*=k}),'silk',{uv:[16,1],rep:1,glow:.95,color:'#df1a10',wear:'#5e0a0a'})
     for(const k of [-1,1]){b.add(cyl(.15,.17,.05,18),'gold',{at:[0,k*.325,0]});b.add(ring(.17,.014,18,5),'gold',{at:[0,k*.3,0]})}
     b.add(ring(.035,.009,10,5),'gold',{rot:[H,0,0],at:[0,.385,0]});b.add(ball(.032,8),'gold',{at:[0,-.375,0]});b.add(cyl(.028,.05,.26,10),'straw',{color:'#ffb52e',wear:'#c4601a',uv:[7,1],rep:1,at:[0,-.53,0]});b.add(ring(.034,.012,10,5),'silk',{pat:'plain',color:RED,at:[0,-.42,0]})
   },
@@ -356,5 +356,5 @@ export function compose(list,cover={}){
 export function build(fn,cover={},options){const b=new Build();fn(b);const g=b.geometry(options);g.userData.shared=false;return mesh(g,surface(cover))}
 
 export function goods(kind){const o=prop(MAKE[kind]?kind:ALIAS[kind]||'gift');o.userData.goods=kind;return o}
-export function lantern(scale=1){const o=prop('lantern');o.add(halo('#ff6a2a',1.35,.5));o.scale.setScalar(scale);return o}
+export function lantern(scale=1){const o=prop('lantern');o.add(halo('#ff5a1e',1.4,.5));o.scale.setScalar(scale);return o}
 export function rocket(){const o=prop('rocket'),h=halo('#ffb050',.7,1.1);h.position.x=-.3;o.add(h);return o}
