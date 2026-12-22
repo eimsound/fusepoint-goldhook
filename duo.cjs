@@ -14,8 +14,8 @@ const games=[
   ['party','NewYearParty-3D','年味派对','七个小游戏，一局接一局','输了也别掀桌子','#1b1030'],
   ['feast','Feast-3D','开席！','全村就一张主桌','十个亲戚，抢完年货抢座位','#1b1030']
 ]
-// The first script paints the menu, the second brings the 3D half. A scenic backdrop
-// for fuse and mine is picked up here as soon as its module exists.
+// The first script paints the menu, the second brings the 3D half. Fuse and mine
+// put their own live scene behind the menu with js/<game>3d/backdrop.js.
 const scenery=id=>has(`js/${id}3d/backdrop.js`)?`import {attach} from './js/launch.js'
 import * as backdrop from './js/${id}3d/backdrop.js'
 attach({backdrop})`:''
@@ -64,11 +64,8 @@ ${scripts}
 </html>`
   fs.writeFileSync(path.join(root,id+'.html'),html)
   const {outputFiles:[{text:js}]}=esbuild.buildSync({stdin:{contents:`import './js/pages/${id}.js'\n${extra}`,resolveDir:root},bundle:true,platform:'browser',format:'iife',write:false,target:'es2020',minify:true,legalComments:'inline',charset:'utf8'})
-  // The older renderers still name a few textures. Bake in whichever this game uses.
-  const maps=[],script=js.replace(/(["'`])assets\/(\w+)\.jpg\1/g,(_,quote,k)=>{if(!maps.includes(k))maps.push(k);return `__maps[${maps.indexOf(k)}]`})
-  const data=maps.map(k=>"'data:image/jpeg;base64,"+fs.readFileSync(path.join(root,'assets',k+'.jpg')).toString('base64')+"'").join(',')
   const joined=html.replace('body data-game','body data-standalone="1" data-game')
-    .replace(scripts,()=>'<script>'+(maps.length?'const __maps=['+data+'];':'')+script.replace(/<\/script/gi,'<\\/script')+'</script>')
+    .replace(scripts,()=>'<script>'+js.replace(/<\/script/gi,'<\\/script')+'</script>')
   if(joined.includes('assets/'))throw Error('External assets remain')
   fs.writeFileSync(path.join(outDir,base+'.html'),joined)
   console.log(base+'.html',Buffer.byteLength(joined))
