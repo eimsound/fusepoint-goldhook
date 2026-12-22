@@ -16,7 +16,7 @@ export default class NianView{
   constructor({stage,level,quality,view}){
     Object.assign(this,{stage,view,quality});this.mood={...NIGHT};stage.setMood(this.mood)
     const scene=stage.scene;this.fx=new Effects(scene,quality);this.arena=new Arena(stage,level,quality);this.beast=new Beast(scene,quality);this.beast.group.visible=false;this.actors=new Actors(scene,quality,this.fx)
-    this.marks=new Marks(scene);this.ring=new Ring(scene,this.fx);this.debris=new Debris(scene);this.bolts=new Bolts(scene);this.sound=new NianSound();this.hud=new NianHud(stage.canvas)
+    this.marks=new Marks(scene);this.ring=new Ring(scene,this.fx);this.debris=new Debris(scene);this.bolts=new Bolts(scene);this.sound=new NianSound(view);this.hud=new NianHud(stage.canvas)
     this.battery=new THREE.PointLight('#ff9540',22,17,1.7);this.battery.position.set(0,4,0);this.glow=new THREE.PointLight('#ff7a35',0,15,1.7);scene.add(this.battery,this.glow)
     this.cracks=[];this.singed=new Map();this.fx.onBloom=s=>this.sound.play('bloom',s.x,s.z);this.move='';this.mt=0;this.t=0;this.hold=0;this.punch=0;this.gust=0;this.flash=new Map();this.sky=2;this.shown=0;this.solids=level.solids.filter(o=>['tower','pillar'].includes(o.kind))
     this.hemi=new THREE.Color(NIGHT.sky)
@@ -90,7 +90,7 @@ export default class NianView{
       const lamp=a.lamps.find(l=>l.id===p.id);h.group.visible&&=!p.down
       const f=Math.max(0,(this.flash.get(p.id)||0)-dt*3);this.flash.set(p.id,f)
       if(p.down){this.actors.ghost(h.at,p,f);if(lamp){this.actors.lamp(lamp,p.skin);this.marks.add(MARK.revive,lamp.x,lamp.z,4,4,{k:lamp.k})}}
-      else if(!a.over&&a.morph>=1&&s.phase==='play')this.actors.badge(0,h.at.x,h.at.y+2.35*(p.size||1)+Math.min(2.6,p.stack.length*.3),h.at.z,p.id===me?1.5:1.15,p.hp,NIAN.hearts,f)
+      else if(!a.over&&a.morph>=1&&s.phase==='play')this.actors.badge(0,h.at.x,h.at.y+(p.id===me?2.35:3)*(p.size||1)+Math.min(2.6,p.stack.length*.3),h.at.z,p.id===me?1.5:1.15,p.hp,NIAN.hearts,f)
       const hot=this.singed.get(p.id)||0;if(hot>0){this.singed.set(p.id,hot-dt);for(let i=0;i<2;i++)this.fx.fire.emit(h.at.x+rnd(-.2,.2),h.at.y+rnd(.4,.9),h.at.z+rnd(-.2,.2),rnd(-.6,.6),rnd(.6,2),rnd(-.6,.6),i?'#ff6a1c':'#ffc04a',2.3,.45,.36,{gravity:-3});if(Math.random()<.4)this.fx.puff(h.at.x,h.at.y+.7,h.at.z,1,.4,'#3a3038',{size:.6,life:.9})}
     }
   }

@@ -2,11 +2,10 @@
 // Shared buttons, hits and music stay with the game's own sound system.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 export class NianSound{
-  constructor(){this.next={};this.ear={x:0,z:0}}
+  constructor(view){this.view=view;this.next={};this.ear={x:0,z:0}}
   // Browsers only allow sound after a tap, which every player has made by now.
   get on(){
-    let sfx=true;try{sfx=JSON.parse(localStorage.getItem('feast:prefs')||'{}').sfx!==false}catch{}
-    if(!sfx)return null
+    if(this.view.sound?.sfx===false)return null
     if(!this.ctx){
       const C=globalThis.AudioContext||globalThis.webkitAudioContext;if(!C)return null
       const c=this.ctx=new C(),n=c.sampleRate*2;this.buf=c.createBuffer(1,n,c.sampleRate);const d=this.buf.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1

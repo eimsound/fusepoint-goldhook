@@ -639,7 +639,7 @@ export default {
     const a=s.act
     if(!a.beast)return ''
     if(a.over)return a.over==='village'?'年兽被炸回原形了':'年兽称王了'
-    if(p.id===a.beast)return a.morph<1?'你垫底了，恭喜变年兽':a.move==='stun'||a.move==='air'?'晕了，等一下':a.fuse>0?'快去踩灭炮台引线':a.rage?'暴怒！拆了超级烟花':a.load>a.need*.6?'炮台快满了，去撞它':'近了吼，远了喷，冲撞碾过去'
+    if(p.id===a.beast)return a.morph<1?'你垫底了，恭喜变年兽':a.move==='stun'||a.move==='air'?'晕了，等一下':a.fuse>0?'快去踩灭炮台引线':a.rage?'暴怒！拆了超级烟花':a.load>a.need*.6?'炮台快满了，去撞它':'近吼远喷，冲撞碾人'
     if(p.down)return '你是灯笼鬼，开火晃它眼睛'
     if(a.morph<1)return '垫底的要变年兽了'
     if(Math.hypot(p.x,p.z)>a.ring-1||a.ringTo<a.ring&&Math.hypot(p.x,p.z)>a.ringTo)return '快进鞭炮圈'

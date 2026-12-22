@@ -47,7 +47,7 @@ export class NianHud{
     if(now>(this.measure||0)){
       this.measure=now+400;const box=document.querySelector('.matchCenter')?.getBoundingClientRect(),base=this.el.getBoundingClientRect();if(box?.height)this.el.style.setProperty('--y',Math.round(box.bottom-base.top+7)+'px')
       this.q.skills.style.display=own&&!document.getElementById('fireKey')?'':'none'
-      for(const [id,mine,theirs] of [['fireKey','吼',s.players.find(p=>p.id===me)?.down?'晃眼':'开火'],['dashKey','冲撞',s.players.find(p=>p.id===me)?.down?'扑':'冲撞'],['jumpKey','压顶','跳']]){const b=document.getElementById(id);if(b&&b.childNodes.length<=1){const t=own?mine:theirs;if(b.textContent!==t)b.textContent=t}}
+      for(const [id,mine,theirs] of [['fireKey','吼',s.players.find(p=>p.id===me)?.down?'晃眼':'放炮'],['dashKey','冲撞',s.players.find(p=>p.id===me)?.down?'扑':'冲撞'],['jumpKey','压顶','跳']]){const b=document.getElementById(id);const word=b?.lastChild,t=own?mine:theirs;if(word&&word.textContent!==t)word.textContent=t}
     }
     if(own){const p=s.players.find(q=>q.id===me);[p.fireCd/(p.fireMax||1),(p.dashCd-.04)/(p.dashMax||1),a.jump].forEach((v,i)=>{this.cool[i].style.transform=`scaleY(${Math.max(0,Math.min(1,v))})`})}
     this.q.edge.style.opacity=danger?1:0
