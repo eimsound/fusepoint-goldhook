@@ -5,7 +5,7 @@ import {clamp,flat,groundAt,hidden,random,unit,TUNE} from '../core.js'
 
 export const PIT=-3.6,FINISH=369,DOORS=70,SECONDS=80
 export const BAR={y:.62,r:.24},ROLL={r:1.25,speed:8.2,top:276,end:248.4,drop:.75,lift:8.6},BALL=1.1
-const RIDE=1.3,G=TUNE.gravity,TAU=Math.PI*2,SLUMP=.8,REFORM=3.5
+const RIDE=1.26,G=TUNE.gravity,TAU=Math.PI*2,SLUMP=.8,REFORM=3
 const BONUS=[500,440,390,350,320,290,270,250,235,220],LEAP=150
 const frac=v=>v-Math.floor(v)
 const ease=k=>k*k*(3-2*k)
@@ -161,7 +161,7 @@ function tumbleDown(s,api,p){
 }
 function flatten(api,by,p,dx,dz,power){
   if(!api.hit(by,p,'slam',dx,dz,power))return false
-  p.vy=Math.min(p.vy,4);api.fx('flat',p,{pid:p.id});return true
+  p.vy=Math.min(p.vy,4);p.inv=p.tumble+1.7;api.fx('flat',p,{pid:p.id});return true
 }
 function board(s,api,p,leap){
   const place=s.act.done.length;s.act.done.push(p.id)
@@ -429,7 +429,7 @@ export default {
         else if(eta<.42){b.watch??=rng()<.5+sk*.4;if(b.watch&&eta<.34)jump=true}
       }
     }
-    const n=.86+sk*.12
+    const n=.79+sk*.15
     if(hold)return {x:p.vx>.6?-.6:p.vx<-.6?.6:0,y:p.vz<-1?.9:0}
     const foe=api.near(p,s.players,q=>!finished(s,q)&&q.tumble<=0&&(q.x-p.x)*dx+(q.z-p.z)*dz>0,11),fd=foe?flat(p,foe):99
     const clear=groundAt(s,{x:p.x+dx*5,y:p.y,z:p.z+dz*5}).top>p.y-1
