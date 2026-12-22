@@ -37,7 +37,7 @@ POSES.dcCaught=(T,beat,time,h)=>{
 POSES.dcPoint=(T,beat,time,h)=>{POSES.accuse(T,beat,time);T.turn=h.gala.turn}
 // Head first in the barrel: kicking legs are all the audience still sees.
 POSES.dcStuffed=(T,beat,time)=>{
-  both(T,'az',3);T.axL=-.25;T.axR=.25;both(T,'e',.2);T.lzL=Math.sin(time*17)*.95;T.lzR=-Math.sin(time*17)*.95;T.lxL=.22;T.lxR=-.22;T.kL=-.6-.5*Math.sin(time*17);T.kR=-.6+.5*Math.sin(time*17);T.bum=1.25;T.fast=40
+  both(T,'az',3);T.axL=-.25;T.axR=.25;both(T,'e',.2);T.lzL=Math.sin(time*17)*.75;T.lzR=-Math.sin(time*17)*.75;T.lxL=.45;T.lxR=-.45;T.kL=-.35-.3*Math.sin(time*17);T.kR=-.35+.3*Math.sin(time*17);T.legs=1.25;T.bum=1.25;T.fast=40
 }
 function strike(h,pose,facing,dt,more){
   const g=h.gala??={turn:0};if(h.pose!==pose&&!/^dc/.test(h.pose||''))g.turn=0

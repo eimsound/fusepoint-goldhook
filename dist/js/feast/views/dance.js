@@ -147,7 +147,7 @@ export default class DanceView{
     if(step==='load'&&this.age/this.span>.7){
       const c=Math.cos(barrel.rotation.z),n=Math.sin(barrel.rotation.z),g=this.set.gun.position
       stuffed(h,{x:g.x-c*1.55-n*.0,y:g.y+.98+n*1.55,z:g.z},Math.PI/2+barrel.rotation.z+Math.PI);const up=h.group
-      up.rotation.set(0,0,Math.PI/2-barrel.rotation.z+Math.PI);h.at={...h.at,a:0};up.position.set(g.x-c*2.5,g.y+.98+n*2.5,g.z);this.heads.set(p.id,{x:g.x-c*2.6,y:g.y+n*2.6,z:g.z});return
+      up.rotation.set(0,0,Math.PI/2-barrel.rotation.z+Math.PI);h.at={...h.at,a:0};up.position.set(g.x-c*2.95,g.y+.98+n*2.95,g.z);this.heads.set(p.id,{x:g.x-c*2.6,y:g.y+n*2.6,z:g.z});return
     }
     if(step==='load')act(h,'panic',0);else rest(h)
     if(step==='fly'&&p.y>1&&Math.random()<.7)this.fx.burst('spark',h.at.x,h.at.y+.6,h.at.z,.5)

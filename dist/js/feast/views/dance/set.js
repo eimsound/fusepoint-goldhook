@@ -261,7 +261,7 @@ function crowd(count,u){
     fragmentShader:`varying vec3 n,w,c;uniform float power,beat;uniform vec3 sky;
       void main(){vec3 k=normalize(n),to=vec3(0.,2.6,-1.)-w,e=normalize(cameraPosition-w);float d=length(to),lit=max(0.,dot(k,to/d)),edge=pow(1.-max(0.,dot(k,e)),2.)*max(0.,dot(k,to/d)*.8+.2),up=max(0.,k.y);
         vec3 stage=mix(vec3(1.,.36,.5),vec3(.35,.7,1.),smoothstep(-6.,6.,w.x));
-        vec3 o=c*sky*(.05+.1*up)+(c*(vec3(1.,.72,.42)*lit*.75+stage*lit*.35)+stage*edge*(.26+.22*pow(1.-fract(beat),2.)))*power*min(1.,9./d);
+        vec3 o=c*sky*(.05+.1*up)+(c*(vec3(1.,.72,.42)*lit*.4+stage*lit*.2)+stage*edge*(.26+.22*pow(1.-fract(beat),2.)))*power*min(1.,9./d);
         gl_FragColor=vec4(o,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
