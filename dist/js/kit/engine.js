@@ -23,9 +23,11 @@ export const MOODS={
 }
 
 // One look on every tier: a filmic curve that keeps festive reds saturated, a
-// cool lift in the shadows and warm highlights. Fog is applied in linear light
+// cool lift in the shadows and warm highlights. Pure black stays black, so the
+// empty corners of additive sprites never show. Fog is applied in linear light
 // before the curve, so scenes match with and without post-processing, and it
-// pools near the ground.
+// pools near the ground. Distance is measured per pixel: a ground made of two
+// huge triangles fogs correctly.
 const chunk=THREE.ShaderChunk
 chunk.tonemapping_pars_fragment=chunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',`vec3 CustomToneMapping(vec3 c){
   c*=toneMappingExposure*.82;const vec3 W=vec3(.2126,.7152,.0722);
@@ -33,11 +35,11 @@ chunk.tonemapping_pars_fragment=chunk.tonemapping_pars_fragment.replace('vec3 Cu
   vec3 b=c*(m/l);float over=max(0.,max(b.r,max(b.g,b.b))-1.);b=mix(b,vec3(m),clamp(over*.26,0.,.8));
   c=mix(a,min(b,vec3(1.)),.45);float y=dot(c,W);
   c=max(mix(vec3(y),c,1.1),0.);
-  c+=vec3(-.002,.004,.018)*pow(1.-clamp(y,0.,1.),4.);c*=mix(vec3(1.),vec3(1.025,1.,.965),clamp(y*1.4,0.,1.));
+  c+=vec3(-.002,.004,.018)*pow(1.-clamp(y,0.,1.),4.)*smoothstep(0.,.05,y);c*=mix(vec3(1.),vec3(1.025,1.,.965),clamp(y*1.4,0.,1.));
   return clamp(c,0.,1.);}`)
-chunk.fog_pars_vertex=chunk.fog_pars_vertex.replace('varying float vFogDepth;','varying float vFogDepth;varying float vFogY;')
-chunk.fog_vertex=chunk.fog_vertex.replace('vFogDepth = - mvPosition.z;','vFogDepth=length(mvPosition.xyz);vFogY=dot(viewMatrix[1].xyz,mvPosition.xyz)+cameraPosition.y;')
-chunk.fog_pars_fragment=chunk.fog_pars_fragment.replace('varying float vFogDepth;','varying float vFogDepth;varying float vFogY;')
+chunk.fog_pars_vertex=chunk.fog_pars_vertex.replace('varying float vFogDepth;','varying vec3 vFogEye;varying float vFogY;')
+chunk.fog_vertex=chunk.fog_vertex.replace('vFogDepth = - mvPosition.z;','vFogEye=mvPosition.xyz;vFogY=dot(viewMatrix[1].xyz,mvPosition.xyz)+cameraPosition.y;')
+chunk.fog_pars_fragment=chunk.fog_pars_fragment.replace('varying float vFogDepth;','varying vec3 vFogEye;varying float vFogY;\n#define vFogDepth length(vFogEye)')
 const fogLine=/gl_FragColor\.rgb = mix\( gl_FragColor\.rgb, fogColor, fogFactor \);/
 const fogCode=chunk.fog_fragment.replace(fogLine,`
   #ifndef FOG_EXP2
@@ -155,7 +157,7 @@ export class Stage{
       const n=q==='high'?24:19;Object.assign(c.camera,{left:-n,right:n,top:n,bottom:-n,near:1,far:95});c.camera.updateProjectionMatrix()
       c.bias=-.0004;c.normalBias=.035;c.radius=q==='high'?2.2:1.6;this.texel=n*2/t.shadow
     }
-    this.camera.far=t.far*2;this.camera.updateProjectionMatrix();this.vignette.visible=q!=='low';this.vignette.material.uniforms.power.value=t.post?.42:.25
+    this.camera.far=t.far*2;this.camera.updateProjectionMatrix();this.vignette.visible=q!=='low';this.vignette.material.uniforms.power.value=t.post?.42:.16
     this.scene.traverse(o=>{if(o.material)for(const m of [].concat(o.material))m.needsUpdate=true})
     this.composer?.dispose();this.bloom?.dispose();this.composer=null
     if(t.post){

@@ -52,7 +52,7 @@ export class Fx{
         float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
         void main(){float d=length(q),a=0.;vec3 t=c.rgb;float add=0.;
           #ifdef TONE_MAPPING
-          t/=max(1.,max(t.r,max(t.g,t.b))*.62);
+          t/=max(1.,max(t.r,max(t.g,t.b))*1.1);t=max(mix(vec3(dot(t,vec3(.33))),t,1.35),0.);
           #endif
           if(shape<.5){a=pow(max(0.,1.-d),2.);add=1.;}
           else if(shape<1.5){a=pow(max(0.,1.-d),1.4);t=t*(1.+a*.6)+a*a*.35;add=.9;}
@@ -60,7 +60,11 @@ export class Fx{
           else if(shape<3.5){float n=vn(q*1.9+seed*37.)*.65+vn(q*4.3+seed*11.)*.35;a=smoothstep(1.,.25,d+(n-.5)*.75);a*=a*smoothstep(1.,.72,d);t*=mix(.62,1.12,smoothstep(-.8,.7,q.y+(n-.5)*1.4));t+=light*.16*smoothstep(.2,.9,d);}
           else if(shape<4.5){a=1.;t*=.75+.5*step(0.,q.x*q.y+.2);}
           else if(shape<5.5){float n=vn(vec2(q.x*1.7,q.y*1.4-seed*20.));float w=(.62-q.y*.42)*(.7+.6*n);a=smoothstep(w,w*.25,abs(q.x))*smoothstep(1.,.35,abs(q.y));t=mix(t*vec3(1.,.72,.5),t*vec3(1.1,1.15,1.2)+vec3(.3,.2,0.),smoothstep(.55,.0,length(q-vec2(0.,-.35))));add=.3;}
-          else if(shape<6.5){a=smoothstep(1.,.93,d)*smoothstep(.62,.95,d);a*=a;add=.6;}
+          else if(shape<6.5){a=smoothstep(1.,.93,d)*smoothstep(.62,.95,d);a*=a;add=.6;
+            #ifdef TONE_MAPPING
+            a*=.5;
+            #endif
+          }
           else if(shape<7.5){a=smoothstep(1.,.35,d);}
           else if(shape<8.5){vec2 p=vec2(q.x*(1.25+q.y*.55),q.y);a=smoothstep(1.,.75,length(p));t+=smoothstep(.45,.1,length(q-vec2(-.25,-.25)))*.9;}
           else{vec2 p=vec2(q.x,q.y+.1)*1.25;p.y-=sqrt(abs(p.x))*.55;a=smoothstep(1.,.88,length(p*vec2(1.,1.1)));t*=1.+.3*smoothstep(.5,.0,length(q-vec2(-.3,.3)));}
