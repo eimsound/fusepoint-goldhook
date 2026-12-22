@@ -79,8 +79,8 @@ export default class Boss extends Arena{
     }
     if(s.reveal){
       const a=this.actors.pos(s.spy);this.show+=dt
-      if(a){this.cage.visible=!!s.caught;const y=Math.max(0,9-this.show*this.show*26);this.cage.position.set(a.x,y,a.z);this.cage.rotation.y+=dt*(y>0?4:0);if(s.caught&&y===0&&!this.slam){this.slam=true;this.stage.kick(1);this.fx.burst('dust',a.x,.2,a.z,2.4);this.over.pop('逮住你了！',a.x,3.9,a.z,{size:28,color:'#ffe27a',life:1.6})}
-        if(!s.caught&&!this.slam){this.slam=true;this.fx.burst('boom',a.x,1.5,a.z,1.8);this.over.pop('嘿嘿，没想到吧',a.x,3.1,a.z,{size:25,color:'#ffd0ff',line:'#4a1050',life:1.6})}}
+      if(a){this.cage.visible=!!s.caught;const y=Math.max(a.y,9-this.show*this.show*26);this.cage.position.set(a.x,y,a.z);this.cage.rotation.y+=dt*(y>a.y?4:.5);if(s.caught&&y<=a.y&&!this.slam){this.slam=true;this.stage.kick(1);this.fx.burst('dust',a.x,.2,a.z,2.4);this.over.pop('逮住你了！',a.x,5.6,a.z,{size:28,color:'#ffe27a',life:1.6})}
+        if(!s.caught&&!this.slam){this.slam=true;this.fx.burst('boom',a.x,1.5,a.z,1.8);this.over.pop('嘿嘿，没想到吧',a.x,5,a.z,{size:25,color:'#ffd0ff',line:'#4a1050',life:1.6})}}
     }
   }
   // Voters point at their suspect. At the reveal the traitor sulks or gloats.
@@ -88,6 +88,8 @@ export default class Boss extends Arena{
     const s=this.s,spy=s.reveal&&p.id===s.spy;h.pose=s.reveal?spy?s.caught?'sad':'hips':s.caught?'cheer':'panic':s.voteTime&&p.vote&&Math.hypot(p.vx,p.vy)<30?'accuse':null;h.mood=s.boss&&this.angry&&Math.hypot(p.x-s.boss.x,p.y-s.boss.y)<200?'scared':null
   }
   turn(p){if(!(this.s?.voteTime&&p.vote))return this.s?.reveal?Math.PI/2:null;const a=this.actors.pos(p.id),b=this.actors.pos(p.vote);return a&&b?Math.atan2(b.z-a.z,b.x-a.x):null}
+  // The traitor goes up in the air, clear of the crowd, caged or gloating.
+  height(p){const s=this.s;return s?.reveal&&this.slam&&p.id===s.spy?1.9:0}
   focus(s,p,wide){return s.reveal?this.actors.pos(s.spy):s.boss?this.lean(p,this.b,wide):null}
   zoom(s){return s.reveal?.5:1}
   paintOver(s,p,o){

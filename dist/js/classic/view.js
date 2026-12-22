@@ -50,6 +50,7 @@ export class ClassicView{
     const p=s.players.find(q=>q.id===me)||s.players[0]
     this.actors.aim=aim;this.actors.aimLine=aimLine
     if(this.wasParty&&!podium)for(const h of this.actors.heroes.values())h.pose=null
+    if(podium&&!this.wasParty)this.over.pops.length=0
     this.wasParty=podium;this.arena.live.visible=!podium;this.over.begin()
     if(podium)this.party(s,me,dt)
     else{
@@ -72,7 +73,7 @@ export class ClassicView{
     // The wide view already shows everything, so it only leans in for a reveal.
     const wideView=f===FRAMES.desk,to=!wideView||s.reveal?this.arena.focus?.(s,p,wide):null
     let x=me.x*f.fx,z=me.z*f.fz
-    if(to&&s.reveal){x=to.x;z=to.z-1.2}else{if(to){x=to.x;z=to.z*f.fz}if(!wideView)x=clamp(x,-half,half)}
+    if(to&&s.reveal){x=to.x;z=to.z-1.9}else{if(to){x=to.x;z=to.z*f.fz}if(!wideView)x=clamp(x,-half,half)}
     const look=new THREE.Vector3(x,.6,z+f.dz),eye=new THREE.Vector3(x,Math.sin(f.tilt)*dist,z+f.dz+Math.cos(f.tilt)*dist)
     if(s.phase==='intro'){
       // Opening shot: glide from the scenery down to the playing view.
@@ -96,7 +97,7 @@ export class ClassicView{
     })
     actors.finish()
     this.confetti=(this.confetti||0)-dt;if(this.confetti<0){this.confetti=.34;this.fx.burst(Math.random()<.4?'boom':'gold',(Math.random()-.5)*7,2.5+Math.random()*2,-2,.8)}
-    const {w,h}=this.stage,tall=w<h*.85,low=h<520,f=1-Math.exp(-dt*5),eye=new THREE.Vector3(Math.sin(t*.25)*1.6,3.1,tall?13:low?12.5:11.5),look=new THREE.Vector3(0,tall?.1:low?.15:.3,0)
+    const {w,h}=this.stage,tall=w<h*.85,low=h<520,f=1-Math.exp(-dt*5),eye=new THREE.Vector3(Math.sin(t*.25)*1.6,3.1,tall?13.6:low?12.5:11.5),look=new THREE.Vector3(0,tall?1.75:low?.15:.3,0)
     this.eye.lerp(eye,f);this.look.lerp(look,f);const c=this.stage.camera;c.position.copy(this.eye);c.lookAt(this.look);c.fov=tall?52:38;c.updateProjectionMatrix();this.stage.focus.set(0,0,0)
     order.slice(0,3).forEach((p,i)=>{const a=actors.pos(p.id);if(!a)return;const q=this.over.at(a.x,PLACES[i][1]+2.5,a.z);this.over.text(p.name,q.x,q.y,{size:i?13:16,color:i?'#fff4e2':'#ffe27a'})})
   }
