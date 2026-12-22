@@ -5,7 +5,7 @@ import * as THREE from '../../vendor/three.js'
 import {Build} from './build.js'
 import {built} from './surface.js'
 
-const {PI,sin,cos,exp,min,max}=Math
+const {PI,sin,cos,exp,min,max,sqrt}=Math
 export const SIGHT=.113,MUZZLE=[.6,.052,0]
 const DARK='#2b3135',METAL='#5a6166',SAND='#8d7a57'
 export function carbine(b,fine=true){
@@ -61,19 +61,39 @@ export function magazine(b,fine=true){
     b.use('#1f2325','rubber');for(let i=1;i<5;i++){const a=row(i/5);b.box(a[0],a[1],0,.058,.005,.0265,.001)}}
   b.use('#c4391f','paint',{wear:.4}).at(.13,-.15,0,0,0,.2).box(0,0,0,.064,.012,.029,.003).end()
 }
+// One finger is a single skin swept along a bending centre line, so it stays
+// continuous through the joints. Angles turn from +Y towards the palm side, +X.
+const FABRIC='#4f5c66',LEATHER='#2d3338',THREAD='#a3aba6'
+const step3=(a,b,t)=>{t=max(0,min(1,(t-a)/(b-a)));return t*t*(3-2*t)}
+function finger(b,[x,y,z],len,r,[a,p,q],drift=0){
+  const T=[0,.1,.22,.32,.4,.48,.58,.67,.74,.81,.88,.94,.98,1],path=[],bend=t=>a+p*step3(.26,.52,t)+q*step3(.6,.84,t)
+  T.forEach((t,i)=>{
+    if(i){const l=(t-T[i-1])*len,h=bend((t+T[i-1])/2);x+=sin(h)*l;y+=cos(h)*l;z+=drift*l}
+    const joint=exp(-(((t-.39)/.07)**2))+exp(-(((t-.72)/.06)**2)),k=(1.03-.2*t+joint*.05)*(t<.88?1:sqrt(max(.004,1-((t-.88)/.121)**2)))
+    path.push([[x,y,z],r*k,r*k*.97])
+  })
+  b.use(FABRIC,'cloth',{wear:.2}).sweep(path,12)
+  // Folded cloth at the joints and a flat seam over the fingertip.
+  b.use(LEATHER,'cloth',{wear:.2});for(const [i,w] of [[4,.16],[8,.14]]){const [s,k]=path[i],e=path[i+1][0],m=v=>s.map((o,j)=>o+(e[j]-o)*v);b.sweep([[m(-w),k*.99],[s,k*1.035],[m(w),k*.99]],12)}
+  // Padding on the back of the first two bones.
+  for(const [i,l] of [[2,.2],[6,.17],[10,.12]]){const h=bend(T[i]),[c,k]=path[i];b.at(c[0]-cos(h)*k*.86,c[1]+sin(h)*k*.86,c[2],0,0,PI/2-h);b.use(LEATHER,'cloth',{wear:.2}).box(0,0,0,len*l,.0062,r*1.3,.0026);b.end()}
+}
 // Gloved hand. Palm at the origin, fingers curl around local Z. side: -1 left, 1 right.
-export function glove(b,side,curl=1,fine=true){
-  const pad=c=>b.use(c,'cloth',{wear:.2}),n=fine?10:6
-  pad('#2d3134').box(-.004,0,0,.034,.074,.086,.014);b.use('#565c5a','rubber',{rough:.6}).box(-.0215,.004,0,.008,.05,.066,.004)
-  for(let i=0;i<4;i++){
-    const z=-.033+i*.022,l=[.9,1,.97,.8][i],a=curl*(1.05+i*.03),p=[-.002,.036,z],q=[p[0]+.034*l*sin(.5*a),p[1]+.034*l*cos(.5*a)-.006,z],s=[q[0]+.03*l*sin(1.25*a),q[1]+.03*l*cos(1.25*a),z],t=[s[0]+.022*l*sin(1.9*a),s[1]+.022*l*cos(1.9*a),z]
-    const hide=(c,r=.7)=>b.use(c,'rubber',{rough:r,wear:.15}),mid=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k)
-    hide('#2e3336').limb(p,q,[[0,.0104],[.2,.0111],[.75,.0107],[.93,.0094],[1,.0097]],n);b.limb(q,s,[[0,.0097],[.12,.0104],[.75,.0099],[.93,.0087],[1,.009]],n)
-    hide('#2c2a27',.9).limb(s,t,[[0,.009],[.15,.0096],[.55,.0093],[.8,.0078],[.94,.005],[1,.0015]],n)
-    if(fine){hide('#14171a',.5);for(const [u,v] of [[p,q],[q,s]])b.limb(mid(u,v,.42),mid(u,v,.5),[[0,.0113],[1,.0113]],n);hide('#3f4548',.6).limb(mid(s,t,.02),mid(s,t,.13),[[0,.0099],[1,.0101]],n)}
-    if(fine){b.use('#565c5a','rubber',{rough:.55});b.ball(p[0]-.008,p[1]+.004,z,.0085,.009,.0095,8,6)}
-  }
-  const zt=-side*.04;b.use('#2e3336','rubber',{rough:.7,wear:.15}).limb([-.004,-.018,zt],[.02,.008,zt*1.25],[[0,.013],[.6,.0135],[1,.0115]],n);b.use('#2c2a27','rubber',{rough:.9}).limb([.02,.008,zt*1.25],[.044,.022,zt*1.05],[[0,.0113],[.5,.0112],[.8,.009],[.94,.0058],[1,.002]],n)
+export function glove(b,side){
+  b.use(FABRIC,'cloth',{wear:.2}).loft([[-.05,.019,.027],[-.036,.0195,.03],[-.012,.0195,.0385,.0,-side*.002],[.018,.018,.0445],[.036,.0145,.0445],[.046,.007,.041]],20,2.7)
+  b.use(LEATHER,'cloth',{wear:.2,rough:.86}).box(.0165,-.002,0,.008,.062,.066,.003)
+  // Back of the hand: one padded guard with stitched ribs, then the wrist strap.
+  b.at(-.0185,.018,0,0,0,-.06);b.use(LEATHER,'cloth',{wear:.2}).box(0,0,0,.0085,.03,.078,.0036);b.use(THREAD,'cloth');for(const y of [-.0165,.0165])b.box(.0012,y,0,.004,.0012,.074,0);b.end()
+  b.use(LEATHER,'cloth',{wear:.2});for(let i=0;i<3;i++)b.box(-.0195,-.013-i*.0085,0,.0045,.0052,.05-i*.005,.0018)
+  const flex=side>0?[[.02,.95,.95],[.06,1.5,1.05],[.06,1.5,1.05],[.06,1.5,1.05]]:[[.3,1.2,.8],[.3,1.24,.82],[.32,1.26,.82],[.36,1.28,.84]]
+  for(let i=0;i<4;i++)finger(b,[-.001,.034-(i===3?.004:0),-.0325+i*.0217],[.083,.09,.086,.072][i],[.0111,.0113,.011,.0101][i],flex[i])
+  // Thumb crosses in front of the palm.
+  const s=-side,p=side>0?[[.002,-.034,s*.024],[.014,-.024,s*.035],[.029,-.011,s*.0385],[.041,.004,s*.037],[.0465,.02,s*.034],[.048,.034,s*.031],[.0485,.043,s*.0295],[.0485,.0465,s*.029]]
+    :[[-.002,-.03,s*.024],[.01,-.024,s*.036],[.024,-.017,s*.046],[.038,-.011,s*.055],[.05,-.008,s*.065],[.058,-.006,s*.073],[.062,-.005,s*.079],[.0635,-.0045,s*.0815]],R=[.0125,.0142,.0134,.0122,.0118,.0108,.007,.0012]
+  b.use(FABRIC,'cloth',{wear:.2}).sweep(p.map((v,i)=>[v,R[i]]),12)
+  // Leather panel and a red stitch along the side that faces the player.
+  const [ox,oy]=side>0?[1,0]:[.4,-.92],over=(from,to,lift,r)=>p.slice(from,to).map(([x,y,z],i,a)=>[[x+R[i+from]*lift*ox,y+R[i+from]*lift*oy,z],i&&i<a.length-1?r:r*.35])
+  b.use(LEATHER,'cloth',{wear:.2,rough:.86}).sweep(over(1,6,.42,.0096),12);b.use('#c4232a','cloth',{rough:.7}).sweep(over(1,6,1.24,.0011),5)
 }
 const V=(x,y,z)=>new THREE.Vector3(x,y,z),ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t),span=(t,a,b)=>ease((t-a)/(b-a))
 export class Arms{
@@ -90,8 +110,8 @@ export class Arms{
     this.charm.position.set(.205,.03,-.026)
     const sleeve=(side)=>b=>{
       // Forearm runs back from the wrist: cuff, bracelet, folded sleeve.
-      const e=[-.44,-.03,0];b.use('#2d3134','cloth').ball(0,0,0,.031,.031,.036,14,10);b.use('#2d3134','cloth',{wear:.25}).limb([-.012,0,0],[-.075,-.003,0],[[0,.03,.036],[.5,.031,.036],[1,.036,.04]],20)
-      b.use('#3b3f42','rubber').limb([-.05,-.002,0],[-.068,-.003,0],[[0,.0355,.0395],[1,.0365,.0405]],20)
+      const e=[-.44,-.03,0];b.use(LEATHER,'cloth',{wear:.2,rough:.86}).ball(0,0,0,.0285,.0285,.034,14,8);b.use(FABRIC,'cloth',{wear:.2}).limb([-.012,0,0],[-.075,-.003,0],[[0,.03,.036],[.5,.031,.036],[1,.036,.04]],20)
+      b.use(LEATHER,'cloth',{wear:.2}).limb([-.05,-.002,0],[-.068,-.003,0],[[0,.0355,.0395],[1,.0365,.0405]],20)
       b.use('#46525a','cloth',{wear:.62});b.limb([-.072,-.003,0],e,[[0,.036,.039],[.06,.043,.046],[.12,.04,.043],[.2,.046,.049],[.34,.047,.05],[.42,.052,.054],[.55,.053,.055],[.7,.06,.062],[1,.066,.068]],22)
       if(side<0){b.use('#d2191f','cloth',{rough:.6});b.limb([-.088,-.0035,0],[-.097,-.004,0],[[0,.0405,.044],[.5,.0432,.0465],[1,.0405,.044]],20);b.use('#e8b64a','gold',{rough:.2}).ball(-.0925,.036,-.018,.0075,.0075,.0075,12,8);b.ball(-.0925,.033,.02,.006,.006,.006,10,8)}
       else{b.use('#1d2123','rubber',{rough:.35}).limb([-.09,-.0035,0],[-.106,-.004,0],[[0,.041,.0445],[1,.042,.0455]],20);b.box(-.098,.042,0,.034,.01,.034,.004);b.use('#5fd8cf','glow',{rough:.05}).box(-.098,.0475,0,.024,.001,.024,0)}
@@ -128,13 +148,13 @@ export class Arms{
     const pull=on?span(r,.74,.82)*(1-span(r,.85,.89)):0;this.bolt.position.x=-(this.kick>.25?this.kick*.034:0)-pull*.05-(p.ammo||on&&r<.86?0:.034)
     const w=(x,y,z)=>V(x,y,z).applyMatrix4(this.gun.matrix)
     // Right hand rides the grip, left hand the foregrip or the magazine.
-    const g=w(-.018,-.03,.019);this.right.position.copy(g);this.right.quaternion.copy(this.gun.quaternion).multiply(GRIP)
+    const g=w(-.034,-.034,.022);this.right.position.copy(g);this.right.quaternion.copy(this.gun.quaternion).multiply(GRIP)
     const reach=on?span(r,.02,.15)*(1-span(r,.64,.72)):0,knob=on?span(r,.68,.75)*(1-span(r,.88,.96)):0
-    const m=w(.118-gone*.03,-.1-gone*.24,-.03),f=w(.315,.013,-.004),c=w(-.035-pull*.05,.07,-.045)
+    const m=w(.118-gone*.03,-.1-gone*.24,-.03),f=w(.3,.014,-.016),c=w(-.035-pull*.05,.07,-.045)
     this.left.position.copy(f).lerp(m,reach).lerp(c,knob);this.left.quaternion.copy(this.gun.quaternion).multiply(TMP.copy(FORE).slerp(MAGQ,reach).slerp(BOLT,knob))
     // Elbows stay with the body, so forearms always leave through the bottom of the frame.
     const arm=(m,hand,x,y,z)=>{const a=V(-.004,-.042,0).applyQuaternion(hand.quaternion).add(hand.position),d=a.clone().sub(V(x,y,z)).normalize(),n=V(0,1,0).applyQuaternion(this.gun.quaternion).addScaledVector(d,-d.dot(V(0,1,0).applyQuaternion(this.gun.quaternion))).normalize();m.position.copy(a);m.quaternion.setFromRotationMatrix(M.makeBasis(d,n,V(0,0,0).crossVectors(d,n)))}
-    arm(this.armL,this.left,narrow?-.2:-.27,-.42,mix(-.1,-.06));arm(this.armR,this.right,mix(.3,.24),-.4,.1)
+    arm(this.armL,this.left,narrow?-.15:-.2,-.56,mix(-.3,-.24));arm(this.armR,this.right,mix(.3,.24),-.4,.1)
     // Pendulum driven by weapon motion.
     const s=this.swing,ax=(gx-(this.lx??gx))/max(dt,.004),want=-ax*.5-roll*1;this.lx=gx;s[1]+=((want-s[0])*95-s[1]*4.5)*min(dt,.033);s[0]+=s[1]*min(dt,.033);this.charm.rotation.set(max(-1.2,min(1.2,s[0]+this.kick*.25)),0,-pt-this.kick*.5)
     this.root.updateMatrixWorld(true);this.muzzle.set(MUZZLE[0]+.02,MUZZLE[1],0).applyMatrix4(this.gun.matrixWorld)
@@ -146,4 +166,4 @@ const performanceNow=(dt,o)=>o.age=(o.age||0)+dt
 const Q=(x,y,z)=>new THREE.Quaternion().setFromEuler(new THREE.Euler(x,y,z,'YXZ')),TURN=Q(0,PI/2,0),TMP=new THREE.Quaternion(),M=new THREE.Matrix4()
 // Palm normal, finger direction and finger row, given in carbine axes, then a wrist turn.
 const hold=(x,y,z,turn)=>turn.multiply(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(...x),V(...y),V(...z))))
-const GRIP=hold([0,0,-1],[1,0,0],[0,-1,0],Q(0,.28,.34)),FORE=hold([0,1,0],[0,0,1],[1,0,0],Q(.12,.95,.3)),MAGQ=hold([0,0,1],[1,0,0],[0,1,0],Q(0,-.42,.5)),BOLT=hold([0,0,1],[1,0,0],[0,1,0],Q(.2,-.55,.62))
+const GRIP=hold([0,0,-1],[1,0,0],[0,-1,0],Q(0,.28,.34)),FORE=hold([0,1,0],[0,0,1],[1,0,0],Q(.5,.62,.1)),MAGQ=hold([0,0,1],[1,0,0],[0,1,0],Q(0,-.42,.5)),BOLT=hold([0,0,1],[1,0,0],[0,1,0],Q(.2,-.55,.62))
