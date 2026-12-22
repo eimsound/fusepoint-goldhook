@@ -19,7 +19,7 @@ export class PlayHud{
   constructor(battle){this.b=battle;this.v=new THREE.Vector3();this.tags=new Map();this.pops=[];this.marks=new Map();this.known=new Set()}
   open(s,p,act){
     this.close();const b=this.b,touch=b.touchMode
-    this.act=s.actId;this.rank=0;this.hits=[];this.said=0;this.passed=0;this.sec=null;this.w=innerWidth;this.h=innerHeight
+    this.act=s.actId;this.rank=0;this.hits=[];this.said=0;this.passed=0;this.sec=null;this.w=innerWidth;this.h=innerHeight;this.edge=this.h>this.w?0:this.h<480?150:230;this.shelf=this.h<480?130:215
     $('hud').innerHTML=`<div class="matchBar"><button class="matchSide" data-act="scores" aria-label="排行榜"><span class="rankBig"><b id="rank">1</b><i>名</i></span><span class="mine"><b id="personal">0</b><small>分</small></span></button>
       <div class="matchCenter"><strong id="timer"></strong><b id="hint"></b></div>
       <div class="matchTools"><button data-act="emotes" aria-label="喊话">${icon('emote')}</button><button data-act="pause" aria-label="暂停">${icon('pause')}</button></div></div>
@@ -144,7 +144,7 @@ export class PlayHud{
       const hero=view.heroes.get(p.id),at=hero?.at||p,t=this.tag(p.id),size=p.size||1
       const [x,y,z]=this.spot(at.x,(at.y||0)+(p.down?1:1.95*size+(p.stack?.length||0)*.3),at.z,cam),d=cam.position.distanceTo(this.v.set(at.x,at.y||0,at.z))
       const talking=!t.bubble.hidden,mine=p.id===me,on=z<1&&x>-60&&x<this.w+60&&y>-20&&y<this.h+40&&!(mine&&view.first)
-      const named=on&&!quiet&&d<34&&!(this.act==='nian'&&p.id===s.act.beast)&&(!mine||this.here>0)
+      const shelf=x<this.edge&&y<this.shelf||y<64,named=on&&!shelf&&!quiet&&d<34&&!(this.act==='nian'&&p.id===s.act.beast)&&(!mine||this.here>0)
       t.style.visibility=on&&(named||talking)?'visible':'hidden'
       if(!on)continue
       const label=mine?'here':p.name+(p.id===this.lead?'*':'')

@@ -101,7 +101,7 @@ export class FeastBattle extends BaseBattle{
     const keys=this.touchMode?[['左边拖','走'],['冲撞','撞飞人'],['放炮','打远的'],['跳','躲开']]:[['WASD','走'],['右键','冲撞'],['左键','放炮'],['空格','跳']]
     this.beat=9
     return `<section class="premiere" style="--ink:${p.ink};--sheet:${p.paper}"><div class="sheet">${art(act.id)}<div class="tagline">${p.shout}</div><div class="title"><h1>${[...act.name].map((c,i)=>`<i style="--i:${i}">${c}</i>`).join('')}</h1><p>领衔主演　<b>你</b>　${cast}</p><small>${p.crew}</small></div></div>
-      <div class="rules"><small>第${NUM[s.round]}幕</small><p>${act.line}</p><div class="ways">${keys.map(([k,t])=>`<span><kbd>${k}</kbd>${t}</span>`).join('')}</div></div></section><div class="clap"><b id="count"></b></div>`
+      <div class="rules"><small>第${NUM[s.round]}幕</small><p>${act.line.split('，').map(c=>`<span>${c}</span>`).join('，')}</p><div class="ways">${keys.map(([k,t])=>`<span><kbd>${k}</kbd>${t}</span>`).join('')}</div></div></section><div class="clap"><b id="count"></b></div>`
   }
   // ---- after an act: scores first, then everybody slides to the new standing
   tally(s){
@@ -130,8 +130,10 @@ export class FeastBattle extends BaseBattle{
     this.view=new FeastView(this.glCanvas,q||undefined);this.view.sound=this.sound;this.booth=new Booth(this.view.stage)
   }
   draw(s,dt){
-    if(s.phase==='draft'){this.glCanvas.hidden=true;return}
-    this.glCanvas.hidden=false;this.stagehand()
+    this.glCanvas.hidden=false
+    // The cards cover the canvas, a quiet moment to set up the stage and take portraits.
+    if(s.phase==='draft'){if(s.t>.8){this.stagehand();this.booth.shoot()}return}
+    this.stagehand()
     this.yaw=this.view.act?.yaw??this.yaw // an act seen from a fixed side keeps the pad aligned with the screen
     if(s.phase==='intro')this.booth.shoot()
     this.view.render(s,this.me,dt,{yaw:this.yaw,pitch:this.camPitch})
