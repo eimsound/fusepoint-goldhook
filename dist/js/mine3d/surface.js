@@ -145,7 +145,9 @@ export class Surfaces{
         normal=dent(-vViewPosition,normal,gD);
         #endif`)
         .replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=gGlow;\n'+extra)
-        .replace('#include <opaque_fragment>',`{float e=1.-saturate(dot(normal,normalize(vViewPosition)));outgoingLight+=uRim*e*e*e*(.35+.65*saturate(normal.y+.35));}
+        .replace('#include <opaque_fragment>',`{float e=1.-saturate(dot(normal,normalize(vViewPosition)));outgoingLight+=uRim*e*e*e*(.35+.65*saturate(normal.y+.35));
+        // Mirror-like facets facing a lamp would bloom into a white blot and hide the ore.
+        outgoingLight*=min(1.,2.3/max(1e-3,max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b))));}
         ${tail}
         #include <opaque_fragment>`)
     }
