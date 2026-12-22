@@ -64,6 +64,7 @@ export class FeastBattle extends BaseBattle{
     if(s.phase==='draft'){this.glCanvas.hidden=true;return}
     this.glCanvas.hidden=false
     this.view??=new FeastView(this.glCanvas,new URLSearchParams(location.search).get('q')||undefined)
+    this.yaw=this.view.act?.yaw??this.yaw // an act seen from a fixed side keeps the pad aligned with the screen
     this.view.render(s,this.me,dt,{yaw:this.yaw,pitch:this.camPitch})
   }
 }
