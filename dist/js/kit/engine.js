@@ -167,12 +167,12 @@ export class Stage{
       c.addPass(new THREE.OutputPass())
     }
     if(this.air)this.weather(this.air)
-    this.w=0;this.fresh=true
+    this.stale=this.fresh=true
   }
   resize(){
     const w=Math.max(2,this.canvas.clientWidth||innerWidth),h=Math.max(2,this.canvas.clientHeight||innerHeight)
-    if(w===this.w&&h===this.h)return
-    this.w=w;this.h=h
+    if(w===this.w&&h===this.h&&!this.stale)return
+    this.w=w;this.h=h;this.stale=false
     const dpr=Math.max(.6,Math.min(this.tier.dpr,globalThis.devicePixelRatio||1,2200/Math.max(w,h))*this.scale)
     this.renderer.setPixelRatio(dpr);this.renderer.setSize(w,h,false)
     this.composer?.setPixelRatio(dpr);this.composer?.setSize(w,h)
@@ -238,9 +238,12 @@ export class Stage{
   }
   render(dt){
     if(this.lost)throw Error('图形上下文已中断')
-    this.resize();this.clock+=dt;this.frame++
+    if(!this.h)this.resize()
+    this.clock+=dt;this.frame++
     if(this.fresh){this.fresh=false;this.warm()}
+    // Resizing wipes the canvas, so it waits until there is a new frame to put there.
     if(this.hold>performance.now())return
+    this.resize()
     this.pace(dt)
     const c=this.camera,s=this.shake*this.shake*.35,m=this.mood
     c.position.x+=(Math.random()-.5)*s;c.position.y+=(Math.random()-.5)*s;this.shake=Math.max(0,this.shake-dt*2.4)
@@ -258,7 +261,7 @@ export class Stage{
     if(!this.renderer.shadowMap.autoUpdate&&this.frame%2)this.renderer.shadowMap.needsUpdate=true
     this.collect();this.scene.matrixWorldAutoUpdate=false
     if(this.composer)this.composer.render(dt);else this.renderer.render(this.scene,c)
-    this.scene.matrixWorldAutoUpdate=true
+    this.scene.matrixWorldAutoUpdate=true;this.painted=(this.painted||0)+1
   }
   dispose(){
     this.weather({});for(const b of this.batches.values())b.mesh.dispose();this.batches.clear()

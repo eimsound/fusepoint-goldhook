@@ -78,8 +78,10 @@ const POSES={
   crowd:[{eye:[.3,2.9,13.4],look:[0,.95,-.6],fov:36,shift:[.262,.02]},{eye:[0,3.5,17],look:[0,.9,-.9],fov:36,shift:[0,-.3]}]
 }
 class Village{
-  constructor(el,drawn){
-    this.drawn=drawn
+  // `drawn` runs once a real picture is up, `failed` when there will never be one. `picky`
+  // also gives up on a device too slow to be worth it.
+  constructor(el,{drawn,failed,picky}={}){
+    this.drawn=drawn;this.failed=failed;this.picky=picky
     this.canvas=document.createElement('canvas');this.canvas.className='villageView';el.append(this.canvas)
     const q=new URLSearchParams(location.search).get('q')||undefined
     this.stage=new Stage(this.canvas,{quality:q,mood:'night'});this.scene=this.stage.scene;this.fx=new Fx(this.scene);this.booth=new Booth(this.stage)
@@ -115,6 +117,18 @@ class Village{
   size(){const w=this.canvas.clientWidth||1,h=this.canvas.clientHeight||1;return [w,h,w<h]}
   frame(now){
     this.raf=requestAnimationFrame(this.frame)
+    try{this.tick(now)}catch(err){console.warn('小院没搭起来，先看画的',err);this.failed?.()}
+  }
+  // Paints count only once the kit has stopped holding frames back for its shaders.
+  judge(now){
+    const n=this.stage.painted||0;if(n<3)return
+    if(this.picky){
+      const list=this.times??=[];this.since??=now;list.push(now);if(list.length>7)list.shift()
+      if(list.length<7||now-list[0]>600){if(now-this.since>9000)this.failed?.();return}
+    }
+    this.drawn();this.drawn=null
+  }
+  tick(now){
     // Menus do not need sixty frames. Half rate keeps ten phones cool in the lobby.
     if(document.hidden||now-this.prev<30)return
     const dt=Math.min(.06,(now-this.prev)/1000);this.prev=now
@@ -135,8 +149,7 @@ class Village{
     this.lamps.forEach((l,i)=>{l.rotation.z=Math.sin(t*1.3+i*.9)*.09;l.rotation.x=Math.cos(t*1.1+i)*.06})
     this.snow.material.uniforms.t.value=t;const px=this.stage.renderer.domElement.height;this.snow.material.uniforms.h.value=px
     this.aim(dt);this.fx.update(dt,px);if(t>.25)this.booth.shoot();this.stage.render(dt)
-    // The drawn poster stays up until a real picture has replaced it.
-    if(this.drawn&&this.t>.08){this.drawn();this.drawn=null}
+    if(this.drawn)this.judge(now)
   }
   aim(dt){
     const [w,h,tall]=this.size(),to=POSES[this.pose][+tall],v=this.view,k=this.fresh?1:1-Math.exp(-dt*3.6),c=this.stage.camera
@@ -218,8 +231,11 @@ class Village{
 let live=null
 export const village={
   skin:0,name:'home',people:null,
-  // Resolves once the first picture is on screen.
-  mount(el){return new Promise(done=>{live=new Village(el,done);live.setPose(this.name)})},
+  // Resolves once the first picture is on screen. Whatever fails later leaves the drawn art up.
+  mount(el,options){return new Promise((drawn,no)=>{
+    const failed=()=>{this.dispose();el.querySelector('.villageView')?.remove();document.body.classList.remove('live');no(Error('没有立体画面'))}
+    try{live=new Village(el,{...options,drawn,failed});live.setPose(this.name)}catch(err){console.warn('小院没搭起来，先看画的',err);failed()}
+  })},
   dispose(){live?.dispose();live=null},
   pose(name){this.name=name;live?.setPose(name)},
   wear(skin,loud){this.skin=skin;live?.wear(skin,loud)},
