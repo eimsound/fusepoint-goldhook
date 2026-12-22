@@ -245,7 +245,7 @@ export class Operator{
     const f=(1-rest)*sin(t*31)*.35
     swing(ARM[0],[ARM[0],FORE[0]],[-1.1*limp,.2,1.1*limp+f]);swing(ARM[1],[ARM[1],FORE[1]],[1.2*limp,-.2,1.3*limp-f]);swing(THIGH[0],[THIGH[0],SHIN[0],FOOT[0]],[-.34*limp,0,.5*limp*(1-rest*.7)+f]);swing(THIGH[1],[THIGH[1],SHIN[1],FOOT[1]],[.3*limp,0,.85*limp*(1-rest*.4)-f]);swing(HEAD,[HEAD],[this.spin*.4*rest,this.spin*rest,.35*limp-.5*rest])
     const g=v3().setFromMatrixPosition(m[GUN]);frame(N,D.set(g.x*(1-limp)+limp*(.2+t*.5),max(.05,g.y+t*1.6-t*t*5.2),g.z+limp*.45),t<.75?t*4:3,t*3,t<.75?t*7:5.2);m[GUN].copy(N);m[MAG].copy(N)
-    M.makeTranslation(-this.slide,.98-(.98-.2)*smooth(min(1,t/.55))+this.hop,0);N.makeRotationZ(b);M.multiply(N).multiply(N.makeTranslation(0,-.98,0))
+    M.makeTranslation(-this.slide,.98-(.98-.33)*smooth(min(1,t/.55))+this.hop,0);N.makeRotationZ(b);M.multiply(N).multiply(N.makeTranslation(0,-.98,0))
     for(let i=0;i<BONES;i++)if(i!==GUN&&i!==MAG&&i!==HAT)m[i].premultiply(M)
     m[HAT].premultiply(M);
     // Hat pops off with a bounce.

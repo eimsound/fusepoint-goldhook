@@ -32,7 +32,7 @@ export function createGround(shared,signs){
         vec2 slab=g/vec2(5.,4.5),sf=abs(fract(slab)-.5);float tone=hs(floor(slab)+3.);
         float seam=max(smoothstep(.494,.4985,sf.x),smoothstep(.4925,.4982,sf.y));
         vec3 base=mix(vec3(.06,.066,.072),vec3(.19,.188,.18),ga.r*.65+gb.r*.45);base*=.78+.36*tone;base*=.8+.4*mac.g;
-        base*=1.-.55*ga.b;base*=1.-.5*gb.b;base*=1.-.7*seam;
+        base*=1.-.24*ga.b;base*=1.-.42*gb.b;base*=1.-.7*seam;
         float oil=smoothstep(.6,.74,mid.g)*smoothstep(.5,.6,mac.r);base*=1.-.6*oil;
         float tyre=smoothstep(.56,.7,texture2D(uNoise,vec2(g.x*.012,g.y*.33)).a)*smoothstep(3.6,2.6,abs(abs(g.y-18.)-4.8));base*=1.-.42*tyre;
         // Painted markings, chipped by the same scan that chips the containers.
