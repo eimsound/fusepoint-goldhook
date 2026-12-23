@@ -285,6 +285,15 @@ export function renderHUD(c,state,id,w,h,angle,touch=false,dt=1/60,options={}){
       }
       oval(c,cx,cy,outline?2.2:1.45,outline?2.2:1.45,outline?INK:me.ads?'#ec582a':color)
     }
+    // A takedown throws the marker outwards once, so it reads without looking.
+    const down=(hud.time-hud.kill)/.34
+    if(down<1){
+      const far=9+down*(2-down)*17,size=9*(1-down*.5)
+      c.save();c.globalAlpha=1-down*down
+      for(const outline of [true,false])for(const dx of [-1,1])for(const dy of [-1,1])
+        poly(c,null,outline?'#090e10c9':ALERT,outline?5.4:3,cx+dx*far,cy+dy*far,cx+dx*(far+size),cy+dy*(far+size))
+      c.restore()
+    }
     if(hit>0){
       const tint=hud.head?GOLD:hud.critical?ALERT:CHALK
       for(const dx of [-1,1])for(const dy of [-1,1])poly(c,null,tint,2,cx+dx*6,cy+dy*6,cx+dx*11,cy+dy*11)
