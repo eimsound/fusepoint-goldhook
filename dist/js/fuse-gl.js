@@ -167,6 +167,8 @@ export class PortView{
     if(this.stale||!this.observer||this.dpr!==dpr){
       this.w=field.clientWidth||innerWidth;this.h=field.clientHeight||innerHeight
       this.dpr=dpr;this.stale=false
+      const pad=globalThis.document?.querySelector('#mobile .armPad')?.getBoundingClientRect()
+      this.dock=pad?.height?Math.round(this.h-pad.top):0
       this.dpi=min(2,dpr,2280/max(this.w,this.h))
       this.world?.size(this.w,this.h)
     }
@@ -219,7 +221,7 @@ export class PortView{
       c.save();c.textAlign='center';c.fillStyle='#fff';c.font='bold 14px system-ui'
       c.fillText(world.missing?'地图细节包缺失 · 仅显示基础地形':'正在加载场景细节…',w/2,h*.81);c.restore()
     }
-    renderHUD(c,s,p.id,w,h,a,touch,dt,{pitch:b,f:h*f*.5,dpi:this.dpi})
+    renderHUD(c,s,p.id,w,h,a,touch,dt,{pitch:b,f:h*f*.5,dpi:this.dpi,dock:touch?this.dock:0})
     if(watching){
       c.save();c.font='bold 15px system-ui';c.textAlign='center'
       c.fillStyle='#191731dc';c.fillRect(w/2-110,h*.74-16,220,32)

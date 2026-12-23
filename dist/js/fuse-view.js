@@ -118,11 +118,12 @@ function minimap(c,s,me,angle,x,y,w,halfFov,hud,dpi){
   poly(c,CHALK,INK,1.4,8,0,-5,-5,-2,0,-5,5)
   c.restore()
 }
-function bars(c,me,w,h,touch,small,port){
+function bars(c,me,w,h,touch,small,port,dock=0){
   const hp=clamp(me.hp/me.maxHp,0,1)
   const health=hp<.33?ALERT:CHALK,ammo=me.ammo<=2?ALERT:CHALK
   const k=small?.75:port?.78:clamp(w/1290,.83,1.15)
-  const base=touch&&port?clamp(h*.22,127,176):small?10:21
+  // Sit on top of the touch buttons, wherever this screen puts them.
+  const base=dock?dock+7:touch&&port?clamp(h*.22,127,176):small?10:21
   const y=touch&&port?h-base-38:h-base-48*k
   const mobile=touch&&small
   const x=mobile?w/2-139*k:port?13:23,x2=mobile?w/2+4:w-(port?13:23)-147*k
@@ -301,13 +302,13 @@ export function renderHUD(c,state,id,w,h,angle,touch=false,dt=1/60,options={}){
       text(c,label,cx+22,cy-16-(.2-hit)*38,14,tint,INK,'left')
     }
     if(hud.time-hud.kill<.83)hudLabel(c,'击倒  '+hud.name,cx,cy-min(h*.135,69),GOLD,14)
-    if(me.reload>0)progress(c,'换弹中',1-me.reload/me.reloadMax,cx,cy+min(118,h*.298),CHALK)
+    if(me.reload>0)progress(c,'换弹中',1-me.reload/me.reloadMax,cx,cy+(options.dock&&small?h*.1:min(118,h*.298)),CHALK)
     if(me.dashCd>.001){
       const full=me.dashMax||2.7
       c.beginPath();c.arc(cx,cy,22,.2*PI,(.2+.6*(1-me.dashCd/full))*PI);paint(c,null,AQUA,1.6)
     }
   }
-  bars(c,me,w,h,touch,small,port)
+  bars(c,me,w,h,touch,small,port,options.dock)
   if(s.hex){
     let row=0
     for(const e of r.feed||[]){

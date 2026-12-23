@@ -141,7 +141,7 @@ export class Battle{
     if(!this.active||!s)return
     this.state=s
     const p=this.person;if(!p)return
-    if(s.phase!==this.phase||s.stage!==this.stage)this.build(s,p)
+    if(s.phase!==this.phase||s.stage!==this.stage){this.build(s,p);if(this.port)this.port.stale=true}
     if(s.phase==='result')return
     const sec=Math.ceil(s.left)
     if(this.n!==sec&&sec<=3&&sec>0)this.sound.play('count')
