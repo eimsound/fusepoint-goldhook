@@ -19,6 +19,7 @@
     "esbuild": "0.28.2",
     "eslint": "^9.39.5",
     "globals": "^17.15.1",
+    "meshoptimizer": "^1.3.0",
     "three": "0.188.0"
   }
 }
