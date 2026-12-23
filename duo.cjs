@@ -81,7 +81,8 @@ ${scripts}
   const {outputFiles:[{text:js}]}=esbuild.buildSync({define,stdin:{contents:`import './js/pages/${id}.js'\n${extra}`,resolveDir:root},bundle:true,platform:'browser',format:'iife',write:false,target:'es2020',minify:true,legalComments:'inline',charset:'utf8'})
   const joined=html.replace('body data-game','body data-standalone="1" data-game')
     .replace(scripts,()=>'<script>'+js.replace(/<\/script/gi,'<\\/script')+'</script>')
-  if(joined.includes('assets/'))throw Error('External assets remain')
+  // Published maps live under /__cursor/assets/. Offline pages skip that fetch.
+  if(joined.split('/__cursor/assets/').join('').includes('assets/'))throw Error('External assets remain')
   fs.writeFileSync(path.join(outDir,base+'.html'),joined)
   console.log(base+'.html',Buffer.byteLength(joined))
 }

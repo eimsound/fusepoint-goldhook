@@ -4,8 +4,7 @@
 import * as T from '../../vendor/three.js'
 import {DISTRICTS} from '../fuse-terrain.js'
 
-export function packet(id){
-  if(!Object.hasOwn(DISTRICTS,id))throw Error('未知地图')
+function scriptPacket(id){
   return new Promise((resolve,reject)=>{
     const tag=document.createElement('script')
     const done=()=>{window.removeEventListener('fuse-district',accept);tag.onload=tag.onerror=null;tag.remove()}
@@ -15,6 +14,22 @@ export function packet(id){
     tag.onload=tag.onerror=()=>{done();reject(Error('未找到有效的本地地图资源 '+id))}
     document.head.append(tag)
   })
+}
+export async function packet(id){
+  if(!Object.hasOwn(DISTRICTS,id))throw Error('未知地图')
+  // Published copies keep the heavy map packets in app storage, because the
+  // script files are too large for the site upload. Offline pages still use
+  // the classic scripts beside the HTML.
+  if(location.protocol==='http:'||location.protocol==='https:'){
+    try{
+      const res=await fetch('/__cursor/assets/fuse-maps/'+id+'.json',{cache:'no-cache'})
+      if(res.ok){
+        const detail=await res.json()
+        if(Array.isArray(detail)&&detail[0]===id)return detail
+      }
+    }catch{}
+  }
+  return scriptPacket(id)
 }
 const bytes=b64=>Uint8Array.fromBase64?Uint8Array.fromBase64(b64):Uint8Array.from(atob(b64),c=>c.charCodeAt(0))
 async function unzip(data){

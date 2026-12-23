@@ -7,7 +7,8 @@
     "start": "node server.mjs",
     "test": "node --test",
     "build": "node duo.cjs",
-    "vendor": "node scripts/vendor.cjs"
+    "vendor": "node scripts/vendor.cjs",
+    "pack-maps": "node scripts/pack-map-assets.cjs"
   },
   "dependencies": {
     "ws": "8.23.4"

@@ -1,0 +1,37 @@
+// Copy each district packet into the published app's assets folder.
+// The live site loads these JSON files; the repo keeps the classic scripts
+// so offline pages and the local server still work without that folder.
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
+
+const root = path.resolve(__dirname, '..')
+const srcDir = path.join(root, 'dist', 'fuse-maps')
+const outDir = path.join(root, 'dist', '__cursor', 'assets', 'fuse-maps')
+
+fs.mkdirSync(outDir, { recursive: true })
+
+const maps = fs.readdirSync(srcDir).filter(name => name.endsWith('.js'))
+if (!maps.length) {
+  console.error('No district packets in dist/fuse-maps')
+  process.exit(1)
+}
+
+for (const name of maps) {
+  const id = name.slice(0, -3)
+  const source = fs.readFileSync(path.join(srcDir, name), 'utf8')
+  let detail
+  vm.runInNewContext(source, {
+    window: { dispatchEvent(event) { detail = event.detail } },
+    CustomEvent: class {
+      constructor(type, init) { this.type = type; this.detail = init.detail }
+    }
+  })
+  if (!Array.isArray(detail) || detail[0] !== id || detail.length !== 5) {
+    console.error('Bad packet', name)
+    process.exit(1)
+  }
+  const out = path.join(outDir, id + '.json')
+  fs.writeFileSync(out, JSON.stringify(detail))
+  console.log(id, fs.statSync(out).size)
+}
