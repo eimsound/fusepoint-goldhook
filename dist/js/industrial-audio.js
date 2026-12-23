@@ -258,7 +258,8 @@ export class Sound {
   _ambient(){
     const c=this.ctx
     if(!c||c.state==='closed')return
-    const level=this.music?(volume[this.mode]??.62):0
+    // The yard goes quieter during a round, because footsteps carry information.
+    const level=this.music?(this.mode==='play'&&!this.mine?.6:volume[this.mode]??.62):0
     if(level&&!this.beds){
       this.beds=[false,true].map(detail=>{
         const src=c.createBufferSource()
