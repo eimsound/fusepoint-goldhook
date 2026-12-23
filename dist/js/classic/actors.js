@@ -56,7 +56,8 @@ export class Actors{
     else if(e.type==='dash')this.fx.burst('dust',x,.2,z,1.1)
     else if(e.type==='hit'){
       this.fx.burst('star',x,1.1,z,.8);if(h){h.flinch=.22;h.strike(e.by==null?.05:.07,.06)}
-      this.heroes.get(e.by)?.strike(.05)
+      const by=this.heroes.get(e.by)
+      if(by&&h&&Math.hypot(by.at.x-h.at.x,by.at.z-h.at.z)<3.8)by.strike(.05)
       if(e.pid===me)this.stage.kick(.42)
     }else if(e.type==='shield'){this.fx.burst('gold',x,1.1,z,1.5);this.over.pop('铛！',x,2.3,z,{color:'#ffe9a0',size:19})}
     else if(e.type==='burst'){this.fx.burst('boom',x,.5,z,1.35);this.fx.burst('dust',x,.3,z,2);const n=this.pos(me);if(n)this.stage.kick(clamp(.8-Math.hypot(n.x-x,n.z-z)*.05,.15,.8))}
