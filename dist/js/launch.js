@@ -9,7 +9,8 @@ import {roomPath} from './room.js'
 import {doorOf,served} from './doors.js'
 import {GAMES,PLAY} from './catalog.js'
 import {poolFor,PROGRAM,CLASSICS} from './relay.js'
-import {MAPS,mapChoice,W,H} from './fuse-map.js'
+import {MAPS,mapChoice,mapPool,W,H} from './fuse-map.js'
+import {readyMap} from './fuse-ready.js'
 import {TIERS,book} from './expansion.js'
 import {RUNES} from './runes.js'
 import {icon} from './icons.js'
@@ -59,6 +60,7 @@ if(!Array.isArray(config.modes)||!config.modes.length||config.modes.some(k=>!mod
 if(fps){
   const n=Number(query.get('rounds')||config.rounds)
   config.rounds=[4,12,24].includes(n)?n:12
+  config.rules=(query.get('rules')||config.rules)==='classic'?'classic':'hex'
   config.teams=config.teams||{}
 }
 if(fps||game==='party')config.map=mapChoice(query.get('map')||config.map)
@@ -183,7 +185,7 @@ function home(){
     document.querySelector('.wordmark h1').innerHTML=[...title].map(c=>'<i>'+esc(c)+'</i>').join('')
     document.querySelector('.wordmark p').textContent=selected?VERBS[config.pool[0]]:'已选 '+config.pool.length+' 个玩法'
   }
-  $('menu').innerHTML=button('create',info.host,'btn primary','plus')+button('join','输房间号','btn secondary','join')+button('quick',info.quick,'btn secondary',info.icon)+button('custom','练习设置','custom','sliders')
+  $('menu').innerHTML=button('create',info.host,'btn primary','plus')+button('join','输房间号','btn secondary','join')+button('quick',info.quick,'btn secondary',info.icon)+(fps?button('classic','经典 CS','btn secondary','scope'):'')+button('custom','练习设置',fps?'btn secondary':'custom','sliders')
   $('extras').innerHTML=button('guide',info.guide,'glass','book')+button('records','我的战绩','glass','medal')
 }
 // The picker doubles as the front door for friends who scanned a code.
@@ -216,8 +218,8 @@ function guide(){
     <div><b>电脑　</b>${controls(false)}。按住 Tab 查看排名。</div>
     <div><b>手机　</b>${controls(true)}</div>
     ${game==='mine'?'<div><b>看准星</b>　金色圈标出先碰到的矿，青色圈提示截胡或拦截。金块 11 分，红宝石 19 分，铂金矿 29 分，勘探器 44 分。带星的虚线圈会提前 1 秒预告新矿。</div><div><b>敲原石</b>　直接拉回得 2 分，绿区敲开能取金，第三轮能取红宝石。连抓每件多加 2 分，最多加 8 分。最后一钩只要在倒计时结束前出手就能拉完。</div>':''}
-    <div>${fps?'快局 4 轮，每轮换边。标准和竞技分别为 12 轮抢 7、24 轮抢 13，平分加赛 6 轮。每轮三选一，可逐格刷新。强化跨半场叠加，重复时按图鉴说明生效。':'首轮用基础钩。第 2 至 6 轮开挖前各选一次海克斯，每格可刷新一次，金色刷新会升一阶。海克斯持续到终局。商店每次可买两件单轮装备，转轮免费，余票保留。第 3、6 轮开挖前有竞拍，只有赢家付款。'}</div>
-    <div>${fps?'标准与竞技每半场以 $800 开局，连败补偿逐轮提高，资金上限 $16000。存活保留装备，阵亡可由队友拾枪。进圈停稳按住 E 安装，40 秒后引爆。拆除 10 秒，有工具减半。快局自动装拆，8 秒引爆。':'下钩视作普攻和主技能，召回是位移。用矿石价值结算伤害类强化，入库触发击倒类强化。总分最高者获胜。'}</div>
+    <div>${fps?'海克斯爆破每轮三选一，可逐格刷新，强化跨半场叠加。经典 CS 没有海克斯、冲刺和声呐。快局 4 轮，每轮换边。标准和竞技分别为 12 轮抢 7、24 轮抢 13，平分加赛 6 轮。':'首轮用基础钩。第 2 至 6 轮开挖前各选一次海克斯，每格可刷新一次，金色刷新会升一阶。海克斯持续到终局。商店每次可买两件单轮装备，转轮免费，余票保留。第 3、6 轮开挖前有竞拍，只有赢家付款。'}</div>
+    <div>${fps?'每半场以 $800 开局，上限 $16000。清场或守住得 $3250，引爆或拆除得 $3500。失利补偿从 $1900 起每输一轮加 $500，封顶 $3400，赢一轮只退一档。下包后被拆，进攻方每人多得 $600。每击倒一名进攻方，防守方每人得 $50。时间耗尽时存活的进攻方没有补偿。开打后 20 秒内可在出生点购买。按住 E 安装，40 秒后引爆，爆炸会伤人。拆除 10 秒，有工具减半。快局自动装拆，8 秒引爆。':'下钩视作普攻和主技能，召回是位移。用矿石价值结算伤害类强化，入库触发击倒类强化。总分最高者获胜。'}</div>
     ${fps?'':'<div><b>我的装备</b>　电脑悬停图标看效果，按 E 展开全部。手机点图标查看，点书本打开清单。查看时比赛继续。准星分数包含装备与连击，快收和暴击另算。</div><div><b>商店操作</b>　再次点按已购装备可退货。键盘 1 至 4 选购，R 转轮，B 出价，回车准备或返回修改。</div>'}
     <div class="note">${fps?'射程和移速按场内距离计算。':'距离和速度按矿区坐标计算。'}100 技能急速可让基础冷却时间减半。</div>
   </div>`
@@ -235,7 +237,8 @@ function records(){
 function mapSelector(){
   const notes={deck:'双侧通道 · 集装箱',oasis:'交错小巷 · 集市',bells:'中庭绕后 · 拱廊'}
   const random=edit.map==='random'
-  const cards=Object.entries(MAPS).map(([id,m])=>{
+  const pool=mapPool(edit.rules==='classic')
+  const cards=Object.entries(MAPS).filter(([id])=>pool.includes(id)).map(([id,m])=>{
     if(m.imported)return `<button class="districtCard" data-act="map:${id}" aria-pressed="${edit.map===id}">
       <img src="data:image/webp;base64,${m.preview}" alt=""><b>${m.name}</b>
       <small>${id==='de_dust2'?'DUST II':id.slice(3).toUpperCase()}</small></button>`
@@ -248,15 +251,18 @@ function mapSelector(){
   }).join('')
   return `<div class="setting"><span>爆破地图</span><button class="randomMap" data-act="map:random" aria-pressed="${random}">${icon('random',18)} 随机选图</button></div>
     <div class="mapCards">${cards}</div>
-    <small class="mapCredit">九图适配版 · 地形参考 ETO-ze / dust2-web · 原地图归 Valve 及各创作者所有</small>`
+    <small class="mapCredit">九图完整版 · 整理自 ETO-ze / dust2-web · 原地图归 Valve 及各创作者所有</small>`
 }
 function gameOptions(){
   const group=(action,items,key)=>'<div class="group wrap">'+items.map(([id,label])=>button(action+':'+id,label,key===id?'selected':'')).join('')+'</div>'
   if(fps){
     const roster=room?room.players.filter(p=>!p.bot):[{id:'you',name:'我的队伍'}]
     const teams=roster.map((p,i)=>`<div class="setting"><span>${esc(p.name)}</span>${group('squad'+i,[[-1,'自动'],[0,'一队 · 先攻'],[1,'二队 · 先守']],edit.teams?.[p.id]??-1)}</div>`).join('')
-    return `<div class="setting"><span>赛制</span>${group('rounds',[[4,'快局 4 轮'],[12,'标准 12 轮'],[24,'竞技 24 轮']],edit.rounds||12)}</div>
-      <small class="note">${edit.rounds===4?'每轮换边，进圈自动装拆。':'半场换边，平分加赛 6 轮，换边保留海克斯。'} 队伍满员后自动平衡。</small>${teams}${mapSelector()}`
+    const classic=edit.rules==='classic'
+    return `<div class="setting"><span>规则</span>${group('rules',[['hex','海克斯爆破'],['classic','经典 CS']],edit.rules||'hex')}</div>
+      <small class="note">${classic?'没有海克斯、冲刺和声呐，只比枪法、道具和经济。':'每轮选一张海克斯，经济和跳跃与经典 CS 相同。'}</small>
+      <div class="setting"><span>赛制</span>${group('rounds',[...(classic?[]:[[4,'快局 4 轮']]),[12,'标准 12 轮'],[24,'竞技 24 轮']],edit.rounds||12)}</div>
+      <small class="note">${edit.rounds===4?'每轮换边，进圈自动装拆。':'半场换边，平分加赛 6 轮。'+(classic?'':'换边保留海克斯。')} 队伍满员后自动平衡。</small>${teams}${mapSelector()}`
   }
   const maps=edit.pool?.includes('fuse')?`<div class="poolLine"><b>爆破地图</b>${group('map',[['random','随机'],...Object.entries(MAPS).map(([id,m])=>[id,m.name])],edit.map||'random')}</div>`:''
   if(game!=='party')return maps
@@ -267,7 +273,7 @@ function gameOptions(){
 function setup(){
   const maxBots=room?10-room.players.filter(p=>!p.bot).length:9
   edit.bots=Math.max(room?0:1,Math.min(maxBots,edit.bots))
-  modal('custom',room?'房间规则':'练习设置',`<div class="soft"><h3>${info.name} · ${fps?edit.rounds||12:info.rounds||edit.pool?.length||0} ${info.runes?'轮':info.rounds?'幕':'局'}</h3><p class="note">${info.desc}</p></div>
+  modal('custom',room?'房间规则':'练习设置',`<div class="soft"><h3>${fps&&edit.rules==='classic'?'经典 CS':info.name} · ${fps?edit.rounds||12:info.rounds||edit.pool?.length||0} ${info.runes?'轮':info.rounds?'幕':'局'}</h3><p class="note">${fps&&edit.rules==='classic'?'九张 CS 地图，五对五攻防。攒钱买枪，进 A 或 B 下包，守方拆除或守到时间耗尽。':info.desc}</p></div>
     ${gameOptions()}
     <div class="setting"><span>${info.festive?'电脑亲戚':'电脑玩家'}</span><div class="row">${button('bots:-1','','smallbtn','minus')}<b class="amount">${edit.bots} 位</b>${button('bots:1','','smallbtn','add')}</div></div>
     <div class="setting"><span>电脑脾气</span><div class="group">${Object.keys(diff).map(k=>button('difficulty:'+k,diff[k],edit.difficulty===k?'selected':'')).join('')}</div></div>
@@ -377,7 +383,7 @@ const shareable=()=>!!room?.shareUrl&&/^https?:\/\//.test(room.shareUrl)
 function lobby(){
   const r=room,local=host(),people=r.players.filter(p=>!p.bot),bots=r.players.length-people.length,link=shareable()
   const slots=Array.from({length:10},(_,i)=>r.players[i])
-  const playlist=r.settings.pool?r.settings.pool.length+' 局 · '+(r.settings.order==='random'?'随机抽取':'投票选关'):fps?(MAPS[r.settings.map]?.name||'随机地图')+' · '+(r.settings.rounds||4)+' 轮':r.settings.modes.map(k=>MODES[k]?.name||info.name).join(' · ')
+  const playlist=r.settings.pool?r.settings.pool.length+' 局 · '+(r.settings.order==='random'?'随机抽取':'投票选关'):fps?(r.settings.rules==='classic'?'经典 CS · ':'')+(MAPS[r.settings.map]?.name||'随机地图')+' · '+(r.settings.rounds||4)+' 轮':r.settings.modes.map(k=>MODES[k]?.name||info.name).join(' · ')
   const owner=r.players.find(p=>p.id===r.host)
   show('room')
   $('room').innerHTML=`<section class="lobby">
@@ -416,15 +422,24 @@ async function copy(text){
   }
 }
 function startPractice(options){
-  whenReady(()=>{
-    hide();disconnect();show('battle');me='you'
+  whenReady(async()=>{
     lastSolo=options
+    let chosen=options
+    try{
+      const wait=setTimeout(()=>modal('loading','正在读取地图','<div class="busy" aria-hidden="true"></div><p class="center note">第一次打开这张图需要多等几秒。</p>',false,null),120)
+      try{chosen=await readyMap(options)}finally{clearTimeout(wait)}
+    }catch(error){console.warn(error);hide();toast('地图没有读完，请检查网络或 fuse-maps 文件夹',5000);return}
+    hide();disconnect();show('battle');me='you'
     const bots=shuffled(SKINS.map((_,i)=>i).filter(i=>i!==user.skin)).slice(0,options.bots)
-    battle.practice(me,[{...user,id:me,bot:false},...bots.map(i=>({id:'bot'+i,bot:true,skin:i,name:botNames[i]}))],options)
+    battle.practice(me,[{...user,id:me,bot:false},...bots.map(i=>({id:'bot'+i,bot:true,skin:i,name:botNames[i]}))],chosen)
   })
 }
 function quick(){
   startPractice({...config,bots:Math.max(1,config.bots),difficulty:stats.games?config.difficulty:'easy'})
+}
+// Straight into a competitive round, on the chosen map when it is one of the nine.
+function classic(){
+  startPractice({...config,rules:'classic',rounds:Math.max(12,config.rounds),bots:9,difficulty:stats.games?config.difficulty:'easy'})
 }
 function pause(){
   if(dialog||screen!=='battle'||!battle.state||battle.state.phase==='result')return
@@ -473,6 +488,8 @@ function quit(){
 function action(act,arg,el){
   switch(act){
     case 'quick':quick();break
+    case 'classic':classic();break
+    case 'rules':edit.rules=arg;if(arg==='classic'){edit.rounds=Math.max(12,edit.rounds||12);if(!mapPool(true).includes(edit.map))edit.map='random'}setup();break
     case 'profile':profile();break
     case 'skin':
       skin=+arg

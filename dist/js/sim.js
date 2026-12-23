@@ -1,7 +1,7 @@
 import {createRelay,stepRelay,snapshotRelay} from './relay.js'
 // One simulation for the room server and local practice. Times are seconds.
 import {SPECIAL,dealAugments,selectAugments,market} from './expansion.js'
-import {MAPS,mapChoice} from './fuse-map.js'
+import {mapPool,mapChoice} from './fuse-map.js'
 import {ruleRounds,tactical,matchOver} from './fuse-arms.js'
 import * as modes from './modes.js';
 import { sanitizeCourse } from './course.js';
@@ -193,10 +193,11 @@ function beginRound(s,roster) {
   s.phase='intro'; s.t=0; s.left=3.5;
   if(s.mode==='fuse'&&s._.map){
     const id=mapChoice(s._.map)
-    s.map=id==='random'?api.pick(Object.keys(MAPS)):id
+    s.classic=s._.classic
+    s.map=id==='random'?api.pick(mapPool(s.classic)):id
     s.hex=true
     s.rounds=s._.rounds
-  }else{delete s.map;delete s.hex;delete s.rounds}
+  }else{delete s.map;delete s.hex;delete s.rounds;delete s.classic}
   s._.nextQuip=2.5;
   s.items=[]; s.shots=[]; s.turrets=[]; s.events=[];
   const angle=api.rng()*TAU;
@@ -216,7 +217,7 @@ export function createGame(roster, settings={}) {
   const difficulty=['easy','normal','hard'].includes(settings.difficulty)?settings.difficulty:'normal';
   const rng=randomSequence(settings.seed??Math.random()*4294967296);
   const s={round:0,total:playlist.length,difficulty,lastModeResult:[]};
-  stateOf(s,{playlist,map:settings.map||(settings.rounds?'random':undefined),rounds:ruleRounds(settings.rounds),
+  stateOf(s,{playlist,map:settings.map||(settings.rounds?'random':undefined),rounds:settings.rules==='classic'?Math.max(12,ruleRounds(settings.rounds)):ruleRounds(settings.rounds),classic:settings.rules==='classic',
     teams:settings.teams||{},seq:0,course:sanitizeCourse(settings.course)});
   s._.api=makeApi(s,rng);
   beginRound(s,roster);

@@ -23,7 +23,7 @@ export function settings(raw, previous = DEFAULTS) {
   return {
     modes:list,
     ...(['relay','fuse'].includes(list[0])?{map:mapChoice(raw?.map??previous.map)}:{}),
-    ...(list[0]==='fuse'?{rounds:ruleRounds(raw?.rounds??previous.rounds),
+    ...(list[0]==='fuse'?{rules:(raw?.rules??previous.rules)==='classic'?'classic':'hex',rounds:ruleRounds(raw?.rounds??previous.rounds),
       teams:Object.fromEntries(Object.entries(raw?.teams??previous.teams??{}).filter(([id,v])=>/^[a-z0-9_-]{1,64}$/i.test(id)&&(v===0||v===1)).slice(0,10))}:{}),
     ...(list[0]==='relay'?{pool:poolFor(raw?.pool??previous.pool),order:(raw?.order??previous.order)==='random'?'random':'vote'}:{}),
     course: sanitizeCourse(raw?.course === undefined ? previous.course : raw.course),

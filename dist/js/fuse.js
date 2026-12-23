@@ -1,7 +1,8 @@
 // Festival flare match. This is the authoritative simulation for both clients
 // running practice games and multiplayer servers. No rendering dependencies.
 import {W,H,R,mapFor,raycast,clear} from './fuse-map.js'
-import {district,moveOn,onSite,spawnAim,wayPoint,floorAt} from './fuse-terrain.js'
+import {district,moveOn,walkOn,onSite,spawnAim,wayPoint,watchPosts,reach,areaOf,EYES} from './fuse-terrain.js'
+import {UNIT,JUMP,GRAVITY,drive,fallDamage} from './fuse-motion.js'
 import {GUNS,GRENADES,equip,storeGun,tactical,balance,payRound,kick,damageAt,halfStart,nextGun,canShop} from './fuse-arms.js'
 import {holds} from './fuse-posts.js'
 import {beginKit,order,loseKit,recoverBomb,reloadGun,updateGun,smokeBetween,throwNade,utility,eyes,nearestGun,LOUD} from './fuse-round.js'
@@ -56,7 +57,7 @@ const IN_RANGE=(p,q)=>!p.dead&&p.dashing<=0&&onSite(p,q)
 // Hold constant contact while sliding along an axis, even during dash.
 function move(s,p,dx,dy){
   const {walls}=mapFor(s.map)
-  if(walls.cells)return moveOn(walls,p,dx,dy)
+  if(walls.solid)return moveOn(walls,p,dx,dy)
   const r=R*p.giant
   p.x=clamp(p.x+dx,r,W-r)
   for(const w of walls){
@@ -69,6 +70,58 @@ function move(s,p,dx,dy){
     p.y=dy>0?w.y-r:w.y+w.h+r
   }
 }
+// Legs in a match with weapons. Speed builds up and bleeds off, a jump keeps the
+// momentum it started with and keys in the air only nudge it.
+function travel(s,p,u,key,wx,wy,dt,api){
+  const {walls}=mapFor(s.map),t=walls.solid?walls:null
+  if(key.jump&&!u.pressed)u.leap=.1
+  else u.leap=Math.max(0,(u.leap||0)-dt)
+  u.pressed=!!key.jump
+  // Hands on the core keep the feet still.
+  const a=s.raid,busy=tactical(s)&&p.use&&!p.air&&(p.id===a.carrier&&a.planted<0&&a.sites.some(z=>onSite(p,z))||
+    a.charge&&p.team!==a.attacker&&Math.hypot(p.x-a.charge.x,p.y-a.charge.y,(p.elev||0)-a.charge.elev)<45)
+  if(busy)wx=wy=u.leap=0
+  const jump=u.leap>0&&!p.air&&!(u.tired>.6),brake=p.bot||busy?3:1
+  if(jump)u.leap=0
+  if(!p.air)u.tired=Math.max(0,(u.tired||0)-dt*2.2)
+  if(jump)u.tired=1
+  if(t){
+    const hard=walkOn(t,p,u,{wx,wz:wy,speed:u.speed,jump,duck:!!key.crouch,brake,pitch:p.pitch,ahead:wx*Math.cos(p.angle)+wy*Math.sin(p.angle)},dt)
+    if(hard>0)tumble(s,p,fallDamage(hard),api)
+    return
+  }
+  p.crouch=clamp(p.crouch+(key.crouch?1:-1)*dt*7,0,1)
+  const v=u.vel||={x:0,y:0,z:0}
+  drive(v,wx,wy,u.speed/UNIT,!p.air,dt,brake)
+  if(jump)v.y=JUMP
+  if(jump||p.air){
+    p.air=Math.max(0,p.air+(v.y-GRAVITY*dt*.5)*dt*UNIT);v.y-=GRAVITY*dt
+    if(!p.air)v.y=0
+  }
+  const x=p.x,y=p.y
+  move(s,p,v.x*dt*UNIT,v.z*dt*UNIT)
+  v.x=(p.x-x)/dt/UNIT;v.z=(p.y-y)/dt/UNIT
+}
+// Harm without an opponent: a long drop or the blast of the core.
+function tumble(s,p,amount,api){
+  const loss=Math.min(p.hp,Math.round(amount))
+  if(loss<1||p.dead||p.inv>0)return
+  p.hp-=loss
+  api.fx('hit',p.x,p.y,p,'−'+loss)
+  if(p.hp>0)return
+  p.dead=2.55;p.survived=false;p.deaths++;p.vx=p.vy=p.dashing=p.burn=0
+  loseKit(s,p)
+  s.raid.feed.unshift({k:p.id,v:p.id,gun:'fall',head:false,at:s.t});s.raid.feed.length=Math.min(5,s.raid.feed.length)
+  api.fx('burst',p.x,p.y,p)
+}
+// The core flattens its site. Whoever saves a rifle has to run for it.
+function detonate(s,api){
+  const c=s.raid.charge
+  if(c)for(const p of s.players)if(!p.dead){
+    const d=Math.hypot(p.x-c.x,p.y-c.y,(p.elev||0)-c.elev)/UNIT
+    tumble(s,p,500*Math.exp(-d*d/(2*14.8*14.8))*(p.armor?.5:1)-2,api)
+  }
+}
 function separate(s,players){
   for(let i=0;i<players.length;i++){
     const a=players[i]
@@ -78,7 +131,8 @@ function separate(s,players){
       if(b.dead||b.dashing)continue
       const d=dist(a,b)
       if(Math.abs((a.elev||0)-(b.elev||0))>36)continue
-      const radius=(a.elev==null?R:9)*(a.giant+b.giant)
+      if(Math.abs((a.elev||0)+(a.air||0)-(b.elev||0)-(b.air||0))>36)continue
+      const radius=(a.elev==null?R:7)*(a.giant+b.giant)
       if(d>=radius)continue
       const amount=(radius-d)*.5
       const dx=d?(a.x-b.x)*amount/d:amount, dy=d?(a.y-b.y)*amount/d:0
@@ -162,7 +216,7 @@ function stats(p,u){
   const resist=has(p,'leg') ? .5 : 1
   const slow=(1-(p.slow>0 ? .3 : 0)*resist)*(1-(p.ads ? .28 : 0)*resist)
   p.rush=bonus>0
-  const base=p.guns?(p.elev!=null?128:142)*(w?.move??.92)*(1-.61*p.crouch)*(p.walk?.53:1):193
+  const base=p.guns?(p.elev!=null?127:142)*(w?.move??.92)*(1-.61*p.crouch)*(p.walk?.53:1):193
   u.speed=base*(1+bonus)*u.speedBonus*slow
   const rate=1+rank(p,'swift')*.6+rank(p,'twin')*.1
     +(u.excite>0 ? .6 : 0)+(u.beat>0 ? .3 : 0)+p.tempo*.1+(has(p,'dance')?bonus:0)
@@ -183,7 +237,7 @@ function spawn(s,p,api,returning=false){
   if(retake)y=.53*y+.47*s.raid.sites[s.raid.planted].y
   const target=s.raid.sites[retake?s.raid.planted:(index+m.attempt)%2]
   const angle=seat?spawnAim(terrain,seat,target):Math.atan2(target.y-y,target.x-x)
-  const shortage=size<m.sizes[1-p.team]?1/size:0
+  const shortage=!s.classic&&size<m.sizes[1-p.team]?1/size:0
   const bonus=Math.round((size>2?75:126)*shortage)
   p.giant=has(p,'giant')?1.25:1
   p.maxHp=Math.round((100+bonus)*(has(p,'giant')?1.35:1))
@@ -191,11 +245,11 @@ function spawn(s,p,api,returning=false){
   p.range=(seat?1800:600)+(has(p,'scope')?75:0)+(has(p,'scope2')?150:0)
   Object.assign(p,{x,y,angle,ads:false,pitch:0,ammo:p.mag,hp:p.maxHp,vx:0,vy:0,dead:0,dashCd:0,
     fireCd:0,reload:0,dashing:0,inv:returning ? .75 : 0,shield:false,aimLock:null,
-    burn:0,slow:0,dance:0,tempo:0})
+    burn:0,slow:0,dance:0,tempo:0,air:0,crouch:0})
   delete p.echoUntil
   Object.assign(u,{echoes:[],ping:false,think:0,dx:0,dy:0,power:1+.18*shortage,speedBonus:1+.06*shortage,assist:new Map(),
     sight:null,seen:null,shotBy:null,step:0,rest:0,keys:{},spray:0,pull:false,interrupted:0,oil:[],nextBurn:0,shadow:0,home:0,
-    beat:0,beatSpeed:0,excite:0,hex:0,inferno:0,trail:null,dance:0,tempo:0})
+    beat:0,beatSpeed:0,excite:0,hex:0,inferno:0,trail:null,dance:0,tempo:0,vel:null,rail:false,off:0,leap:0,tired:0,safe:null,lost:0,jam:0,detour:0,hop:null})
   if(s.hex){
     p.rangeBonus=75*rank(p,'scope')+150*rank(p,'scope2')
     beginKit(s,p,u)
@@ -211,7 +265,7 @@ function reset(s,api){
   for(const z of a.sites)z.plant=0
   for(const p of s.players){
     spawn(s,p,api)
-    p.scan=true;delete p.pulse
+    p.scan=!s.classic;delete p.pulse
   }
   if(tactical(s)){
     const squad=s.players.filter(p=>p.team===a.attacker)
@@ -270,7 +324,7 @@ function visible(s,p,angle,half=3.15,reach=Infinity){
 // Bots look where they face. Anyone who just shot them, or stands within arm's
 // reach, is noticed all the same, so sneaking up from behind works.
 function spot(s,p,u){
-  const reach=REACH[GUNS[p.gun]?.group],ahead=visible(s,p,p.angle,1.2,reach)
+  const reach=REACH[GUNS[p.gun]?.group]*(p.elev==null?1:2.2),ahead=visible(s,p,p.angle,1.2,reach)
   if(ahead)return ahead
   const any=visible(s,p,p.angle,3.15,reach)
   return any&&(dist(p,any)<70||u.shotBy===any.id&&s.t-u.shotAt<1.2)?any:null
@@ -286,18 +340,26 @@ function hear(s,p,u){
   return out
 }
 function guard(s,p,z,site){
-  const list=holds(s.map,site,p.team===s.raid.attacker?0:1),m=memory.get(s),sentries=s.players.filter(q=>q.team===p.team&&(s.raid.planted>=0||(m.attempt+m.users.get(q).index)%2===site))
+  const terrain=district(s.map),side=p.team===s.raid.attacker?0:1,list=terrain?watchPosts(terrain,site,side):holds(s.map,site,side),m=memory.get(s),sentries=s.players.filter(q=>q.team===p.team&&(s.raid.planted>=0||(m.attempt+m.users.get(q).index)%2===site))
   return list[Math.max(0,sentries.indexOf(p))%list.length]
 }
 // The carrier lets the teammates bound for the same site open the door. Smoke on
 // the site is the signal to go, and nobody waits out the clock.
 function waits(s,p,z,d){
-  if(s.t>14||onSite(p,z)||s.raid.clouds.some(c=>c.kind==='smoke'&&dist(c,z)<170))return false
+  if(s.t>(z.district?45:14)||onSite(p,z)||s.raid.clouds.some(c=>c.kind==='smoke'&&dist(c,z)<170))return false
   const m=memory.get(s),lane=q=>m.users.get(q).index%3===2,mates=s.players.filter(q=>q.team===p.team&&q!==p&&!q.dead&&lane(q)===lane(p))
   return mates.length>0&&mates.every(q=>dist(q,z)>d-80)
 }
 function bot(s,p,api,u,dt){
   u.think-=dt
+  // A jump is decided once. Legs up in the air, then on to the landing.
+  if(u.hop){
+    if(s.t<u.hop.until&&(p.air||s.t<u.hop.until-.95)){
+      const dx=u.hop.x-p.x,dy=u.hop.y-p.y,d=Math.max(1,Math.hypot(dx,dy))
+      return {...u.keys,x:dx/d,y:dy/d,jump:!p.air,crouch:p.air>0,fire:false,use:false}
+    }
+    u.hop=null;u.think=0
+  }
   if(u.think>0)return u.keys
   const a=s.raid,m=memory.get(s),attacking=p.team===a.attacker
   const [delay,noise,speed,resolve]=aiParams[s.difficulty]||aiParams.normal
@@ -325,19 +387,19 @@ function bot(s,p,api,u,dt){
   const hold=stand&&(pick||defusing?d<(pick?18:36)&&Math.abs((p.elev||0)-z.elev)<28:terrain?onSite(p,z):d<z.r-7)
   const flank=attacking?1:-1
   // Whoever guards a site takes a corner of their own beside it.
-  const post=s.hex&&!terrain&&!stand&&!pick&&!defusing&&guard(s,p,z,site)
-  const station=post?pathTo(s,post.x,post.y):terrain?{end:z}:pick||defusing?pathTo(s,z.x,z.y):stand?pathTo(s,z.x+((u.index%3)-1)*23,z.y-15+u.index*8)
+  const post=s.hex&&!stand&&!pick&&!defusing&&guard(s,p,z,site)
+  const station=terrain?{end:post||z}:post?pathTo(s,post.x,post.y):pick||defusing?pathTo(s,z.x,z.y):stand?pathTo(s,z.x+((u.index%3)-1)*23,z.y-15+u.index*8)
     :retreat?pathTo(s,z.x-65,z.y+(site?56:-56))
     :pathTo(s,z.x+35,z.y+(site?59:-59))
-  const anchor=terrain&&(pick||defusing)?floorAt(terrain,z.x,z.y,z.elev)?.i:z.anchor
-  const next=terrain?wayPoint(terrain,p,{...z,anchor:anchor??a.sites[site].anchor},u.index):nextPoint(p,station)
+  const next=terrain?wayPoint(terrain,p,station.end,u.index+s.stage+(u.detour||0)):nextPoint(p,station)
   // With nobody to trade a kill, the last attacker sneaks in and then watches the core.
   const alone=s.hex&&attacking&&!s.players.some(q=>q!==p&&q.team===p.team&&!q.dead)
   const enemy=s.hex?spot(s,p,u):visible(s,p,p.angle)
   let dx=next.x-p.x,dy=next.y-p.y
-  const direct=next===station.end,near=dist(p,next)
+  if(next.jump&&next.over&&!p.air)u.hop={...next.over,until:s.t+1.1}
+  const near=dist(p,next),direct=terrain?dist(p,station.end)<24&&Math.abs((p.elev||0)-(station.end.elev||0))<30:next===station.end
   let dash=!hold&&d>175&&near>130&&p.dashCd===0&&api.rng()<(attacking ? .34 : .19)
-  if(hold||direct&&near<20||terrain&&!stand&&onSite(p,z)) {
+  if(hold||direct&&near<20) {
     if(enemy && dist(p,z)<48){
       dx=(api.rng()-.5)*44;dy=(api.rng()-.5)*44
     }else dx=dy=0
@@ -353,7 +415,13 @@ function bot(s,p,api,u,dt){
     // Save the sprint for the rotation, opening at a run only trades spawns.
     if(a.planted<0&&!pick)dash=false
   }
-  const len=Math.max(36,Math.hypot(dx,dy))
+  const len=Math.max(terrain?1:36,Math.hypot(dx,dy))
+  // Snagged on a doorway or a crate: hop and slide off it.
+  const moving=terrain&&Math.hypot(dx,dy)>1&&!interact
+  u.jam=moving&&Math.hypot(p.vx,p.vy)<18?(u.jam||0)+u.think:Math.max(0,(u.jam||0)-u.think*2)
+  if(u.jam>2.4){u.jam=0;u.detour=(u.detour||0)+1}
+  const free=u.jam>.6
+  if(free){const q=u.jam%1.4>.7?1:-1,x=dx;dx-=dy*.8*q;dy+=x*.8*q}
   let fire=false,angle=Math.atan2(dy,dx)
   if(enemy&&s.hex){
     const duel=DUEL[s.difficulty]||DUEL.normal,range=dist(p,enemy)
@@ -379,7 +447,7 @@ function bot(s,p,api,u,dt){
     fire=s.t>=u.spray&&api.rng()<resolve*tempo
   }else{
     u.sight=null
-    if(near<20)angle=post?alone&&attacking?Math.atan2(z.y-p.y,z.x-p.x):post.look:flank===1?0:Math.PI
+    if(terrain?direct:near<20)angle=post?alone&&attacking?Math.atan2(z.y-p.y,z.x-p.x):post.look:flank===1?0:Math.PI
     const noise=s.hex&&hear(s,p,u)
     if(noise)angle=Math.atan2(noise.y-p.y,noise.x-p.x)
     // A footstep can distract a sentry, but cannot cause a blind shot
@@ -396,7 +464,7 @@ function bot(s,p,api,u,dt){
       }
     }
   }
-  const pitch=enemy&&terrain?Math.atan2(enemy.elev-p.elev-6,dist(p,enemy)):0
+  const pitch=enemy&&terrain?chest(p,enemy):0
   if(s.hex&&p.ammo===0&&!p.reserve&&p.slot!==3)equip(p,p.slot!==2&&p.guns[2]?.ammo?2:3)
   if(interact){dx=dy=0;dash=fire=false}
   if(s.hex&&enemy&&p.bag?.he&&!u.usedNade&&dist(p,enemy)>200&&dist(p,enemy)<390){
@@ -408,10 +476,13 @@ function bot(s,p,api,u,dt){
     throwNade(s,{...p,angle:Math.atan2(z.y-p.y,z.x-p.x),pitch:clamp((d-250)/500,-.1,.3),vx:0,vy:0},'smoke',api)
   }
   u.keys={x:dx/len*speed,y:dy/len*speed,ax:Math.cos(angle),ay:Math.sin(angle),pitch,dash,fire,use:!!interact,walk:alone&&a.planted<0&&!enemy&&d<SNEAK,ads:!!enemy&&!!GUNS[p.gun]?.zoom,
+    jump:!!terrain&&free&&u.jam>1&&!enemy,crouch:!!next.duck,
     deploy:p.scan&&p.echoUntil>s.t&&p.echoUntil-s.t<.91&&api.rng()<resolve?2:!enemy&&p.ammo<=p.mag*.36?1:p.scan&&!p.echoUntil&&d<310&&s.t>3+u.index*1.4&&!s.players.some(q=>q.team===p.team&&q.pulse)?2:0}
   return u.keys
 }
 
+// Up or down to the upper body of a rival on another level.
+const chest=(p,q)=>Math.atan2((q.elev||0)+(q.air||0)+26-(q.crouch||0)*8-EYES-eyes(p),Math.max(12,dist(p,q)))
 // A small aim cone helps horizontal swipe aiming. The artwork uses exactly
 // the same overlap test to show the locked reticle.
 function traceHit(s,p,angle,assist=true,pitch=p.pitch||0){
@@ -431,7 +502,7 @@ function traceHit(s,p,angle,assist=true,pitch=p.pitch||0){
     const scale=1-(q.crouch||0)*.24,feet=(q.elev||0)+(q.air||0)
     const z=32+slope*along+eye-feet,size=(q.giant||1)*scale
     if(z<0||z>42*size||along<0||along>range+.001||side>(s.hex?12:18)*(q.giant||1)+(assist?along*.055:0))continue
-    if(!clear(p,q,0,mapFor(s.map).walls)||assist&&smokeBetween(s,p,q))continue
+    if(p.elev==null&&!clear(p,q,0,mapFor(s.map).walls)||assist&&smokeBetween(s,p,q))continue
     hits.push({q,along,z:z+feet,head:z>33.2*size,leg:z<12*size})
   }
   hits.sort((a,b)=>a.along-b.along)
@@ -560,10 +631,12 @@ function volley(s,p,api,w,aim,power,extra,u){
     p.burstLeft=Math.min(--p.burstLeft,p.ammo)
     p.fireCd=p.burstLeft?.067:.31
   }
-  const speed=Math.min(1,Math.hypot(p.vx,p.vy)/105)
+  // Classic rules demand a stop before the shot, a slow walk still counts as one.
+  const pace=Math.min(1,Math.hypot(p.vx,p.vy)/105),speed=s.classic?Math.max(0,pace-.36)/.64:pace
+  const sway=s.classic?({smg:.03,pistol:.03,sniper:.16})[w.group]||.11:w.group==='smg'?.014:.039
   const spread=w.spread*(w.id==='negev'&&p.recoil>=9?.25:1)
-  const aimError=(spread*(p.ads?.55:1)*(p.crouch?.74:1)+speed*(w.group==='smg'?.014:.039)
-    +(p.air?.078:0)+(w.group==='sniper'&&!p.ads?.078:0))*(p.aimLock?.14:1)
+  const aimError=(spread*(p.ads?.55:1)*(p.crouch?.74:1)+speed*sway
+    +(p.air?s.classic?.14:.078:0)+(w.group==='sniper'&&!p.ads?.078:0))*(p.aimLock?.14:1)
   const heavy=w.id==='knife'&&p.ads
   const angle=aim+p.recoilX,tilt=p.pitch+p.recoilY
   if(heavy)p.fireCd*=2.1
@@ -697,13 +770,13 @@ function control(s,p,api,u,key,dt){
   p.pitch=!p.aimLock&&Number.isFinite(key.pitch)?clamp(key.pitch,-1.15,1.15):0
   if(p.aimLock&&p.elev!=null){
     const target=s.players.find(q=>q.id===p.aimLock)
-    p.pitch=Math.atan2(target.elev-p.elev-6,dist(p,target))
+    p.pitch=chest(p,target)
   }
   p.ads=!!key.ads
   const n=Math.hypot(x,y),norm=Math.max(1,n)
   u.ping=key.deploy===2&&p.scan
   if(!s.hex&&key.deploy===1&&p.reload===0&&p.ammo<p.mag)p.reload=p.reloadMax
-  if(key.dash&&p.dashCd<=1e-6){
+  if(key.dash&&p.dashCd<=1e-6&&!s.classic){
     p.dashCd=p.dashMax;p.dashing=.15
     u.dx=n>.01?x/n:Math.cos(angle)
     u.dy=n>.01?y/n:Math.sin(angle)
@@ -720,7 +793,11 @@ function control(s,p,api,u,key,dt){
   const speed=u.speed
   const dash=Math.min(p.dashing,dt)
   const x0=p.x,y0=p.y
-  move(s,p,(dt-dash)*x*speed/norm+u.dx*dash*864,(dt-dash)*y*speed/norm+u.dy*dash*864)
+  if(s.hex){
+    if(dash<dt||p.air)travel(s,p,u,key,dash?0:x/norm,dash?0:y/norm,dt,api)
+    if(dash){move(s,p,u.dx*dash*864,u.dy*dash*864);if(u.vel){u.vel.x=u.dx*speed/UNIT;u.vel.z=u.dy*speed/UNIT}}
+    if(p.dead)return
+  }else move(s,p,(dt-dash)*x*speed/norm+u.dx*dash*864,(dt-dash)*y*speed/norm+u.dy*dash*864)
   p.vx=(p.x-x0)/dt;p.vy=(p.y-y0)/dt
   p.dashing=Math.max(0,p.dashing-dt)
   if(dash>0&&u.trail){
@@ -810,6 +887,7 @@ function objective(s,api,dt){
       award(s,api,1-a.attacker,'拆除成功')
     }else if(a.fuse<1e-6){
       award(s,api,a.attacker,'引爆成功')
+      if(tactical(s))detonate(s,api)
     }
   }
 }
