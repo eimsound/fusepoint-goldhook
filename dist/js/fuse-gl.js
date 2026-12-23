@@ -86,8 +86,8 @@ export class Cast{
         if(self)this.hurt=1;else{const g=q.giant||1,from=by(e.owner),a=from?atan2(from.y-q.y,from.x-q.x):0;fx.body(q.x*U+cos(a)*.3,(q.elev||0)*U+(e.head?1.84:1.25)*g,q.y*U+sin(a)*.3,e.head,e.critical);op?.flinch()}
         if(op&&e.owner!=null){const from=by(e.owner);if(from)op.from=atan2(from.y-q.y,from.x-q.x)}
       }else if(e.type==='burst')fx.burst(x,(e.elev??by(e.pid)?.elev??0)*U+.2,z,2.6)
-      else if(e.type==='dash'&&op){const q=by(e.pid);if(q&&!self)fx.dash(q.x*U,q.y*U,q.vx*U,q.vy*U)}
-      else if(e.type==='shield'&&!self&&Number.isFinite(x))fx.spark(3,x,.08,z,0,0,0,.4,.3,[.7,1.6,1.8],{grow:1.3})
+      else if(e.type==='dash'&&op){const q=by(e.pid);if(q&&!self)fx.dash(q.x*U,(q.elev||0)*U,q.y*U,q.vx*U,q.vy*U)}
+      else if(e.type==='shield'&&!self&&Number.isFinite(x))fx.spark(3,x,(by(e.pid)?.elev||0)*U+.08,z,0,0,0,.4,.3,[.7,1.6,1.8],{grow:1.3})
     }
   }
   update(s,players,me,dt,{zoom=0,yaw=0,pitch=0,camera,muzzle,right,up,ground}){
@@ -105,7 +105,7 @@ export class Cast{
       this.items.update(r,now)
       if(r.winner>=0&&this.won<0){
         const at=r.sites[r.planted>=0?r.planted:max(0,r.sites.findIndex(z=>z.plant>0))],boom=r.winner===r.attacker&&r.planted>=0
-        if(boom)fx.burst(at.x*U,(at.elev||0)*U+.6,at.y*U,5);fx.salute(at.x*U,at.y*U,r.winner===me.team)
+        if(boom)fx.burst(at.x*U,(at.elev||0)*U+.6,at.y*U,5);fx.salute(at.x*U,(at.elev||0)*U,at.y*U,r.winner===me.team)
       }
       this.won=r.winner
     }

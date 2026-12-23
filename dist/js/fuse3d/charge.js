@@ -58,7 +58,7 @@ export class Charge{
     if(!hot)return
     const p=cord(1-raid.fuse/(raid.charge?40:8)),x=point.x+p[0],z=point.z+p[2];p[1]+=point.height||0
     fx.sprites.put(5,x,p[1],z,.9,0,0,0,.42+.1*sin(now*50),4,2,.6);fx.sprites.put(2,x,p[1],z,1,now*20,0,0,.12+.04*sin(now*60),8,4.5,1.6,(now*7)%1)
-    if(Math.random()<dt*70)fx.spark(1,x,p[1],z,(Math.random()-.5)*2.6,1+Math.random()*2.4,(Math.random()-.5)*2.6,.35,.008,[6,3.4,1.1],{gravity:7,stretch:.02})
+    if(Math.random()<dt*70)fx.spark(1,x,p[1],z,(Math.random()-.5)*2.6,1+Math.random()*2.4,(Math.random()-.5)*2.6,.35,.008,[6,3.4,1.1],{gravity:7,stretch:.02,floor:point.height||0})
     if(Math.random()<dt*9)fx.spark(0,x,p[1],z,(Math.random()-.5)*.2,.9,(Math.random()-.5)*.2,1.3,.07,[.4,.36,.33],{grow:.4,alpha:.42})
   }
   dispose(){for(const o of this.junk)o.dispose()}

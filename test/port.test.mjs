@@ -6,10 +6,10 @@ import {crew} from '../dist/js/fuse3d/backdrop.js'
 import {U,createShared} from '../dist/js/fuse3d/surface.js'
 import {yard,lamps} from '../dist/js/fuse3d/yard.js'
 import {operatorGeometry,freeOperators,Operator} from '../dist/js/fuse3d/operator.js'
-import {surfaceAt} from '../dist/js/fuse3d/effects.js'
+import {surfaceAt,groundLevel} from '../dist/js/fuse3d/effects.js'
 import {createGame,snapshot,step} from '../dist/js/sim.js'
 import {aimTarget} from '../dist/js/fuse.js'
-import {WALLS,SITES,W,H,raycast} from '../dist/js/fuse-map.js'
+import {WALLS,SITES,W,H,raycast,MAPS} from '../dist/js/fuse-map.js'
 
 const finite=a=>{for(const v of a)if(!Number.isFinite(v))return false;return true}
 const roster=()=>Array.from({length:10},(_,i)=>({id:'p'+i,name:'测试'+i,bot:true,skin:i}))
@@ -121,5 +121,9 @@ test('Impacts pick the wall that was hit and the menu crew stays on its pad',()=
     assert.deepEqual(surfaceAt(w.x*U-.01,1.2,(w.y+w.h/2)*U),[-1,0,0]);if(w.y+w.h<H)assert.deepEqual(surfaceAt((w.x+w.w/2)*U,1.2,(w.y+w.h)*U+.01),[0,0,1])
   }
   assert.deepEqual(surfaceAt(20,.01,18),[0,1,0])
+  assert.equal(groundLevel(20,3,18,'deck'),0)
+  // Imported districts sit well above zero, and effects must land on their floors.
+  for(const [id,map] of Object.entries(MAPS).filter(([,map])=>map.imported))for(const z of map.walls.sites)
+    assert.ok(Math.abs(groundLevel(z.x*.05,z.elev*.05+.6,z.y*.05,id)-z.elev*.05)<.05,id+' '+z.name)
   for(let t=0;t<15;t+=.25){const list=crew(t);assert.equal(list.length,8);for(const p of list)assert.ok(finite([p.x,p.y,p.vx,p.vy,p.angle])&&Math.hypot(p.x-SITES[1].x,p.y-SITES[1].y)<110)}
 })
