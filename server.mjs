@@ -1,7 +1,8 @@
 // Authoritative game server. Run one process per public origin (rooms live in memory).
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
-import { extname } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { extname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { networkInterfaces } from 'node:os';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
@@ -13,6 +14,16 @@ import { createGame, step, snapshot, isPrivate } from './dist/js/sim.js';
 import { CAP, roomPath, editionError, profile, settings, roster, receiveInput, expireInputs, consumeInputs, trimFloats } from './dist/js/room.js';
 
 const ROOT = fileURLToPath(new URL('./dist/', import.meta.url));
+const KEPT_MAPS = fileURLToPath(new URL('./standalone/fuse-maps/', import.meta.url));
+// Dist keeps the notices, while the heavy map scripts stay in standalone for
+// offline pages. Put a missing script back so a fresh checkout can still host.
+if (existsSync(KEPT_MAPS)) {
+  mkdirSync(join(ROOT, 'fuse-maps'), { recursive: true });
+  for (const name of readdirSync(KEPT_MAPS)) {
+    const dest = join(ROOT, 'fuse-maps', name);
+    if (!existsSync(dest)) copyFileSync(join(KEPT_MAPS, name), dest);
+  }
+}
 const TYPES = {
   '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8',
   '.css':'text/css; charset=utf-8', '.json':'application/json; charset=utf-8',

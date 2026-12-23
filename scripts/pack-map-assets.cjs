@@ -7,7 +7,16 @@ const vm = require('node:vm')
 
 const root = path.resolve(__dirname, '..')
 const srcDir = path.join(root, 'dist', 'fuse-maps')
+const keptDir = path.join(root, 'standalone', 'fuse-maps')
 const outDir = path.join(root, 'dist', '__cursor', 'assets', 'fuse-maps')
+
+if (fs.existsSync(keptDir)) {
+  fs.mkdirSync(srcDir, { recursive: true })
+  for (const name of fs.readdirSync(keptDir)) {
+    const dest = path.join(srcDir, name)
+    if (!fs.existsSync(dest)) fs.copyFileSync(path.join(keptDir, name), dest)
+  }
+}
 
 fs.mkdirSync(outDir, { recursive: true })
 

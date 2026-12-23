@@ -6,6 +6,16 @@ const outDir=path.resolve(process.argv[2]||'standalone')
 fs.mkdirSync(outDir,{recursive:true})
 // Load just the selected district. Classic script packets work on file://.
 const districtDir=path.join(root,'fuse-maps')
+const keptMaps=path.join(__dirname,'standalone','fuse-maps')
+// The hosted upload leaves the heavy scripts out of dist. Offline copies stay
+// in standalone, and a fresh checkout puts them back before the next build.
+if(fs.existsSync(keptMaps)){
+  fs.mkdirSync(districtDir,{recursive:true})
+  for(const name of fs.readdirSync(keptMaps)){
+    const dest=path.join(districtDir,name)
+    if(!fs.existsSync(dest))fs.copyFileSync(path.join(keptMaps,name),dest)
+  }
+}
 if(fs.existsSync(districtDir)&&outDir!==root){
   fs.cpSync(districtDir,path.join(outDir,'fuse-maps'),{recursive:true})
 }
