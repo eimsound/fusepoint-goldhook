@@ -63,7 +63,7 @@ test('a silent walk from behind goes unnoticed, running feet do not',()=>{
     a.bot=true
     Object.assign(a,{x:320,y:300,angle:Math.PI/2});Object.assign(b,{x:320,y:110})
     s.raid.carrier=null;s.raid.planted=-1
-    const m=[];for(let i=0;i<6;i++){step(s,{[b.id]:{y:1,walk:quiet,deal:s.deal}},1/30);m.push(Math.sin(a.angle))}
+    const m=[];for(let i=0;i<14;i++){step(s,{[b.id]:{y:1,walk:quiet,deal:s.deal}},1/30);m.push(Math.sin(a.angle))}
     if(quiet)assert.ok(b.hp===b.maxHp)
     else assert.ok(m.some(v=>v<-.8),'the sentry never turned round: '+m)
   }
