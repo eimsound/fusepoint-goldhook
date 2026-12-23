@@ -88,7 +88,8 @@ export class Actors{
       a.vx=h.tum>0?Math.cos(h.throwA)*run:vx*d*run;a.vz=h.tum>0?Math.sin(h.throwA)*run:vz*d*run
       if(p.stun>0&&!h.tum)h.dazed=Math.max(h.dazed,.3)
       arena?.act?.(p,h,t)
-      h.update({...a,ground:!h.tum&&!(p.hop>0),vy:0,dash:p.tailwind||0,fireCd:0,tumble:h.tum,sway:arena?.sway?.(p)||0,inv:p.inv>0&&!(p.stun>0)?p.inv:0,stack:arena?.stack?.(p)||[],size:SIZE*(1+(h.flinch>0?Math.sin(h.flinch*30)*.12:0))},dt,t)
+      // A dash spins the body into a seat-first slam. Riders keep their own pose.
+      h.update({...a,ground:!h.tum&&!(p.hop>0),vy:0,dash:h.pose?0:p.tailwind||0,fireCd:0,tumble:h.tum,sway:arena?.sway?.(p)||0,inv:p.inv>0&&!(p.stun>0)?p.inv:0,stack:arena?.stack?.(p)||[],size:SIZE*(1+(h.flinch>0?Math.sin(h.flinch*30)*.12:0))},dt,t)
       arena?.dress?.(p,h,dt,t)
       const own=p.id===me,by=h.base+.025
       if(p.team!=null&&s.teams)marks.put(1,a.x,a.z,own?1.32:.94,{c:TEAM[p.team],y:by})

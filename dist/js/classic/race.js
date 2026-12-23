@@ -58,7 +58,12 @@ export default class Race extends Arena{
     this.goal=this.decal(6.4,`float a=ang(p);put(o,paint(vec3(.32,.13,.0),edge(d-R)*.45));o+=glow(C*(.35+.25*sin(T*5.)),smoothstep(.2,1.,d/R)*edge(d-R));o+=glow(C*1.9,band(d-R+.06,.07));o+=glow(C*1.5,band(d-R*fract(1.-T*.8),.05));
       float s=smoothstep(.1,.0,abs(fract(a*12.+T*.3)-.5)-.16);o+=glow(C*1.3,s*band(d-R-.22,.07));`,{color:'#ffc02e',y:.05,order:2})
     this.after=this.decal(5,`float a=ang(p);o+=glow(C*.9,band(d-R+.05,.04)*step(.5,fract(a*14.)));`,{color:'#c7a4ff',y:.04});this.ray=this.beam('#ffb53a',5.4)
-    this.horses=batch('horse',12);this.live.add(this.horses);this.h=0;this.passed=0
+    this.horses=batch('horse',12);this.live.add(this.horses);this.h=0;this.passed=0;this.heading=new Map()
+  }
+  // A horse looks down the road, even while the mouse points somewhere else.
+  turn(p){
+    if(Math.hypot(p.vx,p.vy)>40&&!(p.stun>0))this.heading.set(p.id,Math.atan2(p.vy,p.vx))
+    return this.heading.get(p.id)??p.angle
   }
   act(p,h){h.pose=p.dashing>0||h.tum>0?null:'gallop'}
   dress(p,h,dt,t){

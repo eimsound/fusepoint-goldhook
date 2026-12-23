@@ -64,7 +64,7 @@ export class ClassicView{
     this.arena.tick(dt)
     this.fx.update(dt,this.stage.h*this.stage.renderer.getPixelRatio());this.stage.render(dt)
     if(!podium){
-      const pad=this.frame().pad;this.arena.paintOver?.(s,p,this.over,me)
+      const pad=this.frame().pad;this.over.top=pad.top;this.arena.paintOver?.(s,p,this.over,me)
       this.actors.names(s,me,this.arena)
       if(s.phase==='play')for(const t of this.arena.targets(s,p))this.over.arrow(t,pad)
     }

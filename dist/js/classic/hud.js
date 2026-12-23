@@ -211,7 +211,12 @@ export class Hud{
     }
     if(s.mode==='race')return [p.wind||0,p.draft?'#96feff':'#ffe25c']
     if(s.mode==='ball'&&p.charge)return [p.charge,p.charge>.67?'#82ff8a':'#ffe25c']
-    if(s.mode==='bomb'&&s.holder)return [s.fuse/5.5,s.fuse<1.5?'#ff4a2a':'#ffb02e']
+    if(s.mode==='bomb'&&s.holder){
+      // Later crackers burn shorter fuses. Every new one starts as a full bar.
+      if(!this.fuseMax||s.fuse>this.fuse+.2)this.fuseMax=s.fuse
+      this.fuse=s.fuse
+    }
+    if(s.mode==='bomb'&&s.holder)return [s.fuse/this.fuseMax,s.fuse<1.5?'#ff4a2a':'#ffb02e']
     if(s.mode==='boss'&&s.boss)return [s.boss.hp/s.boss.maxHp,s.boss.hp/s.boss.maxHp<.45?'#ff4a2a':'#ffb02e']
     if(s.mode==='rhythm'&&s.beat)return [1-leftFor(s)/s.beat.duration,Math.abs(leftFor(s))<=s.beat.perfect?'#7dff9a':'#ffb02e']
     return null

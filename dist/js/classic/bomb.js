@@ -66,7 +66,10 @@ export default class Bomb extends Arena{
   event(e){if(e.type==='burst'){const x=mx(e.x),z=mz(e.y);this.cheer=1.4;for(const s of [1.5,2.1])this.fx.burst('boom',x,1.4,z,s);this.over.pop('嘭！！',x,3,z,{size:34,color:'#ffd23f',line:'#a3160c',life:1.2,turn:-.12})}if(e.type==='score'&&e.text==='接棒')this.cheer=Math.max(this.cheer,.6)}
   badge(p,x,y,o,me){
     if(p.id!==this.holder||this.fuse<=0)return
-    const hot=this.fuse<1.6,q=o.at(this.actors.pos(p.id).x,3.95,this.actors.pos(p.id).z);o.text(this.fuse.toFixed(1),q.x,q.y-22*o.unit,{size:hot?27:21,color:hot?'#ff5a3a':'#ffe08a',line:'#3a0806',scale:hot?1.1+.12*Math.sin(clock.value*22):1,weight:900})
+    const hot=this.fuse<1.6,a=this.actors.pos(p.id),q=o.at(a.x,3.95,a.z);let tx=q.x,ty=q.y-22*o.unit
+    // Under the clock and hint the number would vanish, so it moves beside the cracker.
+    if(ty<o.top){const side=o.at(a.x,2.6,a.z);tx=side.x+(side.x>o.w*.8?-1:1)*58*o.unit;ty=Math.max(o.top,side.y)}
+    o.text(this.fuse.toFixed(1),tx,ty,{size:hot?27:21,color:hot?'#ff5a3a':'#ffe08a',line:'#3a0806',scale:hot?1.1+.12*Math.sin(clock.value*22):1,weight:900})
   }
   targets(s,p){
     const out=[],h=this.actors.pos(s.holder);if(h&&s.holder!==p.id)out.push({x:h.x,y:2.2,z:h.z,label:'炮',color:'#ff4a2a',ink:'#fff',big:true,hot:this.fuse<1.5})
