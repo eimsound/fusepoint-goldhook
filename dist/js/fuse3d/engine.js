@@ -13,8 +13,8 @@ const {min,max,round}=Math
 const FULL='varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}'
 const TIERS=['low','medium','high']
 const LOOKS={
-  high:{mirror:.34,shadow:1536,bloom:true,msaa:0,rain:1,lean:false,cast:true},
-  medium:{mirror:.28,shadow:1024,bloom:false,msaa:0,rain:.6,lean:true,cast:false},
+  high:{mirror:.34,shadow:1024,bloom:true,msaa:0,rain:1,lean:false,cast:true},
+  medium:{mirror:.26,shadow:512,bloom:false,msaa:0,rain:.6,lean:true,cast:false},
   low:{mirror:0,shadow:0,bloom:false,msaa:0,rain:.35,lean:true}
 }
 const SCALES=[1,.84,.7,.6]
@@ -51,7 +51,8 @@ export class Harbour{
     districts(district,around.sites);this.scene.add(district)
     for(const o of district.children){o.castShadow=false;this.junk.push(o)}
     for(const g of around.near.chunks([30,18,2,2]))this.add(new THREE.Mesh(g,this.solid))
-    this.farStuff=built(this.shared,{fog:.8});this.junk.push(this.farStuff);this.add(new THREE.Mesh(around.far.geometry(),this.farStuff))
+    this.farStuff=built(this.shared,{fog:.8});this.junk.push(this.farStuff)
+    for(const g of around.far.chunks([20,18,3,2]))this.add(new THREE.Mesh(g,this.farStuff)).layers.set(1)
     this.sky=createSky(this.shared);this.scene.add(this.sky);this.sea=createSea(this.shared);this.scene.add(this.sea)
     this.fireworks=createFireworks(this.shared,this.tier==='low'?5:9);this.scene.add(this.fireworks);this.junk.push(this.sky.geometry,this.sky.material,this.sea.geometry,this.sea.material,this.fireworks.geometry,this.fireworks.material)
     this.ground=createGround(this.shared,this.signs);this.scene.add(this.ground.mesh);this.junk.push(this.ground.mesh.geometry,this.ground.mesh.material)
@@ -108,14 +109,15 @@ export class Harbour{
       this.sky.position.y*=-1;this.mirror.render(r,this.scene,this.camera,this.ground,hide);this.sky.position.copy(this.camera.position)
     }
     // The fixed sun and buildings only need one map unless operators cast.
-    if(this.look.shadow&&(this.lastShadow<0||this.look.cast&&u.uTime.value-this.lastShadow>=1/30)){
+    if(this.look.shadow&&(this.lastShadow<0||this.look.cast&&u.uTime.value-this.lastShadow>=1/15)){
       r.shadowMap.needsUpdate=true;this.lastShadow=u.uTime.value
     }
-    const target=this.post?.target||null
+    const usePost=this.post&&this.load<1
+    const target=usePost?this.post.target:null
     r.setRenderTarget(target);r.clear();r.render(this.scene,this.camera)
     // A soft key travels with the player so the weapon never turns into a silhouette.
     if(gun){this.fill.position.set(-.6,1.1,.5).applyQuaternion(this.camera.quaternion);r.clearDepth();r.render(this.gun,this.gunCamera)}
-    if(this.post)this.post.finish(r,grade)
+    if(usePost)this.post.finish(r,grade)
     this.stats={calls:r.info.render.calls,triangles:r.info.render.triangles}
   }
   dispose(){

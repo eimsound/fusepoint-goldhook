@@ -7,8 +7,8 @@ import {place} from './yard.js'
 
 const {PI,cos,sin,max}=Math
 export function createSky(shared){
-  const m=new THREE.Mesh(new THREE.SphereGeometry(1,40,24),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,depthTest:false,uniforms:{...shared,uDetail:{value:1}},
-    vertexShader:'varying vec3 v;void main(){v=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  const m=new THREE.Mesh(new THREE.SphereGeometry(1,32,20),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,depthTest:true,uniforms:{...shared,uDetail:{value:1}},
+    vertexShader:'varying vec3 v;void main(){v=normalize(position);vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=vec4(p.xy,p.w*.99999,p.w);}',
     fragmentShader:`varying vec3 v;uniform sampler2D uNoise;uniform vec3 uSun;uniform float uTime,uDetail,uDistrict;${HASH}${SKY}
       void main(){vec3 d=normalize(v);vec3 c=dusk(d,uDetail);
         // Sheet lightning far inside the cloud, never bright enough to hide a player.
@@ -24,7 +24,7 @@ export function createSky(shared){
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`}))
-  m.frustumCulled=false;m.renderOrder=-10;m.name='sky';m.layers.enable(3);return m
+  m.frustumCulled=false;m.renderOrder=900;m.name='sky';m.layers.enable(3);return m
 }
 export function createSea(shared){
   const g=new THREE.RingGeometry(24,900,72,10).rotateX(-PI/2).translate(30,-1.7,18)

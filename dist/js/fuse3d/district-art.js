@@ -56,13 +56,20 @@ const bitmap=data=>createImageBitmap(new Blob([data],{type:'image/webp'}),{color
 async function propAtlas({sheets,side,layers}){
   if(!layers)return null
   const img=await bitmap(sheets),page=document.createElement('canvas')
-  page.width=page.height=side
+  page.width=img.width;page.height=img.height
   const ctx=page.getContext('2d',{willReadFrequently:true})
-  const data=new Uint8Array(4*side*side*layers),cols=img.width/side
+  ctx.drawImage(img,0,0)
+  const src=ctx.getImageData(0,0,img.width,img.height).data
+  const cols=img.width/side,rowBytes=side*4,stride=img.width*4
+  const data=new Uint8Array(4*side*side*layers)
   for(let i=0;i<layers;i++){
-    ctx.clearRect(0,0,side,side)
-    ctx.drawImage(img,i%cols*side,Math.floor(i/cols)*side,side,side,0,0,side,side)
-    data.set(ctx.getImageData(0,0,side,side).data,i*side*side*4)
+    const sx=(i%cols)*rowBytes,sy=Math.floor(i/cols)*side
+    let dst=i*side*rowBytes
+    for(let y=0;y<side;y++){
+      const off=(sy+y)*stride+sx
+      data.set(src.subarray(off,off+rowBytes),dst)
+      dst+=rowBytes
+    }
   }
   img.close()
   const atlas=new T.DataArrayTexture(data,side,side,layers)
@@ -136,7 +143,8 @@ function buildings(world,chunks,atlas){
       }
       col.set(c.colors,base*4)
       if(uv)uv.set(c.uv,base*3)
-      for(const v of c.faces)idx[head++]=v+base
+      const faces=c.faces
+      for(let i=0,len=faces.length;i<len;i++)idx[head++]=faces[i]+base
       base+=c.nv
     }
     const g=world.keep(new T.BufferGeometry())

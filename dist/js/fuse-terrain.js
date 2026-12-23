@@ -19,15 +19,16 @@ export function floorAt(t,x,y,z){
 }
 
 export function floorHeight(n,x,y){
-  const u=(x-n.x)/CELL+.5,v=(y-n.y)/CELL+.5,[a,b,c,d]=n.corners
-  return u>v?a+(b-a)*u+(d-b)*v:a+(c-a)*v+(d-c)*u
+  const u=(x-n.x)/CELL+.5,v=(y-n.y)/CELL+.5,c=n.corners,a=c[0],d=c[3]
+  return u>v?a+(c[1]-a)*u+(d-c[1])*v:a+(c[2]-a)*v+(d-c[2])*u
 }
 
 function decode(id){
   const source=SURVEYS[id],{w,h,origin}=source
   const cells=[],columns=new Array(w*h),raw=atob(source.grid),tops=atob(source.eaves)
   const u16=i=>raw.charCodeAt(i)+256*raw.charCodeAt(i+1)
-  const t={id,w,h,origin,cells,columns,yaw:source.yaw,paths:new Map(),
+  const coverNodes=new Array(w*h),paneArr=new Array(w*h)
+  const t={id,w,h,origin,cells,columns,coverNodes,paneArr,yaw:source.yaw,paths:new Map(),
     // Columns, links and path costs are derived indices, not level data.
     toJSON(){return {id,w,h,origin,grid:cells.map(n=>[n.k,n.elev,n.site]),spawns:this.spawns,sites:this.sites}}
   }
@@ -42,7 +43,9 @@ function decode(id){
   t.cover=new Map()
   for(let i=0;i<cover.length;i+=4){
     const key=cover.charCodeAt(i)+256*cover.charCodeAt(i+1),top=cover.charCodeAt(i+2)+256*cover.charCodeAt(i+3)
-    t.cover.set(key,{k:key,x:(key%w+.5)*CELL,y:(floor(key/w)+.5)*CELL,top})
+    const entry={k:key,x:(key%w+.5)*CELL,y:(floor(key/w)+.5)*CELL,top}
+    t.cover.set(key,entry)
+    if(key>=0&&key<w*h)coverNodes[key]=entry
   }
   t.panes=new Map()
   const panels=atob(source.panes||'')
@@ -53,29 +56,46 @@ function decode(id){
     for(let a=floor(min(x,bx,cx)/CELL);a<=floor(max(x,bx,cx)/CELL);a++){
       for(let b=floor(min(y,by,cy)/CELL);b<=floor(max(y,by,cy)/CELL);b++){
         const key=a+b*w
-        if(!t.panes.has(key))t.panes.set(key,[])
-        t.panes.get(key).push(face)
+        let list=t.panes.get(key)
+        if(!list){list=[];t.panes.set(key,list);if(key>=0&&key<w*h)paneArr[key]=list}
+        list.push(face)
       }
     }
   }
   for(let i=0;i<raw.length;i+=4){
-    const k=u16(i),node={i:cells.length,k,x:(k%w+.5)*CELL,y:(floor(k/w)+.5)*CELL,elev:u16(i+2)*.2}
+    const k=u16(i),node={i:cells.length,k,x:(k%w+.5)*CELL,y:(floor(k/w)+.5)*CELL,elev:u16(i+2)*.2,above:null}
     node.roof=tops.charCodeAt(node.i)*.1
     cells.push(node);(columns[k]??=[]).push(node)
   }
-  for(const n of cells){
-    n.links=offsets.map(([x,y])=>{
-      const q=closest(columns[n.k+x+y*w],n.elev)
-      return q&&abs(q.elev-n.elev)<=STEP&&closest(columns[n.k],q.elev)===n?q:null
-    })
-  }
-  for(const n of cells){
-    n.corners=[]
-    for(const j of [2,3])for(const i of [0,1]){
-      const q=n.links[i],r=n.links[j],s=q?.links[j]||r?.links[i]
-      const cluster=[n,q,r,s].filter(Boolean)
-      n.corners.push(cluster.reduce((v,m)=>v+m.elev,0)/cluster.length)
+  for(let i=0;i<cells.length;i++){
+    const n=cells[i],k=n.k,e=n.elev
+    const col=columns[k]
+    if(col.length>1){
+      for(let c=0;c<col.length;c++)if(col[c].elev>e+35){n.above=col[c];break}
     }
+    const q0=closest(columns[k-1],e),q1=closest(columns[k+1],e),q2=closest(columns[k-w],e),q3=closest(columns[k+w],e)
+    n.links=[
+      q0&&abs(q0.elev-e)<=STEP&&closest(col,q0.elev)===n?q0:null,
+      q1&&abs(q1.elev-e)<=STEP&&closest(col,q1.elev)===n?q1:null,
+      q2&&abs(q2.elev-e)<=STEP&&closest(col,q2.elev)===n?q2:null,
+      q3&&abs(q3.elev-e)<=STEP&&closest(col,q3.elev)===n?q3:null
+    ]
+  }
+  for(let idx=0;idx<cells.length;idx++){
+    const n=cells[idx],L=n.links,e=n.elev
+    const c=new Array(4)
+    for(let j=0;j<2;j++){
+      const r=L[j+2]
+      for(let i=0;i<2;i++){
+        const q=L[i],s=q?q.links[j+2]:r?r.links[i]:null
+        let sum=e,cnt=1
+        if(q){sum+=q.elev;cnt++}
+        if(r){sum+=r.elev;cnt++}
+        if(s){sum+=s.elev;cnt++}
+        c[j*2+i]=sum/cnt
+      }
+    }
+    n.corners=c
   }
   t.sites=source.sites.map(({anchor,hulls},i)=>{
     const n=cells[anchor]
@@ -120,10 +140,11 @@ export function onSite(p,z){
 function fits(t,x,y,elev,r){
   const n=floorAt(t,x,y,elev)
   if(!n||abs(elev-n.elev)>STEP)return null
-  for(const [dx,dy] of offsets){
-    const q=floorAt(t,x+dx*r,y+dy*r,n.elev)
-    if(!q||q!==n&&!n.links.includes(q))return null
-  }
+  const L=n.links,e=n.elev
+  const q0=floorAt(t,x-r,y,e);if(!q0||q0!==n&&q0!==L[0]&&q0!==L[1]&&q0!==L[2]&&q0!==L[3])return null
+  const q1=floorAt(t,x+r,y,e);if(!q1||q1!==n&&q1!==L[0]&&q1!==L[1]&&q1!==L[2]&&q1!==L[3])return null
+  const q2=floorAt(t,x,y-r,e);if(!q2||q2!==n&&q2!==L[0]&&q2!==L[1]&&q2!==L[2]&&q2!==L[3])return null
+  const q3=floorAt(t,x,y+r,e);if(!q3||q3!==n&&q3!==L[0]&&q3!==L[1]&&q3!==L[2]&&q3!==L[3])return null
   return n
 }
 export function moveOn(t,p,dx,dy){
@@ -144,11 +165,12 @@ export function moveOn(t,p,dx,dy){
 // Two-sided ray/triangle contacts in the current metre of the spatial grid.
 function surfaceHit(list,x,y,z,dx,dy,dz,from,limit){
   let best=limit
-  for(const [a,b,c,ux,uy,uz,vx,vy,vz] of list){
+  for(let i=0;i<list.length;i++){
+    const f=list[i],ux=f[3],uy=f[4],uz=f[5],vx=f[6],vy=f[7],vz=f[8]
     const px=dy*vz-dz*vy,py=dz*vx-dx*vz,pz=dx*vy-dy*vx
     const det=px*ux+py*uy+pz*uz
     if(abs(det)<1e-8)continue
-    const tx=x-a,ty=y-b,tz=z-c
+    const tx=x-f[0],ty=y-f[1],tz=z-f[2]
     const u=(tx*px+ty*py+tz*pz)/det
     if(u<0||u>1)continue
     const qx=ty*uz-tz*uy,qy=tz*ux-tx*uz,qz=tx*uy-ty*ux
@@ -166,25 +188,32 @@ export function terrainRay(t,x,y,dx,dy,slope,z,limit=5500){
   const eye=(z??floorHeight(n,x,y))+32
   const stepX=dx?CELL/abs(dx):Infinity,stepY=dy?CELL/abs(dy):Infinity
   let tx=dx?(n.x+(dx<0?-10:10)-x)/dx:Infinity,ty=dy?(n.y+(dy<0?-10:10)-y)/dy:Infinity,d=0
+  const paneArr=t.paneArr,coverNodes=t.coverNodes,cols=t.columns,w=t.w,size=w*t.h
   while(d<limit){
     const edge=min(tx,ty,limit),height=eye+slope*edge
-    const faces=t.panes.get(n.k)
+    const faces=paneArr&&n.k>=0&&n.k<size?paneArr[n.k]:t.panes.get(n.k)
     const stop=faces?surfaceHit(faces,x,y,eye,dx,dy,slope,d,edge):edge
     if(n.top!=null){
       if(height<n.top)return {d:max(d,(n.top-eye)/slope),axis:'z',index:-2}
     }else{
-      const above=t.columns[n.k].find(q=>q.elev>n.elev+35)
+      const above=n.above!==undefined?n.above:cols[n.k].find(q=>q.elev>n.elev+35)
       const diagonal=dx===dy?Infinity:((y-n.y)-(x-n.x))/(dx-dy)
       let start=d
       for(let j=0;j<2;j++){
         if(!j&&(diagonal<=d||diagonal>=stop))continue
         const end=j?stop:diagonal
-        const gap=(n,t,ceil)=>ceil?floorHeight(n,x+dx*t,y+dy*t)-4.2-eye-slope*t:eye+slope*t-floorHeight(n,x+dx*t,y+dy*t)
-        for(let k=0;k<(above?2:1);k++){
-          const floor=k?above:n,right=gap(floor,end,k)
-          if(right>=0)continue
-          const left=gap(floor,start,k)
-          return {d:left<=0?start:start+(end-start)*left/(left-right),axis:'z',index:n.i}
+        const ex=x+dx*end,ey=y+dy*end,eh=eye+slope*end
+        const right0=eh-floorHeight(n,ex,ey)
+        if(right0<0){
+          const left0=eye+slope*start-floorHeight(n,x+dx*start,y+dy*start)
+          return {d:left0<=0?start:start+(end-start)*left0/(left0-right0),axis:'z',index:n.i}
+        }
+        if(above){
+          const right1=floorHeight(above,ex,ey)-4.2-eh
+          if(right1<0){
+            const left1=floorHeight(above,x+dx*start,y+dy*start)-4.2-eye-slope*start
+            return {d:left1<=0?start:start+(end-start)*left1/(left1-right1),axis:'z',index:n.i}
+          }
         }
         start=end
       }
@@ -192,10 +221,13 @@ export function terrainRay(t,x,y,dx,dy,slope,z,limit=5500){
     }
     if(edge===limit)break
     const alongX=tx<=ty,face=alongX?dx<0?0:1:dy<0?2:3
-    const key=n.k+(alongX?(dx<0?-1:1):(dy<0?-t.w:t.w))
-    const low=t.cover.get(key)
+    const key=n.k+(alongX?(dx<0?-1:1):(dy<0?-w:w))
+    const low=coverNodes&&key>=0&&key<size?coverNodes[key]:t.cover.get(key)
     let next=n.links?.[face]||(low&&height>low.top?low:null)
-    if(n.top!=null&&!next)next=t.columns[key]?.findLast(q=>q.elev<=height)
+    if(n.top!=null&&!next){
+      const col=cols[key]
+      if(col)for(let ci=col.length-1;ci>=0;ci--)if(col[ci].elev<=height){next=col[ci];break}
+    }
     if(!next)return {d:edge,axis:alongX?'x':'y',index:n.i??-2}
     d=edge;n=next
     if(alongX)tx+=stepX
