@@ -252,7 +252,7 @@ const DUEL={
   normal:{react:.48,wild:.14,sure:.046,rest:.5},
   hard:{react:.28,wild:.085,sure:.026,rest:.28}
 }
-const EARSHOT=230
+const EARSHOT=230,SNEAK=310
 // Nobody sprays a pistol across the whole harbour.
 const REACH={pistol:340,smg:360,shotgun:230,rifle:500,heavy:460,sniper:720}
 function visible(s,p,angle,half=3.15,reach=Infinity){
@@ -331,6 +331,8 @@ function bot(s,p,api,u,dt){
     :pathTo(s,z.x+35,z.y+(site?59:-59))
   const anchor=terrain&&(pick||defusing)?floorAt(terrain,z.x,z.y,z.elev)?.i:z.anchor
   const next=terrain?wayPoint(terrain,p,{...z,anchor:anchor??a.sites[site].anchor},u.index):nextPoint(p,station)
+  // With nobody to trade a kill, the last attacker sneaks in and then watches the core.
+  const alone=s.hex&&attacking&&!s.players.some(q=>q!==p&&q.team===p.team&&!q.dead)
   const enemy=s.hex?spot(s,p,u):visible(s,p,p.angle)
   let dx=next.x-p.x,dy=next.y-p.y
   const direct=next===station.end,near=dist(p,next)
@@ -377,7 +379,7 @@ function bot(s,p,api,u,dt){
     fire=s.t>=u.spray&&api.rng()<resolve*tempo
   }else{
     u.sight=null
-    if(near<20)angle=post?post.look:flank===1?0:Math.PI
+    if(near<20)angle=post?alone&&attacking?Math.atan2(z.y-p.y,z.x-p.x):post.look:flank===1?0:Math.PI
     const noise=s.hex&&hear(s,p,u)
     if(noise)angle=Math.atan2(noise.y-p.y,noise.x-p.x)
     // A footstep can distract a sentry, but cannot cause a blind shot
@@ -405,7 +407,7 @@ function bot(s,p,api,u,dt){
     !a.grenades.some(g=>g.kind==='smoke')&&clear(p,z,0,mapFor(s.map).walls)){
     throwNade(s,{...p,angle:Math.atan2(z.y-p.y,z.x-p.x),pitch:clamp((d-250)/500,-.1,.3),vx:0,vy:0},'smoke',api)
   }
-  u.keys={x:dx/len*speed,y:dy/len*speed,ax:Math.cos(angle),ay:Math.sin(angle),pitch,dash,fire,use:!!interact,ads:!!enemy&&!!GUNS[p.gun]?.zoom,
+  u.keys={x:dx/len*speed,y:dy/len*speed,ax:Math.cos(angle),ay:Math.sin(angle),pitch,dash,fire,use:!!interact,walk:alone&&a.planted<0&&!enemy&&d<SNEAK,ads:!!enemy&&!!GUNS[p.gun]?.zoom,
     deploy:p.scan&&p.echoUntil>s.t&&p.echoUntil-s.t<.91&&api.rng()<resolve?2:!enemy&&p.ammo<=p.mag*.36?1:p.scan&&!p.echoUntil&&d<310&&s.t>3+u.index*1.4&&!s.players.some(q=>q.team===p.team&&q.pulse)?2:0}
   return u.keys
 }
