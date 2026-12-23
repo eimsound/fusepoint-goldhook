@@ -6,13 +6,18 @@ import {clamp,flat,groundAt,hidden,nearSolids,random,unit,TUNE} from '../core.js
 export const PIT=-3.6,FINISH=369,DOORS=70,SECONDS=80
 export const BAR={y:.62,r:.24},ROLL={r:1.25,speed:8.2,top:276,end:248.4,drop:.75,lift:8.6},BALL=1.1
 const RIDE=1.26,G=TUNE.gravity,TAU=Math.PI*2,SLUMP=.8,REFORM=3
+// The first rider aboard starts the departure clock, so the leader makes the
+// panic at the back. Nobody is shut out before `soonest`. In the last `call`
+// seconds a jump at the door counts, and whoever stands closest pulls them in.
+export const LAST={soonest:50,wait:6,each:.6,close:10,call:2.6,reach:3.2,help:20}
+const SHUT=.6
 const BONUS=[500,440,390,350,320,290,270,250,235,220],LEAP=150
 const frac=v=>v-Math.floor(v)
 const ease=k=>k*k*(3-2*k)
 
 export function buildCourse(seed){
   const rng=random(seed),m=rng()<.5?-1:1
-  const c={seed,m,solids:[],belts:[],boxes:[],tiles:[],gates:[],cars:[],lanes:[],sweeps:[],rollers:[],pads:[],goals:[],balls:[],cps:[],avoid:[],main:[],cut:[],train:{}}
+  const c={seed,m,solids:[],belts:[],boxes:[],tiles:[],gates:[],cars:[],lanes:[],sweeps:[],rollers:[],pads:[],goals:[],balls:[],cps:[],avoid:[],main:[],cut:[],train:{},doors:[DOORS,SECONDS-SHUT]}
   const add=(kind,x,u,w,h,d,y=0,o)=>{const q={kind,x:x*m,y,z:-u,w,h,d,...o};c.solids.push(q);return q}
   const slab=(u0,u1,x,w,o={})=>add('slab',x,(u0+u1)/2,w,(o.top||0)-PIT,u1-u0,PIT,o)
   const rail=(u0,u1,x,top=0)=>add('rail',x,(u0+u1)/2,.3,.95,u1-u0,top)
@@ -102,8 +107,10 @@ export function buildCourse(seed){
   pose(c,0,[])
   return c
 }
-export const doorHalf=t=>4-2.7*clamp((t-DOORS)/9.4,0,1)
-export const trainAt=(c,t)=>c.m*.055*Math.max(0,t-DOORS)**2
+// How far the departure has come: 0 while boarding, 1 when the doors are shut.
+const leaving=([from,shut],t)=>Math.max(0,t-from)/(shut-from+SHUT)
+export const doorHalf=(t,doors=[DOORS,SECONDS-SHUT])=>4-2.7*clamp((t-doors[0])/(doors[1]-doors[0]),0,1)
+export const trainAt=(c,t)=>c.m*5.5*leaving(c.doors,t)**2
 export const barAngle=(q,t)=>q.phase+q.v*t
 export const bunAt=(c,t)=>({x:c.bun.reach*Math.sin(c.bun.v*t+c.bun.phase),y:c.bun.y,z:c.bun.z})
 const slope=u=>u<248.6?0:clamp(Math.ceil((u-248.6)/1.3)*.15,0,3)
@@ -119,6 +126,11 @@ export function rolling(c,t,out=[]){
     }
   }
   return out
+}
+// Middle of the road at distance u, for the camera.
+export function middle(c,u){
+  const w=c.main;let i=1;while(i<w.length-1&&w[i].u<u)i++
+  const a=w[i-1],b=w[i];return a.x+(b.x-a.x)*clamp((u-a.u)/(b.u-a.u||1),0,1)
 }
 export const gateOpen=(q,t)=>frac(t/q.period+q.phase)<.56
 // Poses every moving solid for time t. `fall` lists [tile, time stepped on].
@@ -138,7 +150,7 @@ export function pose(c,t,fall=[]){
     q.drop=k
     q.y=-.55-(k<SLUMP?0:k<REFORM-.35?Math.min(30,.5*G*(k-SLUMP)**2):Math.max(0,(REFORM-k)/.35)*1.2)
   }
-  const T=c.train,x=trainAt(c,t),v=c.m*.11*Math.max(0,t-DOORS),h=doorHalf(t)
+  const T=c.train,x=trainAt(c,t),v=c.m*11*leaving(c.doors,t)/(c.doors[1]-c.doors[0]+SHUT),h=doorHalf(t,c.doors)
   T.x=x;T.half=h
   for(const q of [T.base,T.roof,T.back,T.left,T.right,T.leafL,T.leafR]){q.x=x;q.vx=v}
   T.left.x=x-17.5;T.right.x=x+17.5
@@ -170,9 +182,22 @@ function board(s,api,p,leap){
   delete p.glide;p._.best=FINISH;p._.slow=0;p._.boost=0;p.stack=[]
   award(api,p,leap?LEAP:BONUS[place]||200,'上车')
   api.fx('board',p,{pid:p.id,place});api.fx('boom',{x:p.x,y:2,z:p.z},{pid:p.id})
-  if(!place)api.say(p.name+' 第一个上车，行李从天而降！',p)
-  if(!leap)respawn(s,api,p)
+  if(!place)depart(s,api,p)
+  if(leap){
+    const by=s.players.filter(q=>q!==p&&finished(s,q)).sort((a,b)=>Math.abs(a.x-p.x)-Math.abs(b.x-p.x))[0]
+    if(by){award(api,by,LAST.help,'拉一把');api.fx('trick',p,{by:by.id,pid:p.id,move:'pull'})}
+    api.say(p.name+' 最后一跃，'+(by?by.name+' 一把拽上车！':'挤上来了！'),p)
+  }
+  respawn(s,api,p)
 }
+function depart(s,api,p){
+  const end=Math.max(LAST.soonest,s.t+LAST.wait+LAST.each*s.players.length)
+  if(end>=s.t+s.left){api.say(p.name+' 第一个上车，行李从天而降！',p);return}
+  s.left=end-s.t
+  s.act.doors=s._.act.course.doors=[Math.max(s.t,end-LAST.close),end-SHUT].map(v=>Math.round(v*100)/100)
+  api.say(p.name+' 第一个上车，列车 '+Math.ceil(s.left)+' 秒后开！',p)
+}
+const leaping=(p,T,side)=>!p.ground&&p.y>-1.5&&p.vz<-2&&Math.abs(p.x-T.x)<side
 
 // Catch a handle from behind. Neither suitcase is welded to the other:
 // changing lanes, a gap or a fall can break the tow without teleporting anyone.
@@ -282,6 +307,9 @@ function battery(s,api,p){
   p.a=Math.atan2(dz,dx);api.fx('fire',p,{pid:p.id})
 }
 
+// Lowest rider and spread. Slow hands also run a little slower.
+const SKILL={easy:[-.5,.8],normal:[0,1],hard:[.55,.45]}
+
 export default {
   id:'rush',name:'末班春运',line:'跳板起飞，空中滑翔，滑铲钻杆。背后滑铲扒箱，前车起跳甩客',seconds:SECONDS,
   level(rng){
@@ -317,6 +345,7 @@ export default {
       if(p.ground)for(let i=m.cp+1;i<c.cps.length;i++){const q=c.cps[i];if(u>=q.u&&u<q.u+16&&Math.abs(p.x-q.x)<=q.hw)m.cp=i}
       const T=c.train
       if(u>368.6&&p.y<3&&p.y>-1&&Math.abs(p.x-T.x)<T.half+.4){board(s,api,p);continue}
+      if(t>=c.doors[1]-LAST.call&&u>FINISH-5&&leaping(p,T,T.half+LAST.reach)){board(s,api,p,true);continue}
       if(p.ground){
         for(const q of c.tiles)if(!q.drop&&inside(p,q,.1)&&p.y<.2)a.fall.push([q.i,Math.round(t*100)/100]),q.drop=.01
         for(const row of c.gates)for(const q of row.doors)if(q.rise&&inside(p,q,-.05)){
@@ -360,7 +389,7 @@ export default {
       }
       for(const o of s.items)if(o._.ttl>9)o._.ttl=9
     }
-    if(t>=DOORS&&!s._.act.warned){s._.act.warned=true;api.say('车门要关了！全都给我跳！')}
+    if(t>=c.doors[1]-LAST.call-.8&&!s._.act.warned&&a.done.length<s.players.length){s._.act.warned=true;api.say('车门要关死了！全都给我跳！')}
     if(a.done.length===s.players.length&&s.left>4)s.left=4
   },
   // The camera on the roof looks back down the course, so controls are mirrored.
@@ -377,11 +406,11 @@ export default {
     }
   },
   end(s,api){
-    for(const p of s.players){
-      if(finished(s,p))continue
-      const u=-p.z,T=s._.act.course.train
-      if(!p.ground&&p.y>-1.5&&u>FINISH-9&&p.vz<-2&&Math.abs(p.x-T.x)<7){board(s,api,p,true);api.say(p.name+' 最后一跃，挤上来了！',p)}
-    }
+    const T=s._.act.course.train
+    for(const p of s.players)if(!finished(s,p)&&-p.z>FINISH-9&&leaping(p,T,7))board(s,api,p,true)
+    if(s.act.leap.length)return
+    const p=s.players.filter(q=>!finished(s,q)).sort((a,b)=>a.z-b.z)[0],gap=p?Math.max(1,Math.round(FINISH+p.z)):99
+    if(gap<40)api.say(p.name+' 离车门只差 '+gap+' 米！',p)
   },
   onFall(s,api,p){respawn(s,api,p);return true},
   onPick(s,api,p,o){
@@ -425,7 +454,7 @@ export default {
   },
   bot(s,api,p){
     const b=p._.brain,m=p._,{course:c,rolls}=s._.act,t=s.t,rng=api.rng,u=-p.z
-    if(b.skill==null){b.skill=rng();b.side=rng()<.5?-1:1;b.wp=0;b.off=rng()*2-1;b.best=0;b.bestT=0;b.go=rng()*.5;b.striker=rng()<.45}
+    if(b.skill==null){const [low,span]=SKILL[s.difficulty];b.skill=low+span*rng();b.side=rng()<.5?-1:1;b.wp=0;b.off=rng()*2-1;b.best=0;b.bestT=0;b.go=rng()*.5;b.striker=rng()<.45}
     const sk=b.skill
     if(finished(s,p)){
       if(t>=(b.roam||0)){b.roam=t+.8+rng()*1.6;b.rx=rng()*2-1;b.shoot=t+rng()*.9}
@@ -492,19 +521,20 @@ export default {
     const dash=p.ground&&clear&&p.dashCd<=0&&(fd<2.6&&rng()<.03+sk*.03||v>7&&rng()<.004+sk*.012)
     const [ax,ay]=foe?unit(foe.x-p.x,foe.z-p.z):[dx,dz]
     if(p.rider&&t>=b.shake&&p.ground&&clear)jump=true
+    if(t>=c.doors[1]-LAST.call&&p.ground&&u>FINISH-9.5)jump=true
     const fire=!p.ground&&p.vy<-2&&p.y>.45
     return {x:dx*n,y:dz*n,ax:fire?ax:0,ay:fire?ay:0,jump,dash,fire}
   },
   hint(s,p){
-    const done=s.act.done||[]
-    if(done.includes(p.id))return done.length===s.players.length?'全员上车，回家过年！':'扔行李！把后面的人弹飞'
+    const done=s.act.done||[],[from,shut]=s.act.doors||[DOORS,SECONDS-SHUT]
+    if(done.includes(p.id))return done.length===s.players.length?'全员上车，回家过年！':s.t>from?'站到门口上方，拉最后一个人上车加 20 分':'扔行李！把后面的人弹飞'
     const u=-p.z,rank=s.players.filter(q=>q!==p&&(done.includes(q.id)||-q.z>u)).length+1,left=Math.max(0,Math.round(FINISH-u))
     if(p.rider)return '有人扒箱！马上起跳甩掉他'
     if(p.hitch)return '扒住了！跟紧前车借力超车'
     if(p.ground&&p.dashCd<.1&&s.players.some(q=>!done.includes(q.id)&&q.ground&&!q.rider&&!q.hitch&&p.z-q.z>.4&&p.z-q.z<5&&Math.abs(q.x-p.x)<1.3))return '对准前车背后滑铲，扒箱超车'
     if(p.glide&&!p.ground)return '滑翔中 · 松手落地'
     if(!p.ground&&p.y>.65&&p.vy<0)return '按住滑翔延长滞空，松手落地'
-    if(s.t>DOORS)return '第'+rank+'名 还差'+left+'米，快跳！'
+    if(s.t>from)return '第'+rank+'名 还差'+left+'米，'+(s.t>shut-LAST.call?'跳上去！':'车要开了！')
     return '第'+rank+'名 离车门'+left+'米'
   }
 }

@@ -170,14 +170,14 @@ export class PlayHud{
     if(e.type==='trick'&&victim&&by){
       const cue={
         serve:['给','退菜','退回去！'],splat:['把飞饺扣在','头上','馅儿都出来了！'],
-        hitch:['扒住了','的箱子','有人扒箱！'],shake:['甩掉了','','甩掉啦！'],pass:['借着','的箱子反超','借个车！'],
+        hitch:['扒住了','的箱子','有人扒箱！'],shake:['甩掉了','','甩掉啦！'],pass:['借着','的箱子反超','借个车！'],pull:['拽着','上了末班车','接住我！'],
         stuff:['给','塞了炮料','呜呜呜！'],burp:['让','打了个响嗝','嗝！'],spit:['把炮料吐回','脚下','小心脚下！']
       }[e.move]
       if(cue){
         const [verb,end,bubble]=cue
         this.line(this.who(by)+' <u>'+verb+'</u> '+this.who(victim)+end,by.id===me?'good':victim.id===me?'bad':'')
         this.say(['serve','pass','shake'].includes(e.move)?by.id:victim.id,bubble,e.move==='hitch'?.85:1.12,true)
-        if(victim.id===me||by.id===me)this.b.sound.play(['serve','pass','shake'].includes(e.move)?'bell':'bonk')
+        if(victim.id===me||by.id===me)this.b.sound.play(['serve','pass','shake','pull'].includes(e.move)?'bell':'bonk')
       }
     }
     if(e.type==='tug'&&victim&&by){
