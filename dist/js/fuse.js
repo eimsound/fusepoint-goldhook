@@ -289,10 +289,11 @@ function guard(s,p,z,site){
   const list=holds(s.map,site,p.team===s.raid.attacker?0:1),m=memory.get(s),sentries=s.players.filter(q=>q.team===p.team&&(s.raid.planted>=0||(m.attempt+m.users.get(q).index)%2===site))
   return list[Math.max(0,sentries.indexOf(p))%list.length]
 }
-// The carrier lets a teammate open the door, but never waits out the clock.
+// The carrier lets the teammates bound for the same site open the door. Smoke on
+// the site is the signal to go, and nobody waits out the clock.
 function waits(s,p,z,d){
-  if(s.t>14||onSite(p,z))return false
-  const mates=s.players.filter(q=>q.team===p.team&&q!==p&&!q.dead)
+  if(s.t>14||onSite(p,z)||s.raid.clouds.some(c=>c.kind==='smoke'&&dist(c,z)<170))return false
+  const m=memory.get(s),lane=q=>m.users.get(q).index%3===2,mates=s.players.filter(q=>q.team===p.team&&q!==p&&!q.dead&&lane(q)===lane(p))
   return mates.length>0&&mates.every(q=>dist(q,z)>d-80)
 }
 function bot(s,p,api,u,dt){
@@ -315,7 +316,8 @@ function bot(s,p,api,u,dt){
       else site=(m.attempt+u.index)%2
     }
   }
-  const pick=attacking&&a.bomb,defusing=!attacking&&a.charge
+  // Attackers fetch a dropped core, and run back when someone starts to defuse it.
+  const pick=attacking&&(a.bomb||a.defuse>.04&&a.charge),defusing=!attacking&&a.charge
   const z=pick||defusing||a.sites[site], stand=attacking===(a.planted<0)
   const retreat=attacking&&a.planted>=0
   const d=dist(p,z)
