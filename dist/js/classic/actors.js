@@ -11,6 +11,8 @@ export const mix=(a,b,f)=>a+(b-a)*f,near=(k,dt)=>1-Math.exp(-dt*k),clamp=(v,a=0,
 export const swing=(a,b,f)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*f
 const OUCH=['哎哟！','duang～','啪！','嗷！','走你！','疼疼疼','我飞了','妈呀！'],SELF='#ffd23f'
 const SIZE=1.16
+// Seconds a leg needs to swing through the ball.
+export const KICK=.34
 const pick=a=>a[Math.random()*a.length|0]
 export const coat=p=>CAST[p.skin]?.coat||'#e24a34'
 
@@ -57,6 +59,12 @@ export class Actors{
       if(e.pid===me)this.stage.kick(.42)
     }else if(e.type==='shield'){this.fx.burst('gold',x,1.1,z,1.5);this.over.pop('铛！',x,2.3,z,{color:'#ffe9a0',size:19})}
     else if(e.type==='burst'){this.fx.burst('boom',x,.5,z,1.35);this.fx.burst('dust',x,.3,z,2);const n=this.pos(me);if(n)this.stage.kick(clamp(.8-Math.hypot(n.x-x,n.z-z)*.05,.15,.8))}
+    else if(e.type==='kick'){
+      const own=e.pid===me,power=e.power||0;if(h)h.kick=KICK
+      this.fx.burst('dust',x,.25,z,.7+power)
+      this.over.pop(e.text,x,2.4,z,{color:own?'#ffe27a':'#fff6e6',size:own?21:14,life:.8})
+      if(own)this.stage.kick(.1+.3*power)
+    }
     else if(e.type==='pickup')this.fx.burst('gold',x,.7,z,.55)
     else if(e.type==='score'&&e.text){
       // Other people's plain points stay small, or ten players bury the field in numbers.

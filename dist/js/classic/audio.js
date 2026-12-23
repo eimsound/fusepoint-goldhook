@@ -1,12 +1,14 @@
 // Party percussion, synthesised on the shared audio context. Buffers are cached.
 const TAU=Math.PI*2
-const gap={fire:.07,bonk:.07,don:.12,tok:.09,ding:.05,dong:.2,whoosh:.12,boom:.2,cheer:.6,roar:.8}
-const level={fire:.2,bonk:.5,don:.8,tok:.34,ding:.22,dong:.5,whoosh:.26,boom:.6,cheer:.34,roar:.55}
+const gap={fire:.07,bonk:.07,don:.12,tok:.09,ding:.05,dong:.2,whoosh:.12,boom:.2,cheer:.6,roar:.8,kick:.06}
+const level={fire:.2,bonk:.5,don:.8,tok:.34,ding:.22,dong:.5,whoosh:.26,boom:.6,cheer:.34,roar:.55,kick:.7}
 const RECIPES={
   // A rocket leaves with a rising whistle.
   fire:[.2,(t,n)=>Math.sin(TAU*(620*t+1900*t*t))*Math.exp(-t*13)*.5+n*Math.exp(-t*42)*.7],
   // Wok lid against winter hat.
   bonk:[.3,(t,n)=>Math.sin(TAU*(190*t-150*t*t))*Math.exp(-t*17)+Math.sin(TAU*517*t)*Math.exp(-t*22)*.35+n*Math.exp(-t*90)*.5],
+  // A boot sinks into sticky rice: a slap on top of a falling thump.
+  kick:[.24,(t,n)=>Math.sin(TAU*(64*t+2.6*(1-Math.exp(-t*38))))*Math.exp(-t*17)+n*Math.exp(-t*95)*.7+Math.sin(TAU*310*t)*Math.exp(-t*60)*.35],
   don:[.7,(t,n)=>Math.sin(TAU*(58*t+3.2*(1-Math.exp(-t*24))))*Math.exp(-t*6.5)+n*Math.exp(-t*70)*.35],
   tok:[.12,(t,n)=>Math.sin(TAU*880*t)*Math.exp(-t*52)+Math.sin(TAU*1420*t)*Math.exp(-t*70)*.4+n*Math.exp(-t*220)*.3],
   ding:[.4,t=>(Math.sin(TAU*1568*t)+.6*Math.sin(TAU*2349*Math.max(0,t-.06))*(t>.06))*Math.exp(-t*9)*.6],

@@ -1,7 +1,7 @@
 // One set of round rules powers practice, rooms and the bot tournament tests.
 // All distances are world pixels. Clocks are simulation seconds.
 import {SPECIAL,SPECIAL_MODES} from './expansion.js'
-import {FESTIVAL,beatName,canCut,stealTower} from './classic/rules.js'
+import {FESTIVAL,STEAL,beatName,canCut,rivalBall,stealTower} from './classic/rules.js'
 export const MODES = {
   ...SPECIAL_MODES,
   loot: {name:'年货夺金',duration:38,desc:FESTIVAL.loot.desc},
@@ -79,6 +79,11 @@ function warnings(s,api,dt,power) {
     s.zones.splice(i,1);
   }
 }
+function lineUp(s,p) {
+  const {index:i,teamSize:n}=local(s,p),x=245+(i%2)*70;
+  move(p,p.team?1200-x:x,360+(i-(n-1)/2)*104);
+  p.angle=p.team?Math.PI:0;
+}
 function makeTeams(s,api) {
   // Pair the players with similar match totals, alternating which team picks first.
   const order=shuffled(s.players,api).sort((a,b)=>b.points-a.points);
@@ -95,12 +100,9 @@ function makeTeams(s,api) {
   const counts=[0,0];
   for(const p of s.players) {
     const i=counts[p.team]++;
-    const y=360+(i-(sizes[p.team]-1)/2)*104;
-    const x=245+(i%2)*70;
-    move(p,p.team?1200-x:x,y);
-    p.angle=p.team?Math.PI:0;
     local(s,p).index=i;
     local(s,p).teamSize=sizes[p.team];
+    lineUp(s,p);
     if (sizes[p.team]<sizes[1-p.team]) p.mult=m.size===1 && s.mode==='zone'?1.26:1.1;
   }
 }
@@ -275,6 +277,9 @@ function bombTarget(s,api,p) {
   return { ...field(x,y),aimX:carrier.x,aimY:carrier.y,dash:d<175&&api.rng()<(s.difficulty==='hard'?.55:.26) };
 }
 
+// One steal every few seconds and a protected touch leave room for a shot.
+// Full rooms aim at wider bowls, or ten defenders would seal the goal line.
+export const BALL={cut:STEAL,guard:1.1,extra:12,bowl:[109,109,109,109,104,118,122,130,138,146,152]}
 // Giant tangyuan football. A kick has a minimum impulse for mobile players.
 // Last two different touches award a scorer and an assist, excluding own goals.
 function startBall(s,api) {
@@ -282,11 +287,12 @@ function startBall(s,api) {
   const m=data(s);
   // For odd rooms, shrink the short-handed goal and increase its target.
   const bias=m.minority===null?0:m.size===2?37:m.size===1?26:14;
-  const radius=team=>109+(team===m.minority?-bias:bias);
+  const wide=BALL.bowl[Math.min(BALL.bowl.length-1,s.players.length)]
+  const radius=team=>wide+(team===m.minority?-bias:bias);
   s.zones.push(zone('goal',68,360,radius(0),{team:0}),zone('goal',1132,360,radius(1),{team:1}));
   s.ball={...center,r:34,vx:0,vy:0,last:null};
   data(s).kickoff=0;
-  for(const p of s.players)p.charge=0
+  for(const p of s.players)p.charge=p.cut=0
 }
 function kick(s,api,p,x,y,force) {
   const b=s.ball, m=data(s);
@@ -309,6 +315,12 @@ function kick(s,api,p,x,y,force) {
 }
 function tickBall(s,api,dt) {
   const b=s.ball, m=data(s);
+  if(!s.golden&&s.left<=1e-6&&s.teams[0]===s.teams[1]){
+    s.golden=true;s.left=BALL.extra;m.kickoff=s.t+1.1;m.assist=m.pass=b.last=null
+    move(b,600,360);b.vx=b.vy=0;delete b.trapUntil
+    for(const p of s.players){lineUp(s,p);p.vx=p.vy=p.charge=0}
+    api.event('平局！金球决胜，先进先赢')
+  }
   if(s.t<m.kickoff) return;
   const drag=Math.pow(.52,dt);
   b.vx*=drag; b.vy*=drag;
@@ -320,9 +332,11 @@ function tickBall(s,api,dt) {
     b.y=clamp(b.y,b.r,720-b.r); b.vy*=-.8;
   }
   for(const p of s.players) {
-    const d=dist(p,b), u=local(s,p);
-    if(d>=b.r+24 || s.t<(u.touch||0)||s.t<b.trapUntil) continue;
-    if(p.charge>0&&Math.hypot(b.vx,b.vy)<450){
+    const d=dist(p,b), u=local(s,p), guard=s.t<b.trapUntil;
+    // A body check must not shake the ball loose from a guarded thief.
+    if(d>=(guard?107:b.r+24) || s.t<(u.touch||0)||guard&&b.last!==p.id) continue;
+    // A charging striker keeps the ball at their feet as well.
+    if(guard||p.charge>0&&Math.hypot(b.vx,b.vy)<450){
       const [dx,dy]=norm(b.x-p.x,b.y-p.y)
       b.x=p.x+dx*55;b.y=p.y+dy*55;b.vx=p.vx;b.vy=p.vy
       continue
@@ -347,6 +361,8 @@ function tickBall(s,api,dt) {
     move(b,600,360+(api.rng()-.5)*172);
     m.assist=b.last=null; m.kickoff=s.t+.55;delete b.trapUntil;
     s.shots.length=0;
+    // The golden goal is the last kick. Leave a breath for the cheer.
+    if(s.golden){m.kickoff=Infinity;s.left=min(s.left,1.5)}
   }
 }
 function ballTarget(s,api,p) {
@@ -371,7 +387,7 @@ function ballTarget(s,api,p) {
   }
   const pass=aligned&&d<90&&s.players.some(q=>q!==p&&q.team===p.team&&(q.x-p.x)*dir>145)&&api.rng()<.26
   const cut=canCut(s,p)&&p.dashCd<=0&&(goalie||api.rng()<.36)
-  return {...target,aimX:goal.x,aimY:goal.y,fire:!cut&&!pass&&aligned&&d<110&&p.charge<.5,dash:pass||cut};
+  return {...target,aimX:goal.x,aimY:goal.y,fire:!cut&&!pass&&aligned&&d<110&&p.charge<(s.t<b.trapUntil?.85:.5),dash:pass||cut};
 }
 
 // The monster is a public target. A traitor can secretly trade damage for healing.
@@ -533,7 +549,7 @@ function bossTarget(s,api,p) {
 }
 
 export function startMode(s,api) {
-  for(const k of ['squads','teams','ball','holder','fuse','boss','spy','voteTime','reveal','caught','bossWon','beat']) delete s[k];
+  for(const k of ['squads','teams','ball','golden','holder','fuse','boss','spy','voteTime','reveal','caught','bossWon','beat']) delete s[k];
   s.zones=[];
   privateState.set(s,{personal:new Map(s.players.map((p,i)=>[p,{style:i}]))});
   switch(s.mode) {
@@ -561,8 +577,8 @@ function cutBall(s,api,commands){
   }
   const [nx,ny]=norm(s.zones[1-p.team].x-p.x,360-p.y)
   move(b,clamp(p.x+nx*54,b.r,1200-b.r),clamp(p.y+ny*54,b.r,720-b.r))
-  b.last=p.id;b.trapUntil=s.t+.32;m.assist=m.pass=null
-  p.dashCd=.32;p.charge=0;p.fireCd=0
+  b.last=p.id;b.trapUntil=s.t+BALL.guard;m.assist=m.pass=null
+  p.cut=BALL.cut;p.dashCd=.32;p.charge=0;p.fireCd=0
   api.fx('shield',p.x,p.y,p,'断球！').duel='抢断成功，快反击！'
   if(from&&from.team!==p.team)api.fx('score',from.x,from.y,from,'被断了').duel=p.name+' 断走了球'
 }
@@ -570,7 +586,10 @@ function cutBall(s,api,commands){
 export function modeActions(s,api,commands,dt){
   const m=data(s),mode=s.mode
   const hands=[]
-  if(mode==='ball')cutBall(s,api,commands)
+  if(mode==='ball'){
+    for(const p of s.players)p.cut=max(0,p.cut-dt)
+    cutBall(s,api,commands)
+  }
   for(const p of s.players){
     const k=commands.get(p),u=local(s,p)
     const left=!!k.fire,right=!!k.dash,tap=left&&!u.left,alt=right&&!u.right
@@ -617,6 +636,8 @@ export function modeActions(s,api,commands,dt){
       case 'ball':{
         const b=s.ball,d=dist(p,b),goal=s.zones[1-p.team]
         if(!ready||s.t<m.kickoff||s.t<b.trapUntil&&b.last!==p.id){p.charge=0;break}
+        // A pass must not work as a second steal while the first one recharges.
+        if(secondary&&alt&&p.cut>0&&rivalBall(s,p))break
         if(primary){
           p.charge=min(1,p.charge+dt/.76)
           u.aim=k.ax||k.ay?[dx,dy]:null
@@ -636,10 +657,11 @@ export function modeActions(s,api,commands,dt){
           const x=to?to.x+to.vx*.16-b.x:dir?dir[0]:goal.x-b.x
           const y=to?to.y+to.vy*.16-b.y:dir?dir[1]:goal.y-b.y
           kick(s,api,p,x,y,to?620:490+560*p.charge)
+          delete b.trapUntil
           u.touch=s.t+.26;p.fireCd=p.fireMax
           if(secondary)p.dashCd=p.dashMax
           if(to){m.pass=p.id;m.passUntil=s.t+1.7}
-          api.fx('score',p.x,p.y,p,to?'接球！':p.charge>.65?'大力抽射！':'推射')
+          api.fx('kick',b.x,b.y,p,to?'传！':p.charge>.65?'大力抽射！':'推射').power=to?.5:p.charge
           p.charge=0
         }else if(release)p.charge=0
         break
