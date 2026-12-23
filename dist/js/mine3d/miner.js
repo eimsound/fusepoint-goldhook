@@ -2,11 +2,12 @@
 // own local origins on the cart so a fast reel still turns them independently.
 import * as THREE from '../../vendor/three.js'
 import {Hero,CAST} from '../kit/character.js'
-import {model,facade} from '../kit/town.js'
+import {model,sharedFacade} from '../kit/town.js'
 import {S,clamp,mix,damp,Spring} from './space.js'
 const {sin,cos,PI,abs,max,min,sqrt}=Math
 const WHEEL=.29
-const A=new THREE.Vector3(),B=new THREE.Vector3(),D=new THREE.Vector3()
+const A=new THREE.Vector3(),B=new THREE.Vector3(),D=new THREE.Vector3(),H0=new THREE.Vector3(),H1=new THREE.Vector3()
+const WHITE=new THREE.Color(0xffffff)
 const INV=new THREE.Matrix4()
 const RANK={'':0,empty:1,cheer:2,gloat:3,boom:4,robbed:4}
 export const WEIGHT={ruby:.3,gold:.5,koi:.55,crown:.85,rock:1}
@@ -15,11 +16,13 @@ export class Miner{
     const i=CAST[skin]?skin:0,c=this.cast=CAST[i]
     this.hero=new Hero(i,{idle:false});this.mesh=new THREE.Group()
     this.color=new THREE.Color(c.coat);this.trim=new THREE.Color(c.trim)
-    this.paint=facade();this.bodyPaint=facade();this.bodyPaint.color.copy(this.color).lerp(new THREE.Color(0xffffff),.38)
+    this.paint=sharedFacade();this.bodyTint=this.color.clone().lerp(WHITE,.38)
     const group=this.mesh,parts=this.b={}
     const part=(label,key,x,y,z,s=1)=>{
-      const o=parts[label]=new THREE.Mesh(model(key),label==='cart'?this.bodyPaint:this.paint)
-      o.name=key;o.castShadow=true;o.position.set(x,y,z);o.scale.setScalar(s)
+      const o=parts[label]=new THREE.Mesh(model(key),this.paint)
+      o.name=key;o.castShadow=label==='cart';o.userData.batch=true
+      if(label==='cart')o.userData.tint=this.bodyTint
+      o.position.set(x,y,z);o.scale.setScalar(s)
       ;(label==='cart'?group:parts.cart).add(o)
     }
     part('cart','minecart',0,0,0)
@@ -52,7 +55,7 @@ export class Miner{
     b.cart.position.x=clamp(this.tilt.x,-.32,.32)*.12
     let lean=haul?.16+w*.42+beat*(.07+w*.17):acc*.16+sin(u*1.7)*.03,crouch=haul?-.03-w*.1+beat*.03*w:sin(u*2.1)*.008,twist=haul?.32:.12,yaw=0,nodX=0,legs=haul?w:0,roll2=0,open=.12,joy=0,brow=0,wide=1,mouth=1
     if(k.hook){const dx=(k.hook.x-p.x)/260,dy=(k.hook.y-127)/520;yaw=clamp(dx,-.85,.85);nodX=.12+dy*.32}else{yaw=clamp(sin(p.angle)*.9,-.7,.7);nodX=.2}
-    const hands=[A.set(-.56,.86,.6).clone(),B.set(.21,1.02,.74).clone()]
+    const hands=[H0.set(-.56,.86,.6),H1.set(.21,1.02,.74)]
     if(haul){
       // Hand over hand down the near side of the wheel.
       for(const n of [0,1]){const q=(((this.theta/(PI*.86)+n*.5)%1)+1)%1,grip=q<.62?q/.62:1-(q-.62)/.38,a=PI*(.62+grip*.72);hands[n].set(.46+cos(a)*WHEEL*1.05,1.02+sin(a)*WHEEL*1.05,.76+(q<.62?0:.1))}
@@ -99,5 +102,5 @@ export class Miner{
     }
   }
   point(bone,x,y,z){return D.set(x,y,z).applyMatrix4(bone.matrixWorld)}
-  dispose(){this.hero.dispose();this.paint.dispose();this.bodyPaint.dispose();this.mesh.removeFromParent()}
+  dispose(){this.hero.dispose();this.mesh.removeFromParent()}
 }
