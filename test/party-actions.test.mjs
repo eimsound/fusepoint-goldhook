@@ -82,6 +82,14 @@ test('a tied football match goes to one golden goal and stops there',()=>{
   for(let i=0;i<60&&s.phase==='play';i++){Object.assign(s.ball,{x:s.zones[1].x,y:s.zones[1].y});step(s)}
   assert.notEqual(s.phase,'play');assert.deepEqual(s.teams,[0,1])
 })
+test('goals on the final tick count before overtime is decided',()=>{
+  const last=teams=>{
+    const s=live('ball');s.players.forEach((p,i)=>stay(p,600,i%2?60:660));s.teams=teams;s.left=1/30
+    Object.assign(s.ball,{x:s.zones[1].x,y:s.zones[1].y,vx:0,vy:0});step(s);return s
+  }
+  const win=last([1,1]);assert.deepEqual(win.teams,[2,1]);assert.ok(!win.golden);assert.notEqual(win.phase,'play')
+  const level=last([0,1]);assert.deepEqual(level.teams,[1,1]);assert.ok(level.golden);assert.equal(level.phase,'play');assert.ok(level.left>10)
+})
 test('a second tie after the golden goal period ends the match',()=>{
   const s=live('ball');s.left=1/30;step(s)
   for(let i=0;i<12*30+5&&s.phase==='play';i++){s.players.forEach((p,k)=>stay(p,600,k%2?60:660));Object.assign(s.ball,{x:600,y:360,vx:0,vy:0});step(s)}

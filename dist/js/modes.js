@@ -313,7 +313,9 @@ function kick(s,api,p,x,y,force) {
     p.score++; u.dribble=s.t+1.8;
   }
 }
+// Settle the last tick first: a buzzer beater wins, a late equalizer earns overtime.
 function tickBall(s,api,dt) {
+  rollBall(s,api,dt);
   const b=s.ball, m=data(s);
   if(!s.golden&&s.left<=1e-6&&s.teams[0]===s.teams[1]){
     s.golden=true;s.left=BALL.extra;m.kickoff=s.t+1.1;m.assist=m.pass=b.last=null
@@ -321,6 +323,9 @@ function tickBall(s,api,dt) {
     for(const p of s.players){lineUp(s,p);p.vx=p.vy=p.charge=0}
     api.event('平局！金球决胜，先进先赢')
   }
+}
+function rollBall(s,api,dt) {
+  const b=s.ball, m=data(s);
   if(s.t<m.kickoff) return;
   const drag=Math.pow(.52,dt);
   b.vx*=drag; b.vy*=drag;
