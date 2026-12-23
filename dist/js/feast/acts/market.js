@@ -87,25 +87,56 @@ function field(g,to){
   const key=g.at(to.x,to.z);let f=g.fields.get(key)
   if(f)return f
   if(g.fields.size>160)g.fields.clear()
-  f=new Int16Array(g.wall.length).fill(-1);const q=[]
+  const wall=g.wall,cols=g.cols,rows=g.rows,len=wall.length
+  f=new Int16Array(len).fill(-1)
+  const q=g.q||(g.q=new Int32Array(len));let tail=0
   // Close enough to reach it, which rules out the far side of a counter.
-  for(const r of [1.25,1.5,1.9])if(!q.length)for(let i=0;i<f.length;i++)if(!g.wall[i]&&f[i]<0&&Math.hypot(g.x(i)-to.x,g.z(i)-to.z)<r){f[i]=0;q.push(i)}
-  for(let h=0;h<q.length;h++){
-    const i=q[h],c=i%g.cols
-    for(const [j,ok] of [[i-1,c>0],[i+1,c<g.cols-1],[i-g.cols,i>=g.cols],[i+g.cols,i+g.cols<f.length]])
-      if(ok&&f[j]<0&&!g.wall[j]){f[j]=f[i]+1;q.push(j)}
+  const cx=to.x+cols/2,cz=to.z+rows/2
+  for(let ri=0;ri<3&&!tail;ri++){
+    const r=ri===0?1.25:ri===1?1.5:1.9,r2=r*r
+    const c0=clamp(Math.floor(cx-r),0,cols-1),c1=clamp(Math.floor(cx+r),0,cols-1)
+    const r0=clamp(Math.floor(cz-r),0,rows-1),r1=clamp(Math.floor(cz+r),0,rows-1)
+    for(let rr=r0;rr<=r1;rr++){
+      const dz=rr-rows/2+.5-to.z,dz2=dz*dz,row=rr*cols
+      for(let cc=c0;cc<=c1;cc++){
+        const i=row+cc
+        if(wall[i]||f[i]>=0)continue
+        const dx=cc-cols/2+.5-to.x
+        if(dx*dx+dz2<r2){f[i]=0;q[tail++]=i}
+      }
+    }
+  }
+  for(let h=0;h<tail;h++){
+    const i=q[h],c=i%cols,d=f[i]+1
+    if(c>0){const j=i-1;if(f[j]<0&&!wall[j]){f[j]=d;q[tail++]=j}}
+    if(c<cols-1){const j=i+1;if(f[j]<0&&!wall[j]){f[j]=d;q[tail++]=j}}
+    if(i>=cols){const j=i-cols;if(f[j]<0&&!wall[j]){f[j]=d;q[tail++]=j}}
+    if(i+cols<len){const j=i+cols;if(f[j]<0&&!wall[j]){f[j]=d;q[tail++]=j}}
   }
   g.fields.set(key,f);return f
 }
 // The nearest street cell with nothing overhead: how to get off a roof.
 function ledge(s,g,p,to){
-  let best=Infinity,out=to
-  for(let i=0;i<g.wall.length;i++){
-    const at={x:g.x(i),z:g.z(i)},d=flat(p,at)+flat(at,to)*.3
-    if(g.wall[i]||d>=best||s._.level.solids.some(o=>o.y+o.h>1&&Math.abs(at.x-o.x)<o.w/2+.5&&Math.abs(at.z-o.z)<o.d/2+.5))continue
-    best=d;out=at
+  const solids=s._.level.solids,wall=g.wall,cols=g.cols,rows=g.rows
+  if(!g.sky||g.skyLen!==solids.length){
+    const sky=g.sky=new Uint8Array(wall.length);g.skyLen=solids.length
+    for(let i=0;i<wall.length;i++){
+      if(wall[i]){sky[i]=1;continue}
+      const x=i%cols-cols/2+.5,z=Math.floor(i/cols)-rows/2+.5
+      for(let k=0;k<solids.length;k++){
+        const o=solids[k]
+        if(o.y+o.h>1&&Math.abs(x-o.x)<o.w/2+.5&&Math.abs(z-o.z)<o.d/2+.5){sky[i]=1;break}
+      }
+    }
   }
-  return out
+  const sky=g.sky;let best=Infinity,bx=to.x,bz=to.z
+  for(let i=0;i<sky.length;i++){
+    if(sky[i])continue
+    const x=i%cols-cols/2+.5,z=Math.floor(i/cols)-rows/2+.5
+    const d=Math.hypot(p.x-x,p.z-z)+Math.hypot(x-to.x,z-to.z)*.3
+    if(d<best){best=d;bx=x;bz=z}
+  }
+  return best<Infinity?{x:bx,z:bz}:to
 }
 function walk(s,api,p,to,extra){
   // Anything up to chest height is picked up from the ground, no hopping needed.

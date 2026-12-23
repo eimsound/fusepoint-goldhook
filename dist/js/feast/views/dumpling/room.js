@@ -44,28 +44,34 @@ function backdrop(time,joy){
 const seats=[[47,-3,10],[-47,3,11],[-23,-32,1],[3,-34,2],[27,-31,4],[-27,31,7],[-3,34,3],[23,32,5]]
 export class Room{
   constructor({stage,root,time}){
-    this.joy={value:0};this.time=time
-    this.shell=backdrop(time,this.joy);this.shell.renderOrder=-20;this.people=seats.map(([x,z,id])=>{
+    this.joy={value:0};this.time=time;this.acc=0;this.phase=0
+    this.shell=backdrop(time,this.joy);this.shell.renderOrder=900;this.people=seats.map(([x,z,id])=>{
       const h=new Hero(id)
+      h.mesh.castShadow=false
       root.add(h.group)
       return {x,z,h,a:Math.atan2(-z,-x)}
     })
     // A full-size dining room beyond the miniature battleground.
     for(const s of [-1,1]){
-      for(const x of [-43,-21.5,0,21.5,43])place(root,'arcade',x,-7,44*s,s>0?Math.PI:0,[2.56,5.6,2.6])
-      for(const z of [-28,0,28])place(root,'theatre',s*61,-7,z,-s*Math.PI/2,[1.17,3.65,2.25])
+      for(const x of [-43,-21.5,0,21.5,43])place(root,'arcade',x,-7,44*s,s>0?Math.PI:0,[2.56,5.6,2.6]).castShadow=false
+      for(const z of [-28,0,28])place(root,'theatre',s*61,-7,z,-s*Math.PI/2,[1.17,3.65,2.25]).castShadow=false
     }
     root.add(this.shell);stage.setMood(INDOOR);this.env=stage.scene.environmentIntensity;stage.scene.environmentIntensity=.2;stage.sky.visible=false;this.stage=stage
   }
   cheer(n){this.joy.value=Math.min(1,Math.max(this.joy.value,n))}
   update(dt){
+    this.joy.value=Math.max(0,this.joy.value-dt*.55)
+    this.acc+=dt
+    const step=this.phase===0||this.acc>=1/24
+    if(!step)return
+    const d=this.phase===0?dt:this.acc;this.acc=0;this.phase++
     for(const {x,z,h,a} of this.people){
       h.pose=this.joy.value>.38?'cheer':null
-      h.update({x,y:-9.7,z,a,size:11.3,ground:true},dt,this.time.value)
+      h.update({x,y:-9.7,z,a,size:11.3,ground:true},d,this.time.value)
+      h.mesh.castShadow=false
       h.head.rotation.z-=.21
       h.blob.visible=false
     }
-    this.joy.value=Math.max(0,this.joy.value-dt*.55)
   }
   dispose(){for(const {h} of this.people){h.group.removeFromParent();h.dispose()}this.stage.sky.visible=true;this.stage.scene.environmentIntensity=this.env}
 }

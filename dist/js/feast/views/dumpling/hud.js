@@ -33,16 +33,22 @@ export class Hud{
     this.el=document.createElement('div');this.el.className='dw';this.style=document.createElement('style');this.style.textContent=CSS
     const pot=t=>`<div class="dwPot ${t?'b':'r'}"><i class="lag"></i><i class="now"></i><span><em></em><b></b></span></div>`
     this.el.innerHTML=`<div class="dwBar">${pot(0)}<div class="dwStoves">${'<b></b>'.repeat(5)}</div>${pot(1)}</div><div class="dwMine">面粉<strong></strong>${LOOK.map(([c,k])=>`<u><em style="background:${k}">${c}</em><s></s><s></s><s></s></u>`).join('')}<span class="help"></span></div>`
-    const q=s=>[...this.el.querySelectorAll(s)];this.pots=q('.dwPot');this.stoves=q('.dwStoves b');this.kinds=q('.dwMine u');this.flour=q('.dwMine strong')[0];this.help=q('.help')[0];this.seen={};this.calls=[];this.lay=0
+    const q=s=>[...this.el.querySelectorAll(s)];this.pots=q('.dwPot');this.stoves=q('.dwStoves b');this.kinds=q('.dwMine u');this.flour=q('.dwMine strong')[0];this.help=q('.help')[0];this.seen={};this.calls=[];this.layDirty=true
+    this._onResize=()=>{this.layDirty=true}
+    globalThis.addEventListener?.('resize',this._onResize,{passive:true})
   }
   set(key,value,fn){if(this.seen[key]!==value){this.seen[key]=value;fn(value)}}
   update(s,p,slot,units,dt){
     const host=document.getElementById('hud');if(!host||s.phase!=='play')return
-    if(this.el.parentNode!==host){host.append(this.style,this.el);this.lay=0}
-    if((this.lay-=dt)<=0){this.lay=.5;const c=host.querySelector('.matchCenter')?.getBoundingClientRect(),h=host.getBoundingClientRect();if(c)this.el.style.top=Math.round(c.bottom-h.top+6)+'px'}
+    if(this.el.parentNode!==host){host.append(this.style,this.el);this.layDirty=true}
+    if(this.layDirty){
+      this.layDirty=false
+      const c=host.querySelector('.matchCenter')?.getBoundingClientRect(),h=host.getBoundingClientRect()
+      if(c)this.el.style.top=Math.round(c.bottom-h.top+6)+'px'
+    }
     const a=s.act;if(!a.hp)return
     this.pots.forEach((e,t)=>{
-      this.set('hp'+t,a.hp[t],v=>{const old=e.dataset.hp;e.dataset.hp=v;for(const i of e.querySelectorAll('i'))i.style.transform=`scaleX(${v/100})`;e.querySelector('b').textContent=v;if(old!==undefined&&v<old){e.classList.remove('hit');void e.offsetWidth;e.classList.add('hit')}})
+      this.set('hp'+t,a.hp[t],v=>{const old=e.dataset.hp;e.dataset.hp=v;for(const i of e.querySelectorAll('i'))i.style.transform=`scaleX(${v/100})`;e.querySelector('b').textContent=v;if(old!==undefined&&v<old){e.classList.remove('hit');requestAnimationFrame(()=>{if(e.isConnected)e.classList.add('hit')})}})
       this.set('us'+t,p.team===t,v=>{e.classList.toggle('us',v);e.querySelector('em').textContent=TEAMS[t]+(v?' · 我方':'')})
     })
     this.stoves.forEach((e,i)=>this.set('st'+i,a.st[i][0]+(Math.abs(a.st[i][1])<20&&a.st[i][1]?'h':''),v=>{e.className=(v[0]==='-'?'':'t'+v[0])+(v.endsWith('h')?' heat':'')}))
@@ -66,5 +72,5 @@ export class Hud{
     if(e.type==='ko')this.call(TEAMS[1-e.t]+'赢了',team===e.t?'咱家的锅翻了，等着刷碗':'对面的锅翻了，开饭',{team:1-e.t,gold:true,time:3.4})
     if(e.type==='goldpop')this.call('金饺子爆了',TEAMS[e.t]+'全员加兵',{team:e.t,gold:true,time:1.5})
   }
-  dispose(){this.el.remove();this.style.remove();for(const c of this.calls)c.remove()}
+  dispose(){globalThis.removeEventListener?.('resize',this._onResize);this.el.remove();this.style.remove();for(const c of this.calls)c.remove()}
 }

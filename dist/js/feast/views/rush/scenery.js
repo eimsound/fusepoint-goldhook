@@ -21,7 +21,7 @@ export function groundHeight(x,z){
 }
 function ground(){
   const xs=[0];for(let x=0,i=0;x<150;i++){x+=x<26?6.5:x<44?1.5:x<70?4:16;xs.push(x);xs.unshift(-x)}
-  const zs=[];for(let z=-470;z<72;z+=4.5)zs.push(z)
+  const zs=[];for(let z=-470;z<72;z+=8)zs.push(z)
   const b=new Batch(),g=new THREE.PlaneGeometry(1,1,xs.length-1,zs.length-1),p=g.attributes.position
   for(let j=0;j<zs.length;j++)for(let i=0;i<xs.length;i++)p.setXYZ(j*xs.length+i,xs[i],groundHeight(xs[i],zs[j]),zs[j])
   g.computeVertexNormals();b.put(g,{},S.snow);g.dispose();return b
@@ -111,7 +111,7 @@ export function buildScenery(root,c,mat,quality){
     x*=k;platform(W,x,u0,u1,w,-.35,PIT);const mid=(u0+u1)/2;luggagePile(W,x+k*1.4,-.35,-(mid+5),mid,k*-1.2);luggagePile(W,x-k*.6,-.35,-(mid-7),mid+3,.4);cart(W,x+k*.8,-.35,-mid);vents.push({x:x+k*.8-.55,y:1.9,z:-mid,n:6,w:.5,size:1.3})
     snowman(W,x+k*1.8,-.35,-(mid-3.4),-k*1.2,.85);people(x-k*1.6,-mid,2.4,u1-u0-4,low?6:11,-.35);lampPost(W,x+k*2.2,-.35,-(u0+3),k);lampPost(W,x+k*2.2,-.35,-(u1-3),k)
     const spans=Math.max(1,Math.round((u1-u0)/8)),step=(u1-u0)/spans
-    for(let j=0;j<spans;j++)place(root,'arcade',x,-.35,-u0-(j+.5)*step,k*Math.PI/2,[step/8.6,1.02,w/5.7])
+    for(let j=0;j<spans;j++)place(root,'arcade',x,-.35,-u0-(j+.5)*step,k*Math.PI/2,[step/8.6,1.02,w/5.7]).castShadow=false
   }
   island(18,42,-1);island(20,43,1);island(54,81,1);island(94,113,-1,6,18);island(163,186,-1);island(166,184,1,6.4,18);island(218,243,1,6,21);island(219,242,-1,6,21);island(326,346,1);island(324,348,-1)
   luggagePile(W,-5.6*m,0,-119,2,.5);luggagePile(W,17.4*m,0,-120.4,5,-.6);luggagePile(W,-5.4*m,0,-154.6,8,.3);luggagePile(W,-5.4,0,2.6,4,.9);luggagePile(W,5.8,0,-8.8,11,-.6)
@@ -123,7 +123,7 @@ export function buildScenery(root,c,mat,quality){
   const trains=parked.splice(0);for(const [x,u] of trains)rails(W,x,x,-u+13,-u-13,PIT)
 
   // Village above the cutting.
-  const house=(_,x,y,z,angle,i)=>place(root,i%2?'home':'inn',x,y,z,angle,1.36)
+  const house=(_,x,y,z,angle,i)=>{place(root,i%2?'home':'inn',x,y,z,angle,1.36).castShadow=false}
   for(let i=0;i<46;i++){
     const k=i%2?1:-1,u=-14+i*8.4+hash(i)*5,x=k*(39+hash(i,3)*13+smooth(330,350,u)*24),z=-u;if(u>374)break
     if(i%3===0)house(W,x,groundHeight(x,z),z,k>0?-1.2-hash(i,5)*.5:1.2+hash(i,5)*.5,i)
@@ -136,13 +136,13 @@ export function buildScenery(root,c,mat,quality){
   }
   // Clock tower and hall frontage behind the grid.
   {
-    place(root,'bell',0,0,18.5,Math.PI,[1.4,2,1.25])
-    for(const s of [-1,1])place(root,'inn',s*8.55,0,18.5,Math.PI,[1.58,2.07,1.37])
+    place(root,'bell',0,0,18.5,Math.PI,[1.4,2,1.25]).castShadow=false
+    for(const s of [-1,1])place(root,'inn',s*8.55,0,18.5,Math.PI,[1.58,2.07,1.37]).castShadow=false
     platform(W,0,-23,-12,34,0,PIT);W.lamp(0,4,14,'#ffb765',2,16)
   }
   // Bed under the last train and the board above it.
   W.put(box(110,2.4,6.4),{x:0,y:PIT+1.2,z:-370.8},S.brick);rails(W,-54,54,-370.7,-370.7,-1.2)
-  place(root,'gate',0,-1,-383,0,[2.7,2.92,2.1])
+  place(root,'gate',0,-1,-383,0,[2.7,2.92,2.1]).castShadow=false
   signs.put('train',12.4,1.55,{x:0,y:9.64,z:-382.34})
   const earth=ground().bake(W.lamps).mesh(mat,false);root.add(earth)
   W.build(root,mat);signs.build(root)

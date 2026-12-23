@@ -86,10 +86,10 @@ export function platform(W,x,u0,u1,w,top,pit,o={}){
   const len=u1-u0,size=W.size,h=top-pit
   for(let a=u0;a<u1-1e-3;){
     const b=Math.min(u1,(Math.floor(a/size)+1)*size,a+size),d=b-a,z=-(a+b)/2
-    const plane=once(['pl',Math.ceil(w),Math.ceil(d)].join(),()=>new THREE.PlaneGeometry(1,1,Math.max(2,Math.ceil(w/1.1)),Math.max(1,Math.ceil(d/1.1))).rotateX(-Math.PI/2))
+    const plane=once(['pl',Math.ceil(w),Math.ceil(d)].join(),()=>new THREE.PlaneGeometry(1,1,Math.max(2,Math.ceil(w/2.4)),Math.max(1,Math.ceil(d/2.4))).rotateX(-Math.PI/2))
     W.put(plane,{x,y:top,z,sx:w,sz:d},o.style||S.paving)
     for(const k of [-1,1]){
-      const wall=once(['wl',Math.ceil(d)].join(),()=>new THREE.PlaneGeometry(1,1,Math.max(1,Math.ceil(d/2)),3))
+      const wall=once(['wl',Math.ceil(d)].join(),()=>new THREE.PlaneGeometry(1,1,Math.max(1,Math.ceil(d/3.5)),2))
       W.put(wall,{x:x+k*w/2,y:top-h/2,z,ry:k*Math.PI/2,sx:d,sy:h},S.brick,{shade:(X,Y)=>.35+.65*Math.max(0,Math.min(1,(Y-pit)/h))})
       if(!o.plain){W.put(soft(.42,.16,1,.04),{x:x+k*(w/2-.17),y:top-.045,z,sz:d},S.coping);W.put(box(.3,.012,1),{x:x+k*(w/2-.72),y:top+.004,z,sz:d},S.tactile)}
     }

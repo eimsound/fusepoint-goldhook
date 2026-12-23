@@ -97,7 +97,7 @@ export function village(level,quality){
   // Quieter second row, only seen over the first.
   for(let i=0;i<18;i++){
     const a=i/18*6.283+.17,rx=hw+15+hash(i,8)*4,rz=hd+14+hash(i,9)*4,x=Math.cos(a)*rx,z=Math.sin(a)*rz;if(Math.abs(z)<6)continue
-    b.add('festival',model('inn'),null,x,0,z,{ry:Math.atan2(-x,-z)+(hash(i)-.5)*.5,s:[1+hash(i,4)*.35,1.05,1.1]})
+    b.add('outer',model('inn'),null,x,0,z,{ry:Math.atan2(-x,-z)+(hash(i)-.5)*.5,s:[1+hash(i,4)*.35,1.05,1.1]})
     if(i%3===0)smokes.push([x,5.6,z,1.1])
   }
   // Courtyard wall with doorways, open where the street comes in.
@@ -115,9 +115,9 @@ export function village(level,quality){
   b.add('festival',model('snowman'),null,wide?-14:-11.4,0,-hd+.9,{ry:.5})
   b.add('festival',model('snowman'),null,wide?14.4:11,0,hd-.9,{ry:3.6})
   // Hills with pines, then the ground itself with banks outside the wall.
-  for(const [r,h,seed] of [[58,9,1],[84,19,5]])b.add('hill',sheet(96,5,(u,t)=>{const a=-u*6.2832,k=Math.sin(t*Math.PI*.5);return [Math.cos(a)*(r+t*16),-1+k*h*(.35+noise(Math.cos(a)*2.4+seed,Math.sin(a)*2.4+seed)*.9+noise(Math.cos(a)*9,Math.sin(a)*9+seed)*.22),Math.sin(a)*(r+t*16)]}),'#7f93bd')
+  for(const [r,h,seed] of [[58,9,1],[84,19,5]])b.add('hill',sheet(64,4,(u,t)=>{const a=-u*6.2832,k=Math.sin(t*Math.PI*.5);return [Math.cos(a)*(r+t*16),-1+k*h*(.35+noise(Math.cos(a)*2.4+seed,Math.sin(a)*2.4+seed)*.9+noise(Math.cos(a)*9,Math.sin(a)*9+seed)*.22),Math.sin(a)*(r+t*16)]}),'#7f93bd')
   for(let i=0;i<70;i++){const a=hash(i,1)*6.283,r=50+hash(i,2)*9,s=1.4+hash(i,3)*1.8;b.add('hill',model('pine'),null,Math.cos(a)*r,0,Math.sin(a)*r,{s:[s*.77,s*.79,s*.77],ry:a})}
-  b.add('ground',sheet(72,72,(u,v)=>{
+  b.add('ground',sheet(48,48,(u,v)=>{
     const x=(u-.5)*124,z=(v-.5)*124,e=Math.max(Math.abs(x)-hw-1.2,Math.abs(z)-hd-1.2,0),road=smoothstep(Math.abs(z),3.4,6.5)
     return [x,e>0?Math.min(1,e*.4)*(.12+noise(x*.35,z*.35)*.55)*(Math.abs(x)>hw?road:1):0,z]
   }),'#fff')
@@ -147,7 +147,7 @@ export function village(level,quality){
   }
   buildings.onBeforeCompile=signs.onBeforeCompile
   const look={
-    festival:buildings,
+    festival:buildings,outer:buildings,
     wood:make('wood',{...vc,snow:.12}),plank:make('wood',vc,'plank'),brick:make('brick',{...vc,snow:.5},'brick'),stone:make('stone',{...vc,snow:.55}),
     tile:make('tile',{...vc},'tile'),snow:make('snow',{color:'#f2f7ff'},'snow'),hill:make('snow',{...vc},'none'),ground:make('snow',{color:'#fff'},'ground'),
     lacquer:make('lacquer',{...vc,wear:'#2b0a0a',amount:.3,snow:.25}),cloth:make('cloth',{...vc,wear:'#3d1714',double:true,scale:5,amount:.14,bump:.05},'cloth'),gold:make('gold'),paint:make('plaster',{...vc,rough:.55,amount:.12}),
@@ -155,7 +155,7 @@ export function village(level,quality){
   }
   const root=new THREE.Group(),cast=new Set(['festival','wood','plank','brick','tile','lacquer','cloth'])
   for(const key of b.map.keys()){
-    const m=new THREE.Mesh(b.merge(key),look[key]);m.name=key;m.castShadow=cast.has(key);m.receiveShadow=!['hill','window','ember'].includes(key);root.add(m)
+    const m=new THREE.Mesh(b.merge(key),look[key]);m.name=key;m.castShadow=cast.has(key);m.receiveShadow=!['hill','outer','window','ember'].includes(key);root.add(m)
   }
   return {root,surf,lit,map,signAt:at,lanterns,smokes,steam,decor,owned:[look.ember,buildings,signs,map]}
 }

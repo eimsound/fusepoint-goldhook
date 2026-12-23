@@ -2,6 +2,7 @@
 // stabbing and wobbling happen in the vertex shader from four numbers per soldier.
 import * as THREE from '../../../../vendor/three.js'
 import {ARRIVE,DIZZY,FIGHT,FLY,KINDS} from '../../acts/dumpling.js'
+import {commitInstances,uploadUsed} from '../../../kit/buffer.js'
 import {model} from '../../../kit/town.js'
 import {SCREEN,THIN} from './surfaces.js'
 
@@ -49,7 +50,9 @@ export class Soldiers{
   constructor({root,time,fx,marks,bars,bits,hero}){
     Object.assign(this,{fx,marks,bars,bits});this.all=new Map();this.ghosts=[];this.material=skin(time,hero)
     this.sets=MODEL.map((key,k)=>{
-      const src=model(key).clone(),n=LIMIT[k],mesh=new THREE.InstancedMesh(src,this.material,n);mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true;mesh.count=0
+      const src=model(key).clone(),n=LIMIT[k],mesh=new THREE.InstancedMesh(src,this.material,n)
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+      mesh.frustumCulled=false;mesh.castShadow=k>=3;mesh.receiveShadow=true;mesh.count=0;mesh.visible=false
       for(const [name,size] of [['iA',4],['iB',2],['iTeam',3]])src.setAttribute(name,new THREE.InstancedBufferAttribute(new Float32Array(n*size),size).setUsage(THREE.DynamicDrawUsage))
       root.add(mesh);return mesh
     })
@@ -77,7 +80,13 @@ export class Soldiers{
     }
     for(const [id,o] of this.all)if(!seen.has(id)){this.all.delete(id);this.fall(o)}
     this.ghosts=this.ghosts.filter(o=>{o.left-=dt;if(o.left<=0)return false;o.squash=Math.max(.1,o.squash-dt*5);o.y=Math.max(0,o.y-dt*6);this.put(o,-1,n,t,Math.min(1,o.left*3));return true})
-    this.sets.forEach((mesh,k)=>{mesh.count=n[k];mesh.instanceMatrix.needsUpdate=true;for(const a of ['iA','iB','iTeam'])mesh.geometry.attributes[a].needsUpdate=true})
+    this.sets.forEach((mesh,k)=>{
+      const count=n[k]
+      commitInstances(mesh,count)
+      if(!count)return
+      const g=mesh.geometry.attributes
+      uploadUsed(g.iA,count);uploadUsed(g.iB,count);uploadUsed(g.iTeam,count)
+    })
   }
   put(o,st,n,t,shrink=1){
     const mesh=this.sets[o.k],i=n[o.k];if(i>=LIMIT[o.k])return
