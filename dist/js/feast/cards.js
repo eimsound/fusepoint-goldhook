@@ -13,7 +13,7 @@ export const CARDS={
   sauna:{name:'火锅底料',fam:'spicy',tier:2,icon:'dash',desc:'副动作冷却减少四成。',mods:{dashCd:.6}},
   candy:{name:'大白兔',fam:'sweet',tier:1,icon:'dash',desc:'跑得快一成半。',mods:{speed:1.15}},
   spring:{name:'弹簧年糕',fam:'sweet',tier:1,icon:'forward',desc:'跳得高三成。',mods:{jump:1.3}},
-  syrup:{name:'麦芽糖',fam:'sweet',tier:2,icon:'loot',desc:'远处的年货也能粘过来。',mods:{reach:2}},
+  syrup:{name:'麦芽糖',fam:'sweet',tier:2,icon:'loot',desc:'远处的年货也能粘过来。',mods:{reach:1.5}},
   soda:{name:'摇过的可乐',fam:'sweet',tier:2,icon:'dash',desc:'冲得更远，跑得也快一点。',mods:{dash:1.3,speed:1.06}},
   ribs:{name:'酱大骨',fam:'meat',tier:1,icon:'boss',desc:'撞人远三成半。',mods:{knock:1.35}},
   belly:{name:'将军肚',fam:'meat',tier:2,icon:'shield',desc:'体型变大，难撞飞，撞人更狠。',mods:{size:1.3,weight:1.45,knock:1.25}},

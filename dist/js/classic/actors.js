@@ -55,12 +55,13 @@ export class Actors{
     if(e.type==='fire')this.fx.burst('spark',x+Math.cos(p?.angle||0)*.7,1,z+Math.sin(p?.angle||0)*.7,.55)
     else if(e.type==='dash')this.fx.burst('dust',x,.2,z,1.1)
     else if(e.type==='hit'){
-      this.fx.burst('star',x,1.1,z,.8);if(h)h.flinch=.22
+      this.fx.burst('star',x,1.1,z,.8);if(h){h.flinch=.22;h.strike(e.by==null?.05:.07,.06)}
+      this.heroes.get(e.by)?.strike(.05)
       if(e.pid===me)this.stage.kick(.42)
     }else if(e.type==='shield'){this.fx.burst('gold',x,1.1,z,1.5);this.over.pop('铛！',x,2.3,z,{color:'#ffe9a0',size:19})}
     else if(e.type==='burst'){this.fx.burst('boom',x,.5,z,1.35);this.fx.burst('dust',x,.3,z,2);const n=this.pos(me);if(n)this.stage.kick(clamp(.8-Math.hypot(n.x-x,n.z-z)*.05,.15,.8))}
     else if(e.type==='kick'){
-      const own=e.pid===me,power=e.power||0;if(h)h.kick=KICK
+      const own=e.pid===me,power=e.power||0;if(h){h.kick=KICK;if(power>.35)h.strike(.02+.04*power)}
       this.fx.burst('dust',x,.25,z,.7+power)
       this.over.pop(e.text,x,2.4,z,{color:own?'#ffe27a':'#fff6e6',size:own?21:14,life:.8})
       if(own)this.stage.kick(.1+.3*power)

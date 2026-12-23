@@ -12,7 +12,7 @@ import {Beacons,Marks,flames,frost,glow,halos,iceMaterial,smoke} from './market/
 import {MarketSound} from './market/sound.js'
 
 const HALF=Math.PI/2,{smoothstep}=THREE.MathUtils
-const O=new THREE.Object3D()
+const O=new THREE.Object3D(),FROM=new THREE.Vector3(),AIM=new THREE.Vector3(),UP=new THREE.Vector3(0,1,0)
 const pose=(x,y,z,ry=0,s=1,rx=0,rz=0)=>{O.position.set(x,y,z);O.rotation.set(rx,ry,rz);O.scale.setScalar(s);O.updateMatrix();return O.matrix}
 const NIGHT={...MOODS.night,top:'#081233',mid:'#22376c',low:'#7a5468',fog:'#26355f',near:24,far:112,sunPower:.62,fill:.26,env:.2,exposure:1,rimPower:.7,weather:{snow:1,wind:1.1,fireworks:.3}}
 
@@ -97,6 +97,9 @@ export default class MarketView{
     this.armL.position.set(0,.92,-.42);this.armR.position.set(0,.92,.42);this.granny.position.set(0,3.29,-17.35);this.granny.rotation.y=-HALF;this.granny.scale.setScalar(1.2);this.root.add(this.granny)
     this.buildTricycle();this.buildPig()
     this.warmStep=0
+    this.tugs=new Map();this.grabs=new Map()
+    this.cords=new THREE.InstancedMesh(new THREE.CylinderGeometry(.035,.035,1,6),new THREE.MeshBasicMaterial({color:'#ff4a2e'}),5)
+    this.cords.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this.cords.frustumCulled=false;this.cords.count=0;this.cords.visible=false;this.root.add(this.cords)
     this.piles=level.homes.map(()=>[]);this.flights=[];this.steps=new Map();this.owner='';this.shout=0;this.lift=0;this.reach=1;this.away=0;this.dt=.016;this.crackle=0
     this.flying=new Uint16Array(level.homes.length);this.pilesDirty=true
     this.blocks=[...level.solids.filter(o=>['house','roof','stall','awning','gate','crate'].includes(o.kind)),...this.backdrop()]
@@ -125,7 +128,8 @@ export default class MarketView{
   }
   event(e,me){
     const mine=e.pid===me,{sound:o,fx}=this,h=this.view.heroes.get(e.pid),hero=h?.at
-    if(e.type==='pick'&&hero){
+    if(e.type==='tug')this.tug(e,me)
+    else if(e.type==='pick'&&hero){
       const n=(hero.stack?.length||0),value=Math.min(RULE.cap,Math.max(1,n))+(EXTRA[e.kind]||0)
       if(mine){fx.text('+'+value,e.x,e.y+1+n*.3,e.z,{size:.3+value*.03,life:.7,rise:.8,color:value>5?'#ffd23f':'#fff3dc'});o.play('pick',null,n)}
     }else if(e.type==='deliver'){
@@ -149,6 +153,42 @@ export default class MarketView{
     else if(e.type==='slam'&&hero&&(mine||e.by===me||e.id%3===0))fx.text(['哎哟','飞喽','我的年货','屁股开花'][e.id%4],e.x,e.y+1.6,e.z,{size:.55,life:.8,color:'#fff'})
     if(e.type==='boom'&&h){h.burn=1.6;h.react('shocked',1.2)}
     if(mine&&e.type==='boom')this.stage.kick(.5)
+  }
+  // A theft takes half a second. Everyone nearby hears it creak and sees the top
+  // parcel stretch towards the thief, so the owner can still brace in time.
+  tug(e,me){
+    const at=e.pid===me||e.by===me?null:e,victim=this.view.heroes.get(e.pid),thief=this.view.heroes.get(e.by)
+    if(e.outcome==='warn'){this.tugs.set(e.pid,this.time.value);this.sound.play('tug',at);victim?.react('scared',.6);return}
+    this.tugs.delete(e.pid)
+    if(e.outcome==='take'&&victim&&thief){
+      const {x,y,z}=victim.group.position
+      this.grabs.set(e.by,{t:0,x,y:y+1.8+(victim.at.stack?.length||0)*.3,z})
+      this.sound.play('snatch',at);victim.react('sad',1.4);thief.react('happy',1.4)
+    }else if(e.outcome==='block'&&thief){
+      this.fx.burst('star',(e.x+thief.at.x)/2,e.y+1.5,(e.z+thief.at.z)/2,1);thief.strike(.08,.05);victim?.react('smug',1.3)
+      if(!at)this.stage.kick(.3)
+    }
+  }
+  // Moves the top parcel: pulled away from its owner, or flying to the new one.
+  loot(p,h,thief,dt,t){
+    const top=h.pile.at(-1),k=1/(p.size||1),g=h.group.position
+    if(thief&&top){
+      const to=thief.group.position,f=clamp((this.time.value-(this.tugs.get(p.id)??this.time.value-.3))/.55,0,1),pull=.12+.4*f*f,jerk=Math.sin(t*38)*.05*(1-f*.4)
+      top.position.x+=((to.x-g.x)*pull+jerk)*k;top.position.z+=((to.z-g.z)*pull-jerk)*k;top.position.y+=(1.75-top.position.y)*pull*.8
+      top.rotation.z+=jerk*5
+      this.marks.put(1,h.at.x,(h.at.y||0)+.04,h.at.z,3.1-1.5*f,0,'#ff3b24',1.5)
+      // A red cord runs from the thief's hands to the parcel.
+      const n=this.cords.count;if(n<5){
+        FROM.set(to.x+(g.x-to.x)*.2,(to.y||0)+1.35,to.z+(g.z-to.z)*.2);AIM.copy(top.position).multiplyScalar(1/k).add(g).sub(FROM)
+        const long=AIM.length()||1;O.position.copy(FROM).addScaledVector(AIM,.5);O.quaternion.setFromUnitVectors(UP,AIM.multiplyScalar(1/long));O.scale.set(1,long,1);O.updateMatrix()
+        this.cords.setMatrixAt(n,O.matrix);this.cords.count=n+1;this.cords.instanceMatrix.needsUpdate=true
+      }
+    }
+    const o=this.grabs.get(p.id);if(!o)return
+    o.t+=dt/.24
+    if(o.t>=1||!top){this.grabs.delete(p.id);return}
+    const e=1-(1-o.t)**2,at=top.position
+    at.x+=((o.x-g.x)*k-at.x)*(1-e);at.y+=((o.y-g.y)*k-at.y)*(1-e)+Math.sin(o.t*Math.PI)*.7;at.z+=((o.z-g.z)*k-at.z)*(1-e)
   }
   // Small things in the way dissolve (see CUT). Only whole houses move the camera:
   // it climbs a little, then closes in.
@@ -228,10 +268,14 @@ export default class MarketView{
     const u=this.frost.material.uniforms,cold=self.ice>0?1:smoothstep(self.cold||0,.45,1)*.8;u.k.value+=(cold-u.k.value)*(1-Math.exp(-dt*4));u.asp.value=this.stage.w/this.stage.h;this.frost.visible=u.k.value>.01
   }
   people(s,self,dt,t){
-    let ice=0;const eye=this.view.stage.camera.position
+    let ice=0;const eye=this.view.stage.camera.position,prey=new Map()
+    for(const p of s.players)if(p.snatcher)prey.set(p.snatcher,p)
+    if(this.cords)this.cords.count=0
     for(const p of s.players){
       const h=this.view.heroes.get(p.id);if(!h)continue
-      const at=h.at,blink=h.group.visible
+      const at=h.at,blink=h.group.visible,mark=this.view.heroes.get(prey.get(p.id)?.id)
+      if(mark){const d=(at.a||0)-Math.atan2(mark.at.z-at.z,mark.at.x-at.x);h.face2=Math.atan2(Math.sin(d),Math.cos(d));h.pose='tug'}
+      else if(h.pose==='tug')h.pose=null
       h.frost=p.ice>0?1:smoothstep(p.cold||0,.5,1)*.75;h.mood=p.ice>0||p.cold>.62?'scared':s.phase==='tally'&&aboard(p,s.act.tri)?'happy':null;h.burn=Math.max(0,(h.burn||0)-dt);h.heat=Math.min(1,h.burn)
       if(p.ice>0){
         h.update({...at,vx:0,vz:0,tumble:0,inv:0,ground:true},0,0);h.group.position.x+=Math.sin(t*42)*.012
@@ -254,11 +298,13 @@ export default class MarketView{
           last.x=p.x;last.z=p.z
         }else if(d2>4){last.x=p.x;last.z=p.z}
       }
+      if(p.snatcher||this.grabs?.has(p.id))this.loot(p,h,this.view.heroes.get(p.snatcher),dt,t)
       if(!blink||!h.group.visible||!h.pile.length)continue
       // The renderer walks the skeleton later. Only its siblings on the head need a matrix now.
       h.group.updateWorldMatrix(false,false)
       for(const g of h.pile)if(g.goods){g.updateWorldMatrix(false,false);this.goodsSet.put(g.goods,g.matrixWorld)}
     }
+    if(this.cords)this.cords.visible=this.cords.count>0
     this.ice.count=ice;this.ice.visible=ice>0;if(ice)this.ice.instanceMatrix.needsUpdate=true
   }
   trade(s,self,dt,t){

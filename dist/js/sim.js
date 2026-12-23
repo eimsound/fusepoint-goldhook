@@ -137,8 +137,9 @@ function makeApi(s, rng) {
     victim.dashing=0;
     victim.stun=Math.max(victim.stun,(ram?.21:.085)*factor);
     victim.inv=ram?.58:.38;
-    fx('hit',victim.x,victim.y,victim);
+    const impact=fx('hit',victim.x,victim.y,victim);
     if (attacker) {
+      impact.by=attacker.id;
       victim._.stats.tank++;
       const stats=attacker._.stats;
       if(ram) {
