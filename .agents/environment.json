@@ -1,0 +1,9 @@
+{
+  "install": "npm ci --no-audit --no-fund",
+  "terminals": [
+    {
+      "name": "Game Server",
+      "command": "npm start"
+    }
+  ]
+}
