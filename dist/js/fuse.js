@@ -248,7 +248,7 @@ const aiParams={
 // first shot, aim error on a fresh and on a settled target, then the pause
 // between bursts. A newcomer must be able to win a fair duel on normal.
 const DUEL={
-  easy:{react:.72,wild:.2,sure:.075,rest:.75},
+  easy:{react:.88,wild:.23,sure:.095,rest:.95},
   normal:{react:.48,wild:.14,sure:.046,rest:.5},
   hard:{react:.28,wild:.085,sure:.026,rest:.28}
 }
