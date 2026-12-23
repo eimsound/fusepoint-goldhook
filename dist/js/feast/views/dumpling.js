@@ -2,7 +2,7 @@
 import * as THREE from '../../../vendor/three.js'
 import {release} from '../../kit/engine.js'
 import {commitInstances} from '../../kit/buffer.js'
-import {FIGHT,LAKE,LAKES,PLATES,POTS,STEAMERS,STOVES,TURN,level,unpack} from '../acts/dumpling.js'
+import {FIGHT,LAKE,LAKES,PLATES,POTS,STEAMERS,STOVES,SWEEP,TURN,level,unpack} from '../acts/dumpling.js'
 import {Bars,Marks,flames,steam} from './dumpling/surfaces.js'
 import {RIBBON,Soldiers} from './dumpling/soldiers.js'
 import {Bits,Chopsticks,Flags,Golden,Signs,sack} from './dumpling/props.js'
@@ -15,6 +15,24 @@ import {Hud} from './dumpling/hud.js'
 
 const TAU=Math.PI*2,PLATE=['#ff6a78','#ffa25c','#ff3b2e'].map(c=>new THREE.Color(c)),PALE=new THREE.Color('#c9ab86')
 const BLUE=[.04,.2,.75],FIRE=[[.95,.13,.015],[.03,.3,1.1]]
+function ladleGeometry(){
+  const parts=[[new THREE.CylinderGeometry(.032,.026,.78,8).translate(0,-.39,0),'#8a4a28'],[new THREE.CylinderGeometry(.036,.036,.1,8).translate(0,-.02,0),'#ffd27a'],
+    [new THREE.SphereGeometry(.17,14,7,0,TAU,Math.PI/2,Math.PI/2).rotateZ(-Math.PI/2).translate(.03,-.86,0),'#d9dee6'],[new THREE.TorusGeometry(.17,.018,6,18).rotateY(Math.PI/2).translate(.03,-.86,0),'#fff4d8']],pos=[],nor=[],col=[]
+  for(const [g,color] of parts){
+    const q=g.toNonIndexed(),k=new THREE.Color(color);pos.push(...q.attributes.position.array);nor.push(...q.attributes.normal.array)
+    for(let i=0;i<q.attributes.position.count;i++)col.push(k.r,k.g,k.b)
+    g.dispose();q.dispose()
+  }
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.scale(1.55,1.45,1.55);g.computeBoundingSphere();g.userData.shared=true
+  return g
+}
+// Bright on the rim, clear towards the cook. Reach and width follow the sweep rule.
+function arcGeometry(){
+  const wide=Math.acos(.45),g=new THREE.RingGeometry(1.3,SWEEP,28,3,-wide,wide*2),p=g.attributes.position,col=[]
+  for(let i=0;i<p.count;i++){const r=(Math.hypot(p.getX(i),p.getY(i))-1.3)/(SWEEP-1.3),v=r*r;col.push(v,v,v)}
+  g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.rotateX(-Math.PI/2);g.userData.shared=true
+  return g
+}
 export default class DumplingView{
   constructor({stage,quality,fx,view}){
     Object.assign(this,{stage,fx,view});const root=this.root=new THREE.Group(),time=this.time={value:0},hero=this.hero={value:new THREE.Vector4()};stage.scene.add(root)
@@ -22,7 +40,7 @@ export default class DumplingView{
     this.bits=new Bits(root);this.marks=new Marks(time);this.bars=new Bars();root.add(this.marks.mesh,this.bars.mesh)
     this.pots=new Pots({root,k,time,bits:this.bits,fx,hero});this.soldiers=new Soldiers({root,quality,time,fx,marks:this.marks,bars:this.bars,bits:this.bits,hero})
     this.flags=new Flags(root,time,k,hero);this.flags.attach(this.table.turn,k);this.signs=new Signs(root,k);this.sticks=new Chopsticks(root,k);this.golden=new Golden(root,hero)
-    this.sound=new Kitchen(view);this.hud=new Hud();this.heat=STOVES.map(()=>0);this.capes=new Map();this.peas=new Map();this.time0=0;this.units=[]
+    this.sound=new Kitchen(view);this.hud=new Hud();this.heat=STOVES.map(()=>0);this.owned=STOVES.map(()=>-1);this.ladles=new Map();this.capes=new Map();this.peas=new Map();this.time0=0;this.units=[]
     const bag=sack(k).children[0].geometry;this.sacks=new THREE.InstancedMesh(bag,k.food,26);this.sacks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this.sacks.frustumCulled=false;this.sacks.castShadow=false;this.sacks.count=0;this.sacks.visible=false;root.add(this.sacks);this.m=new THREE.Matrix4();this.v3=new THREE.Vector3();this.capeGeos=[]
     const ring=[];STOVES.forEach(s=>{for(let i=0;i<14;i++){const a=i*TAU/14;ring.push([s.x+Math.cos(a)*.45,(s.x?0:TURN.h)+.6,s.z+Math.sin(a)*.45])}});this.fire=flames(time,ring);root.add(this.fire)
     const puff=[],low=quality==='low';for(const p of POTS)for(let i=0;i<(low?6:11);i++){const a=i*2.4;puff.push([p.x+Math.cos(a)*1.7,2.5,p.z+Math.sin(a)*1.7,2.6,6.5,.5])}
@@ -53,7 +71,16 @@ export default class DumplingView{
       case 'clang':this.pots.event(e);bits.burst(e.x,e.y,e.z,8,1.2,e.t?['#fff4cf']:['#ff8a2c']);fx.burst('star',e.x,e.y,e.z,1.2);sound.play('clang',d);if(e.pid===me)stage.kick(.45);break
       case 'ping':this.pots.event(e);sound.play('ping',d);break
       case 'spit':{const p=POTS[e.t],c=e.t?'#f4e2a4':'#e2381a';bits.lob([p.x,2.6,p.z],[e.x,e.y+.2,e.z],.58,.44,c,()=>{bits.burst(e.x,e.y+.2,e.z,9,1.3,[c,'#ffb04a']);fx.burst('dust',e.x,e.y+.4,e.z,1)},3.4);sound.play('spit',d);break}
-      case 'stove':this.heat[e.i]=1.8;fx.burst('gold',e.x,1.1,e.z,1.5);sound.play('stove',d);break
+      case 'stove':
+        this.heat[e.i]=1.8;fx.burst('gold',e.x,1.1,e.z,1.5);fx.burst('fire',e.x,1,e.z,2);sound.play('stove',d)
+        if(e.t===this.self?.team&&d<6)this.hud.call('灶台点着了','面粉来得更快',{team:e.t,low:true,time:1.1})
+        break
+      case 'stoveOff':{
+        const lost=this.owned[e.i]??-1
+        this.heat[e.i]=0;fx.burst('smoke',e.x,1.1,e.z,1.5);bits.burst(e.x,.9,e.z,9,1.2,['#6b5a52','#a08c80','#3c302c']);sound.play('douse',lost===this.self?.team?d*.5:d)
+        if(lost>=0&&lost===this.self?.team){this.hud.call('灶台被浇灭了','快去抢回来',{team:1-lost,low:true,time:1.3});stage.kick(near*.2)}
+        break
+      }
       case 'stomp':fx.burst('star',e.x,e.y,e.z,1);bits.burst(e.x,.2,e.z,8,1,dough);sound.play('boing',d);break
       case 'erupt':this.pots.event(e);for(let i=0;i<3;i++)fx.burst(i?'dust':'boom',e.x,3+i,e.z,2.4+i);bits.burst(e.x,2.6,e.z,54,3.3,e.t?['#f6e8b4','#fff4cf','#d8c27a']:['#e2431c','#ff8a2c','#a51208']);sound.play('erupt',d*.4);stage.kick(.35+near*.6);this.room.cheer(1);break
       case 'show':sound.play('show');this.room.cheer(1);break
@@ -75,7 +102,7 @@ export default class DumplingView{
     const at=this.view.heroes.get(self.id)?.at||self;this.hero.value.set(at.x,at.y+1,at.z,this.view.first||this.win>=0?0:s.phase==='play'?1:s.phase==='intro'?THREE.MathUtils.smoothstep(s.t,2.8,4.2):0)
     this.soldiers.update(this.units,slot,dt,t,eye);this.shoot(dt)
     this.pots.update(a,dt,t);this.flags.update(a,dt);this.signs.update(dt,t,eye);this.sticks.update(a.ev,dt,t);this.golden.update(a.gold,dt,t)
-    this.stoves(a,dt);this.people(s,slot);this.bags(s,t);this.bits.update(dt);this.marks.end();this.bars.end();this.hud.update(s,self,slot,this.units,dt)
+    this.stoves(a,dt);this.people(s,slot,dt);this.bags(s,t);this.bits.update(dt);this.marks.end();this.bars.end();this.hud.update(s,self,slot,this.units,dt)
   }
   ground(s,a,self,t){
     const m=this.marks
@@ -103,7 +130,8 @@ export default class DumplingView{
   stoves(a,dt){
     const f=this.fire.data
     STOVES.forEach((s,i)=>{
-      this.heat[i]=Math.max(0,this.heat[i]-dt);const [o,v]=a.st?.[i]||[-1,0],c=o<0?BLUE:FIRE[o],h=(o<0?.34+Math.abs(v)*.012:.86)+this.heat[i]*.9
+      this.heat[i]=Math.max(0,this.heat[i]-dt);const [o,v]=a.st?.[i]||[-1,0],c=o<0?BLUE:FIRE[o];this.owned[i]=o
+      const h=(o<0?.34+Math.abs(v)*.012:.86)+this.heat[i]*.9
       for(let j=0;j<14;j++){
         const n=i*14+j,g=j*TAU/14-(s.x?0:a.spin||0);f.aTint.setXYZW(n,c[0],c[1],c[2],h)
         if(!s.x){f.aAt.setX(n,Math.cos(g)*.45);f.aAt.setZ(n,Math.sin(g)*.45)}
@@ -122,7 +150,7 @@ export default class DumplingView{
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));geo.computeVertexNormals();geo.computeBoundingSphere();geo.userData.shared=true
     return this.capeGeos[team]=geo
   }
-  people(s,slot){
+  people(s,slot,dt){
     for(const p of s.players){
       const h=this.view.heroes.get(p.id);if(!h||p.team==null)continue
       let c=this.capes.get(p.id);if(c&&(c.team!==p.team||c.host!==h)){c.mesh.removeFromParent();c=null}
@@ -130,7 +158,26 @@ export default class DumplingView{
         if(!this.cape){this.cape=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.75});this.cape.userData.shared=true}
         const mesh=new THREE.Mesh(this.capeGeo(p.team),this.cape);mesh.castShadow=false;mesh.userData.batch=true;(h.body||h.group).add(mesh);c={mesh,team:p.team,host:h};this.capes.set(p.id,c)
       }
+      this.sweep(p,h,dt)
     }
+  }
+  // The ladle rests on the shoulder and comes down in a wide arc. The arc on the
+  // table is as wide as the reach in the rules, so a miss explains itself.
+  sweep(p,h,dt){
+    let o=this.ladles.get(p.id)
+    if(!o||o.host!==h){
+      o?.free();h.swing=true
+      const spoon=new THREE.Mesh(this.ladleGeo??=ladleGeometry(),this.cape),arc=new THREE.Mesh(this.arcGeo??=arcGeometry(),new THREE.MeshBasicMaterial({color:p.team?'#8fdcff':'#ffd08a',vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,fog:false,toneMapped:false}))
+      spoon.userData.batch=true;arc.visible=false;arc.renderOrder=6;h.hands[1].add(spoon);this.root.add(arc)
+      o={host:h,spoon,arc,age:9,down:0,free(){spoon.removeFromParent();arc.removeFromParent();arc.material.dispose()}};this.ladles.set(p.id,o)
+    }
+    const going=h.dashAge<.4&&!(p.tumble>0)
+    if(h.dashAge<o.age-.05){o.a=p.a;o.x=p.x;o.y=p.y;o.z=p.z;this.sound.play('sweep',this.self?Math.hypot(p.x-this.self.x,p.z-this.self.z):0)}
+    o.age=h.dashAge;h.pose=going?'ladle':null
+    o.down+=((going?1:0)-o.down)*(1-Math.exp(-dt*(going?45:12)));o.spoon.rotation.z=(1-o.down)*-2.55
+    const k=o.age/.3;o.arc.visible=k<1&&o.a!==undefined
+    if(!o.arc.visible)return
+    const e=1-(1-k)**2;o.arc.position.set(o.x,Math.max(0,o.y)+.34,o.z);o.arc.rotation.y=-o.a-.25+e*.3;o.arc.scale.setScalar(.72+.28*e);o.arc.material.opacity=.85*(1-k)
   }
   bags(s,t){
     let n=0
@@ -161,6 +208,8 @@ export default class DumplingView{
   dispose(){
     this.hud.dispose();this.sound.dispose();this.room.dispose()
     for(const c of this.capes.values())c.mesh.removeFromParent()
+    for(const o of this.ladles.values())o.free()
+    this.ladleGeo?.dispose();this.arcGeo?.dispose()
     for(const g of this.capeGeos)g?.dispose();this.cape?.dispose()
     this.soldiers.dispose();this.table.dispose();this.pots.dispose();this.flags.dispose();this.bits.dispose()
     release(this.root)

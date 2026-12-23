@@ -5,6 +5,8 @@ import {clamp,flat,shuffled,unit} from '../core.js'
 export const TABLE={w:64,d:40},TURN={r:8.6,h:.25,orbit:5.9},LAKE={r:3.7,soup:3,h:.3,z:13.6},POT={r:3.1,h:2.5}
 // Whatever a prop has above this height thins out in front of its own player.
 export const SEE_FROM=.7
+// How far a ladle reaches a rival.
+export const SWEEP=4.6
 export const TEAMS=['红汤队','清汤队']
 export const KINDS=[
   {name:'猪肉饺',hp:130,dmg:10,every:.8,range:.75,speed:5.2,r:.42},
@@ -393,7 +395,7 @@ function people(s,api,dt){
         m.charging=true;m.potHit=false
         // Sweep the ladle without moving the cook. Only the first sweep hits each rival.
         for(const q of s.players){
-          if(q.team===p.team||flat(p,q)>4.6||Math.abs(q.y-p.y)>2||m.met.has(q.id))continue
+          if(q.team===p.team||flat(p,q)>SWEEP||Math.abs(q.y-p.y)>2||m.met.has(q.id))continue
           if((q.x-p.x)*m.dx+(q.z-p.z)*m.dz<flat(p,q)*.45)continue
           m.met.add(q.id);api.hit(p,q,'slam',m.dx,m.dz,.85)
         }

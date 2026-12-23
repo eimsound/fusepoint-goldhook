@@ -1,5 +1,5 @@
 // Kitchen percussion, all synthesised. The shared mixer has no gongs or suonas.
-const GAP={recruit:.05,smack:.05,plop:.06,whomp:.09,thud:.12,splash:.09,clang:.15,ping:.09,pea:.07,stove:.1,general:.25,erupt:.5,chop:.2,boing:.1,show:.5,ko:1,gold:.07,spit:.15,scald:.2}
+const GAP={recruit:.05,smack:.05,plop:.06,whomp:.09,thud:.12,splash:.09,clang:.15,ping:.09,pea:.07,stove:.1,general:.25,erupt:.5,chop:.2,douse:.15,sweep:.08,boing:.1,show:.5,ko:1,gold:.07,spit:.15,scald:.2}
 export class Kitchen{
   constructor(view){this.view=view;this.last={}}
   open(){
@@ -36,6 +36,8 @@ export class Kitchen{
       case 'ping':this.tone(1340*r,1300*r,0,.22,.14);this.tone(2210*r,2170*r,0,.14,.08);break
       case 'pea':this.tone(900*r,420*r,0,.05,.13,'square');break
       case 'stove':this.hiss(0,.5,.4,500,.7,2200);[523,659,784].forEach((f,i)=>this.tone(f,f,.06+i*.07,.24,.22,'triangle'));break
+      case 'douse':this.hiss(0,.6,.6,3600,.6,500);this.tone(420*r,95,.02,.4,.35,'triangle');break
+      case 'sweep':this.hiss(0,.2,.5,700*r,.9,2600);break
       case 'general':this.gong(.0,big?118:150,big?2.2:1.2,big?.5:.24);if(big)this.suona([[587,.1,.16],[659,.26,.14],[880,.4,.5]],0,.13);break
       case 'erupt':this.tone(50,140,0,.9,.9,'sawtooth',.3);this.hiss(.1,1.5,.9,300,.5,3000);this.gong(.25,95,1.7,.4);break
       case 'chop':this.tone(95,26,0,.6,1.3);this.hiss(0,.2,1,1500,.5,200);this.tone(780,640,0,.14,.35,'triangle');break
