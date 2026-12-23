@@ -51,6 +51,8 @@ test('What you see in the yard is what stops a bullet',()=>{
   for(const wall of WALLS)for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]])for(const f of [.23,.47,.81]){
     const from={x:dx?wall.x+wall.w/2-dx*(wall.w/2+34):wall.x+wall.w*f,y:dy?wall.y+wall.h/2-dy*(wall.h/2+34):wall.y+wall.h*f}
     if(from.x<2||from.x>W-2||from.y<2||from.y>H-2)continue
+    // Bulwarks may share a face. There is no open ground to look from there.
+    if(WALLS.some(w=>w!==wall&&from.x>=w.x&&from.x<=w.x+w.w&&from.y>=w.y&&from.y<=w.y+w.h))continue
     const far=raycast(from.x,from.y,dx,dy);const want=typeof far==='number'?far:far.distance??far.d??far.t
     if(!(want<36))continue
     ray.origin.set(from.x*U,1.2,from.y*U);ray.direction.set(dx,0,dy);let best=Infinity
