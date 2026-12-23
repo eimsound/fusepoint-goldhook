@@ -12,6 +12,8 @@ import Dance from './views/dance.js'
 import Nian from './views/nian.js'
 const VIEWS={market:Market,dumpling:Dumpling,rush:Rush,dance:Dance,nian:Nian}
 const BURST={slam:['star',1.2],poke:['spark',1],pop:['spark',.6],dash:['dust',1],land:['dust',1.2],jump:['dust',.6],bonk:['star',.8],clash:['boom',.8],pick:['gold',.6],spill:['gold',1.2],boom:['boom',1.4]}
+// Seconds that the victim and the attacker hang on contact.
+const HANG={slam:[.075,.055],poke:[.035],bonk:[.045]}
 const mix=(a,b,f)=>a+(b-a)*f
 
 // Integrate between 30 Hz steps (15 Hz room snapshots). Correct only the error
@@ -53,8 +55,16 @@ export class FeastView{
   }
   event(e,me){
     const b=BURST[e.type];if(b)this.fx.burst(b[0],e.x,e.y+(e.type==='pick'?.4:0),e.z,b[1])
+    this.impact(e)
     if(e.pid===me){if(e.type==='slam')this.stage.kick(.75);if(e.type==='poke'||e.type==='bonk')this.stage.kick(.35)}
     this.act?.event?.(e,me)
+  }
+  // Riders are tied to a suitcase and the beast has its own slow motion.
+  impact(e){
+    const [hit,own]=HANG[e.type]||[];if(!hit||this.act instanceof Rush||this.act instanceof Nian)return
+    const v=this.heroes.get(e.pid),a=this.heroes.get(e.by)
+    if(v&&!(v.at?.ice>0))v.strike(hit,.05)
+    if(a&&own)a.strike(own)
   }
   sync(map,list,make,place){
     const seen=this.seen;seen.clear()

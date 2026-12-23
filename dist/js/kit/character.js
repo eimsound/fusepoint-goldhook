@@ -6,6 +6,7 @@
 //   hero.mood  = 'smug'       face only: happy, smug, angry, scared, dizzy, sad
 //   hero.frost, hero.heat, hero.ghost = 0…1   surface effects
 //   hero.react('angry',1.2)   a face for a moment
+//   hero.strike(.07,.06)      hang in the air for a hit, with a tremble
 //   hero.hands[0|1], hero.head, hero.back     bones: add props to them
 import * as THREE from '../../vendor/three.js'
 import {relative,rig,MOUTHS,costume} from './relatives.js'
@@ -62,23 +63,49 @@ export class Hero{
     this.phase=this.seed*6;this.turn=0;this.q=1;this.qv=0;this.jig=0;this.jigv=0;this.lag=[0,0];this.lagv=[0,0];this.vx=this.vz=0;this.hat=0;this.hatv=0;this.floor=0
     this.idle=idle;this.idleTime=this.seed*IDLE_SECONDS;this.idleMix=0
     this.blink=1+this.seed*3;this.flash=0;this.frost=this.heat=this.ghost=0;this.dashAge=9;this.fireAge=9;this.lastFire=0;this.pose=null;this.mood=null
-    this.pupils=[0,0,0,0]
+    this.pupils=[0,0,0,0];this.run=0;this.swing=false;this.held=0;this.stuck=null;this.slip=null
   }
   react(mood,seconds=1){this.face=mood;this.faceT=seconds}
+  // Both people in a collision hang for a few frames so the eye can read it. Only
+  // this figure waits: the match, the camera and the controls carry on, and the
+  // body catches up afterwards. `tremble` is for whoever got hit.
+  strike(seconds,tremble=0){
+    const {x,y,z}=this.group.position
+    this.stuck??={x,y,z};this.held=Math.max(this.held,seconds);this.tremble=tremble
+    if(!tremble)return
+    const w=this.body.scale;w.set(w.x*1.16,w.y*.8,w.z*1.16);this.mesh.material.userData.state.y=.75
+  }
+  hang(dt){
+    const at=this.stuck,k=this.tremble*Math.min(1,this.held*20)
+    this.held-=dt;this.flick=-(this.flick||1)
+    this.group.position.set(at.x+k*this.flick,at.y,at.z+k*this.flick*.6)
+    if(this.held<=0)this.slip={...at}
+  }
   // p is a player state; extra fields are optional.
   update(p,dt,t){
+    if(this.held>0)return this.hang(dt)
     const B=this.bones,T=this.T,N=this.now,g=this.group,vx=p.vx||0,vz=p.vz||0,speed=Math.hypot(vx,vz),size=p.size||1,a=p.a||0
     const time=t+this.seed*20,tumbling=p.tumble>0,air=p.ground===false,load=p.stack?.length||0,stack=load/8
     dt=Math.min(dt,.1);for(const k of JOINTS)T[k]=REST[k]||0
     T.mouth='smile';T.eyes='';T.turn=0;T.squash=0;T.fast=0;T.stride=1
     g.position.set(p.x,p.y||0,p.z);g.scale.setScalar(size)
+    if(this.stuck){
+      // Released: turn the gap into an offset that melts away.
+      const o=this.slip,far=Math.hypot(o.x-p.x,o.z-p.z)>4
+      this.slip=far?null:{x:o.x-p.x,y:o.y-(p.y||0),z:o.z-p.z};this.stuck=null
+    }
+    if(this.slip){
+      const o=this.slip,k=Math.exp(-dt*24);o.x*=k;o.y*=k;o.z*=k;g.position.x+=o.x;g.position.y+=o.y;g.position.z+=o.z
+      if(Math.abs(o.x)+Math.abs(o.y)+Math.abs(o.z)<.01)this.slip=null
+    }
 
     // ---- body
-    const run=Math.min(1,speed/6);this.phase+=speed*dt*2.35/size
+    const run=this.run=Math.min(1,speed/6);this.phase+=speed*dt*2.35/size
     const s=Math.sin(this.phase),c=Math.cos(this.phase)
     if(p.dash>0&&!(this.wasDash>0)){this.dashAge=0;this.qv-=5}
     this.wasDash=p.dash;this.dashAge+=dt
-    const sliding=p.dash>0||this.dashAge<.36&&!tumbling&&!this.pose
+    // Cooks swing a ladle on the spot instead of throwing themselves at people.
+    const sliding=!this.swing&&(p.dash>0||this.dashAge<.36&&!tumbling&&!this.pose)
     if((p.fireCd||0)>this.lastFire+.05)this.fireAge=0
     this.lastFire=p.fireCd||0;this.fireAge+=dt
     if(this.pose&&POSES[this.pose]&&!tumbling)POSES[this.pose](T,this.beat??time*2,time,this)
