@@ -1004,7 +1004,7 @@ body[data-game=fuse]{--paper:#e9eff5;--muted:#a0aeba;--brass:#a5dfe6;--edge:#a5b
   .armStats{gap:3px;margin-top:6px}.armStats strong,.armLoad{font-size:12px}.armLoad{padding-top:5px}
   .storeHero{height:55px;margin-bottom:2px}#itemInfo>b{font-size:16px}
   .armyRow{font-size:12px;grid-template-columns:1fr 100px 54px 35px;padding:1px 4px}
-  #mobile .armPad button{width:34px;height:27px;font-size:11px}
+  #mobile .armPad button{width:41px;height:40px;font-size:12px}
 }
 @media(max-width:600px){
   .armBody{display:flex;flex-direction:column}.armList{grid-template-columns:repeat(2,minmax(0,1fr));flex:1}
@@ -1047,10 +1047,10 @@ body[data-game=fuse] #mobile #fireKey{background:#374857bf;border-color:#c3dfea}
 }
 @media(max-width:600px) and (orientation:portrait){
  #mobile .armPad{left:var(--side);transform:none;bottom:calc(var(--bottom) + 100px);display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
- #mobile .armPad button{width:clamp(34px,10vw,43px);height:29px}
+ #mobile .armPad button{width:clamp(34px,calc((100vw - 236px)/3),46px);height:40px}
 }
 @media(max-width:735px) and (orientation:landscape){
- #mobile .armPad{display:grid;grid-template-columns:repeat(3,1fr);left:30%}
+ #mobile .armPad button{width:clamp(31px,calc((100vw - 320px)/6 - 4px),41px)}
 }
 </style><style id="feastStyle" media="not all">/* Match screens of 《开席！》: recipe draft, film poster, running act, tally, banquet. */
 [data-game=feast]{--round:"Yuanti SC","STXinwei","YouYuan","PingFang SC","Microsoft YaHei",sans-serif;--digits:"Arial Rounded MT Bold",ui-rounded,"Yuanti SC",system-ui,sans-serif;--spicy:#e0342a;--sweet:#e8669a;--meat:#a8512c;--dough:#d09a3a}

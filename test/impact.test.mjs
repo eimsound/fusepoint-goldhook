@@ -29,7 +29,7 @@ test('a respawn during the pause does not drag the figure across the map',()=>{
   assert.equal(h.group.position.x,30);h.dispose()
 })
 test('slams pause both people, except riders, and never touch the simulation state',()=>{
-  const calls=[],hero=id=>({at:{},strike:(...a)=>calls.push([id,...a])})
+  const calls=[],hero=id=>({at:{x:0,z:0},strike:(...a)=>calls.push([id,...a])})
   const view=Object.assign(Object.create(FeastView.prototype),{heroes:new Map([['a',hero('a')],['b',hero('b')]]),act:null})
   const hit=Object.freeze({type:'slam',pid:'b',by:'a'})
   view.impact(hit);assert.deepEqual(calls.map(c=>c[0]),['b','a']);assert.ok(calls[0][1]>=calls[1][1])
@@ -62,4 +62,16 @@ test('a parcel under theft stretches towards the thief and flies over when taken
 })
 test('no recipe reaches further than half again',()=>{
   for(const [id,c] of Object.entries(CARDS))assert.ok((c.mods.reach||1)<=1.5,id)
+})
+test('a flurry of hits pauses a figure once, at any frame rate',()=>{
+  for(const fps of [30,60,120]){
+    const h=new Hero(0,{idle:false}),p={x:0,y:0,z:0,vx:0,vy:0,vz:0,a:0,ground:true};let held=0
+    for(let i=0;i<fps*.3;i++){h.strike(.075,.05);if(h.held>0)held++;h.update(p,1/fps,i/fps)}
+    assert.ok(held/fps<=.09&&held/fps>=.05,fps+' fps held '+held/fps);h.dispose()
+  }
+})
+test('somebody hit from across the map does not pause the thrower',()=>{
+  const calls=[],hero=(id,x)=>({at:{x,z:0},strike:()=>calls.push(id)})
+  const view=Object.assign(Object.create(FeastView.prototype),{heroes:new Map([['a',hero('a',0)],['b',hero('b',14)]]),act:null})
+  view.impact({type:'slam',pid:'b',by:'a'});assert.deepEqual(calls,['b'])
 })

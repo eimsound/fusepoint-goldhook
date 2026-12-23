@@ -63,15 +63,17 @@ export class Hero{
     this.phase=this.seed*6;this.turn=0;this.q=1;this.qv=0;this.jig=0;this.jigv=0;this.lag=[0,0];this.lagv=[0,0];this.vx=this.vz=0;this.hat=0;this.hatv=0;this.floor=0
     this.idle=idle;this.idleTime=this.seed*IDLE_SECONDS;this.idleMix=0
     this.blink=1+this.seed*3;this.flash=0;this.frost=this.heat=this.ghost=0;this.dashAge=9;this.fireAge=9;this.lastFire=0;this.pose=null;this.mood=null
-    this.pupils=[0,0,0,0];this.run=0;this.swing=false;this.held=0;this.stuck=null;this.slip=null
+    this.pupils=[0,0,0,0];this.run=0;this.swing=false;this.held=this.rest=0;this.stuck=null;this.slip=null
   }
   react(mood,seconds=1){this.face=mood;this.faceT=seconds}
   // Both people in a collision hang for a few frames so the eye can read it. Only
   // this figure waits: the match, the camera and the controls carry on, and the
   // body catches up afterwards. `tremble` is for whoever got hit.
   strike(seconds,tremble=0){
+    // One beat per exchange. Back-to-back hits would read as a dropped connection.
+    if(this.held>0||this.rest>0)return
     const {x,y,z}=this.group.position
-    this.stuck??={x,y,z};this.held=Math.max(this.held,seconds);this.tremble=tremble
+    this.stuck??={x,y,z};this.held=seconds;this.rest=.3;this.tremble=tremble
     if(!tremble)return
     const w=this.body.scale;w.set(w.x*1.16,w.y*.8,w.z*1.16);this.mesh.material.userData.state.y=.75
   }
@@ -79,11 +81,13 @@ export class Hero{
     const at=this.stuck,k=this.tremble*Math.min(1,this.held*20)
     this.held-=dt;this.flick=-(this.flick||1)
     this.group.position.set(at.x+k*this.flick,at.y,at.z+k*this.flick*.6)
-    if(this.held<=0)this.slip={...at}
+    // Round to the nearest frame, so a slow phone does not hold for longer.
+    if(this.held<=dt*.5){this.held=0;this.slip={...at}}
   }
   // p is a player state; extra fields are optional.
   update(p,dt,t){
     if(this.held>0)return this.hang(dt)
+    this.rest=Math.max(0,this.rest-dt)
     const B=this.bones,T=this.T,N=this.now,g=this.group,vx=p.vx||0,vz=p.vz||0,speed=Math.hypot(vx,vz),size=p.size||1,a=p.a||0
     const time=t+this.seed*20,tumbling=p.tumble>0,air=p.ground===false,load=p.stack?.length||0,stack=load/8
     dt=Math.min(dt,.1);for(const k of JOINTS)T[k]=REST[k]||0

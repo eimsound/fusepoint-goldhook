@@ -90,7 +90,7 @@ export class Footsteps{
     src.buffer=sound.bank.step??=stepBuffer(c)
     src.playbackRate.value=(own?1:.9)*(.93+Math.random()*.14)/Math.sqrt(q.giant||1)
     // Rivals carry further than friends, because they are the ones worth hearing.
-    gain.gain.value=own?.1:(q.team===ear.team?.2:.46)*(1-d/HEARD)**1.4*(open?1:.72)
+    gain.gain.value=own?.1:(q.team===ear.team?.17:.48)*(1-(d/HEARD)**2)*(open?1:.8)
     src.connect(gain);route(sound,gain,x,z,yaw,own?0:d,open?5200:1150);src.start(c.currentTime)
   }
 }

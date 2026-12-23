@@ -64,7 +64,8 @@ export class FeastView{
     const [hit,own]=HANG[e.type]||[];if(!hit||this.act instanceof Rush||this.act instanceof Nian)return
     const v=this.heroes.get(e.pid),a=this.heroes.get(e.by)
     if(v&&!(v.at?.ice>0))v.strike(hit,.05)
-    if(a&&own)a.strike(own)
+    // Only somebody within arm's reach feels it, not the thrower across the map.
+    if(a&&own&&v&&Math.hypot(a.at.x-v.at.x,a.at.z-v.at.z)<4.8)a.strike(own)
   }
   sync(map,list,make,place){
     const seen=this.seen;seen.clear()

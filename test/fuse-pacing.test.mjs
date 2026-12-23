@@ -75,7 +75,8 @@ function ears(){
     createBuffer:(_,n)=>{const d=new Float32Array(n);return {d,getChannelData:()=>d}},
     createGain:()=>node({gain:param()}),createStereoPanner:()=>node({pan:param()}),createBiquadFilter:()=>node({frequency:param()}),
     createBufferSource(){const n=node({playbackRate:param(),start(){played.push(this.buffer)}});return n}}
-  return {sound:{sfx:true,ctx,bank:Object.create(null),last:Object.create(null),fx:{}},played}
+  const gains=[],make=ctx.createGain;ctx.createGain=()=>{const g=make();gains.push(g.gain);return g}
+  return {sound:{sfx:true,ctx,bank:Object.create(null),last:Object.create(null),fx:{}},played,gains}
 }
 test('only running rivals within earshot leave footsteps',()=>{
   const run=(extra,x)=>{
@@ -97,4 +98,9 @@ test('shots carry across the map, fade with distance and landed rounds answer th
   for(const name of ['tick','dink','down']){sound.ctx.currentTime+=1;markFx(sound,name)}
   assert.equal(played.length,4)
   for(const b of played){let top=0;for(const v of b.d){assert.ok(Number.isFinite(v));top=Math.max(top,Math.abs(v))}assert.ok(top>.2&&top<=1,'peak '+top)}
+})
+test('a rival behind a wall stays audible for as long as computer players can hear one',()=>{
+  const {sound,gains}=ears(),feet=new Footsteps(),me={id:'me',team:0,x:545,y:235}
+  feet.play(sound,{map:'deck'},{id:'q',team:1,x:545-170,y:235+155},me,0)
+  assert.ok(gains[0].value>.2,'gain '+gains[0]?.value)
 })
