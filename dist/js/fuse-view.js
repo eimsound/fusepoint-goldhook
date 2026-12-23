@@ -9,7 +9,7 @@ import {smokeBetween} from './fuse-round.js'
 const {sin,cos,PI,abs,hypot,max,min,round,atan2}=Math
 const TAU=PI*2,INK='#0b1119',GOLD='#aed4e0',SITE=['#edf6ff','#8ad2df']
 const CHALK='#eff5fc',AQUA='#9edee8',ALERT='#ff9079',BG='#0d141ee6'
-const hudCache=new WeakMap()
+const hudCache=new WeakMap(),SPAN=74
 const clamp=(n,a,b)=>min(b,max(a,n))
 const family='"PingFang SC","Microsoft YaHei",system-ui,sans-serif'
 function paint(c,f,s,w=1){
@@ -41,12 +41,18 @@ function hudLabel(c,str,x,y,color=CHALK,size=15){
 }
 function mapBase(c,s,w,h,walls){
   const k=w/(walls.w*20||W)
-  for(let i=1;i<10;i++)fill(c,i*w/10,0,1,h,'#e9e6de10')
-  for(let i=1;i<6;i++)fill(c,0,i*w/10,w,1,'#e9e6de10')
-  if(walls.cells){
-    for(const n of walls.cells){
-      const x=(n.x-10)*k,y=(n.y-10)*k,dim=20*k+.4
-      fill(c,x,y,dim,dim,n.site?SITE[n.site-1]+'bb':'#a1b9bd')
+  if(!walls.solid){
+    for(let i=1;i<10;i++)fill(c,i*w/10,0,1,h,'#e9e6de10')
+    for(let i=1;i<6;i++)fill(c,0,i*w/10,w,1,'#e9e6de10')
+  }
+  if(walls.picture){
+    // The radar image of the original map, lifted a little for small screens.
+    const [x,y,size]=walls.radar.map(v=>v*20*k)
+    c.save();c.filter='brightness(1.55)';c.drawImage(walls.picture,x,y,size,size);c.restore()
+  }else if(walls.solid){
+    for(const a of walls.areas){
+      c.beginPath();for(const p of a.corners)c.lineTo(p[0]*20*k,p[2]*20*k)
+      paint(c,'#6f8b93','#6f8b93',.6)
     }
   }else for(const b of walls){
     fill(c,b.x*k,b.y*k,b.w*k,b.h*k,b.kind==='crate'?'#92787e':'#e5b593')
@@ -60,25 +66,26 @@ function mapBase(c,s,w,h,walls){
   }
 }
 function minimap(c,s,me,angle,x,y,w,halfFov,hud,dpi){
-  const {walls}=mapFor(s.map)
-  if(walls.cells)w*=min(1,walls.w/walls.h)
-  const k=w/(walls.w*20||W),h=(walls.h*20||H)*k
+  const {walls}=mapFor(s.map),big=!!walls.solid,span=big?min(walls.w,walls.h,SPAN):0
+  // Big maps show the streets around the player, small ones fit as a whole.
+  const k=big?w/(span*20):w/W,h=big?w:H*k,fw=big?walls.w*20*k:w,fh=big?walls.h*20*k:h
+  const ox=big?clamp(me.x*k-w/2,0,max(0,fw-w)):0,oy=big?clamp(me.y*k-h/2,0,max(0,fh-h)):0
   c.save();c.translate(x,y)
   poly(c,'#101416d9','#bcc2bf5a',1,0,0,w-9,0,w,9,w,h,9,h,0,h-9)
-  c.clip()
+  c.clip();c.translate(-ox,-oy)
   // Only the cone and live markers follow the mouse. Draw the lettering and
   // walls at HUD resolution once, or when arming a site changes its colour.
   if(c.canvas?.ownerDocument){
     const base=hud.base??=c.canvas.ownerDocument.createElement('canvas')
-    const width=Math.ceil(w*dpi),height=Math.ceil(h*dpi)
-    if(hud.map!==walls||hud.planted!==s.raid.planted||base.width!==width||base.height!==height){
+    const width=Math.ceil(fw*dpi),height=Math.ceil(fh*dpi)
+    if(hud.map!==walls||hud.planted!==s.raid.planted||hud.picture!==walls.picture||base.width!==width||base.height!==height){
       base.width=width;base.height=height
-      const g=base.getContext('2d');g.scale(width/w,height/h);g.lineJoin=g.lineCap='round'
-      mapBase(g,s,w,h,walls)
-      hud.map=walls;hud.planted=s.raid.planted
+      const g=base.getContext('2d');g.scale(width/fw,height/fh);g.lineJoin=g.lineCap='round'
+      mapBase(g,s,fw,fh,walls)
+      hud.map=walls;hud.planted=s.raid.planted;hud.picture=walls.picture
     }
-    c.drawImage(base,0,0,w,h)
-  }else mapBase(c,s,w,h,walls)
+    c.drawImage(base,0,0,fw,fh)
+  }else mapBase(c,s,fw,fh,walls)
   for(const q of s.players)if(q.team===me.team&&q.pulse){
     const {x,y,dots,until}=q.pulse
     const age=2.6-until+s.t
@@ -118,7 +125,7 @@ function minimap(c,s,me,angle,x,y,w,halfFov,hud,dpi){
   poly(c,CHALK,INK,1.4,8,0,-5,-5,-2,0,-5,5)
   c.restore()
 }
-function bars(c,me,w,h,touch,small,port,dock=0){
+function bars(c,me,w,h,touch,small,port,dock=0,classic=false){
   const hp=clamp(me.hp/me.maxHp,0,1)
   const health=hp<.33?ALERT:CHALK,ammo=me.ammo<=2?ALERT:CHALK
   const k=small?.75:port?.78:clamp(w/1290,.83,1.15)
@@ -166,7 +173,7 @@ function bars(c,me,w,h,touch,small,port,dock=0){
     c.restore()
   }
   if(touch||small||w<760)return
-  const help=me.guns?(w>1100?'WASD 移动    右键瞄准    1–5 切枪    R 换弹    E 互动    F 声呐 / 反侦    K 冲刺    Tab 战况':'1–5 切枪    R 换弹    E 互动    K 冲刺    Tab 战况'):w>1030?'WASD 移动    鼠标转向    左键开火    右键开镜    J 辅助射击    空格冲刺    R 换弹    F 声呐':'WASD 移动    左键开火    右键开镜    空格冲刺    R 换弹    F 声呐'
+  const help=me.guns?(w>1100?'WASD 移动    右键瞄准    1–5 切枪    R 换弹    E 互动'+(classic?'    B 购买    空格跳    Ctrl 蹲':'    F 声呐 / 反侦    K 冲刺')+'    Tab 战况':'1–5 切枪    R 换弹    E 互动'+(classic?'':'    K 冲刺')+'    Tab 战况'):w>1030?'WASD 移动    鼠标转向    左键开火    右键开镜    J 辅助射击    空格冲刺    R 换弹    F 声呐':'WASD 移动    左键开火    右键开镜    空格冲刺    R 换弹    F 声呐'
   c.save();c.shadowColor=INK;c.shadowBlur=4
   text(c,help,w/2,h-29,w>1150?13:12,'#e1e4e2',INK)
   c.restore()
@@ -308,14 +315,15 @@ export function renderHUD(c,state,id,w,h,angle,touch=false,dt=1/60,options={}){
       c.beginPath();c.arc(cx,cy,22,.2*PI,(.2+.6*(1-me.dashCd/full))*PI);paint(c,null,AQUA,1.6)
     }
   }
-  bars(c,me,w,h,touch,small,port,options.dock)
+  bars(c,me,w,h,touch,small,port,options.dock,s.classic)
   if(s.hex){
     let row=0
     for(const e of r.feed||[]){
       if(e.at<s.t-5||row>=(small?2:4))continue
       const killer=s.players.find(p=>p.id===e.k),victim=s.players.find(p=>p.id===e.v)
       if(!killer||!victim)continue
-      const label=killer.name+'  '+(GUNS[e.gun]?.name||GRENADES[e.gun]?.name||'技能')+(e.head?' · 爆头  ':'  ')+victim.name
+      // Falls and the blast of the core have a victim but no rival behind them.
+      const label=killer===victim?victim.name+'  意外出局':killer.name+'  '+(GUNS[e.gun]?.name||GRENADES[e.gun]?.name||'技能')+(e.head?' · 爆头  ':'  ')+victim.name
       const y=top+row++*24
       fill(c,w-267,y,249,22,BG)
       text(c,label,w-25,y+11,11,killer.team===me.team?AQUA:ALERT,null,'right')

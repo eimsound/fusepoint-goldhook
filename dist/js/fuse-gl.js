@@ -40,7 +40,11 @@ export function settle(prev,q,id,dt,walls,age=0,fresh=true){
     if((k.x!==x||k.y!==y)&&clear(k,{x,y},0,walls)){
       const v=1-exp(-dt*(self?85:39))
       x=k.x+(x-k.x)*v;y=k.y+(y-k.y)*v
-      if(q.elev!=null&&k.elev!=null)out.elev=k.elev+(q.elev-k.elev)*v
+      // Stairs glide under the feet, jumps and drops follow at once.
+      if(q.elev!=null&&k.elev!=null){
+        const from=k.elev+(k.air||0),to=q.elev+(q.air||0),rise=q.air||k.air?v:1-exp(-dt*16)
+        out.elev=from+(to-from)*rise-(q.air||0)
+      }
     }
     out.x=x;out.y=y
   }else{out.x=q.x;out.y=q.y}
