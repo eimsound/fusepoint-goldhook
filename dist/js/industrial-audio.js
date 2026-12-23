@@ -7,7 +7,8 @@ const noise=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)|0)/2147483648)
 const cooldown={
   click:.045,back:.045,join:.1,ready:.1,card:.1,fire:.12,hit:.08,dash:.17,reload:.3,
   pickup:.115,bank:.24,boom:.3,score:.14,alert:.35,count:.32,critical:.19,shield:.18,
-  lightning:.18,missiles:.22,steal:.26,start:.5,go:.45,win:.75,lose:.75
+  lightning:.18,missiles:.22,steal:.26,start:.5,go:.45,win:.75,lose:.75,
+  pluck:.2,bell:.12
 }
 const volume={menu:.69,lobby:.58,play:1,result:.49,silent:0}
 
@@ -176,6 +177,14 @@ function foley(ctx,name,mine){
       burst(.012,.54,.41,1);impact(.017,.87)
       if(name!=='lose'){steel(.035,.64,.58);steel(.142,.33,1.15)}
       break
+    case 'pluck':
+      // The taut cable sings once as the cargo enters the green zone.
+      burst(0,.018,.3,3);ring(0,587,.34,.3,.012);ring(.004,1174,.2,.13);ring(.055,880,.4,.24)
+      break
+    case 'bell':
+      // Two rising strikes for a clean pull, clear of the metal foley.
+      steel(0,.24,1.5);ring(0,1175,.5,.3);ring(.075,1760,.62,.28);ring(.078,3520,.24,.07)
+      break
     case 'ready':case 'join':case 'card':
       burst(0,.094,.28,2);steel(0,.29,.74);steel(.057,.35,1.12)
       break
@@ -277,6 +286,7 @@ export class Sound {
     if(name==='fire'&&!this.mine)return
     if(name==='inferno'||name==='burst')name='boom'
     if(name==='goal')name='win'
+    if(name==='throw')name='dash'
     if(!Object.hasOwn(cooldown,name))return
     const now=c.currentTime
     if(now-(this.last[name]??-Infinity)<cooldown[name])return

@@ -47,13 +47,14 @@ export class ClassicBattle extends BaseBattle{
     if(own&&e.duel)this.hud.say(e.duel)
     switch(e.type){
       case 'fire':this.audio.play('fire',own?1:.85,near);break
+      case 'kick':this.audio.play('kick',1.3-.45*(e.power||0),near*(.55+.45*(e.power||0)));break
       case 'dash':this.audio.play('whoosh',1,near);break
       case 'hit':this.audio.play('bonk',own?.85:1.1,near);break
       case 'shield':this.audio.play('dong',1.8,near);break
       case 'burst':this.audio.play('boom',1,Math.max(.4,near));break
       case 'pickup':if(own)this.audio.play('ding',1.25);break
       case 'score':if(own)this.audio.play('ding');break
-      case 'notice':this.hud.say(e.text);if(/进球|占领|揪出|存入/.test(e.text))this.audio.play('cheer');break
+      case 'notice':this.hud.say(e.text);if(/进球|金球|占领|揪出|存入/.test(e.text))this.audio.play('cheer');break
     }
   }
   // Aim against the image the player just saw. A simulation tick can happen

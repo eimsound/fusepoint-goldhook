@@ -88,7 +88,7 @@ export function buildScenery(root,c,mat,quality){
   gantryArch(W,signs)
   sign('belts',-15.6,7.4,8.4);sign('bowl',-49.5,7.2,8);sign('tiles',-90.4,7.2,8);sign('road',-118.5,6.4,6.4,13.4*m);sign('cut',-124.4,5.4,5.2,0)
   sign('gates',-160,7.2,8);sign('jump',-187.4,7,8);sign('goal',-214,7.4,8.4);sign('hill',-247.2,7.4,8.4);sign('roofs',-299.4,7,8);sign('last',-324,7.2,8)
-  for(let i=0;i<5;i++)for(const [u,w] of [[22+i*4.6,7.3],[54+i*6.6,7.4],[219+i*5.4,11.7],[329+i*4.6,7.3]])if(i%2)for(const k of [-1,1])banner(i+(k>0?1:0),k*w,-.4,-u)
+  for(let i=0;i<5;i++)for(const [u,w] of [[22+i*4.6,7.3],[54+i*6.6,7.4],[219+i*5.4,11.7],[329+i*4.6,7.3]])if(i%2)for(const k of [-1,1])banner(i+(k>0?1:0),k*(w+1.1),-.4,-u)
   for(const u of [8,34,58,80,121,156,173,220,238,281,301,321,342])for(const k of [-1,1])lampPost(W,k*(u>210&&u<246?10.2:u<14?7.3:u===121||u===156?(k*m>0?18.6:6.3):u>272&&u<284?6.1:6.35),u===281?3:0,-u,k)
   for(const u of [128,139,149])lampPost(W,19*m,0,-u,m)
   for(const u of [27,40,66,82,108,133,167,184,226,243,268,312,334,350])lanternString(W,-u,-8.4,8.4,u===268?14.6:12,7)

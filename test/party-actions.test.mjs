@@ -5,6 +5,7 @@ import {FESTIVAL,actionsFor} from '../dist/js/classic/rules.js'
 import {steps} from '../dist/js/feast/actions.js'
 import {ORE,RAIL,winch} from '../dist/js/mine.js'
 import {receiveInput,consumeInputs} from '../dist/js/room.js'
+import Race from '../dist/js/classic/race.js'
 
 function live(id,n=4){
   const roster=Array.from({length:n},(_,i)=>({id:'p'+i,skin:i,name:'亲戚'+i,bot:false}))
@@ -52,9 +53,53 @@ test('interception beats a simultaneous shot in either seating order and expires
     assert.equal(a.charge,0);assert.ok(s.ball.trapUntil>s.t)
     run(s,3,{[a.id]:{dash:true}})
     assert.equal(s.ball.last,b.id)
-    run(s,10)
+    run(s,32)
     assert.ok(s.ball.trapUntil<s.t)
   }
+})
+test('a thief keeps the ball at their feet, then waits before stealing again',()=>{
+  const s=live('ball'),a=s.players[0],b=s.players.find(v=>v.team!==a.team)
+  for(const [i,q] of s.players.filter(q=>q!==a&&q!==b).entries())stay(q,120,80+i*560)
+  stay(a,545,360);stay(b,675,360)
+  run(s,15,{[a.id]:{fire:true}});step(s,{[b.id]:{dash:true}})
+  const goal=s.zones[1-b.team],way=Math.sign(goal.x-b.x)
+  run(s,20,{[b.id]:{x:way}})
+  assert.ok(Math.hypot(s.ball.x-b.x,s.ball.y-b.y)<70,'the ball follows the thief')
+  assert.ok(b.cut>0)
+  // The rival wins it back. The thief sees the button recharge and cannot poke a pass instead.
+  Object.assign(s.ball,{last:a.id,trapUntil:0,vx:0,vy:0,x:b.x+60,y:b.y});stay(a,b.x+118,b.y);a.charge=.3
+  step(s,{});assert.equal(actionsFor(s,b)[1],'抢断')
+  step(s,{[a.id]:{fire:true},[b.id]:{dash:true}})
+  assert.equal(s.ball.last,a.id)
+})
+test('a tied football match goes to one golden goal and stops there',()=>{
+  const s=live('ball'),far=()=>s.players.forEach((p,i)=>stay(p,600,i%2?60:660))
+  far();s.left=1/30;step(s)
+  assert.equal(s.phase,'play');assert.ok(s.golden&&s.left>10);assert.equal(s.ball.x,600)
+  assert.ok(s.players.every(p=>p.team?p.x>800:p.x<400),'both teams kick off from their own half')
+  run(s,40);far();Object.assign(s.ball,{x:s.zones[0].x,y:s.zones[0].y});step(s)
+  assert.deepEqual(s.teams,[0,1]);assert.ok(s.left<=1.5)
+  for(let i=0;i<60&&s.phase==='play';i++){Object.assign(s.ball,{x:s.zones[1].x,y:s.zones[1].y});step(s)}
+  assert.notEqual(s.phase,'play');assert.deepEqual(s.teams,[0,1])
+})
+test('goals on the final tick count before overtime is decided',()=>{
+  const last=teams=>{
+    const s=live('ball');s.players.forEach((p,i)=>stay(p,600,i%2?60:660));s.teams=teams;s.left=1/30
+    Object.assign(s.ball,{x:s.zones[1].x,y:s.zones[1].y,vx:0,vy:0});step(s);return s
+  }
+  const win=last([1,1]);assert.deepEqual(win.teams,[2,1]);assert.ok(!win.golden);assert.notEqual(win.phase,'play')
+  const level=last([0,1]);assert.deepEqual(level.teams,[1,1]);assert.ok(level.golden);assert.equal(level.phase,'play');assert.ok(level.left>10)
+})
+test('a second tie after the golden goal period ends the match',()=>{
+  const s=live('ball');s.left=1/30;step(s)
+  for(let i=0;i<12*30+5&&s.phase==='play';i++){s.players.forEach((p,k)=>stay(p,600,k%2?60:660));Object.assign(s.ball,{x:600,y:360,vx:0,vy:0});step(s)}
+  assert.notEqual(s.phase,'play')
+})
+test('the race horse follows the road instead of the mouse',()=>{
+  const turn=Race.prototype.turn,arena={heading:new Map()},p={id:'a',vx:0,vy:200,angle:0}
+  assert.equal(turn.call(arena,p),Math.PI/2)
+  assert.equal(turn.call(arena,{...p,vy:0,angle:2}),Math.PI/2)
+  assert.equal(turn.call(arena,{id:'b',vx:0,vy:0,angle:2}),2)
 })
 test('held lightning cannot vote, and a tapped name beats an overlapping bearing over the wire',()=>{
   const s=live('boss'),[p,q,r]=s.players

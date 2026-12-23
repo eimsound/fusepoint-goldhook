@@ -2,7 +2,7 @@
 import {MODES,CARDS} from '../sim.js'
 import {heads} from '../art/heads.js'
 import {CAST} from '../cast.js'
-import {FESTIVAL,actionsFor,beatName,briefing,guardTower,stealTower} from './rules.js'
+import {FESTIVAL,STEAL,actionsFor,beatName,briefing,guardTower,stealTower} from './rules.js'
 import {icon} from '../icons.js'
 import {TEAM,TEAM_NAME} from './decals.js'
 const $=id=>document.getElementById(id)
@@ -156,6 +156,7 @@ export class Hud{
     cool(['kFire','fireKey'],p.fireCd,p.fireMax);cool(['kDash','dashKey'],p.dashCd,p.dashMax)
     if(s.mode==='bomb'||s.mode==='ball'||s.mode==='zone'){
       const names=actionsFor(s,p)
+      if(names[1]==='抢断'&&p.cut>0)cool(['kDash','dashKey'],p.cut,STEAL)
       for(const [i,ids] of [['kFire','fireKey'],['kDash','dashKey']].entries())for(const id of ids){
         const el=$(id)
         if(!el)continue
@@ -163,7 +164,7 @@ export class Hud{
         el.classList.toggle('idle',!name)
         const trick=name==='抓贼'||name==='偷炮'
         if(trick){el.classList.remove('off');el.style.setProperty('--progress','0deg')}
-        el.classList.toggle('intercept',trick||name==='抢断'&&!p.dashCd)
+        el.classList.toggle('intercept',trick||name==='抢断'&&!p.dashCd&&!p.cut)
         if(key)html(key,'<kbd>'+(i?'右键':'左键')+(s.mode==='zone'?i?'/2':'/1':'')+'</kbd> '+(name||'待机'))
         else set(el,name||'待机')
       }
@@ -183,8 +184,10 @@ export class Hud{
         const n=p.bag||0,v=2*n+Math.floor(n/5)*3;return n?[n>=5?`背着 ${n} 个，快存！能换 ${has(v+' 分')}`:`背着 ${n} 个，存了换 ${has(v+' 分')}，满 5 个有奖`,n>=10]:['捡红包，塞进会跑的金圈']}
       case 'bomb':{if(!s.holder)return ['鞭炮炸啦，留在圈里！']
         const z=s.zones[0],out=z&&Math.hypot(p.x-z.x,p.y-z.y)>z.r;return s.holder===p.id?[`鞭炮在你手上！靠近别人甩锅 ${s.fuse.toFixed(1)}`,true]:[`${has(esc(by(s,s.holder)?.name||'没人'))} 拿着鞭炮，${out?'你出圈了，没分':p.parry>0?'反拍中！':'圈里 +1，靠近时反拍'}`]}
-      case 'ball':if(s.t<s.ball.trapUntil&&s.ball.last===p.id)return [has('球在你脚下')+'　马上蓄力反击']
-        if(!p.charge&&actionsFor(s,p)[1]==='抢断'&&p.dashCd<=0)return [has('贴球抢断！')+'　抢下后能直接反击',true]
+      case 'ball':if(s.t<s.ball.trapUntil&&s.ball.last===p.id)return [has('护球中，没人抢得走')+'　马上蓄力反击',true]
+        if(s.golden&&s.teams[0]!==s.teams[1])return [has('金球！')+'　'+TEAM_NAME[+(s.teams[1]>s.teams[0])]+'赢了',true]
+        if(s.golden&&!p.charge)return [has('金球决胜')+'　先进先赢，往'+(p.team?'左':'右')+'边踢！',true]
+        if(!p.charge&&actionsFor(s,p)[1]==='抢断'&&p.dashCd<=0&&!(p.cut>0))return [has('贴球抢断！')+'　抢下后能直接反击',true]
         return [`${p.charge>0?has(Math.round(p.charge*100)+'% ')+' 松手踢！':'靠近元宵蓄力，'}往${p.team?'左':'右'}边的碗里踢`]
       case 'boss':if(s.reveal)return [s.caught?`内鬼是 ${has(esc(by(s,s.spy)?.name))}，被揪出来了`:`内鬼是 ${has(esc(by(s,s.spy)?.name))}，溜了`]
         if(s.voteTime)return [p.vote?`你投了 ${has(esc(by(s,p.vote)?.name))}，还能改`:'点名字投票，谁给年兽偷补过？']
@@ -211,7 +214,12 @@ export class Hud{
     }
     if(s.mode==='race')return [p.wind||0,p.draft?'#96feff':'#ffe25c']
     if(s.mode==='ball'&&p.charge)return [p.charge,p.charge>.67?'#82ff8a':'#ffe25c']
-    if(s.mode==='bomb'&&s.holder)return [s.fuse/5.5,s.fuse<1.5?'#ff4a2a':'#ffb02e']
+    if(s.mode==='bomb'&&s.holder){
+      // Later crackers burn shorter fuses. Every new one starts as a full bar.
+      if(!this.fuseMax||s.fuse>this.fuse+.2)this.fuseMax=s.fuse
+      this.fuse=s.fuse
+    }
+    if(s.mode==='bomb'&&s.holder)return [s.fuse/this.fuseMax,s.fuse<1.5?'#ff4a2a':'#ffb02e']
     if(s.mode==='boss'&&s.boss)return [s.boss.hp/s.boss.maxHp,s.boss.hp/s.boss.maxHp<.45?'#ff4a2a':'#ffb02e']
     if(s.mode==='rhythm'&&s.beat)return [1-leftFor(s)/s.beat.duration,Math.abs(leftFor(s))<=s.beat.perfect?'#7dff9a':'#ffb02e']
     return null

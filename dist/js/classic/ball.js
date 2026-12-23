@@ -3,6 +3,22 @@ import * as THREE from '../../vendor/three.js'
 import {Arena,Signs,Banner,mood,mx,mz,near,mix,clamp} from './arena.js'
 import {prop,clock} from './sculpt.js'
 import {TEAM} from './decals.js'
+import {KICK} from './actors.js'
+import {POSES} from '../kit/character.js'
+// The right leg loads up behind the body while the other keeps running.
+POSES.windup=(T,b,t,h)=>{
+  const k=h.load||0,r=Math.min(1,Math.hypot(h.vx,h.vz)/6),s=Math.sin(h.phase)
+  T.lzR=-.35-.95*k;T.kR=-.5-.75*k;T.lzL=.12+s*.8*r;T.kL=-.12-Math.max(0,-s)*.8*r
+  T.tz=-.12-.2*k;T.twist=-.3*k;T.azL=.9+.5*k;T.axL=.45;T.azR=-.5-.5*k;T.axR=-.4;T.eL=T.eR=.35
+  T.nz=.14;T.tilt=.9;T.mouth='grit';T.y=-.04*k+(k>.98?Math.sin(t*48)*.012:0);T.fast=20
+}
+// Contact comes first: the swing is already past the ball, then settles.
+POSES.shoot=(T,b,t,h)=>{
+  const k=Math.max(0,h.kick||0)/KICK,e=k*k*(3-2*k)
+  T.lzR=1.65*e;T.kR=-.08;T.fR=.35*e;T.lzL=-.22*e;T.kL=-.2
+  T.tz=.3*e;T.twist=.42*e;T.azR=1.25*e;T.axR=-.5;T.azL=-1.05*e;T.axL=.5;T.eL=T.eR=.25
+  T.y=.26*e;T.mouth='laugh';T.brow=.5;T.fast=38
+}
 export default class Ball extends Arena{
   static mood=mood({top:'#0d1c44',mid:'#3c5690',low:'#9a7a9c',fog:'#3a5082',near:56,far:92,hills:'#33456f',sun:'#fff0da',sunPower:2.2,sky:'#a5c0ff',ground:'#6b6f92',fill:1.05,exposure:1.02,weather:{snow:.75}})
   static ground=`void surface(vec2 p,inout S s){
@@ -32,6 +48,8 @@ export default class Ball extends Arena{
     this.flags=[0,1].map(i=>new Banner(this.live,2.1,1.3,{color:TEAM[i],x:i?15.6:-15.6,y:4.5,z:-11.7,ry:i?Math.PI:0}))
     const sg=new Signs(['元宵杯','红','蓝']);sg.put('元宵杯',0,4.35,-11.58,2.3);this.root.add(sg.mesh(1.7))
   }
+  act(p,h){h.load=p.charge||0;h.pose=h.tum>0?null:h.kick>0?'shoot':p.charge>.04?'windup':null}
+  dress(p,h,dt){h.kick=Math.max(0,(h.kick||0)-dt)}
   focus(s,p,wide){return this.lean(p,this.at,wide)}
   update(s,p,dt){
     const o=s.ball;if(!o)return
@@ -43,7 +61,7 @@ export default class Ball extends Arena{
     this.squash=Math.max(0,this.squash-dt*3);const q=1+Math.sin(this.squash*14)*.2*this.squash,s1=o.r/34
     this.ball.position.set(a.x,.85*s1*q+a.drop*a.drop*6+Math.abs(Math.sin(clock.value*7))*Math.min(.12,v*.00022),a.z);this.ball.quaternion.copy(this.q);this.ball.scale.set(s1*(2-q),s1*q,s1*(2-q))
     this.puff-=dt*v;if(this.puff<0&&v>120){this.puff=36;this.fx.burst('dust',a.x,.1,a.z,.45)}
-    const last=s.players.find(w=>w.id===o.last);this.touch.at(a.x,a.z,1).color(last?TEAM[last.team]:'#ffffff')
+    const last=s.players.find(w=>w.id===o.last);this.touch.at(a.x,a.z,s.t<o.trapUntil?1.22:1).color(s.t<o.trapUntil?'#fff0a8':last?TEAM[last.team]:'#ffffff')
     s.zones.forEach((g,i)=>{this.flash[i]=Math.max(0,this.flash[i]-dt*.7);this.soup[i].at(mx(g.x),mz(g.y),g.r/40,this.flash[i])})
     this.flags.forEach((f,i)=>f.tint(TEAM[i],dt))
   }

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createFeast,stepFeast,snapshotFeast} from '../dist/js/feast/index.js'
 import {groundAt} from '../dist/js/feast/core.js'
-import {BAR,DOORS,FINISH,PIT,barAngle,buildCourse,bunAt,doorHalf,gateOpen,pose,rolling,trainAt} from '../dist/js/feast/acts/rush.js'
+import {BAR,DOORS,FINISH,LAST,PIT,barAngle,buildCourse,bunAt,doorHalf,gateOpen,pose,rolling,trainAt} from '../dist/js/feast/acts/rush.js'
 
 const DT=1/30
 const people=(n,bots=n)=>Array.from({length:n},(_,i)=>({id:'p'+i,name:'P'+i,skin:i,bot:i>=n-bots}))
@@ -103,6 +103,32 @@ test('the doors close, and one last leap still counts',()=>{
   while(s.phase==='play')stepFeast(s,{},DT)
   assert.deepEqual(s.act.leap,['p0']);const rank=id=>s.lastModeResult.find(q=>q.id===id).rank
   assert.equal(rank('p0'),1);assert.ok(s.players[0].score>s.players[1].score+100)
+})
+
+test('the first arrival starts the departure clock and the client poses the same doors',()=>{
+  const s=open(6);s.t=46;s.left=34;put(s,0,368.9);stepFeast(s,{},DT)
+  const [from,shut]=s.act.doors;assert.ok(from>=46&&from<49&&shut<57);assert.ok(Math.abs(s.left-(shut+.6-s.t))<.1)
+  const copy=buildCourse(s.level.seed);copy.doors=snapshotFeast(s,'p1').act.doors
+  for(const t of [from+2,shut]){pose(copy,t);pose(s._.act.course,t);assert.deepEqual(copy.train.half,s._.act.course.train.half);assert.equal(copy.train.x,s._.act.course.train.x)}
+  assert.ok(copy.train.half<1.4)
+  // A very early winner cannot shut everybody else out.
+  const q=open(6);q.t=20;q.left=60;put(q,0,368.9);stepFeast(q,{},DT);assert.ok(q.t+q.left>=LAST.soonest-.1)
+})
+
+test('a jump at the closing doors is hauled in by the nearest rider aboard',()=>{
+  const s=open(3);s.t=46;s.left=34;put(s,0,368.9);stepFeast(s,{},DT)
+  const leap={y:1.2,vz:-9,vy:3,ground:false},T=s._.act.course.train
+  put(s,1,365,{...leap,x:T.x+T.half+1.5});stepFeast(s,{},DT);assert.equal(s.act.leap.length,0,'too early for a rescue')
+  s.t=s.act.doors[1]-1;s.left=1.6;const before=s.players[0].score
+  put(s,1,365,{...leap,x:T.x+T.half+1.5});stepFeast(s,{},DT)
+  assert.deepEqual(s.act.leap,['p1']);assert.equal(s.players[0].score,before+LAST.help)
+  assert.ok(s.events.some(e=>e.move==='pull'&&e.by==='p0'&&e.pid==='p1'))
+  while(s.phase==='play')stepFeast(s,{},DT);assert.deepEqual(s.act.done,['p0','p1'])
+})
+
+test('bots on easy arrive later than bots on hard',()=>{
+  const first=difficulty=>{let sum=0;for(let seed=1;seed<=4;seed++){const s=createFeast(people(5),{acts:['rush'],seed:seed*77,difficulty});while(s.phase!=='play')stepFeast(s,{},DT);while(!s.act.done.length)stepFeast(s,{},DT);sum+=s.t}return sum/4}
+  assert.ok(first('easy')>first('hard')+3)
 })
 
 test('hazards never sit where a waiting player respawns',()=>{

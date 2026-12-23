@@ -6,7 +6,7 @@ import {MOODS,release} from '../../kit/engine.js'
 import {CAST} from '../../cast.js'
 import {POSES} from '../../kit/character.js'
 import {nearSolids} from '../core.js'
-import {BALL,BAR,DOORS,PIT,ROLL,barAngle,buildCourse,bunAt,gateOpen,pose,rolling} from '../acts/rush.js'
+import {BALL,BAR,PIT,ROLL,barAngle,buildCourse,bunAt,gateOpen,middle,pose,rolling} from '../acts/rush.js'
 import {S,Many,orb,place,ring,soft,surface,tickSurface,tint,tube} from './rush/surface.js'
 import {batch,coach,locomotive,suitcase} from './rush/props.js'
 import {buildScenery,lastTrain} from './rush/scenery.js'
@@ -29,7 +29,7 @@ export default class RushView{
   constructor({stage,level,quality,fx,view}){
     Object.assign(this,{stage,fx,view,quality});const low=quality==='low'
     this.root=new THREE.Group();stage.scene.add(this.root);stage.setMood(MOOD);stage.sky.material.uniforms.stars.value=1;stage.sky.material.uniforms.cloud.value=.5
-    this.course=buildCourse(level.seed);this.mat=surface(low);const c=this.course,m=c.m
+    this.course=buildCourse(level.seed);this.doors=this.course.doors;this.mat=surface(low);const c=this.course,m=c.m
     const {vents,crowd,trains,world}=buildScenery(this.root,c,this.mat,quality);this.crowd=crowd;this.trains=trains;this.world=world
     const many=(make,max,o)=>new Many(this.root,batch(make),this.mat,max,o)
     this.cars=many((b,at)=>coach(b,{}),70,{shadow:false});this.noses=many((b,at)=>{const f=at();for(const k of [-1,1])f(orb(.2,12,8),{x:.05,y:-2.1,z:k*.3},S.bulb);f(soft(.12,.5,.9,.03),{x:0,y:-2.75},S.red);f(soft(.1,.7,.6,.04),{x:.02,y:-.9},S.lit)},24,{shadow:false})
@@ -57,7 +57,7 @@ export default class RushView{
     for(const k of [-1,1])vents.push({x:k*14,y:-1,z:-367.6,n:4,w:1.2,size:1,rise:.9,color:'#8fa4cc'})
     this.steam=new Steam(this.root,vents,low?.5:1);this.back=new Backdrop(this.root,stage.tier.far,low);this.streaks=new Streaks(this.root)
     this.shade=this.blobs();this.shouts=new Shouts(this.root)
-    this.reach=Math.min(158,stage.tier.far*1.25);this.t=0;this.rolls=[];this.spin=new Map();this.flat=new Map();this.lean=new Map();this.done=new Set();this.s=null
+    this.reach=Math.min(158,stage.tier.far*1.25);this.t=0;this.slide=0;this.rolls=[];this.spin=new Map();this.flat=new Map();this.lean=new Map();this.done=new Set();this.s=null
   }
   // Soft contact shadows. They also show where a jump will land.
   blobs(){
@@ -71,7 +71,7 @@ export default class RushView{
     if(e.type==='trick'&&near){
       const caught=e.move==='hitch'
       this.fx.burst(caught?'star':'confetti',x,y+.75,z,caught?.6:1.1)
-      if(!caught)this.shouts.add(e.move==='shake'?'请下车！':'借过啦！',x,y+2.8,z,'#ffe27a',1.06)
+      if(!caught)this.shouts.add({shake:'请下车！',pull:'抓紧我！'}[e.move]||'借过啦！',x,y+2.8,z,'#ffe27a',1.06)
     }
     else if(e.type==='flat'){this.flat.set(e.pid,1);if(near)this.shouts.add(pick(FLAT),x,y+1.6,z,'#ffc2dc',mine?1.3:1)}
     else if(e.type==='splash'){this.fx.burst('puff',x,PIT+.5,z,2.2);this.fx.burst('ring',x,PIT+.3,z,1.6);if(near)this.shouts.add(pick(FALL),x,1.4,z,'#9fd4ff',mine?1.3:.9)}
@@ -83,7 +83,8 @@ export default class RushView{
     else if(e.type==='kick')this.fx.burst('star',x,y+1,z,1)
   }
   update(s,me,dt){
-    const play=s.phase==='play',c=this.course,live=play?s.t:s.phase==='intro'?s.t-6:s.phase==='tally'?80:0
+    const play=s.phase==='play',c=this.course;c.doors=s.act?.doors||this.doors
+    const live=play?s.t:s.phase==='intro'?s.t-6:s.phase==='tally'?c.doors[1]+.6:0,closing=play&&s.t>c.doors[0]
     this.s=s;this.me=me
     // Run a local clock and pull it towards the server so motion stays smooth.
     this.t+=dt;if(Math.abs(this.t-live)>.35||s.phase==='tally')this.t=live;else this.t+=(live-this.t)*Math.min(1,dt*3)
@@ -125,11 +126,15 @@ export default class RushView{
     this.folk.begin();for(const q of this.crowd)if(seen(q.z,12,90)){const hop=Math.abs(Math.sin(time*(4+q.k*3)+q.k*20))*.24*q.s;one.compose(pos.set(q.x,q.y+hop,q.z),q1.setFromAxisAngle(UP,q.x>0?Math.PI+q.k-.5:q.k-.5),scl.set(q.s,q.s*(1+hop*.3),q.s));this.folk.put(one,COATS[Math.floor(q.k*5.99)])}this.folk.end()
     const T=c.train,x=T.x+away;this.train.position.x=x;this.leaves[0].position.set(-(T.half+2),0,1.93);this.leaves[1].position.set(T.half+2,0,1.93)
     this.engine.begin();if(seen(-370,40,150))this.engine.put({x:x+c.m*37.2,y:.05,z:-370.7,sx:c.m>0?-1:1});this.engine.end()
-    const left=Math.ceil(s.left);this.clock.show(s.phase==='tally'?'发车了　拜拜':play?s.t>DOORS?'关门倒计时　'+left:'还剩　'+left+'　秒':'正在检票',play&&s.t>DOORS)
+    const left=Math.ceil(s.left);this.clock.show(s.phase==='tally'?'发车了　拜拜':play?closing?'关门倒计时　'+left:'还剩　'+left+'　秒':'正在检票',closing)
     this.steam.update(time,x);this.back.update(cam);
     const h=this.view.heroes.get(me)?.at,v=h?Math.hypot(h.vx,h.vz):0,racing=play&&!done.has(me)
     const fly=s.phase==='intro'&&s.t<3.4?.8:0;this.streaks.update(dt,time,fly||(racing?clamp((v-9.6)/7,0,1):0),racing&&v>12?1:0,this.stage.w/this.stage.h)
     this.shouts.update(dt)
+    // Near an edge the lens slides inwards, so flags and lamp posts stay beside the runner.
+    // It moves sideways without turning: the view must keep pointing where the mouse aims.
+    const off=h&&racing?h.x-middle(c,-h.z):0,lean=-Math.sign(off)*clamp((Math.abs(off)-2.5)*.5,0,1.7)
+    this.slide+=(lean-this.slide)*(1-Math.exp(-dt*5))
   }
   riders(s,me,dt,time,away){
     const gunner=this.done.has(me)&&s.phase==='play';this.cases.begin();this.flames.begin();this.marks.begin()
@@ -193,7 +198,7 @@ export default class RushView{
     }
     if(this.view.first)return
     const c=Math.cos(yaw),n=Math.sin(yaw),d=tall?9.4:7.6,up=(tall?6.3:4.5)+(pitch-.42)*7,base=Math.max(p.y,-.6)*.75
-    return {eye:new THREE.Vector3(p.x-c*d,base+up,p.z-n*d),look:new THREE.Vector3(p.x+c*(tall?8.4:7),base+(tall?.3:.9)-(pitch-.42)*3,p.z+n*(tall?8.4:7)),direct:true,fov:tall?72:60}
+    return {eye:new THREE.Vector3(p.x-c*d+this.slide,base+up,p.z-n*d),look:new THREE.Vector3(p.x+c*(tall?8.4:7)+this.slide,base+(tall?.3:.9)-(pitch-.42)*3,p.z+n*(tall?8.4:7)),direct:true,fov:tall?72:60}
   }
   dispose(){
     this.shouts.dispose();this.root.traverse(o=>{for(const m of [].concat(o.material||[]))if(m.map)m.map.dispose()})

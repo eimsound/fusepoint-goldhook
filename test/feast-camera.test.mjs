@@ -16,7 +16,7 @@ function rig(Act,dt,tall=false){
   const act=view.act=Object.assign(Object.create(Act.prototype),{view,stage,dt})
   if(Act===Market)Object.assign(act,{lift:0,reach:1,blocks:[],land:{surf:{shared:{uMe:{value:new Vector4()}}}}})
   if(Act===Dumpling)Object.assign(act,{phase:'play',win:-1})
-  if(Act===Rush)Object.assign(act,{s:{phase:'play'},done:new Set(),course:{train:{}}})
+  if(Act===Rush)Object.assign(act,{s:{phase:'play'},done:new Set(),course:{train:{}},slide:1.3})
   if(Act===Nian){
     view.heroes.set('boss',{at:{x:8,y:0,z:2}})
     Object.assign(act,{s:{phase:'play',act:{beast:'boss',morph:1,lamps:[]}},solids:[],me:'me',punch:0})
