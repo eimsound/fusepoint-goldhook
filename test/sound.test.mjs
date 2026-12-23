@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Sound,SOUNDS,SCORE,sampleData} from '../dist/js/kit/sound.js';
+import {Sound as Industrial} from '../dist/js/industrial-audio.js';
 
 function silent(){
   const s=new Sound();
@@ -124,4 +125,17 @@ test('held notes start before they are told to stop, at the live tempo',()=>{
   s.mode='play';s.act='dance';s.sync(0,132);
   const at=[];s._note=(_,step,when)=>at.push([step,when]);s._run();
   assert.ok(at.length);for(const [step,when] of at)assert.ok(Math.abs(when-s.origin-step*60/132/4)<1e-6);
+});
+test('the standalone shooter and mine voice every cue their rules send',()=>{
+  const s=new Industrial(),played=[],node=()=>({gain:{value:1},playbackRate:{value:1},connect(){},disconnect(){}});
+  s.mine=true;s.fx=node();
+  s.ctx={state:'running',currentTime:0,sampleRate:24000,createGain:node,
+    createBuffer:(_,n)=>{const d=new Float32Array(n);return {d,getChannelData:()=>d}},
+    createBufferSource:()=>({...node(),start(){played.push(this.buffer.d)}})};
+  for(const name of ['pluck','bell','back','pickup','bank','steal','critical','throw','hit','shield','reload','boom','count','alert']){
+    s.ctx.currentTime+=2;s.voices.clear();const n=played.length;s.play(name);
+    assert.equal(played.length,n+1,name+' is silent');
+    let peak=0;for(const v of played[n]){assert.ok(Number.isFinite(v),name);peak=Math.max(peak,Math.abs(v))}
+    assert.ok(peak>.12&&peak<=1,name+' peak '+peak);
+  }
 });
