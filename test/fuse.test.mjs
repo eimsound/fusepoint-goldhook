@@ -193,11 +193,12 @@ test('Damage, haste, growth and power runes stack and alter cooldown and body si
   assert.equal(dash.a.fireCd,0)
 })
 test('Long distant shots respect range, bonus damage, true missiles and cooldown refunds',()=>{
-  for(const [perks,amount] of [[[],0],[['scope'],0],[['scope2'],22],[['scope2','magic'],28],[['scope2','far','sniper'],40]]){
+  for(const [perks,amount] of [[[],0],[['scope'],0],[['scope2'],22],[['scope2','magic'],28],[['scope2','far','sniper'],39]]){
     const {g,a,b}=equip(perks)
-    Object.assign(a,{x:70,y:135});Object.assign(b,{x:760,y:135})
+    // The long lane between the west crates, now that no aisle crosses the deck.
+    Object.assign(a,{x:320,y:20});Object.assign(b,{x:320,y:700})
     assert.equal(a.range,perks.includes('scope2')?750:perks.includes('scope')?675:600)
-    fire(g,a)
+    fire(g,a,{ax:0,ay:1})
     assert.equal(100-b.hp,amount,perks.toString())
     if(perks.includes('sniper'))assert.ok(a.fireCd<.05)
   }

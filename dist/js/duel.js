@@ -8,7 +8,7 @@ import {seam} from './mine-field.js'
 import {arrival,kit,shopPage,updateShop} from './mine-stop.js'
 import {closeKit,kitButton,kitBar,refreshKit,toggleKit,previewKit} from './mine-kit.js'
 import {MineView} from './mine-view.js'
-import {shotFx} from './port-sound.js'
+import {shotFx,markFx,Footsteps} from './port-sound.js'
 import {PortView} from './fuse-gl.js'
 import {captureMouse} from './play/mouse.js'
 const $=id=>document.getElementById(id)
@@ -23,7 +23,7 @@ export function controlGuide(fps,touch){
 export class Battle{
   constructor(svc){
     Object.assign(this,svc)
-    this.canvas=$('field');this.glCanvas=$('port');this.reset();this.bind()
+    this.canvas=$('field');this.glCanvas=$('port');this.feet=new Footsteps();this.reset();this.bind()
   }
   reset(){
     this.keys=new Set();this.holds=new Map();this.move={x:0,y:0}
@@ -95,7 +95,7 @@ export class Battle{
   build(s,p){
     closeKit();this.ride=[]
     const ph=$('phase'),hud=$('hud'),pad=$('mobile')
-    this.reset();this.drawKey='';this.fps=s.mode==='fuse';this.phase=s.phase;this.stage=s.stage
+    this.reset();this.feet.clear();this.drawKey='';this.fps=s.mode==='fuse';this.phase=s.phase;this.stage=s.stage
     this.shopping=false;ph.onpointerover=null
     ph.className=s.phase;ph.hidden=s.phase==='play';hud.hidden=s.phase!=='play';pad.hidden=hud.hidden||!this.touchMode
     this.sound.scene(s.phase==='play'?'play':s.phase==='result'?'result':'lobby')
@@ -210,10 +210,15 @@ export class Battle{
       for(const k of ['dash','fire'])$(k+'Key').style.setProperty('--progress',clamp(p[k+'Cd']/(p[k+'Max']||1))*360+'deg')
       set('dashTime',p.dashCd>.05?p.dashCd.toFixed(1):this.fps?'冲刺':'召回')
     }
+    // The dead listen through the teammate they are watching.
+    const ear=this.fps&&p.dead&&s.hex&&s.raid.winner<0&&s.players.find(q=>q.team===p.team&&!q.dead)||p,yaw=ear===p?this.angle:ear.angle
+    const audible=this.fps&&this.sound.bank
+    if(audible)this.feet.update(this.sound,s,ear,yaw)
     for(const e of s.events){
       if(e.id<=this.lastEvent)continue
       this.lastEvent=e.id
-      if(this.fps&&e.type==='fire'){if(this.sound.bank)shotFx(this.sound,e,p,this.angle);else if(e.pid===this.me)this.sound.play('fire')}
+      if(audible&&e.type==='hit'&&e.owner===this.me&&e.pid!==this.me)markFx(this.sound,s.players.find(q=>q.id===e.pid)?.dead?'down':e.head?'dink':'tick')
+      if(this.fps&&e.type==='fire'){if(audible)shotFx(this.sound,e,ear,yaw,mapFor(s.map).walls);else if(e.pid===this.me)this.sound.play('fire')}
       else if(e.type==='burst')this.sound.play('boom')
       else if(e.pid===this.me)this.sound.play(e.type==='winch'?'bell':e.type==='miss'?'back':e.type)
     }

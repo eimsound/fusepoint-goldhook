@@ -5,6 +5,8 @@ import {GUNS,GRENADES,newRound,tactical,role,equip,storeGun,nextGun,gearState,pu
 const {min,max,hypot,cos,sin,abs}=Math
 const pos=p=>({x:p.x,y:p.y,elev:p.elev||0})
 const distance=(p,q)=>hypot(p.x-q.x,p.y-q.y,(p.elev||0)-(q.elev||0))
+// Slower feet than this make no sound, for players and computer players alike.
+export const LOUD=90
 export const eyes=p=>(p.elev||0)+(p.air||0)-(p.crouch||0)*10
 export function beginKit(s,p,u){
   newRound(s,p)

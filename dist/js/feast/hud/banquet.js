@@ -51,8 +51,10 @@ export class Banquet{
     for(let i=0;i<g.count;i++){const x=g.getX(i),y=g.getY(i),far=Math.max(0,Math.hypot(x,y)-7);g.setZ(i,Math.min(1.2,far*.09)*(1+.5*Math.sin(x*.7+y*.4)))}
     ground.geometry.computeVertexNormals();ground.rotation.x=-Math.PI/2;set.add(ground)
     const carpet=Props.build(b=>{b.add(cyl(5.1,5.1,.06,64),'brocade',{color:'#8c1512',rep:1.4,at:[0,.02,0]});b.add(ring(5.05,.07,64,6),'gold',{at:[0,.05,0]})});carpet.castShadow=false;set.add(carpet)
+    const ringOf=(n,r,f)=>Array.from({length:n},(_,i)=>{const a=i/n*Math.PI*2;return f(i,Math.cos(a)*r,Math.sin(a)*r,a)})
+    const kx=KIDS[0]+.1,kz=KIDS[1]+.72
     const main=place(set,'home',0,0,-8.2,0,[1.34,1.11,1])
-    main.add(put(banner('今晚谁坐主位',2.2,.46),0,2.35,2))
+    main.add(put(banner('今晚谁坐主位',2.2,.46),0,2.35,2.75))
     for(const s of [-1,1])place(set,'courtyard',s*8.4,.2,-6.6,-s*.5,.9)
     set.add(Props.compose([{kind:'roundtable',r:2.1,h:.86,food:false},{kind:'hotpot',y:.93,s:1.5},...ringOf(8,1.38,(i,x,z,a)=>({kind:FOOD[i],x,y:.96,z,a:-a,s:.95})),...ringOf(10,1.86,(i,x,z,a)=>({kind:'bowl',x,y:.88,z,a:-a,s:.9})),{kind:'bun',x:kx-.16,y:.46,z:kz}]))
     set.add(Props.build(b=>{
