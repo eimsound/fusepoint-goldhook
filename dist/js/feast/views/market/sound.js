@@ -27,6 +27,9 @@ export class MarketSound{
     const now=performance.now();if(now-(this.last[name]||0)<(name==='coin'?28:70)||this.view.sound?.sfx===false)return
     const c=this.ctx;if(!c)return;this.last[name]=now;const o=this.out(c,at),T=(...a)=>this.tone(c,o,...a),H=(...a)=>this.hiss(c,o,...a)
     if(name==='coin'){const f=523*2**([0,2,4,7,9,12,14,16,19,21,24][Math.min(10,n)]/12);T(f,0,.22,{type:'triangle',vol:.22});T(f*2.01,0,.12,{vol:.08})}
+    // Rope under strain, one notch tighter each time, then the parcel pops free.
+    else if(name==='tug')for(let i=0;i<4;i++){T(150*1.28**i,i*.13,.12,{type:'sawtooth',vol:.2+i*.04,slide:1.5,filter:700+i*260});H(i*.13,.05,{freq:1100+i*350,vol:.12,q:3})}
+    else if(name==='snatch'){T(260,0,.13,{slide:3.4,vol:.34,type:'triangle'});H(0,.06,{freq:2400,vol:.24});T(1040,.09,.16,{vol:.14,type:'triangle'})}
     else if(name==='honk')for(const t of [0,.26]){const d=t?.55:.17;for(const f of [349,440,352])T(f,t,d,{type:'square',vol:.12,filter:900,attack:.012})}
     else if(name==='bell')for(let i=0;i<7;i++){T(1870,i*.055,.12,{vol:.09,type:'triangle'});T(2790,i*.055,.09,{vol:.05})}
     else if(name==='oink'){for(const t of [0,.16])T(230,t,.13,{type:'sawtooth',vol:.34,slide:.62,filter:760});T(620,.3,.24,{type:'sawtooth',vol:.2,slide:1.9,filter:1500});H(0,.1,{freq:700,vol:.1})}

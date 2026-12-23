@@ -41,6 +41,10 @@ export const POSES={
   sleep(T,b,t){const s=sin(t*1.6);T.tz=-.2+s*.03;T.nz=-.3+s*.05;T.nx=.22;both(T,'az',.1);T.lid=1;T.mouth=s>0?'gasp':'smile';T.mouthSize=.55+s*.25;T.snot=1.3+s},
   flat(T,b,t){T.lean=-PI/2;T.y=-.46;T.axL=1.5;T.axR=-1.5;both(T,'e',.3);T.lxL=.4;T.lxR=-.4;T.nz=.55;T.eyes='spin';T.mouth='wavy';T.bum=1.35+.05*sin(t*5)},
   fly(T,b,t){T.lean=-1.25+sin(t*3)*.06;T.roll=sin(t*2.3)*.18;both(T,'az',2.9);T.axL=-.25;T.axR=.25;T.lxL=.16;T.lxR=-.16;both(T,'lz',-.15+sin(t*17)*.15,-.15-sin(t*17)*.15);T.nz=1;T.mouth='laugh';T.brow=.8;T.y=.1},
+  // Both hands on somebody else's parcel, leaning back, feet still running.
+  tug(T,b,t,h={}){const r=h.run||0,s=sin(h.phase||0),c=cos(h.phase||0),p=sin(t*19);both(T,'az',2+p*.14,2-p*.14);T.axL=-.12;T.axR=.12;both(T,'e',.08);T.tz=.2+p*.07;T.nz=.3;T.lean=.1;T.lzL=s*1.1*r+.2;T.lzR=-s*1.1*r+.2;T.kL=-Math.max(0,c)*1.2*r-.25;T.kR=-Math.max(0,-c)*1.2*r-.25;T.turn=h.face2||0;T.mouth='grit';T.tilt=1;T.lid=.2;T.fast=26},
+  // One wide forehand with the ladle. The hit lands on the first frame, so it starts fast.
+  ladle(T,b,t,h={}){const k=Math.min(1,(h.dashAge||0)/.34),e=1-(1-k)**3,r=h.run||0,s=sin(h.phase||0);T.twist=-1.15+2.3*e;T.azR=1.55;T.axR=-.1;T.eR=.05;T.azL=.55;T.axL=.95;T.eL=.5;T.tx=.22-.4*e;T.tz=-.12;T.nz=.12;T.lxL=.3;T.lxR=-.3;T.lzL=.25+s*.8*r;T.lzR=-.25-s*.8*r;both(T,'k',-.35);T.y=-.05;T.mouth='laugh';T.tilt=.8;T.fast=40},
   hold(T){both(T,'az',1.5);T.axL=-.12;T.axR=.12;both(T,'e',.35);T.mouth='smile'},
   slam(T,b,t){slam(T,t)},
   tumble(T,b,t){flail(T,t,1)}
