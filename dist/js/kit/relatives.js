@@ -38,8 +38,9 @@ export function costume(i){
   const m=new THREE.MeshBasicMaterial({map:textures.get(i),vertexColors:true,side:THREE.DoubleSide,toneMapped:false})
   const state=m.userData.state=new THREE.Vector4(0,0,0,0),expression=m.userData.expression=new THREE.Vector2()
   const squad=m.userData.squad=new THREE.Color(0)
+  const eyeSpec=new THREE.Vector4(eyes[0],eyes[1],eyes[2],sheetWidth)
   m.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{squad:{value:squad},status:{value:state},face:{value:expression},eyes:{value:new THREE.Vector3(...eyes)}})
+    Object.assign(shader.uniforms,{squad:{value:squad},status:{value:state},face:{value:expression},eyes:{value:eyeSpec}})
     shader.vertexShader='varying vec2 seam;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       seam=vec2(position.y,0.);
@@ -47,9 +48,9 @@ export function costume(i){
         seam.y=skinIndex.x;
       #endif
     `)
-    shader.fragmentShader='uniform vec3 squad; varying vec2 seam; uniform vec4 status; uniform vec2 face; uniform vec3 eyes;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='uniform vec3 squad; varying vec2 seam; uniform vec4 status; uniform vec2 face; uniform vec4 eyes;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
-      vec2 px=vec2(vMapUv.x,1.-vMapUv.y)*vec2(${sheetWidth.toFixed(1)},750.);
+      vec2 px=vec2(vMapUv.x,1.-vMapUv.y)*vec2(eyes.w,750.);
       vec2 d=vec2(min(abs(px.x-eyes.x),abs(px.x-eyes.y)),px.y-eyes.z);
       if(face.x>.5 && d.x<35. && abs(d.y)<31. && eyes.z>200.) {
         float brow=abs(d.y-0.4*d.x+7.);
@@ -70,5 +71,6 @@ export function costume(i){
       }
     `)
   }
+  m.customProgramCacheKey=()=>'cast-costume'
   return m
 }

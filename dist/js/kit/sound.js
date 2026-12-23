@@ -6,7 +6,9 @@ import {LaughTrack} from './laugh.js'
 const RATE=24000,TAU=Math.PI*2
 const {sin,exp,min,max,pow,floor,random,abs}=Math
 const noise=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)|0)/2147483648)
-const semi=n=>pow(2,n/12)
+const SEMI=new Float32Array(129)
+for(let i=0;i<129;i++)SEMI[i]=pow(2,(i-64)/12)
+const semi=n=>n>=-64&&n<=64&&n===(n|0)?SEMI[n+64]:pow(2,n/12)
 
 // --- Offline instruments. Each receives a pad to paint into. ---
 function pad(seconds,seed=7){
@@ -14,21 +16,29 @@ function pad(seconds,seed=7){
   const o={d,rng,
     // Swept sine with optional second partial and vibrato.
     tone(at,len,f0,f1,level,{curve=1,vib=0,rate=6,attack=.004,decay=4,shape=0}={}){
-      const s=floor(at*RATE),n=min(d.length-s,floor(len*RATE));let ph=0
+      const s=floor(at*RATE),n=min(d.length-s,floor(len*RATE));if(n<=0)return o
+      const invN=1/n,invR=1/RATE,tauR=TAU*invR,invAtk=1/(attack*RATE),ratio=f1/f0,lin=curve===1,same=f0===f1
+      const fStep=lin&&!same?pow(ratio,invN):1,decayStep=exp(-decay*invN),vibK=TAU*rate*invR,shapeK=1+shape*4
+      let ph=0,f=f0,env=1
       for(let i=0;i<n;i++){
-        const u=i/n,t=i/RATE,f=f0*pow(f1/f0,pow(u,curve))*(1+vib*sin(TAU*rate*t));ph+=TAU*f/RATE
-        const w=shape?Math.tanh(sin(ph)*(1+shape*4))*.8:sin(ph)
-        d[s+i]+=w*level*min(1,t/attack)*exp(-decay*u)*min(1,(n-i)/90)
+        if(!same)f=lin?(i?f*fStep:f0):f0*pow(ratio,pow(i*invN,curve))
+        const freq=vib?f*(1+vib*sin(vibK*i)):f;ph+=tauR*freq
+        const w=shape?Math.tanh(sin(ph)*shapeK)*.8:sin(ph)
+        const atk=i*invAtk<1?i*invAtk:1,tail=n-i<90?(n-i)/90:1
+        d[s+i]+=w*level*atk*env*tail;env*=decayStep
       }
       return o
     },
     // Filtered noise whose band slides from f0 to f1.
     hiss(at,len,f0,f1,level,{q=1.2,attack=.003,decay=4}={}){
-      const s=floor(at*RATE),n=min(d.length-s,floor(len*RATE)),damp=1/q;let ic1=0,ic2=0
+      const s=floor(at*RATE),n=min(d.length-s,floor(len*RATE));if(n<=0)return o
+      const damp=1/q,invN=1/n,invAtk=1/(attack*RATE),fStep=f0===f1?1:pow(f1/f0,invN),decayStep=exp(-decay*invN),piR=Math.PI/RATE,lim=.45*RATE
+      let ic1=0,ic2=0,f=f0,env=1
       for(let i=0;i<n;i++){
-        const u=i/n,g=Math.tan(Math.PI*min(.45,f0*pow(f1/f0,u)/RATE))
+        const g=Math.tan((f<lim?f:lim)*piR)
         const band=(ic1+g*(rng()-ic2))/(1+g*(g+damp)),lo=ic2+g*band;ic1=2*band-ic1;ic2=2*lo-ic2
-        d[s+i]+=band*level*min(1,i/RATE/attack)*exp(-decay*u)*min(1,(n-i)/90)
+        const atk=i*invAtk<1?i*invAtk:1,tail=n-i<90?(n-i)/90:1
+        d[s+i]+=band*level*atk*env*tail;f*=fStep;env*=decayStep
       }
       return o
     },
@@ -38,16 +48,25 @@ function pad(seconds,seed=7){
     },
     // A sung vowel: buzzy pulse through three resonators. mouth is [f1,f2] pairs over time.
     sing(at,len,f0,f1,level,mouth,{growl=0,rate=5.5,vib=.012,decay=1.2,attack=.04,air=.05,scoop=0}={}){
-      const s=floor(at*RATE),n=min(d.length-s,floor(len*RATE)),z=[0,0,0,0,0,0];let ph=0
+      const s=floor(at*RATE),n=min(d.length-s,floor(len*RATE));if(n<=0)return o
+      const invN=1/n,invR=1/RATE,invAtk=1/(attack*RATE),fStep=f0===f1?1:pow(f1/f0,invN),decayStep=exp(-decay*invN),scoopStep=exp(-24*invR)
+      const vibK=TAU*rate*invR,tauR=TAU*invR,mLen=mouth.length-1,mMax=mLen-.001
+      const r0=.978,r1=.985,r2=.985,r02=r0*r0,r12=r1*r1,r22=r2*r2,c2=2*r2*Math.cos(tauR*2900)
+      let z0=0,z1=0,z2=0,z3=0,z4=0,z5=0,ph=0,f=f0,env=1,sc=scoop,c0=0,c1=0
       for(let i=0;i<n;i++){
-        const u=i/n,t=i/RATE,f=f0*pow(f1/f0,u)*(1+vib*sin(TAU*rate*t))*(1-scoop*exp(-t*24));ph=(ph+f/RATE)%1
-        const src=(1-2*ph)*.6+(ph<.16?.7:0)+rng()*air,m=min(mouth.length-1.001,u*(mouth.length-1)),a=mouth[floor(m)],b=mouth[floor(m)+1]||a,k=m-floor(m)
-        let out=0
-        for(let j=0;j<3;j++){
-          const hz=j<2?a[j]+(b[j]-a[j])*k:2900,r=j?.985:.978
-          const y=src*(1-r)+2*r*Math.cos(TAU*hz/RATE)*z[j*2]-r*r*z[j*2+1];z[j*2+1]=z[j*2];z[j*2]=y;out+=y*(j===2?.35:1)
+        if((i&15)===0){
+          const m=min(mMax,i*invN*mLen),mi=m|0,a=mouth[mi],b=mouth[mi+1]||a,k=m-mi
+          c0=2*r0*Math.cos(tauR*(a[0]+(b[0]-a[0])*k));c1=2*r1*Math.cos(tauR*(a[1]+(b[1]-a[1])*k))
         }
-        d[s+i]+=out*level*min(1,t/attack)*exp(-decay*u)*min(1,(n-i)/600)*(1-growl*.5*(1+sin(TAU*(27+9*sin(t*7))*t)))
+        const t=i*invR,freq=f*(vib?1+vib*sin(vibK*i):1)*(scoop?1-sc:1);ph+=freq*invR;if(ph>=1)ph-=ph|0
+        const src=(1-2*ph)*.6+(ph<.16?.7:0)+rng()*air
+        const y0=src*(1-r0)+c0*z0-r02*z1;z1=z0;z0=y0
+        const y1=src*(1-r1)+c1*z2-r12*z3;z3=z2;z2=y1
+        const y2=src*(1-r2)+c2*z4-r22*z5;z5=z4;z4=y2
+        const atk=i*invAtk<1?i*invAtk:1,tail=n-i<600?(n-i)/600:1
+        const gr=growl?1-growl*.5*(1+sin(TAU*(27+9*sin(t*7))*t)):1
+        d[s+i]+=(y0+y1+y2*.35)*level*atk*env*tail*gr
+        f*=fStep;env*=decayStep;sc*=scoopStep
       }
       return o
     },
@@ -243,8 +262,12 @@ export class Sound{
   _mix(){
     const c=this.ctx;if(!c)return
     const {mix}=this.tune,on=this.music?SCENE[this.mode]??.5:0,t=c.currentTime
+    this.songTarget=on;this.layerTarget=this.layerTarget||Object.create(null)
     this.song.gain.setTargetAtTime(on,t,on?.25:.04)
-    for(const [k,g] of Object.entries(this.layers))g.gain.setTargetAtTime((mix[k]||0)*(this.hot&&(k==='heavy'||k==='beat')?1.25:1)*(PARTS[this.section]?.[k]??1),t,this.section==='lit'?.03:.15)
+    for(const [k,g] of Object.entries(this.layers)){
+      const v=(mix[k]||0)*(this.hot&&(k==='heavy'||k==='beat')?1.25:1)*(PARTS[this.section]?.[k]??1)
+      this.layerTarget[k]=v;g.gain.setTargetAtTime(v,t,this.section==='lit'?.03:.15)
+    }
   }
   setMusic(on){this.music=!!on;this._mix()}
   setSfx(on){this.sfx=!!on;if(!this.sfx)this.laugh.stop();if(this.ctx)this.fx.gain.setTargetAtTime(Number(this.sfx),this.ctx.currentTime,.01)}
@@ -270,7 +293,7 @@ export class Sound{
     else this.origin+=(seen-this.origin)*(seen<this.origin?.5:.01)
   }
   _run(){
-    const c=this.ctx;if(!c||c.state!=='running'||!this.music||this.mode==='silent')return
+    const c=this.ctx;if(!c||c.state!=='running'||!this.music||this.mode==='silent'||globalThis.document?.hidden||(this.songTarget!=null&&this.songTarget<=.001))return
     const s=this.tune,locked=this.origin!=null&&this.mode==='play',len=60/(locked&&this.bpm||s.bpm*(this.hot&&!locked?1.14:1))/4,now=c.currentTime
     if(this.step==null){this.step=locked?max(0,Math.ceil((now+.03-this.origin)/len)):0;this.when=now+.06}
     for(let guard=0;guard<32;guard++){
@@ -281,23 +304,25 @@ export class Sound{
     }
   }
   _note(s,i,at,len){
-    const bar=floor(i/16),sub=i%16,lift=this.hot||this.verse>1?2:0
-    for(const [lines,level] of [[s.beat,1],[s.heavy,1]]){const k=KIT[lines[bar%lines.length][sub]];if(k)this._hit(k[0],at,k[1]*level*(sub%4?.8:1),1,k[2])}
+    const bar=floor(i/16),sub=i%16,lift=this.hot||this.verse>1?2:0,lt=this.layerTarget
+    const b1=KIT[s.beat[bar%s.beat.length][sub]];if(b1)this._hit(b1[0],at,b1[1]*(sub%4?.8:1),1,b1[2])
+    const b2=KIT[s.heavy[bar%s.heavy.length][sub]];if(b2)this._hit(b2[0],at,b2[1]*(sub%4?.8:1),1,b2[2])
     if(this.hot&&sub%2===0)this._hit('tap',at,.16+.02*sub,1.15,'heavy')
     if(sub%2)return
-    const e=i/2
-    const melody=(line,name,layer,base,level,oct)=>{
+    const e=i/2,acc=sub%8?.86:1
+    const playLine=(line,name,layer,base,level,oct)=>{
+      if(lt&&lt[layer]<=.001)return
       const k=e%line.length,n=NOTE[line[k]];if(!n)return
       let hold=1;while(line[(k+hold)%line.length]==='-'&&hold<8)hold++
-      this._hit(name,at,level*(sub%8?.86:1),semi(s.key+lift+s.scale[n[0]]+12*(n[1]+oct)-base),layer,name==='pluck'||name==='bass'?0:hold*len*2*.94)
+      this._hit(name,at,level*acc,semi(s.key+lift+s.scale[n[0]]+12*(n[1]+oct)-base),layer,name==='pluck'||name==='bass'?0:hold*len*2*.94)
     }
-    melody(s.tune,'pluck','pluck',7,.62,0)
-    if(s.lead&&this.layers.lead.gain.value>.01)melody(s.lead,'suona','lead',7,.5,0)
-    melody(s.bass,'bass','bass',7,.6,1)
+    playLine(s.tune,'pluck','pluck',7,.62,0)
+    if(s.lead&&this.layers.lead.gain.value>.01)playLine(s.lead,'suona','lead',7,.5,0)
+    playLine(s.bass,'bass','bass',7,.6,1)
     if(s.mix.pad&&i%32===0)this._hit('sheng',at,.3,semi(s.key-7+(bar%4===2?5:0)),'pad')
   }
   _hit(name,at,level,rate,layer,length=0){
-    if(this.notes>30)return
+    if(this.notes>30||level<=.001||(this.layerTarget&&this.layerTarget[layer]<=.001))return
     const b=this._sample(name);if(!b)return
     const c=this.ctx,src=c.createBufferSource(),g=c.createGain();src.buffer=b;src.playbackRate.value=rate
     g.gain.setValueAtTime(level,at)
