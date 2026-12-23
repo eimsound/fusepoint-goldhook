@@ -37,7 +37,7 @@ export class MineScene{
   constructor(canvas,quality){
     const s=this.stage=new Stage(canvas,{quality,mood:MOOD,environment:false});s.sky.visible=false;this.quality=''
     const low=s.quality==='low',lite=s.quality!=='high';detail.k=lite?.62:.8;this.surfaces=new Surfaces(s.renderer,low);s.scene.environment=this.surfaces.env.texture;s.scene.environmentIntensity=lite?.85:.66
-    this.cave=new Cave(s.scene,this.surfaces,{low,lite,lights:low?2:4});this.ores=new Ores(s.scene,this.surfaces);this.ropes=new Ropes(s.scene);this.fx=new Fx(s.scene,this.surfaces,low)
+    this.cave=new Cave(s.scene,this.surfaces,{low,lite,lights:low?1:2});this.ores=new Ores(s.scene,this.surfaces);this.ropes=new Ropes(s.scene);this.fx=new Fx(s.scene,this.surfaces,low)
     this.flash=new THREE.PointLight('#ffb765',0,11,1.6);this.flash.visible=!low;s.scene.add(this.flash)
     this.miners=new Map();this.tracks=new Map();this.grips=new Map();this.ghosts=[];this.arcs=[];this.rockets=[];this.fuses=new Map();this.watch=new Watch();this.labels=new Labels(canvas)
     const ui=(shader,w,h)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.ShaderMaterial({vertexShader:UI.vertexShader,fragmentShader:shader,transparent:true,depthTest:false,depthWrite:false,uniforms:{uLen:{value:1},uOn:{value:1},uTime:this.surfaces.time,uWide:{value:.5}}}));m.renderOrder=9;m.frustumCulled=false;s.scene.add(m);return m}
@@ -122,7 +122,7 @@ export class MineScene{
   extras(state,me,dt,t){
     const {fx,ropes,cam}=this,a=this.v,b=this.w,live=new Set()
     for(const q of state.mine.trails||[]){
-      live.add(q.id);this.fuses.set(q.id,q);const own=q.owner===me.id,f=clamp(1-q.time/.75),p0=seat(new THREE.Vector3(),q.x,q.y,.3,cam),p1=seat(new THREE.Vector3(),q.ex,q.ey,.3,cam)
+      live.add(q.id);this.fuses.set(q.id,q);const own=q.owner===me.id,f=clamp(1-q.time/.75),p0=seat(a,q.x,q.y,.3,cam),p1=seat(b,q.ex,q.ey,.3,cam)
       ropes.draw('t'+q.id,p0,p1,{kind:ARC,color:HOT,width:(own?.13:.07)*(.5+f),tension:1,dt});ropes.draw('f'+q.id,p0,p1,{kind:CABLE,color:FUSE,width:.05,tension:1,dt})
       const x=mix(p0.x,p1.x,f),y=mix(p0.y,p1.y,f);for(let i=0;i<3;i++)fx.scrape(x,y,i%2?1:-1);fx.glow(x,y,.7,HOT)
     }

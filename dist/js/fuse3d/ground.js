@@ -24,7 +24,7 @@ export function createGround(shared,signs){
       vec2 rings(vec2 p,float rate){vec2 i=floor(p),f=fract(p)-.5;vec2 k=hs2(i);float t=fract(uTime*rate+k.x*7.),r=t*.42;
         vec2 c=f-(k-.5)*.45;float d=length(c);return c/max(d,.01)*sin((d-r)*75.)*smoothstep(.05,0.,abs(d-r))*(1.-t);}
       float stripe(float x,float w){float a=fwidth(x)*.75+.004;return 1.-smoothstep(w-a,w+a,abs(x));}
-      float glyph(vec2 q,vec4 c){float on=step(abs(q.x),.49)*step(abs(q.y),.49);return texture2D(uSigns,c.xy+(clamp(q,-.5,.5)+.5)*c.zw).a*on;}`)
+      float glyph(vec2 q,vec4 c){if(abs(q.x)>=.49||abs(q.y)>=.49)return 0.;return texture2D(uSigns,c.xy+(q+.5)*c.zw).a;}`)
       .replace('#include <color_fragment>',`
         vec2 g=vW.xz;float far=length(vViewPosition);
         vec4 ga=texture2D(uGrit,g*.24),gb=texture2D(uGrit,g.yx*.083+.37),mac=texture2D(uNoise,g*.031),mid=texture2D(uNoise,g*.11+.2);
@@ -60,17 +60,22 @@ export function createGround(shared,signs){
           float sweep=step(a,st.x)*step(.001,st.x);
           beacon+=st.y*vec3(3.2,.55,.12)*glow*(.55+.45*sin(uTime*st.w))+vec3(2.6,1.3,.3)*glow*sweep*(1.-st.y)+vec3(.95,.55,.2)*glow*.24*(1.-st.y)*(1.-sweep);
           beacon+=st.y*vec3(1.2,.16,.03)*stripe(r-mod(uTime*3.2,R),.05)*(1.-r/R);
-          float litter=smoothstep(R+3.4,R*.3,r);
-          vec2 lp=g*9.+gb.rg*2.,li=floor(lp),lf=fract(lp)-.5;vec2 lk=hs2(li);float an=lk.x*6.3;lf=mat2(cos(an),-sin(an),sin(an),cos(an))*(lf-(lk-.5)*.4);
-          float bit=step(abs(lf.x),.17)*step(abs(lf.y),.085)*step(1.-litter*.34,hs(li+9.));
-          base=mix(base,mix(vec3(.42,.02,.018),vec3(.62,.12,.05),lk.y),bit*smoothstep(26.,9.,far));
+          if(far<26.&&r<R+3.4){
+            float litter=smoothstep(R+3.4,R*.3,r);
+            vec2 lp=g*9.+gb.rg*2.,li=floor(lp),lf=fract(lp)-.5;vec2 lk=hs2(li);float an=lk.x*6.3;lf=mat2(cos(an),-sin(an),sin(an),cos(an))*(lf-(lk-.5)*.4);
+            float bit=step(abs(lf.x),.17)*step(abs(lf.y),.085)*step(1.-litter*.34,hs(li+9.));
+            base=mix(base,mix(vec3(.42,.02,.018),vec3(.62,.12,.05),lk.y),bit*smoothstep(26.,9.,far));
+          }
         }
         float lamp0=texture2D(uLamp,(g-uArea.xy)/uArea.zw).a;
         float low=.62*mac.r+.38*mid.r-.09*ga.g+seam*.05-.045*(1.-lamp0);
         float pud=smoothstep(.448,.485,low)*uWet,film=smoothstep(.33,.46,low)*uWet;
         base*=mix(1.,.5,.35*uWet+.5*film);base=mix(base,base*.45,pud);
-        vec2 rip=(rings(g*2.3,1.1)+rings(g*3.7+4.1,.9)+.6*rings(g*6.1+1.7,1.35))*smoothstep(30.,4.,far)*uWet;
-        vec2 wob=(texture2D(uNoise,g*.42+uTime*.021).ga+texture2D(uNoise,g*.33-uTime*.017).ag-1.)*.35;
+        vec2 rip=vec2(0.),wob=vec2(0.);
+        if(uWet>.01){
+          if(far<30.)rip=(rings(g*2.3,1.1)+rings(g*3.7+4.1,.9)+.6*rings(g*6.1+1.7,1.35))*smoothstep(30.,4.,far)*uWet;
+          wob=(texture2D(uNoise,g*.42+uTime*.021).ga+texture2D(uNoise,g*.33-uTime*.017).ag-1.)*.35;
+        }
         diffuseColor.rgb=base;totalEmissiveRadiance+=beacon;`)
       .replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(mix(.74-.2*ga.r*uWet,.34,film),.055,pud);')
       .replace('#include <normal_fragment_maps>',`

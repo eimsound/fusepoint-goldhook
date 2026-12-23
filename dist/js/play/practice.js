@@ -4,6 +4,18 @@ import {snapshotLocalFeast} from '../feast/index.js'
 import {receiveInput,consumeInputs} from '../room.js'
 
 const TICK=1/30
+function cloneSnapshot(v){
+  if(v===null||typeof v!=='object')return v
+  if(Array.isArray(v)){
+    const len=v.length,out=new Array(len)
+    for(let i=0;i<len;i++)out[i]=cloneSnapshot(v[i])
+    return out
+  }
+  if(ArrayBuffer.isView(v))return v.slice()
+  const out={}
+  for(const k in v)out[k]=cloneSnapshot(v[k])
+  return out
+}
 export function practiceState(room){
   const {game,me,state}=room
   // The child keeps an immutable layout until its act or relay turn changes.
@@ -12,7 +24,7 @@ export function practiceState(room){
   const next=game.mode==='relay'?snapshotRelay(game,me,view):view(game,me)
   // The duel renderers already handle local, mutable rule objects. Other
   // renderers compare consecutive snapshots and need separate dynamic data.
-  return next.mode==='mine'||next.mode==='fuse'?next:structuredClone(next)
+  return next.mode==='mine'||next.mode==='fuse'?next:cloneSnapshot(next)
 }
 
 // A local controller and its simulation share a frame clock. Sample just

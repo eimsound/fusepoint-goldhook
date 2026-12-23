@@ -11,6 +11,10 @@ import {createGame} from '../dist/js/sim.js'
 import {PROGRAM} from '../dist/js/relay.js'
 import {practiceFrame,practiceState} from '../dist/js/play/practice.js'
 import {Ground} from '../dist/js/classic/ground.js'
+import {nearSolids} from '../dist/js/feast/core.js'
+import {costume} from '../dist/js/kit/relatives.js'
+import {CAST} from '../dist/js/cast.js'
+import {Stage} from '../dist/js/kit/engine.js'
 
 test('ground compilation restores the display target and an old arena cannot paint into a new one',async()=>{
   const jobs=[],draws=[],screen={}
@@ -169,4 +173,54 @@ test('local taps survive a short frame, fire once across catch-up, and pause cle
   assert.deepEqual(seen,[true,false,false]);assert.equal(paints,2)
   r.paused=true;practiceFrame(r,.15,true)
   assert.equal(seen.length,3);assert.equal(paints,2)
+})
+
+test('nearSolids matches full solid scan including dynamic dish solids',()=>{
+  const solids=Array.from({length:28},(_,i)=>({kind:'slab',x:0,y:0,z:-100+i*10,w:10,h:1,d:4}))
+  const dish={kind:'dish',x:3,y:0,z:-98,w:3,h:1,d:3}
+  solids.push(dish)
+  const level={solids}
+  const got=[]
+  nearSolids(level,-99,1,o=>{got.push(o)})
+  assert.ok(got.includes(solids[0]))
+  assert.ok(got.includes(dish))
+  assert.ok(!got.includes(solids[20]))
+  // Moving dynamic dish into a far Z-strip stays discoverable.
+  dish.z=160
+  const moved=[]
+  nearSolids(level,160,1,o=>{moved.push(o)})
+  assert.ok(moved.includes(dish))
+  assert.ok(!moved.includes(solids[0]))
+})
+
+test('all cast costumes share one shader program cache key',()=>{
+  const keys=new Set()
+  for(let i=0;i<CAST.length;i++){
+    const m=costume(i)
+    assert.equal(typeof m.customProgramCacheKey,'function')
+    keys.add(m.customProgramCacheKey())
+  }
+  assert.equal(keys.size,1)
+})
+
+test('Stage.collect skips GPU uploads when batched static transforms are unchanged',()=>{
+  const scene=new THREE.Scene()
+  const camera=new THREE.PerspectiveCamera(50,1,0.1,100)
+  camera.position.set(0,5,10);camera.lookAt(0,0,0);camera.updateMatrixWorld()
+  const g=new THREE.BoxGeometry(1,1,1);g.userData.shared=true
+  const m=new THREE.MeshBasicMaterial();m.userData.shared=true
+  const mesh=new THREE.Mesh(g,m);mesh.userData.batch=true;scene.add(mesh)
+  const stage=Object.create(Stage.prototype)
+  stage.scene=scene;stage.camera=camera;stage.batches=new Map();stage.focus=new THREE.Vector3()
+  stage.renderer={shadowMap:{enabled:false}};stage.sun={shadow:{camera:{right:0}}}
+  stage.collect(false)
+  const batch=[...stage.batches.values()][0]
+  const vMat1=batch.mesh.instanceMatrix.version,vCol1=batch.mesh.instanceColor.version
+  stage.collect(false)
+  assert.equal(batch.mesh.instanceMatrix.version,vMat1)
+  assert.equal(batch.mesh.instanceColor.version,vCol1)
+  mesh.position.x=2;stage.collect(false)
+  assert.ok(batch.mesh.instanceMatrix.version>vMat1)
+  assert.equal(batch.mesh.instanceColor.version,vCol1)
+  g.dispose();m.dispose();batch.mesh.dispose()
 })

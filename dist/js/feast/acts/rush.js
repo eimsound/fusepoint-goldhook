@@ -1,7 +1,7 @@
 // 末班春运: a suitcase race along -z. `u` is the distance run, so z = -u.
 // Everything that moves is posed from the clock by pose(), which the server uses
 // for collision and the view uses for drawing. Snapshots only carry the seed.
-import {clamp,flat,groundAt,hidden,random,unit,TUNE} from '../core.js'
+import {clamp,flat,groundAt,hidden,nearSolids,random,unit,TUNE} from '../core.js'
 
 export const PIT=-3.6,FINISH=369,DOORS=70,SECONDS=80
 export const BAR={y:.62,r:.24},ROLL={r:1.25,speed:8.2,top:276,end:248.4,drop:.75,lift:8.6},BALL=1.1
@@ -466,7 +466,7 @@ export default {
     const v=Math.hypot(p.vx,p.vz),full=TUNE.speed*m.slow*m.mods.speed
     // Where would a jump from here land? Moving roofs are extrapolated.
     const land=k=>{const tau=.22,f=tau*(1-Math.exp(-k/tau));return {x:p.x+dx*full*k-(dx*full-p.vx)*f,z:p.z+dz*full*k-(dz*full-p.vz)*f}}
-    const safe=(at,k)=>s._.level.solids.some(o=>o.y+o.h>p.y-1.3&&o.y+o.h<p.y+1&&o.kind!=='box'&&Math.abs(at.z-o.z)<o.d/2+.15&&Math.abs(at.x-o.x-(o.kind==='car'?o.vx*k:0))<o.w/2+.1)
+    const safe=(at,k)=>nearSolids(s._.level,at.z,.15,o=>o.y+o.h>p.y-1.3&&o.y+o.h<p.y+1&&o.kind!=='box'&&Math.abs(at.z-o.z)<o.d/2+.15&&Math.abs(at.x-o.x-(o.kind==='car'?o.vx*k:0))<o.w/2+.1)
     if(p.ground){
       const near=k=>groundAt(s,{x:p.x+dx*k,y:p.y,z:p.z+dz*k}).top>p.y-1.1
       const base=groundAt(s,p).base
@@ -475,7 +475,8 @@ export default {
         else hold=true
       }else if(!near(v*.3)&&!safe(land(.9),.9)&&base?.kind!=='tile')hold=true
       if(rng()<(1-sk)*.012)b.trip=t+.25
-      const ahead=s._.level.solids.find(o=>o.y+o.h>p.y+.45&&o.y+o.h<p.y+1.75&&o.y<p.y+1&&Math.abs(p.x+dx*1-o.x)<o.w/2+.4&&Math.abs(p.z+dz*(.8+v*.08)-o.z)<o.d/2+.5)
+      const az=p.z+dz*(.8+v*.08)
+      const ahead=nearSolids(s._.level,az,.5,o=>o.y+o.h>p.y+.45&&o.y+o.h<p.y+1.75&&o.y<p.y+1&&Math.abs(p.x+dx*1-o.x)<o.w/2+.4&&Math.abs(az-o.z)<o.d/2+.5)
       if(ahead&&!(b.trip>t))jump=true
       for(const q of c.sweeps){
         const x=p.x-q.x,z=p.z-q.z;if(Math.hypot(x,z)>q.len+.8)continue

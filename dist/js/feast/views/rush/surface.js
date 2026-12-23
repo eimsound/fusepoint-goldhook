@@ -2,7 +2,8 @@
 // colour, snow, roughness, metalness, glow and a pattern number, so an entire
 // stretch of railway is a single draw call. Lamp light is baked per vertex.
 import * as THREE from '../../../../vendor/three.js'
-import {NOISE} from '../../../kit/materials.js'
+import {KIT,ensureKitNoise} from '../../../kit/materials.js'
+import {commitInstances} from '../../../kit/buffer.js'
 
 export const PAT={plain:0,brick:1,paving:2,planks:3,snow:4,train:5,belt:6,lit:7,porcelain:8,ballast:9,cracked:10,hazard:11,rooftile:12,plaid:13,boost:14,lantern:15,dough:16}
 const style=(c,p='plain',r=.8,o={})=>({c,p:PAT[p],r,m:0,g:0,snow:0,...o})
@@ -22,8 +23,11 @@ export const tint=(s,c,o)=>({...s,c,...o})
 
 const VERT=`attribute vec4 aCol;attribute vec4 aSurf;attribute vec3 aLight;uniform float uTime;
 varying vec4 vC;varying vec4 vS;varying vec3 vL;varying vec3 vP;varying vec3 vO;varying vec3 vUp;varying float vSeed;`
-const FRAG=`varying vec4 vC;varying vec4 vS;varying vec3 vL;varying vec3 vP;varying vec3 vO;varying vec3 vUp;varying float vSeed;uniform float uTime;
+const FRAG=`precision highp sampler3D;varying vec4 vC;varying vec4 vS;varying vec3 vL;varying vec3 vP;varying vec3 vO;varying vec3 vUp;varying float vSeed;uniform float uTime;uniform highp sampler3D uKitNoise;
 float gH,gR,gM,gG,gFade;vec3 gE;
+float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+float vnoise(vec3 p){return texture(uKitNoise,p*.16).g;}
+float fbm(vec3 p){vec4 t=texture(uKitNoise,p*.14);return t.r*.72+t.g*.28;}
 vec2 joints(vec2 uv,vec2 size,float shift,out vec2 id){vec2 q=uv/size;q.x+=shift*mod(floor(q.y),2.);id=floor(q);vec2 f=fract(q);vec2 e=min(f,1.-f)*size;return vec2(min(e.x,e.y),h31(vec3(id,3.)));}
 `
 const PAINT=`
@@ -54,7 +58,7 @@ else if(pat<7.5){gE+=col*gG*(.82+.3*n);col*=.22;}
 else if(pat<8.5){float c=NOISEFN(P*2.1+3.),l=smoothstep(.055,.02,abs(fract(c*5.)-.5));float band=step(.86,fract(P.y*.62+.12));
   col=mix(col,vec3(.05,.13,.5),max(l*.8,band*.85));gH=0.;gR=.09+.06*n;}
 else if(pat<9.5){float g=vnoise(P*7.);col*=.55+.9*g;gH=g*1.3*gFade;gR=.95;}
-else if(pat<10.5){vec3 cq=P*1.15+vSeed+vnoise(P*4.)*.5;float d1=9.,d2=9.;for(int i=0;i<9;i++){vec2 g=vec2(float(i/3)-1.,mod(float(i),3.)-1.),h=floor(cq.xz)+g;vec2 o=vec2(h31(vec3(h,1.)),h31(vec3(h,7.)));float d=length(h+o-cq.xz);if(d<d1){d2=d1;d1=d;}else d2=min(d2,d);}float k=(1.-smoothstep(.02,.055+px,d2-d1))*step(.35,vnoise(P*.9+vSeed+3.));vec2 e=vec2(2.02,1.87)-abs(P.xz);float edge=1.-smoothstep(.12,.2,min(e.x,e.y));
+else if(pat<10.5){vec3 cq=P*1.15+vSeed+vnoise(P*4.)*.5;float cell=texture(uKitNoise,cq*.18).b;float k=(1.-smoothstep(.45,.58+px,abs(cell-.5)*2.))*step(.35,vnoise(P*.9+vSeed+3.));vec2 e=vec2(2.02,1.87)-abs(P.xz);float edge=1.-smoothstep(.12,.2,min(e.x,e.y));
   float st=step(.5,fract((P.x+P.z)*1.4));col*=.72+.5*n;col=mix(col,mix(vec3(.06),vec3(.95,.62,.08),st),edge*step(.6,A.y)*.9);col=mix(col,vec3(.05),k*.85);gH+=(1.-k)*.7;}
 else if(pat<11.5){float st=smoothstep(.45,.5,abs(fract((uv.x+uv.y)*.85)-.5)*2.);col=mix(col,vec3(.05,.05,.06),st);col*=.8+.35*n;}
 else if(pat<12.5){float r=abs(sin((A.x>A.z?P.z:P.x)*9.2));col*=.45+.75*r;gH=r*1.2*gFade;}
@@ -73,9 +77,10 @@ const made=new Map()
 export const tickSurface=t=>{clock.value=t}
 export function surface(lite){
   if(made.has(lite))return made.get(lite)
+  ensureKitNoise()
   const m=new THREE.MeshStandardMaterial({roughness:1,metalness:1})
   m.onBeforeCompile=sh=>{
-    sh.uniforms.uTime=clock
+    sh.uniforms.uTime=clock;sh.uniforms.uKitNoise=KIT.noise
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\n'+VERT)
       .replace('#include <begin_vertex>',`#include <begin_vertex>
         vC=aCol;vS=aSurf;vL=aLight;vP=position;vO=normal;vec3 up=normal;vSeed=0.;
@@ -84,7 +89,7 @@ export function surface(lite){
         up=mat3(instanceMatrix)*up;if(aSurf.w>9.5&&aSurf.w<11.)vSeed=fract(instanceMatrix[3].x*.13+instanceMatrix[3].z*.37)*7.;
         #endif
         vUp=normalize(mat3(modelMatrix)*up);`)
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\n'+NOISE+FRAG)
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\n'+FRAG)
       .replace('#include <color_fragment>',PAINT.replaceAll('NOISEFN',lite?'vnoise':'fbm'))
       .replace('#include <roughnessmap_fragment>','float roughnessFactor=gR;').replace('#include <metalnessmap_fragment>','float metalnessFactor=gM;')
       .replace('#include <normal_fragment_maps>',lite?'':`
@@ -167,14 +172,22 @@ export class World{
   put(geo,at,st,o){this.at(o?.z??(at.isMatrix4?at.elements[14]:at.z||0)).put(geo,at,st,o);return this}
   lamp(x,y,z,color='#ffb765',power=1,r=9){const c=new THREE.Color(color);this.lamps.push({x,y,z,r,c:[c.r*power,c.g*power,c.b*power]})}
   build(root,mat){this.tiles=[];for(const [k,b] of this.parts){const o=b.bake(this.lamps).mesh(mat);root.add(o);this.tiles.push({o,near:k*this.size,far:(k+1)*this.size})}}
-  // Fog hides everything past `reach`, so do not submit it.
-  cull(z,reach){for(const q of this.tiles)q.o.visible=q.near<z+26&&q.far>z-reach}
+  // Fog hides everything past `reach`, so do not submit it. Only tiles near
+  // the shadow box cast shadows so far chunks do not pay shadow vertex work.
+  cull(z,reach){
+    for(const q of this.tiles){
+      const vis=q.near<z+26&&q.far>z-reach
+      q.o.visible=vis
+      q.o.castShadow=vis&&q.near<z+26&&q.far>z-42
+    }
+  }
 }
 // Rewritten every frame; only what is near the camera is submitted.
 export class Many{
   constructor(root,geo,mat,max,{shadow=true,color=false}={}){
     this.mesh=new THREE.InstancedMesh(geo,mat,max);this.mesh.frustumCulled=false;this.mesh.castShadow=shadow;this.mesh.receiveShadow=true
-    if(color)this.mesh.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(max*3).fill(1),3)
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    if(color)this.mesh.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(max*3).fill(1),3).setUsage(THREE.DynamicDrawUsage)
     this.n=0;this.max=max;root.add(this.mesh)
   }
   begin(){this.n=0;return this}
@@ -182,8 +195,5 @@ export class Many{
     if(this.n>=this.max)return
     this.mesh.setMatrixAt(this.n,at.isMatrix4?at:place(at));if(c)this.mesh.setColorAt(this.n,c);this.n++
   }
-  end(){
-    this.mesh.count=this.n;this.mesh.visible=this.n>0;this.mesh.instanceMatrix.needsUpdate=true
-    if(this.mesh.instanceColor)this.mesh.instanceColor.needsUpdate=true
-  }
+  end(){commitInstances(this.mesh,this.n)}
 }

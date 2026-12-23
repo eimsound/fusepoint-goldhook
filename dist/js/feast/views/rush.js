@@ -5,6 +5,7 @@ import * as THREE from '../../../vendor/three.js'
 import {MOODS,release} from '../../kit/engine.js'
 import {CAST} from '../../cast.js'
 import {POSES} from '../../kit/character.js'
+import {nearSolids} from '../core.js'
 import {BALL,BAR,DOORS,PIT,ROLL,barAngle,buildCourse,bunAt,gateOpen,pose,rolling} from '../acts/rush.js'
 import {S,Many,orb,place,ring,soft,surface,tickSurface,tint,tube} from './rush/surface.js'
 import {batch,coach,locomotive,suitcase} from './rush/props.js'
@@ -18,7 +19,7 @@ const PINK=new THREE.Color('#ff8fb4'),WHITE=new THREE.Color('#fff7ec'),GREEN=new
 const COATS=['#c5362b','#2f6fb0','#e6a233','#3b8c65','#7a4aa8','#c9517f'].map(c=>new THREE.Color(c))
 const FLAT=['压扁了','成煎饼了','好黏'],FALL=['掉坑里了','我先下去了','噗通']
 const pick=a=>a[Math.floor(Math.random()*a.length)]
-const one=new THREE.Matrix4(),two=new THREE.Matrix4(),UP=new THREE.Vector3(0,1,0),axis=new THREE.Vector3(),q1=new THREE.Quaternion(),pos=new THREE.Vector3(),scl=new THREE.Vector3()
+const one=new THREE.Matrix4(),two=new THREE.Matrix4(),UP=new THREE.Vector3(0,1,0),axis=new THREE.Vector3(),q1=new THREE.Quaternion(),pos=new THREE.Vector3(),scl=new THREE.Vector3(),eu=new THREE.Euler()
 
 // The kit's riding pose, plus arms up and a scream when the suitcase takes off.
 POSES.whee??=(T,b,t)=>{POSES.ride(T,b,t);T.azL=T.azR=2.6;T.axL=-.35+Math.sin(t*21)*.25;T.axR=.35+Math.cos(t*19)*.25;T.lzL=1.5+Math.sin(t*17)*.3;T.lzR=1.5-Math.sin(t*17)*.3;T.mouth='gasp';T.mouthSize=1.2;T.brow=1}
@@ -39,10 +40,10 @@ export default class RushView{
     this.sticks=many((b,at)=>at()(prop('sweepPole'),{},S.white),16)
     this.bun=new THREE.Mesh(batch((b,at)=>at()(prop('stationBao'),{},S.white)),this.mat)
     this.bun.castShadow=true;this.root.add(this.bun)
-    this.balls=many((b,at)=>{const f=at();f(orb(1,34,24),{},S.dough,{tint:true})},26,{color:true})
+    this.balls=many((b,at)=>{const f=at();f(orb(1,18,12),{},S.dough,{tint:true})},26,{color:true})
     this.cases=many((b,at)=>at()(prop('rider'),{},S.white,{tint:true}),96,{color:true})
     this.flames=many((b,at)=>{const f=at();f(orb(.2,10,8),{x:-.35,sx:2.8},tint(S.lit,'#ff9a2a',{g:5}));f(orb(.12,8,6),{x:-.2,sx:2.6},tint(S.lit,'#fff2c0',{g:7}))},20,{shadow:false})
-    this.folk=many((b,at)=>at()(prop('reveller'),{ry:Math.PI/2},S.white,{tint:true}),110,{color:true,shadow:!low})
+    this.folk=many((b,at)=>at()(prop('reveller'),{ry:Math.PI/2},S.white,{tint:true}),110,{color:true,shadow:false})
     this.engine=many((b,at)=>locomotive(b,{}),1)
     this.marks=many((b,at)=>{const f=at();f(orb(.5,4,2),{sy:1.1,y:.55},tint(S.lit,'#ff3a1c',{g:1.8}));f(tube(.16,.16,.7,8),{y:1.4},tint(S.lit,'#ffb02a',{g:1.8}))},10,{shadow:false})
     const T=this.train=new THREE.Group();T.position.set(0,0,-370.7);this.root.add(T)
@@ -64,7 +65,7 @@ export default class RushView{
       vertexShader:'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 u;void main(){float d=length(u);gl_FragColor=vec4(.01,.015,.05,smoothstep(1.,.2,d)*.62);}'})
     const o=new Many(this.root,g,m,34,{shadow:false});o.mesh.receiveShadow=false;o.mesh.renderOrder=2;return o
   }
-  floor(x,y,z){let top=PIT;for(const o of this.course.solids){const h=o.y+o.h;if(h>top&&h<=y+.5&&Math.abs(x-o.x)<o.w/2+.15&&Math.abs(z-o.z)<o.d/2+.15)top=h}return top}
+  floor(x,y,z){let top=PIT;nearSolids(this.course,z,.15,o=>{const h=o.y+o.h;if(h>top&&h<=y+.5&&Math.abs(x-o.x)<o.w/2+.15&&Math.abs(z-o.z)<o.d/2+.15)top=h});return top}
   event(e,me){
     const {x,y,z}=e,mine=e.pid===me,near=Math.abs(z-this.stage.focus.z)<26
     if(e.type==='trick'&&near){
@@ -152,18 +153,18 @@ export default class RushView{
       if(p.tumble>0){
         // Rider and suitcase part ways in the air and meet again on landing.
         const a=time*13+p.x,d=.75*Math.min(1,p.tumble*3)
-        one.compose(pos.set(at.x+Math.cos(a*.4)*d,at.y+.45+Math.abs(Math.sin(a*.35))*.8*d,at.z+Math.sin(a*.4)*d),q1.setFromEuler(new THREE.Euler(a*.7,a*.4,a)),scl.setScalar(size));this.cases.put(one,this.coat(p));continue
+        one.compose(pos.set(at.x+Math.cos(a*.4)*d,at.y+.45+Math.abs(Math.sin(a*.35))*.8*d,at.z+Math.sin(a*.4)*d),q1.setFromEuler(eu.set(a*.7,a*.4,a,'XYZ')),scl.setScalar(size));this.cases.put(one,this.coat(p));continue
       }
       if(p.glide&&!p.ground){
         // Raise the existing suitcase above the outstretched hands and bank into turns.
         const tilt=Math.sin(time*4+p.skin)*.09
-        one.compose(pos.set(at.x,at.y+1.92*size,at.z),q1.setFromEuler(new THREE.Euler(-k.roll,-at.a,tilt,'YXZ')),scl.setScalar(size*1.3))
+        one.compose(pos.set(at.x,at.y+1.92*size,at.z),q1.setFromEuler(eu.set(-k.roll,-at.a,tilt,'YXZ')),scl.setScalar(size*1.3))
         this.cases.put(one,this.coat(p))
         continue
       }
       const buzz=p.ground?Math.sin(time*31+p.x)*Math.min(.022,v*.002):0,dash=p.dash>0
       b.rotation.order='YXZ';b.rotation.x=-k.roll;b.rotation.z=k.pitch*.7+(dash?1.02:p.hitch?.32:p.rider?-.16:0);b.position.y+=(dash?.02:.2)+buzz*1.4
-      one.compose(pos.set(at.x,at.y+buzz,at.z),q1.setFromEuler(new THREE.Euler(-k.roll*.55,-at.a,k.pitch*.8+buzz*2,'YXZ')),scl.setScalar(size))
+      one.compose(pos.set(at.x,at.y+buzz,at.z),q1.setFromEuler(eu.set(-k.roll*.55,-at.a,k.pitch*.8+buzz*2,'YXZ')),scl.setScalar(size))
       if(h.group.visible)this.cases.put(one,this.coat(p))
       if(v>12&&p.ground||v>13.5){
         const f=.8+Math.random()*.6;for(const w of [-1,1]){two.copy(one).multiply(place({x:-.55,y:.3,z:w*.2,sx:f*clamp((v-10)/5,.6,1.5),sy:.8,sz:.8}));this.flames.put(two)}
@@ -173,7 +174,7 @@ export default class RushView{
     for(const bag of s.shots){
       const p=s.players.find(q=>q.id===bag.owner)
       if(!p)continue
-      one.compose(pos.set(bag.x,bag.y,bag.z),q1.setFromEuler(new THREE.Euler(time*7+bag.id,-bag.a,time*3,'YXZ')),scl.setScalar(.82))
+      one.compose(pos.set(bag.x,bag.y,bag.z),q1.setFromEuler(eu.set(time*7+bag.id,-bag.a,time*3,'YXZ')),scl.setScalar(.82))
       this.cases.put(one,this.coat(p))
     }
     this.cases.end();this.flames.end();this.marks.end()

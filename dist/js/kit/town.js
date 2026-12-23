@@ -11,6 +11,7 @@ export function facade(){
   material.userData.shared=true
   return material
 }
+export const sharedFacade=()=>shared??=facade()
 export function place(parent,key,x=0,y=0,z=0,turn=0,scale=1){
   const o=new THREE.Mesh(model(key),shared??=facade())
   o.name='Blender / '+key
@@ -20,7 +21,7 @@ export function place(parent,key,x=0,y=0,z=0,turn=0,scale=1){
   o.castShadow=true;o.userData.batch=true;parent.add(o)
   return o
 }
-export function districts(parent,sites){
+export function districts(parent,sites,shadow=true){
   const grouped=new Map(),tmp=new THREE.Object3D()
   for(const [key,x=0,y=0,z=0,ry=0,s=1] of sites){
     if(!grouped.has(key))grouped.set(key,[])
@@ -31,6 +32,6 @@ export function districts(parent,sites){
   for(const [key,list] of grouped){
     const mesh=new THREE.InstancedMesh(model(key),shared??=facade(),list.length)
     list.forEach((m,i)=>mesh.setMatrixAt(i,m))
-    mesh.name='Blender / '+key;mesh.castShadow=true;parent.add(mesh)
+    mesh.name='Blender / '+key;mesh.castShadow=shadow;parent.add(mesh)
   }
 }

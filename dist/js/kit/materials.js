@@ -13,7 +13,7 @@ float vnoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 float fbm(vec3 p){float r=0.,a=.5;for(int i=0;i<4;i++){r+=a*vnoise(p);p=p*2.03+7.1;a*=.5;}return r;}`
 
 // State shared by every kit shader. Stage fills it in.
-export const KIT={quality:'high',rim:{value:new THREE.Color(.5,.6,.9)},time:{value:0},noise:{value:null},ink:{value:null}}
+export const KIT={quality:'high',qIdx:0,rim:{value:new THREE.Color(.5,.6,.9)},time:{value:0},noise:{value:null},ink:{value:null}}
 
 const PATTERNS=['plain','wood','quilt','floral','puffer','knit','fur','brocade','plaid','tiger','china','brick','roof','lantern','ink','fret','skin','scales','sequin','weave','rope','teeth','snow','brushed','basket','wave','leaf','crackle','straw']
 const ID=Object.fromEntries(PATTERNS.map((k,i)=>[k,i]))
@@ -67,36 +67,62 @@ export const LOOK={
 // 48³ volume: fbm, a second fbm, cell distance, white noise. It tiles, so any
 // scale works, and its mip chain keeps distant surfaces from shimmering.
 function volume(){
-  const N=48,data=new Uint8Array(N*N*N*4);let seed=77
+  const N=48,N3=N*N*N,data=new Uint8Array(N3*4);let seed=77
   const rnd=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296
-  const smooth=t=>t*t*(3-2*t)
   const layer=(ch,cells,gain)=>{
-    const L=new Float32Array(cells**3);for(let i=0;i<L.length;i++)L[i]=rnd()
-    const at=[];for(let i=0;i<N;i++){const f=i/N*cells,a=Math.floor(f);at.push([a%cells,(a+1)%cells,smooth(f-a)])}
+    const L=new Float32Array(cells*cells*cells);for(let i=0;i<L.length;i++)L[i]=rnd()
+    const i0=new Int32Array(N),i1=new Int32Array(N),ff=new Float32Array(N)
+    for(let i=0;i<N;i++){const f=i/N*cells,a=f|0,t=f-a;i0[i]=a%cells;i1[i]=(a+1)%cells;ff[i]=t*t*(3-2*t)}
     let o=0
-    for(let z=0;z<N;z++){const [z0,z1,fz]=at[z]
-      for(let y=0;y<N;y++){const [y0,y1,fy]=at[y],a=(z0*cells+y0)*cells,b=(z0*cells+y1)*cells,c=(z1*cells+y0)*cells,d=(z1*cells+y1)*cells
-        for(let x=0;x<N;x++,o++){const [x0,x1,fx]=at[x],m=1-fx
-          const p=(L[a+x0]*m+L[a+x1]*fx)*(1-fy)+(L[b+x0]*m+L[b+x1]*fx)*fy,q=(L[c+x0]*m+L[c+x1]*fx)*(1-fy)+(L[d+x0]*m+L[d+x1]*fx)*fy
-          ch[o]+=(p*(1-fz)+q*fz)*gain
+    for(let z=0;z<N;z++){const z0=i0[z]*cells,z1=i1[z]*cells,fz=ff[z],iz=1-fz
+      for(let y=0;y<N;y++){const y0=i0[y],y1=i1[y],fy=ff[y],iy=1-fy,a=(z0+y0)*cells,b=(z0+y1)*cells,c=(z1+y0)*cells,d=(z1+y1)*cells
+        for(let x=0;x<N;x++,o++){const x0=i0[x],x1=i1[x],fx=ff[x],m=1-fx
+          const p=(L[a+x0]*m+L[a+x1]*fx)*iy+(L[b+x0]*m+L[b+x1]*fx)*fy
+          const q=(L[c+x0]*m+L[c+x1]*fx)*iy+(L[d+x0]*m+L[d+x1]*fx)*fy
+          ch[o]+=(p*iz+q*fz)*gain
         }}}
   }
-  const r=new Float32Array(N**3),g=new Float32Array(N**3)
+  const r=new Float32Array(N3),g=new Float32Array(N3)
   layer(r,4,.54);layer(r,8,.29);layer(r,16,.17);layer(g,6,.58);layer(g,16,.42)
-  const C=6,P=Array.from({length:C**3},()=>[rnd(),rnd(),rnd()])
-  for(let z=0,o=0;z<N;z++)for(let y=0;y<N;y++)for(let x=0;x<N;x++,o++){
-    const fx=x/N*C,fy=y/N*C,fz=z/N*C,ix=Math.floor(fx),iy=Math.floor(fy),iz=Math.floor(fz);let best=9
-    for(let k=-1;k<2;k++)for(let j=-1;j<2;j++)for(let i=-1;i<2;i++){
-      const p=P[((iz+k+C)%C*C+(iy+j+C)%C)*C+(ix+i+C)%C],dx=ix+i+p[0]-fx,dy=iy+j+p[1]-fy,dz=iz+k+p[2]-fz
-      best=Math.min(best,dx*dx+dy*dy+dz*dz)
+  const C=6,CC=C*C,P=new Float32Array(C*CC*3)
+  for(let i=0;i<P.length;i++)P[i]=rnd()
+  const scale=C/N
+  for(let z=0,o=0;z<N;z++){
+    const fz=z*scale,iz=fz|0
+    const zc0=((iz-1+C)%C)*CC,zc1=iz*CC,zc2=((iz+1)%C)*CC
+    const dz0=iz-1-fz,dz1=iz-fz,dz2=iz+1-fz
+    for(let y=0;y<N;y++){
+      const fy=y*scale,iy=fy|0
+      const yc0=((iy-1+C)%C)*C,yc1=iy*C,yc2=((iy+1)%C)*C
+      const dy0=iy-1-fy,dy1=iy-fy,dy2=iy+1-fy
+      for(let x=0;x<N;x++,o++){
+        const fx=x*scale,ix=fx|0
+        const xc0=(ix-1+C)%C,xc1=ix,xc2=(ix+1)%C
+        const dx0=ix-1-fx,dx1=ix-fx,dx2=ix+1-fx
+        let best=9
+        for(let kz=0;kz<3;kz++){
+          const zc=kz===0?zc0:kz===1?zc1:zc2,dzb=kz===0?dz0:kz===1?dz1:dz2
+          for(let ky=0;ky<3;ky++){
+            const zy=zc+(ky===0?yc0:ky===1?yc1:yc2),dyb=ky===0?dy0:ky===1?dy1:dy2
+            let idx=(zy+xc0)*3,dx=dx0+P[idx],dy=dyb+P[idx+1],dz=dzb+P[idx+2],d2=dx*dx+dy*dy+dz*dz
+            if(d2<best)best=d2
+            idx=(zy+xc1)*3;dx=dx1+P[idx];dy=dyb+P[idx+1];dz=dzb+P[idx+2];d2=dx*dx+dy*dy+dz*dz
+            if(d2<best)best=d2
+            idx=(zy+xc2)*3;dx=dx2+P[idx];dy=dyb+P[idx+1];dz=dzb+P[idx+2];d2=dx*dx+dy*dy+dz*dz
+            if(d2<best)best=d2
+          }
+        }
+        const b=o*4
+        data[b]=r[o]*255;data[b+1]=g[o]*255;data[b+2]=Math.min(1,Math.sqrt(best))*255;data[b+3]=rnd()*255
+      }
     }
-    data[o*4]=r[o]*255;data[o*4+1]=g[o]*255;data[o*4+2]=Math.min(1,Math.sqrt(best))*255;data[o*4+3]=rnd()*255
   }
   const t=new THREE.Data3DTexture(data,N,N,N)
   t.format=THREE.RGBAFormat;t.type=THREE.UnsignedByteType;t.wrapS=t.wrapT=t.wrapR=THREE.RepeatWrapping
   t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.unpackAlignment=1;t.needsUpdate=true
   return t
 }
+export function ensureKitNoise(){return KIT.noise.value??=volume()}
 
 // Brush characters share one canvas of 16 by 8 cells. `glyph` returns the cell
 // as [u, v, width, height] and draws it the first time it is asked for.
@@ -270,7 +296,7 @@ const COLOR=`#include <color_fragment>
   gKitSss=max(0.,(fract(kMat.x)-.05)*1.25);
   // Tilted lookup: a slice at an odd angle through the volume never visibly repeats.
   vec3 kq=mat3(.36,.48,-.8,-.8,.6,0.,.48,.64,.6)*vKitObj*kPar.x*.25;vec4 kn=texture(uKitNoise,kq);
-  #ifndef KIT_LOW
+  #ifdef KIT_HIGH
   vec4 kd=texture(uKitNoise,kq*3.7+.37);kn=mix(kn,kd,vec4(.26,.4,.3,1.));
   #endif
   vec2 kfw=fwidth(kU);float kpx=clamp(max(kfw.x,kfw.y),.0005,.5);
@@ -334,7 +360,7 @@ function dress(m,k,mode){
   m.onBeforeCompile=sh=>{
     KIT.noise.value??=volume();inkPad()
     Object.assign(sh.uniforms,{uKitNoise:KIT.noise,uKitInk:KIT.ink,uKitRim:KIT.rim,uTime:KIT.time,uKitCover:{value:cover},uKitWear:{value:wear},uKitMat:{value:mat},uKitPar:{value:par},uKitRep:{value:k.rep||1},uKitAxis:{value:{x:0,y:1,z:2}[k.axis]??1}})
-    const defs=(mode?'':`#define KIT_ID ${ID[k.pat]||0}\n`)+(mode?'#define KIT_ATTR\n':'')+(mode==='hero'?`#define KIT_HERO ${moodBone}\n`:'')+(KIT.quality==='low'?'#define KIT_LOW\n':'')
+    const defs=(mode?'':`#define KIT_ID ${ID[k.pat]||0}\n`)+(mode?'#define KIT_ATTR\n':'')+(mode==='hero'?`#define KIT_HERO ${moodBone}\n`:'')+(KIT.quality==='low'?'#define KIT_LOW\n':KIT.quality==='high'?'#define KIT_HIGH\n':'')
     sh.vertexShader=defs+sh.vertexShader.replace('#include <common>','#include <common>\n'+VERT)
       .replace('#include <begin_vertex>',`#include <begin_vertex>
         vKitObj=position;vKitObjN=normal;vKitUp=objectNormal;
@@ -357,7 +383,8 @@ function dress(m,k,mode){
       .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.directSpecular*=gKitSheen;')
       .replace('#include <opaque_fragment>',FINISH)
   }
-  m.customProgramCacheKey=()=>'kit'+(mode||ID[k.pat]||0)+(KIT.quality==='low'?'L':'')
+  const id='kit'+(mode||ID[k.pat]||0),keys=[id,id+'M',id+'L']
+  m.customProgramCacheKey=()=>keys[KIT.qIdx]
   m.userData.shared=true;all.add(m)
   return m
 }
@@ -402,6 +429,8 @@ export function recipe(look,o={}){
 }
 // Quality is baked into the programs, so a change recompiles every kit surface.
 export function setKitQuality(q){
-  const before=KIT.quality==='low';KIT.quality=q
-  if(before!==(q==='low'))for(const m of all)m.needsUpdate=true
+  if(KIT.quality===q)return
+  KIT.quality=q
+  KIT.qIdx=q==='low'?2:q==='medium'?1:0
+  for(const m of all)m.needsUpdate=true
 }

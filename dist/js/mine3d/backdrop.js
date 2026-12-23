@@ -23,9 +23,9 @@ class Show{
     // The menu can stay open for an hour, so it never uses the costly tier.
     const s=this.stage=new Stage(c,{quality:quality||'medium',mood:MOOD}),low=s.quality==='low';s.sky.visible=false;detail.k=low?.62:.8
     this.surfaces=new Surfaces(s.renderer,low);s.scene.environment=this.surfaces.env.texture;s.scene.environmentIntensity=.85;Object.assign(s.sun.shadow.camera,{left:-15,right:15,top:11,bottom:-12,near:1,far:60});s.sun.shadow.camera.updateProjectionMatrix()
-    this.cave=new Cave(s.scene,this.surfaces,{low,lite:true,lights:low?2:4});this.ores=new Ores(s.scene,this.surfaces);this.ropes=new Ropes(s.scene);this.fx=new Fx(s.scene,this.surfaces,low)
+    this.cave=new Cave(s.scene,this.surfaces,{low,lite:true,lights:low?1:2});this.ores=new Ores(s.scene,this.surfaces);this.ropes=new Ropes(s.scene);this.fx=new Fx(s.scene,this.surfaces,low)
     const first=random()*CAST.length|0;this.crew=CARTS.map((x,i)=>{const skin=(first+i*(1+(random()*8|0)))%CAST.length,m=new Miner(this.surfaces,skin);s.scene.add(m.mesh);return {m,x,vx:0,home:x,tip:{x,y:RAIL+REST},line:CAST[skin].hat==='chef'?m.trim:m.color,p:{x,vx:0,angle:0,hauled:4+i*3}}})
-    this.time=.2;this.turn=0;this.beat=-1;this.at=0;this.hand=new THREE.Vector3();this.still=globalThis.matchMedia?.('(prefers-reduced-motion:reduce)').matches
+    this.time=.2;this.turn=0;this.beat=-1;this.at=0;this.hand=new THREE.Vector3();this.end=new THREE.Vector3();this.still=globalThis.matchMedia?.('(prefers-reduced-motion:reduce)').matches
     this.frame=this.frame.bind(this);this.last=0;this.raf=requestAnimationFrame(this.frame)
   }
   // Beats: cast, catch, haul, snatch, haul away, bank, sulk.
@@ -54,7 +54,7 @@ class Show{
       const h=q.hook,rest={x:x+sin(q.p.angle)*REST,y:RAIL+cos(q.p.angle)*REST},to=h||rest,f=h?1:damp(20,dt);q.tip.x=mix(q.tip.x,to.x,f);q.tip.y=mix(q.tip.y,to.y,f)
       const load=h?.cargo&&prize,len=hypot(q.tip.x-x,q.tip.y-RAIL),ang=atan2(q.tip.x-x,q.tip.y-RAIL),gap=load?prize.r*.8:0;q.m.update(q.p,{hook:h,mode:h?.mode,cargo:!!load,weight:load?prize.w:0,length:len},dt,t,q.m.mesh.position.z,fx)
       const cx=q.tip.x-sin(ang)*gap,cy=q.tip.y-cos(ang)*gap,color=i?q.line:GOLDROPE,open=load?clamp(prize.r/46-.16,.1,.62):h?.mode==='cast'?.42:.12;ores.claw(cx,cy,.42,ang,1.1,open,color,cam,.12)
-      q.m.b.sheave.getWorldPosition(this.hand);this.hand.z=.95;const end=new THREE.Vector3(wx(cx-sin(ang)*36),wy(cy-cos(ang)*36),.42);ropes.draw(i,this.hand,end,{kind:CHAIN,color,width:.075,tension:!h?.5:h.mode==='cast'?.12:load?.9:.4,dt,t,pluck:q.pluck||0});q.pluck=0
+      q.m.b.sheave.getWorldPosition(this.hand);this.hand.z=.95;this.end.set(wx(cx-sin(ang)*36),wy(cy-cos(ang)*36),.42);ropes.draw(i,this.hand,this.end,{kind:CHAIN,color,width:.075,tension:!h?.5:h.mode==='cast'?.12:load?.9:.4,dt,t,pluck:q.pluck||0});q.pluck=0
       if(load){ores.item(prize,t,dt,cam,{x:q.tip.x,y:q.tip.y,angle:ang,shake:.06});if(random()<dt*14)fx.crumbs(wx(q.tip.x),wy(q.tip.y)-.2,1)}
     }
     if(prize&&!prize.held)ores.item(prize,t,dt,cam)

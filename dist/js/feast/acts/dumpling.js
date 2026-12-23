@@ -34,8 +34,15 @@ export const STOVES=[[-12,-10],[-12,10],[0,0],[12,-10],[12,10]].map(([x,z])=>({x
 export const POTS=[{x:-27,z:0},{x:27,z:0}],STEAMERS=[{x:-25.6,z:-12.6},{x:25.6,z:12.6}]
 export const PLATES=[-1,1].flatMap(t=>[-1,0,1].map(i=>({x:t*19.4,z:t*i*5.8,k:i+1})))
 export const LAKES=[-1,1].map(t=>({x:0,z:t*LAKE.z}))
-const inSoup=(x,z)=>LAKES.some(o=>Math.hypot(x-o.x,z-o.z)<LAKE.soup&&Math.abs(z-o.z)>.75)
-const ground=(x,z)=>Math.hypot(x,z)<TURN.r?TURN.h:LAKES.some(o=>Math.hypot(x-o.x,z-o.z)<LAKE.r)?LAKE.h:0
+const inSoup=(x,z)=>{
+  const z0=z+LAKE.z,z1=z-LAKE.z,r2=LAKE.soup*LAKE.soup
+  return (x*x+z0*z0<r2&&Math.abs(z0)>.75)||(x*x+z1*z1<r2&&Math.abs(z1)>.75)
+}
+const ground=(x,z)=>{
+  if(x*x+z*z<TURN.r*TURN.r)return TURN.h
+  const z0=z+LAKE.z,z1=z-LAKE.z,r2=LAKE.r*LAKE.r
+  return (x*x+z0*z0<r2||x*x+z1*z1<r2)?LAKE.h:0
+}
 
 export const pack=(u)=>[u.id,u.st|u.k<<3|u.t<<6|u.o<<7,Math.round(u.x*20),Math.round(u.z*20),Math.round(u.y*10),Math.round(u.a*10),Math.ceil(clamp(u.hp/KINDS[u.k].hp,0,1)*9)]
 export const unpack=([id,c,x,z,y,a,hp])=>({id,st:c&7,k:c>>3&7,t:c>>6&1,o:c>>7,x:x/20,z:z/20,y:y/10,a:a/10,hp:hp/9})
@@ -59,7 +66,7 @@ const playing=s=>s.phase==='play'&&s.act.win<0
 const squad=(A,o)=>A.units.filter(u=>u.o===o)
 const enemyOf=(A,t)=>A.units.filter(u=>u.t!==t&&u.st!==ARRIVE)
 const heroes=(s,t)=>s.players.filter(p=>p.team===t)
-const leadOf=(A,o)=>A.leads.find(l=>l.o===o)
+const leadOf=(A,o)=>A.leadMap?A.leadMap[o]:A.leads.find(l=>l.o===o)
 function credit(A,o,n){
   const l=leadOf(A,o);if(!l?.p)return
   l.acc+=n;const whole=Math.floor(l.acc);if(whole>0){l.acc-=whole;l.p.score+=whole}
@@ -136,7 +143,17 @@ function fill(A){
 function each(A,x,z,r,fn){
   const x0=clamp(Math.floor((x-r+36)/CELL),0,COLS-1),x1=clamp(Math.floor((x+r+36)/CELL),0,COLS-1)
   const z0=clamp(Math.floor((z-r+24)/CELL),0,ROWS-1),z1=clamp(Math.floor((z+r+24)/CELL),0,ROWS-1)
-  for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++)for(const u of A.grid[i+j*COLS])if(Math.hypot(u.x-x,u.z-z)<r+KINDS[u.k].r)fn(u)
+  const grid=A.grid
+  for(let j=z0;j<=z1;j++){
+    const row=j*COLS
+    for(let i=x0;i<=x1;i++){
+      const cell=grid[i+row]
+      for(let k=0,len=cell.length;k<len;k++){
+        const u=cell[k],dx=u.x-x,dz=u.z-z,lim=r+KINDS[u.k].r
+        if(dx*dx+dz*dz<lim*lim)fn(u)
+      }
+    }
+  }
 }
 // Flour bags burst out of a hero. They belong to whoever picks them up.
 function drop(s,api,p,n){
@@ -187,8 +204,10 @@ function start(s,api){
   const leads=s.players.map((p,o)=>({o,p,t:p.team,acc:0,x:p.x,z:p.z,y:0,a:p.a}))
   const short=count[0]<count[1]?0:1,gap=Math.abs(count[0]-count[1])
   for(let i=0;i<gap;i++)leads.push({o:CAPTAIN+i,p:null,t:short,acc:0,x:POTS[short].x*.8,z:i*2,y:0,a:short?Math.PI:0,goal:null,look:0})
+  const leadMap=[]
+  for(const l of leads)leadMap[l.o]=l
   const size=leads.length/2,scale=Math.max(1.6,size)
-  const A=s._.act={leads,units:[],next:1,size:scale,cap:clamp(Math.floor((MAX_UNITS-gap)/leads.length),6,9),gmax:leads.length>=8?1:2,
+  const A=s._.act={leads,leadMap,units:[],next:1,size:scale,cap:clamp(Math.floor((MAX_UNITS-gap)/leads.length),6,9),gmax:leads.length>=8?1:2,
     grid:Array.from({length:COLS*ROWS},()=>[]),used:[],flour:[scale*2,scale*2],pot:[0,0],max:460+scale*175,erupt:[0,0],last:[-9,-9],spit:[0,0],balls:[],
     steam:[1.5,1.5],revive:[],spin:0,omega:.13,rush:false,shows:shuffled(['gold','chop','spin'],api.rng),nextShow:0,gold:null,chop:null,spinT:0,
     stoves:STOVES.map(()=>({o:-1,p:0})),
@@ -499,7 +518,9 @@ function fly(s,api,u,dt){
   }
   if(u.vy>0)return
   // A dumpling that drops into any soup is simply cooked.
-  const soup=inSoup(u.x,u.z)&&u.y<LAKE.h,pot=POTS.find(c=>flat(u,c)<POT.r-.4)
+  const soup=inSoup(u.x,u.z)&&u.y<LAKE.h,pr=(POT.r-.4)*(POT.r-.4)
+  const dx0=u.x-POTS[0].x,dx1=u.x-POTS[1].x,uz2=u.z*u.z
+  const pot=dx0*dx0+uz2<pr?POTS[0]:dx1*dx1+uz2<pr?POTS[1]:null
   if(soup||pot&&u.y<POT.h){
     if(u.safe||u.k>3){api.fx('splash',{x:u.x,y:soup?.3:POT.h,z:u.z},{});hurt(s,api,u,u.k>3?50:8,u.by);if(u.hp>0){const c=pot||LAKES[u.z>0?1:0],[nx,nz]=unit(u.x-c.x,u.z-c.z,u.id);fling(u,nx,nz,7,10,-1,{safe:true})}return}
     u.hp=0;api.fx('splash',{x:u.x,y:soup?.3:POT.h,z:u.z},{cooked:1});if(u.k===3)A.revive.push({o:u.o,t:s.t+6})

@@ -87,9 +87,9 @@ export class Table{
     const face=new THREE.MeshStandardMaterial({map:maps.color,metalnessMap:maps.data,metalness:.85,roughness:.2,envMap:this.k.china.envMap,envMapIntensity:.5})
     // Lacquer is dielectric and only the leaf is metal, so read metalness from blue.
     this.discMaps=maps
-    const top=new THREE.Mesh(new THREE.CircleGeometry(TURN.r-.08,96),face);top.rotation.x=-Math.PI/2;top.position.y=TURN.h+.003;top.receiveShadow=true;g.add(top)
+    const top=new THREE.Mesh(new THREE.CircleGeometry(TURN.r-.08,64),face);top.rotation.x=-Math.PI/2;top.position.y=TURN.h+.003;top.receiveShadow=true;g.add(top)
     const add=(m,q,c,w)=>parts.add(m,q,c||'#fff',w)
-    add(k.lacquer,spin([[8,0],[TURN.r-.05,.02],[TURN.r,.1],[TURN.r,.2],[TURN.r-.05,TURN.h],[TURN.r-.4,TURN.h]],96),'#3a0d0c');add(k.gold,new THREE.TorusGeometry(TURN.r-.02,.055,8,96),null,{at:[0,.15,0],turn:[1.571,0,0]})
+    add(k.lacquer,spin([[8,0],[TURN.r-.05,.02],[TURN.r,.1],[TURN.r,.2],[TURN.r-.05,TURN.h],[TURN.r-.4,TURN.h]],64),'#3a0d0c');add(k.gold,new THREE.TorusGeometry(TURN.r-.02,.055,8,64),null,{at:[0,.15,0],turn:[1.571,0,0]})
     BUILD.stove((m,q,c,w)=>parts.add(m,q,c||'#fff',w,{at:[0,TURN.h,0]}),null,k)
     for(const s of [1,-1]){
       const on=(m,q,c,w)=>parts.add(m,q,c||'#fff',w,{at:[s*TURN.orbit,TURN.h,0],turn:[0,s>0?0:Math.PI,0]})
@@ -119,13 +119,13 @@ export class Table{
         if(guard>=40){x=0;z=0}
         const s=size*(.8+rnd()*.45);e.set(flat?0:rnd()*.5,rnd()*TAU,flat?rnd()*.24:rnd()*.4);m.compose(new THREE.Vector3(x,x||z?flat?.02:size*.32:-3,z),q.setFromEuler(e),new THREE.Vector3(s,s,s));mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.set(colors[Math.floor(rnd()*colors.length)]))
       }
-      mesh.receiveShadow=true;mesh.castShadow=!flat;this.root.add(mesh);return mesh
+      mesh.receiveShadow=true;mesh.castShadow=false;this.root.add(mesh);return mesh
     }
     const low=quality==='low',dough=material('dough',{rough:.6,amount:.5,wear:'#8f6030'}),shiny=material('lacquer',{color:'#ffffff',amount:.1,wear:'#ffffff'})
-    const nut=ball(.5,12,8),p=nut.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i)*1.7,w=.62+.22*Math.cos(x*4.4);p.setXYZ(i,x,p.getY(i)*w,p.getZ(i)*w)}nut.computeVertexNormals()
+    const nut=ball(.5,8,6),p=nut.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i)*1.7,w=.62+.22*Math.cos(x*4.4);p.setXYZ(i,x,p.getY(i)*w,p.getZ(i)*w)}nut.computeVertexNormals()
     scatter(nut,dough,low?30:66,.3,['#e0b26c','#d39c56','#c98f4a'])
-    scatter(place(ball(.5,8,6),{size:[1,.24,.5]}),dough,low?40:110,.26,['#2b211c','#3a2c24','#e6dcc6'],true)
-    const sweet=[ball(.42,14,10),place(new THREE.ConeGeometry(.34,.5,8,1,true),{at:[.66,0,0],turn:[0,0,1.571]}),place(new THREE.ConeGeometry(.34,.5,8,1,true),{at:[-.66,0,0],turn:[0,0,-1.571]})].map(g=>tint(g))
+    scatter(place(ball(.5,6,5),{size:[1,.24,.5]}),dough,low?40:110,.26,['#2b211c','#3a2c24','#e6dcc6'],true)
+    const sweet=[ball(.42,8,6),place(new THREE.ConeGeometry(.34,.5,6,1,true),{at:[.66,0,0],turn:[0,0,1.571]}),place(new THREE.ConeGeometry(.34,.5,6,1,true),{at:[-.66,0,0],turn:[0,0,-1.571]})].map(g=>tint(g))
     const candy=new Parts();for(const g of sweet)candy.add('x',g);const holder=new THREE.Group();candy.build(holder);const cg=holder.children[0].geometry;cg.deleteAttribute('color')
     scatter(cg,material('lacquer',{color:'#fffffe',amount:.1,wear:'#ffffff',double:true}),low?10:26,.42,['#e8364a','#f7b52c','#2f9c86','#f6f2ea','#e2578c','#3a78c8'])
     scatter(new THREE.CircleGeometry(.5,5).rotateX(-Math.PI/2),shiny,low?60:220,.17,['#d3222a','#b0161c','#e03a35','#e8b04a'],true)

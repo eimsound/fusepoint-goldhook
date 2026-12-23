@@ -27,17 +27,24 @@ export function lamps(id){
 export function place(b,name,x,y,z,sx=1,sy=sx,sz=sx,yaw=0){
   if(b.layout)return b.layout({name,x,y,z,sx,sy,sz,yaw})
   const g=prop(name),{position:p,normal:n,color:c}=g.attributes,first=b.pos.length/3
+  const pa=p.array,na=n.array,ca=c.array,isx=1/sx,isy=1/sy,isz=1/sz
+  const vp=[0,0,0],vn=[0,1,0],col=[0,0,0]
   b.at(x,y,z,0,yaw)
   let last
-  for(let i=0;i<p.count;i++){
-    const rgb=[c.getX(i),c.getY(i),c.getZ(i)]
-    const kind=rgb[0]>.92&&rgb[1]>.54&&rgb[2]>.12?'window':rgb[1]>.73&&rgb[2]>.63?'glow':'paint'
+  for(let i=0,j=0,cnt=p.count;i<cnt;i++,j+=3){
+    const r=ca[j],gr=ca[j+1],bl=ca[j+2]
+    const kind=r>.92&&gr>.54&&bl>.12?'window':gr>.73&&bl>.63?'glow':'paint'
     if(kind!==last)b.use('#ffffff',last=kind,{wear:.075,rough:.57})
-    b.color=rgb.map(a=>Math.round(Math.sqrt(a)*255))
-    const normal=norm([n.getX(i)/sx,n.getY(i)/sy,n.getZ(i)/sz])
-    b.vert([p.getX(i)*sx,p.getY(i)*sy,p.getZ(i)*sz],normal.some(v=>v!==0)?normal:[0,1,0])
+    col[0]=Math.round(Math.sqrt(r)*255);col[1]=Math.round(Math.sqrt(gr)*255);col[2]=Math.round(Math.sqrt(bl)*255)
+    b.color=col
+    let nx=na[j]*isx,ny=na[j+1]*isy,nz=na[j+2]*isz
+    const len=Math.hypot(nx,ny,nz)
+    if(len){vn[0]=nx/len;vn[1]=ny/len;vn[2]=nz/len}else{vn[0]=0;vn[1]=1;vn[2]=0}
+    vp[0]=pa[j]*sx;vp[1]=pa[j+1]*sy;vp[2]=pa[j+2]*sz
+    b.vert(vp,vn)
   }
-  for(const i of g.index.array)b.idx.push(first+i)
+  const ia=g.index.array
+  for(let i=0,len=ia.length;i<len;i++)b.idx.push(first+ia[i])
   b.end()
 }
 

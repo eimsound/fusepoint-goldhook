@@ -1,6 +1,7 @@
 // 饺子大战 on screen: a New Year's Eve table seen by people the size of a peanut.
 import * as THREE from '../../../vendor/three.js'
 import {release} from '../../kit/engine.js'
+import {commitInstances} from '../../kit/buffer.js'
 import {FIGHT,LAKE,LAKES,PLATES,POTS,STEAMERS,STOVES,TURN,level,unpack} from '../acts/dumpling.js'
 import {Bars,Marks,flames,steam} from './dumpling/surfaces.js'
 import {RIBBON,Soldiers} from './dumpling/soldiers.js'
@@ -22,7 +23,7 @@ export default class DumplingView{
     this.pots=new Pots({root,k,time,bits:this.bits,fx,hero});this.soldiers=new Soldiers({root,quality,time,fx,marks:this.marks,bars:this.bars,bits:this.bits,hero})
     this.flags=new Flags(root,time,k,hero);this.flags.attach(this.table.turn,k);this.signs=new Signs(root,k);this.sticks=new Chopsticks(root,k);this.golden=new Golden(root,hero)
     this.sound=new Kitchen(view);this.hud=new Hud();this.heat=STOVES.map(()=>0);this.capes=new Map();this.peas=new Map();this.time0=0;this.units=[]
-    const bag=sack(k).children[0].geometry;this.sacks=new THREE.InstancedMesh(bag,k.food,26);this.sacks.frustumCulled=false;this.sacks.castShadow=true;this.sacks.count=0;root.add(this.sacks);this.m=new THREE.Matrix4()
+    const bag=sack(k).children[0].geometry;this.sacks=new THREE.InstancedMesh(bag,k.food,26);this.sacks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this.sacks.frustumCulled=false;this.sacks.castShadow=false;this.sacks.count=0;this.sacks.visible=false;root.add(this.sacks);this.m=new THREE.Matrix4();this.v3=new THREE.Vector3();this.capeGeos=[]
     const ring=[];STOVES.forEach(s=>{for(let i=0;i<14;i++){const a=i*TAU/14;ring.push([s.x+Math.cos(a)*.45,(s.x?0:TURN.h)+.6,s.z+Math.sin(a)*.45])}});this.fire=flames(time,ring);root.add(this.fire)
     const puff=[],low=quality==='low';for(const p of POTS)for(let i=0;i<(low?6:11);i++){const a=i*2.4;puff.push([p.x+Math.cos(a)*1.7,2.5,p.z+Math.sin(a)*1.7,2.6,6.5,.5])}
     for(const p of STEAMERS)for(let i=0;i<(low?4:8);i++){const a=i*2.4;puff.push([p.x+Math.cos(a)*1.3,2,p.z+Math.sin(a)*1.3,1.9,4.8,.46])}
@@ -110,19 +111,24 @@ export default class DumplingView{
     });f.aTint.needsUpdate=f.aAt.needsUpdate=true
   }
   // Opera flags on every back: the quickest answer to "is that one ours?".
+  capeGeo(team){
+    if(this.capeGeos[team])return this.capeGeos[team]
+    const shape=new THREE.Shape();shape.moveTo(0,0);shape.lineTo(.62,-.17);shape.lineTo(.5,-.36);shape.lineTo(0,-.52)
+    const col=[],pos=[],put=(geo,color)=>{const q=geo.index?geo.toNonIndexed():geo,n=q.attributes.position.count,k=new THREE.Color(color);for(let i=0;i<n;i++){pos.push(q.attributes.position.getX(i),q.attributes.position.getY(i),q.attributes.position.getZ(i));col.push(k.r,k.g,k.b)}q.dispose();geo.dispose()}
+    for(const [z,r] of [[-.24,.55],[.24,-.55]]){
+      const m=new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(r,0,.3)).setPosition(-.36,1,z),flag=new THREE.ShapeGeometry(shape).rotateY(Math.PI).translate(0,1.12,0).applyMatrix4(m)
+      put(flag,team?'#1690e6':'#f02a1c');put(new THREE.CylinderGeometry(.022,.022,1.2,6).translate(0,.56,0).applyMatrix4(m),'#f0c050');put(new THREE.SphereGeometry(.05,8,6).translate(0,1.18,0).applyMatrix4(m),'#ffe08a')
+    }
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));geo.computeVertexNormals();geo.computeBoundingSphere();geo.userData.shared=true
+    return this.capeGeos[team]=geo
+  }
   people(s,slot){
     for(const p of s.players){
       const h=this.view.heroes.get(p.id);if(!h||p.team==null)continue
-      let c=this.capes.get(p.id);if(c&&(c.team!==p.team||c.host!==h)){release(c.mesh);c=null}
+      let c=this.capes.get(p.id);if(c&&(c.team!==p.team||c.host!==h)){c.mesh.removeFromParent();c=null}
       if(!c){
-        const g=[],shape=new THREE.Shape();shape.moveTo(0,0);shape.lineTo(.62,-.17);shape.lineTo(.5,-.36);shape.lineTo(0,-.52)
-        const col=[],pos=[],put=(geo,color)=>{const q=geo.index?geo.toNonIndexed():geo,n=q.attributes.position.count,k=new THREE.Color(color);for(let i=0;i<n;i++){pos.push(q.attributes.position.getX(i),q.attributes.position.getY(i),q.attributes.position.getZ(i));col.push(k.r,k.g,k.b)}q.dispose();geo.dispose()}
-        for(const [z,r] of [[-.24,.55],[.24,-.55]]){
-          const m=new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(r,0,.3)).setPosition(-.36,1,z),flag=new THREE.ShapeGeometry(shape).rotateY(Math.PI).translate(0,1.12,0).applyMatrix4(m)
-          put(flag,p.team?'#1690e6':'#f02a1c');put(new THREE.CylinderGeometry(.022,.022,1.2,6).translate(0,.56,0).applyMatrix4(m),'#f0c050');put(new THREE.SphereGeometry(.05,8,6).translate(0,1.18,0).applyMatrix4(m),'#ffe08a')
-        }
-        const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));geo.computeVertexNormals()
-        const mesh=new THREE.Mesh(geo,this.cape??=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.75}));mesh.castShadow=true;(h.body||h.group).add(mesh);c={mesh,team:p.team,host:h};this.capes.set(p.id,c)
+        if(!this.cape){this.cape=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.75});this.cape.userData.shared=true}
+        const mesh=new THREE.Mesh(this.capeGeo(p.team),this.cape);mesh.castShadow=false;mesh.userData.batch=true;(h.body||h.group).add(mesh);c={mesh,team:p.team,host:h};this.capes.set(p.id,c)
       }
     }
   }
@@ -131,9 +137,9 @@ export default class DumplingView{
     for(const o of s.items){
       const mesh=this.view.items.get(o.id);if(o.kind!=='flour')continue
       if(mesh)mesh.visible=false
-      if(n<26){this.m.makeRotationY(t*1.6+o.id).scale(new THREE.Vector3(1.35,1.35+Math.sin(t*5+o.id)*.09,1.35)).setPosition(o.x,o.y+.06+Math.abs(Math.sin(t*3+o.id))*.1,o.z);this.sacks.setMatrixAt(n++,this.m);this.marks.put(o.x,Math.max(0,o.y-.02),o.z,.62,null,.8)}
+      if(n<26){this.m.makeRotationY(t*1.6+o.id).scale(this.v3.set(1.35,1.35+Math.sin(t*5+o.id)*.09,1.35)).setPosition(o.x,o.y+.06+Math.abs(Math.sin(t*3+o.id))*.1,o.z);this.sacks.setMatrixAt(n++,this.m);this.marks.put(o.x,Math.max(0,o.y-.02),o.z,.62,null,.8)}
     }
-    this.sacks.count=n;this.sacks.instanceMatrix.needsUpdate=true
+    commitInstances(this.sacks,n)
   }
   camera(p,{yaw,pitch}){
     const view=this.view,portrait=this.stage.w<this.stage.h
@@ -154,7 +160,8 @@ export default class DumplingView{
   }
   dispose(){
     this.hud.dispose();this.sound.dispose();this.room.dispose()
-    for(const c of this.capes.values())release(c.mesh);this.cape?.dispose()
+    for(const c of this.capes.values())c.mesh.removeFromParent()
+    for(const g of this.capeGeos)g?.dispose();this.cape?.dispose()
     this.soldiers.dispose();this.table.dispose();this.pots.dispose();this.flags.dispose();this.bits.dispose()
     release(this.root)
   }

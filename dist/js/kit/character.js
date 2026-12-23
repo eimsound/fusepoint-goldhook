@@ -191,17 +191,21 @@ export class Hero{
     E.joy+=((T.eyes==='joy'?1:0)-E.joy)*k;E.spin+=((T.eyes==='spin'||this.wasTumble&&this.airT>.6&&T.pupil>.9?1:0)-E.spin)*k
     const lid=Math.max(N.lid,shut,E.joy>.5?1:0),open=1-E.spin
     // 0 is tucked behind the brow, 1 meets the cheek.
-    const turn=.62-lid*2.02
-    B.lidL.rotation.z=B.lidR.rotation.z=turn;for(const b of [B.lidL,B.lidR])b.scale.setScalar(E.spin>.5?.7:E.joy>.5?.94:1)
+    const turn=.62-lid*2.02,lidS=E.spin>.5?.7:E.joy>.5?.94:1
+    B.lidL.rotation.z=B.lidR.rotation.z=turn;B.lidL.scale.setScalar(lidS);B.lidR.scale.setScalar(lidS)
     // Loose pupils: they lag behind the head, more so when frightened.
     const P=this.pupils,gx=N.px*.5-this.lag[1]*.9,gy=N.py*.5+jig*1.6-(this.wasTumble?Math.sin(time*17)*.5:0)
     P[2]+=((gx-P[0])*190-P[2]*12)*dt;P[3]+=((gy-P[1])*190-P[3]*12)*dt;P[0]=clamp(P[0]+P[2]*dt,-.62,.62);P[1]=clamp(P[1]+P[3]*dt,-.55,.55)
-    const size=Math.max(.01,N.pupil*open);for(const [b,o] of [[B.eyeL,-1],[B.eyeR,1]]){b.rotation.set(0,-P[0]+o*.06,P[1]);b.scale.set(1,size,size)}
-    for(const [b,o] of [[B.spinL,1],[B.spinR,-1]]){b.scale.setScalar(Math.max(.001,E.spin));b.rotation.x=time*7*o}
-    for(const b of [B.joyL,B.joyR])b.scale.setScalar(Math.max(.001,E.joy))
+    const size=Math.max(.01,N.pupil*open)
+    B.eyeL.rotation.set(0,-P[0]-.06,P[1]);B.eyeL.scale.set(1,size,size)
+    B.eyeR.rotation.set(0,-P[0]+.06,P[1]);B.eyeR.scale.set(1,size,size)
+    const spinS=Math.max(.001,E.spin),joyS=Math.max(.001,E.joy)
+    B.spinL.scale.setScalar(spinS);B.spinL.rotation.x=time*7
+    B.spinR.scale.setScalar(spinS);B.spinR.rotation.x=-time*7
+    B.joyL.scale.setScalar(joyS);B.joyR.scale.setScalar(joyS)
     const up=N.brow*.045;B.browL.position.y=B.browL.userData.rest.y+up;B.browR.position.y=B.browR.userData.rest.y+up+(T.mouth==='smirk'?.028:0);B.browL.rotation.x=N.tilt*.42;B.browR.rotation.x=-N.tilt*.42
-    for(const m of MOUTHS){
-      const v=this.mouths[m]+=((T.mouth===m?1:0)-this.mouths[m])*k,b=B[m],z=v<.04?.001:v*(m==='gasp'||m==='laugh'?N.mouthSize:1)
+    for(let mi=0;mi<MOUTHS.length;mi++){
+      const m=MOUTHS[mi],v=this.mouths[m]+=((T.mouth===m?1:0)-this.mouths[m])*k,b=B[m],z=v<.04?.001:v*(m==='gasp'||m==='laugh'?N.mouthSize:1)
       b.scale.set(Math.max(.001,Math.min(1,z*1.3)),z*(m==='laugh'?1+Math.sin(time*16)*.07:1),z)
     }
     // The frog has a hinged jaw and real eyelids instead of expression markers.
@@ -213,8 +217,11 @@ export class Hero{
     }
     const drip=.75+.35*Math.sin(time*1.7)+Math.max(0,Math.sin(time*.43))*.8;B.snot.scale.setScalar(this.wasTumble?.05:Math.max(.05,drip*N.snot*.62))
     B.specs.position.y=B.specs.userData.rest.y-(this.wasTumble?.1:0)+jig*.12-(T.mouth==='gasp'?.05:0);B.specs.rotation.x=this.wasTumble?.35:0
-    const stars=this.dazed>0&&!this.wasTumble?Math.min(1,this.dazed*2.5):0;B.halo.rotation.y=time*5;B.halo.position.y=B.halo.userData.rest.y+Math.sin(time*4)*.02
-    for(const b of [B.star0,B.star1,B.star2]){b.scale.setScalar(Math.max(.001,stars));b.rotation.y=time*4}
+    const stars=this.dazed>0&&!this.wasTumble?Math.min(1,this.dazed*2.5):0,starS=Math.max(.001,stars),starR=time*4
+    B.halo.rotation.y=time*5;B.halo.position.y=B.halo.userData.rest.y+Math.sin(time*4)*.02
+    B.star0.scale.setScalar(starS);B.star0.rotation.y=starR
+    B.star1.scale.setScalar(starS);B.star1.rotation.y=starR
+    B.star2.scale.setScalar(starS);B.star2.rotation.y=starR
   }
   dispose(){this.group.traverse(o=>{if(o!==this.mesh&&!o.geometry?.userData.shared)o.geometry?.dispose();if(o.material&&!o.material.userData.shared)o.material.dispose()});this.mesh.skeleton.dispose();this.group.removeFromParent()}
 }

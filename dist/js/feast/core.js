@@ -52,24 +52,78 @@ function overlap(p,o,r){
   const [nx,nz]=nearest(p,o)
   return (p.x-nx)**2+(p.z-nz)**2<r*r
 }
+const ZCELL=8
+function solidIndex(level){
+  const solids=level.solids,n=solids.length
+  let idx=level._zIdx
+  if(idx&&idx.len===n)return idx
+  let minZ=Infinity,maxZ=-Infinity
+  for(let i=0;i<n;i++){
+    const o=solids[i],hz=o.r||o.d/2
+    if(o.z-hz<minZ)minZ=o.z-hz
+    if(o.z+hz>maxZ)maxZ=o.z+hz
+  }
+  if(!Number.isFinite(minZ)){minZ=0;maxZ=0}
+  const cols=Math.max(1,Math.floor((maxZ-minZ)/ZCELL)+1)
+  const buckets=Array.from({length:cols},()=>[]),dyn=[]
+  for(let i=0;i<n;i++){
+    const o=solids[i]
+    if(o.kind==='dish'){dyn.push(i);continue}
+    const hz=o.r||o.d/2
+    const b0=clamp(Math.floor((o.z-hz-minZ)/ZCELL),0,cols-1)
+    const b1=clamp(Math.floor((o.z+hz-minZ)/ZCELL),0,cols-1)
+    for(let b=b0;b<=b1;b++)buckets[b].push(i)
+  }
+  idx={len:n,minZ,cols,buckets,dyn,seen:new Int32Array(n),stamp:0}
+  Object.defineProperty(level,'_zIdx',{value:idx,writable:true,configurable:true})
+  return idx
+}
+export function nearSolids(level,z,r,fn){
+  const solids=level.solids
+  if(solids.length<=24){
+    for(let i=0;i<solids.length;i++)if(fn(solids[i]))return true
+    return false
+  }
+  const idx=solidIndex(level),cols=idx.cols,minZ=idx.minZ
+  const b0=clamp(Math.floor((z-r-minZ)/ZCELL),0,cols-1)
+  const b1=clamp(Math.floor((z+r-minZ)/ZCELL),0,cols-1)
+  if(b0===b1){
+    const list=idx.buckets[b0]
+    for(let i=0;i<list.length;i++)if(fn(solids[list[i]]))return true
+  }else{
+    const seen=idx.seen,stamp=++idx.stamp
+    for(let b=b0;b<=b1;b++){
+      const list=idx.buckets[b]
+      for(let i=0;i<list.length;i++){
+        const k=list[i]
+        if(seen[k]===stamp)continue
+        seen[k]=stamp
+        if(fn(solids[k]))return true
+      }
+    }
+  }
+  const dyn=idx.dyn
+  for(let i=0;i<dyn.length;i++)if(fn(solids[dyn[i]]))return true
+  return false
+}
 export function groundAt(s,p,r=TUNE.radius*.7){
   const level=s._.level
   let top=level.floor??-Infinity,base=null
-  for(const o of level.solids){
+  nearSolids(level,p.z,r,o=>{
     const y=o.y+o.h
     if(y>top&&y<=p.y+TUNE.step&&overlap(p,o,r)){top=y;base=o}
-  }
+  })
   return {top,base}
 }
 // Returns the wall normal so a tumbling relative can bounce off furniture.
 function blocked(s,p,r){
   const level=s._.level
   let hit=null
-  for(const o of level.solids){
-    if(p.y>=o.y+o.h-TUNE.step||p.y+TUNE.height*.9<=o.y||!nearby(p,o,r))continue
+  nearSolids(level,p.z,r,o=>{
+    if(p.y>=o.y+o.h-TUNE.step||p.y+TUNE.height*.9<=o.y||!nearby(p,o,r))return
     const [nx,nz]=nearest(p,o)
     let dx=p.x-nx,dz=p.z-nz,d=Math.hypot(dx,dz)
-    if(d>=r)continue
+    if(d>=r)return
     if(d<1e-5){
       const px=o.w/2-Math.abs(p.x-o.x),pz=o.d/2-Math.abs(p.z-o.z)
       if(o.r){[dx,dz]=unit(p.x-o.x,p.z-o.z);p.x=o.x+dx*(o.r+r);p.z=o.z+dz*(o.r+r)}
@@ -77,7 +131,7 @@ function blocked(s,p,r){
       else{dx=0;dz=Math.sign(p.z-o.z)||1;p.z=o.z+dz*(o.d/2+r)}
       hit=[dx,dz]
     }else{dx/=d;dz/=d;p.x=nx+dx*r;p.z=nz+dz*r;hit=[dx,dz]}
-  }
+  })
   if(level.open)return hit
   const hw=level.w/2-r,hd=level.d/2-r
   if(p.x<-hw){p.x=-hw;hit=[1,0]}else if(p.x>hw){p.x=hw;hit=[-1,0]}
@@ -308,18 +362,18 @@ export function updateShots(s,api,dt){
     for(let i=0;i<steps&&live;i++){
       b.x+=m.vx*dt/steps;b.z+=m.vz*dt/steps;b.y+=m.vy*dt/steps
       if(b.y<(s._.level.floor??-20))live=false
-      for(const o of s._.level.solids){
-        if(!live||b.y<o.y||b.y>o.y+o.h||Math.abs(b.x-o.x)>o.w/2||Math.abs(b.z-o.z)>o.d/2||o.r&&flat(b,o)>o.r)continue
+      if(live)nearSolids(s._.level,b.z,0,o=>{
+        if(!live||b.y<o.y||b.y>o.y+o.h||Math.abs(b.x-o.x)>o.w/2||Math.abs(b.z-o.z)>o.d/2||o.r&&flat(b,o)>o.r)return
         if(m.bounce-->0){
           if(o.r){
             const [nx,nz]=unit(b.x-o.x,b.z-o.z),k=2*(m.vx*nx+m.vz*nz)
-            m.vx-=k*nx;m.vz-=k*nz;b.x=o.x+nx*o.r;b.z=o.z+nz*o.r;b.a=Math.atan2(m.vz,m.vx);continue
+            m.vx-=k*nx;m.vz-=k*nz;b.x=o.x+nx*o.r;b.z=o.z+nz*o.r;b.a=Math.atan2(m.vz,m.vx);return
           }
           const sx=o.w/2-Math.abs(b.x-o.x),sz=o.d/2-Math.abs(b.z-o.z)
           if(sx<sz){m.vx*=-1;b.x+=Math.sign(b.x-o.x)*sx}else{m.vz*=-1;b.z+=Math.sign(b.z-o.z)*sz}
           b.a=Math.atan2(m.vz,m.vx)
-        }else live=false
-      }
+        }else{live=false;return true}
+      })
       if(live&&act.onShot?.(s,api,b))live=false
       if(live)for(const p of s.players){
         if(p.id===b.owner||p.down||p.inv>0&&p.tumble>0||Math.hypot(p.x-b.x,p.z-b.z)>.55*p.size+.2||b.y<p.y||b.y>p.y+1.9*p.size)continue

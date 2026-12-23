@@ -101,7 +101,7 @@ if(kind==1){
   gGlow=base*vSurf.z*8.;base*=.2;
 }else if(kind==8){W=vec4(0.,0.,.3,0.);amp=.006;gGlow=base*vec3(.10,.045,.03);}
 #ifdef DENT
-vec4 X=textureGrad(tSheet,uv+ux,ux,uy),Y=textureGrad(tSheet,uv+uy,ux,uy);gD=vec2(dot(X-T,W),dot(Y-T,W))*amp;
+float gH=dot(T,W);gD=vec2(dFdx(gH),dFdy(gH))*amp;
 #endif
 diffuseColor.rgb=base;`
 

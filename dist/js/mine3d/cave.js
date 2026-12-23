@@ -112,14 +112,14 @@ function skeleton(b,x,y,z){
 // A dragon sleeps in the rock face, too dull to be mistaken for treasure.
 function dragon(b){
   const c={color:'#63564a',kind:ROCK,rough:.95},spine=t=>[wx(180+t*820),wy(520-sin(t*6.6)*62-t*20)]
-  for(let i=0;i<46;i++){
-    const t=i/45,[x,y]=spine(t),[u,v]=spine(t+.01),a=Math.atan2(v-y,u-x),s=.11+.14*sin(min(1,t*1.15)*PI)
-    b.add(boulder(200+i,12,{x:1.1,y:.8,z:.7,soft:.4}),{at:[x,y,-.52],rot:[0,0,a],scale:s,...c})
+  for(let i=0;i<30;i++){
+    const t=i/29,[x,y]=spine(t),[u,v]=spine(t+.01),a=Math.atan2(v-y,u-x),s=.11+.14*sin(min(1,t*1.15)*PI)
+    b.add(boulder(200+i,10,{x:1.1,y:.8,z:.7,soft:.4}),{at:[x,y,-.52],rot:[0,0,a],scale:s,...c})
     b.add(crystal(s*.35,s*1.7,4,s*.3),{at:[x,y+s*.5,-.56],rot:[0,0,a-.25],...c})
-    if(t>.2&&t<.82&&i%2)for(const k of [-1,1])b.add(tube([[0,0,0],[.12*k,-.32,.05],[.02,-.7*sin((t-.12)*3.6),-.04]],.034,7,5),{at:[x+k*.05,y-s*.4,-.52],rot:[0,0,a*.6],...c})
+    if(t>.2&&t<.82&&i%2)for(const k of [-1,1])b.add(tube([[0,0,0],[.12*k,-.32,.05],[.02,-.7*sin((t-.12)*3.6),-.04]],.034,6,4),{at:[x+k*.05,y-s*.4,-.52],rot:[0,0,a*.6],...c})
   }
-  const [x,y]=spine(1);b.push([x+.25,y+.05,-.5],[0,0,-.12]).add(boulder(301,24,{x:.52,y:.3,z:.22,soft:.35}),c).add(boulder(302,16,{x:.4,y:.12,z:.18,soft:.3}),{at:[.42,-.24,0],rot:[0,0,-.3],...c})
-  for(const k of [0,1])b.add(tube([[-.2,.18,k*.12],[-.55,.5,k*.1],[-1,.52,0]],.045-k*.01,8,5),{at:[k*.12,0,0],...c});for(let i=0;i<5;i++)b.add(crystal(.03,.13,4),{at:[.3+i*.09,-.12,.12],rot:[PI,0,0],...c});b.pop()
+  const [x,y]=spine(1);b.push([x+.25,y+.05,-.5],[0,0,-.12]).add(boulder(301,18,{x:.52,y:.3,z:.22,soft:.35}),c).add(boulder(302,12,{x:.4,y:.12,z:.18,soft:.3}),{at:[.42,-.24,0],rot:[0,0,-.3],...c})
+  for(const k of [0,1])b.add(tube([[-.2,.18,k*.12],[-.55,.5,k*.1],[-1,.52,0]],.045-k*.01,6,4),{at:[k*.12,0,0],...c});for(let i=0;i<5;i++)b.add(crystal(.03,.13,4),{at:[.3+i*.09,-.12,.12],rot:[PI,0,0],...c});b.pop()
 }
 function teeth(b,y,count,seed,{from=-700,to=1900,up=false,z=-1.2,size=1,avoid}={}){
   const r=rng(seed);for(let i=0;i<count;i++){
@@ -141,19 +141,21 @@ function props(surfaces,low){
   for(const [x,r,c] of [[1212,.085,'#7d5a45'],[1226,.05,'#4f6a68']]){b.add(cyl(r,r,11,12),{at:[wx(x),wy(440),-.05],color:c,kind:STEEL,metal:.7,rough:.4});for(let y=220;y<700;y+=120)b.add(cyl(r*1.4,r*1.4,.09,12),{at:[wx(x),wy(y),-.05],color:c,kind:STEEL,metal:.8,rough:.4}).add(box(.34,.06,.12,.01),{at:[wx(x),wy(y+16),-.1],color:IRON,kind:STEEL,metal:.8,rough:.5})}
   b.add(ring(.2,.03,20,6),{at:[wx(1212),wy(330),.1],color:RED,kind:PAINT,rough:.4}).add(box(.36,.03,.03,0),{at:[wx(1212),wy(330),.1],color:RED,kind:PAINT}).add(box(.03,.36,.03,0),{at:[wx(1212),wy(330),.1],color:RED,kind:PAINT})
   // Loose cables between lamp posts.
-  for(let x=-600;x<1800;x+=120)for(let k=0;k<2;k++)b.add(tube([[wx(x),wy(150),.5-k*.9],[wx(x+60),wy(150)-.26-b.r()*.24,.52-k*.9],[wx(x+120),wy(150),.5-k*.9]],.018,10,5),{color:'#17181a',rough:.6})
-  return [mesh(b.geometry(),surfaces.solid()),mesh(gems.geometry(),surfaces.gem())]
+  for(let x=-600;x<1800;x+=120)for(let k=0;k<2;k++)b.add(tube([[wx(x),wy(150),.5-k*.9],[wx(x+60),wy(150)-.26-b.r()*.24,.52-k*.9],[wx(x+120),wy(150),.5-k*.9]],.018,8,4),{color:'#17181a',rough:.6})
+  const solidMesh=mesh(b.geometry(),surfaces.solid()),gemMesh=mesh(gems.geometry(),surfaces.gem())
+  solidMesh.castShadow=false;gemMesh.castShadow=false
+  return [solidMesh,gemMesh]
 }
 function lampShape(){
   const b=new Build(3);b.add(cyl(.012,.012,.62,5),{at:[0,.62,0],color:'#1c1d1f',kind:STEEL,metal:.8,rough:.5})
-  b.add(lathe([[.03,.32],[.09,.3],[.2,.17],[.235,.1],[.225,.1],[.1,.2],[.0,.22]],18),{color:'#8a5a22',kind:PAINT,metal:.5,rough:.4}).add(ball(.115,14),{at:[0,.05,0],color:'#ffcf80',kind:GLOW,glow:.62})
-  for(let i=0;i<6;i++){const a=i*PI/3;b.add(tube([[cos(a)*.18,.13,sin(a)*.18],[cos(a)*.19,-.02,sin(a)*.19],[cos(a)*.07,-.15,sin(a)*.07]],.011,6,4),{color:'#2b2d30',kind:STEEL,metal:.9,rough:.4})}
-  b.add(ring(.19,.012,16,5),{at:[0,0,0],rot:[PI/2,0,0],color:'#2b2d30',kind:STEEL,metal:.9,rough:.4});return b.geometry()
+  b.add(lathe([[.03,.32],[.09,.3],[.2,.17],[.235,.1],[.225,.1],[.1,.2],[.0,.22]],12),{color:'#8a5a22',kind:PAINT,metal:.5,rough:.4}).add(ball(.115,10),{at:[0,.05,0],color:'#ffcf80',kind:GLOW,glow:.62})
+  for(let i=0;i<6;i++){const a=i*PI/3;b.add(tube([[cos(a)*.18,.13,sin(a)*.18],[cos(a)*.19,-.02,sin(a)*.19],[cos(a)*.07,-.15,sin(a)*.07]],.011,5,4),{color:'#2b2d30',kind:STEEL,metal:.9,rough:.4})}
+  b.add(ring(.19,.012,12,4),{at:[0,0,0],rot:[PI/2,0,0],color:'#2b2d30',kind:STEEL,metal:.9,rough:.4});return b.geometry()
 }
 function lanternShape(){
   const b=new Build(4);b.add(cyl(.01,.01,.5,4),{at:[0,.62,0],color:'#2a1512'})
-  b.add(new THREE.SphereGeometry(.34,20,12),{scale:[1,.8,1],color:'#ff2d18',kind:GLOW,glow:.085,shade:(x,y,z)=>(.62+.5*abs(cos(Math.atan2(z,x)*5)))*(1.15-abs(y)*1.6)})
-  for(const s of [-1,1])b.add(cyl(.15,.15,.07,14),{at:[0,s*.27,0],color:'#e8b04a',kind:GOLD,metal:1,rough:.3});for(let i=0;i<5;i++)b.add(cyl(.008,.012,.3,4),{at:[(i-2)*.03,-.45,0],color:'#e2392b',kind:CLOTH});return b.geometry()
+  b.add(new THREE.SphereGeometry(.34,12,8),{scale:[1,.8,1],color:'#ff2d18',kind:GLOW,glow:.085,shade:(x,y,z)=>(.62+.5*abs(cos(Math.atan2(z,x)*5)))*(1.15-abs(y)*1.6)})
+  for(const s of [-1,1])b.add(cyl(.15,.15,.07,10),{at:[0,s*.27,0],color:'#e8b04a',kind:GOLD,metal:1,rough:.3});for(let i=0;i<5;i++)b.add(cyl(.008,.012,.3,4),{at:[(i-2)*.03,-.45,0],color:'#e2392b',kind:CLOTH});return b.geometry()
 }
 const WATER={vertexShader:`varying vec3 w;varying float vFog;void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;vec4 m=viewMatrix*p;gl_Position=projectionMatrix*m;vFog=-m.z;}`,
   fragmentShader:`uniform sampler2D tSheet;uniform float uTime;uniform vec3 uLamp;varying vec3 w;varying float vFog;
@@ -190,10 +192,10 @@ export class Cave{
     this.group=new THREE.Group();scene.add(this.group);this.lampColor=new THREE.Color('#ffc27a')
     const sites=TUNNELS.map(o=>['shaft',wx(o.x),wy(o.y+84),-.8,0,[.9,.66,.73]])
     for(let x=-900;x<=2100;x+=300)sites.push(['shaft',wx(x+150),wy(172)-.2,-3.1,0,[1.14,.96,1]])
-    districts(this.group,sites)
+    districts(this.group,sites,false)
     const own={tSheet:{value:surfaces.sheet.texture},uTime:surfaces.time,uLamp:{value:this.lampColor},uPower:{value:1},uPx:{value:900}};this.uniforms=own
     const shader=(s,o)=>new THREE.ShaderMaterial({...s,uniforms:own,transparent:true,depthWrite:false,...o})
-    this.wall=wall(surfaces,low?.28:lite?.22:.17);this.props=props(surfaces,low)
+    this.wall=wall(surfaces,low?.52:lite?.40:.32);this.props=props(surfaces,low)
     this.water=new THREE.Mesh(new THREE.PlaneGeometry(54,9),shader(WATER));this.water.rotation.x=-PI/2;this.water.position.set(0,wy(896),-1.4)
     this.beams=new THREE.Mesh(beams(),shader(SHAFT,{blending:THREE.AdditiveBlending,side:THREE.DoubleSide}));this.beams.renderOrder=6
     const r=rng(77),n=low?120:300,at=new Float32Array(n*3),seed=new Float32Array(n*4)
@@ -204,8 +206,8 @@ export class Cave{
     for(const m of [this.lamps,this.lanterns])m.frustumCulled=false
     this.lampAt=[...LAMPS.map(x=>[wx(x),wy(150),.12]),[wx(TUNNELS[0].x-20),wy(TUNNELS[0].y-70),-1.6],[wx(690),wy(752),-2.6]]
     this.lanternAt=Array.from({length:20},(_,i)=>{const k=i%5;return [wx(-600+Math.floor(i/5)*600+k*150-(k===0?-40:0)),wy(-4+(k%2)*-20)+.55,-2.55-(i%3)*.12]})
-    this.lights=LAMPS.slice(0,lights).map((x,i)=>{const l=new THREE.PointLight('#ffb46a',0,13,1.7);l.position.set(wx(lights<4?240+i*720:x),wy(LAMP_Y+34),2.1);this.group.add(l);return l})
-    this.power=lights<4?78:50;this.group.add(this.wall,...this.props,this.water,this.beams,this.motes,this.lamps,this.lanterns)
+    this.lights=LAMPS.slice(0,lights).map((x,i)=>{const l=new THREE.PointLight('#ffb46a',0,lights===1?22:15,1.6);l.position.set(wx(lights===1?600:lights<4?240+i*720:x),wy(LAMP_Y+34),2.1);this.group.add(l);return l})
+    this.power=lights===1?115:lights<4?78:50;this.group.add(this.wall,...this.props,this.water,this.beams,this.motes,this.lamps,this.lanterns)
     this.o=new THREE.Object3D();this.gust=0;this.update(0,0)
   }
   update(t,dt){

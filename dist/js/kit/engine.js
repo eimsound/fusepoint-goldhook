@@ -1,14 +1,14 @@
 // Renderer, lighting moods, sky, weather, batching and automatic quality.
 import * as THREE from '../../vendor/three.js'
 import {pixelRatio} from './pixel.js'
-import {KIT,NOISE,setKitQuality} from './materials.js'
+import {KIT,NOISE,ensureKitNoise,setKitQuality} from './materials.js'
 import {SHADE} from './decals.js'
 import {Snowfall,Fireworks} from './weather.js'
 
 export const LEVELS=['low','medium','high']
 const TIER={
   low:{shadow:0,far:90,snow:240,shade:.72},
-  medium:{shadow:768,far:130,snow:480,shade:.5},
+  medium:{shadow:512,far:130,snow:480,shade:.5},
   high:{shadow:1024,far:190,snow:800,shade:.42}
 }
 // `weather` takes the options of Stage.weather. `rim` is the colour of the light
@@ -55,22 +55,23 @@ chunk.tonemapping_fragment=fogCode+'\n#define KIT_FOGGED\n'+chunk.tonemapping_fr
 chunk.fog_fragment='#ifndef KIT_FOGGED\n'+chunk.fog_fragment+'\n#endif'
 
 function sky(){
+  ensureKitNoise()
   const color=()=>({value:new THREE.Color()})
   const m=new THREE.Mesh(new THREE.SphereGeometry(1,32,20),new THREE.ShaderMaterial({
     side:THREE.BackSide,depthWrite:false,fog:false,
-    uniforms:{top:color(),mid:color(),low:color(),haze:color(),hill:color(),disc:color(),at:{value:new THREE.Vector3(0,1,0)},time:{value:0},stars:{value:1},cloud:{value:0},hills:{value:0},flash:color()},
+    uniforms:{top:color(),mid:color(),low:color(),haze:color(),hill:color(),disc:color(),at:{value:new THREE.Vector3(0,1,0)},time:{value:0},stars:{value:1},cloud:{value:0},hills:{value:0},flash:color(),uKitNoise:KIT.noise},
     vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w*.99999;}',
-    fragmentShader:`varying vec3 v;uniform vec3 top,mid,low,haze,hill,disc,at,flash;uniform float time,stars,cloud,hills;
-      ${NOISE}
-      float ridge(float a,float f,float s){return vnoise(vec3(cos(a)*f,sin(a)*f,s))*.62+vnoise(vec3(cos(a)*f*2.7,sin(a)*f*2.7,s+3.))*.27+vnoise(vec3(cos(a)*f*7.,sin(a)*f*7.,s+7.))*.11;}
+    fragmentShader:`precision highp sampler3D;varying vec3 v;uniform highp sampler3D uKitNoise;uniform vec3 top,mid,low,haze,hill,disc,at,flash;uniform float time,stars,cloud,hills;
+      float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+      float ridge(float a,float f,float s){vec4 n=texture(uKitNoise,vec3(cos(a)*f*.15,sin(a)*f*.15,s*.07));return n.r*.75+n.g*.25;}
       void main(){vec3 d=normalize(v);float y=max(0.,d.y);
         vec3 c=mix(low,mid,smoothstep(0.,.24,y));c=mix(c,top,smoothstep(.14,.72,y));
         if(stars>0.){vec3 q=d*150.,g=floor(q);float r=h31(g);float s=step(.9955,r)*smoothstep(.5,.1,length(fract(q)-.5));
           c+=stars*s*smoothstep(.1,.4,y)*(.5+.5*sin(time*(1.+r*3.)+r*900.))*vec3(1.5,1.6,1.9)*(.5+h31(g+9.));}
         float m=dot(d,at);
-        if(m>.99935)c+=disc*smoothstep(.99935,.99955,m)*(2.6-.7*fbm(d*42.));
+        if(m>.99935)c+=disc*smoothstep(.99935,.99955,m)*(2.6-.7*texture(uKitNoise,d*6.).r);
         c+=disc*(pow(max(0.,m),260.)*.55+pow(max(0.,m),18.)*.1);
-        if(cloud>0.&&d.y>.02){vec3 p=vec3(d.xz/(d.y+.18)*1.15+time*.012,time*.01);float n=fbm(p)+.35*fbm(p*3.1+4.)-.18,k=smoothstep(.44,.86,n)*smoothstep(.02,.24,d.y)*cloud;
+        if(cloud>0.&&d.y>.02){vec3 p=vec3(d.xz/(d.y+.18)*1.15+time*.012,time*.01);float n=texture(uKitNoise,p*.16).r+.35*texture(uKitNoise,p*.49+.37).g-.18,k=smoothstep(.44,.86,n)*smoothstep(.02,.24,d.y)*cloud;
           c=mix(c,mix(mid*.72+low*.12,low*.75+mid*.5,smoothstep(.5,.95,n))+disc*pow(max(0.,m),9.)*.5,k*.8);}
         c+=flash*smoothstep(.75,.0,y)*.35;
         if(hills>0.&&d.y<.24){float a=atan(d.z,d.x);
@@ -101,12 +102,13 @@ function surroundings(m){
   for(let i=0;i<9;i++){const a=i/9*6.283+.3;card(i%3?'#ff9a4a':'#ff5a30',i%2?13:8,1.5,1.9,[Math.cos(a)*13,2.4+(i%3)*1.6,Math.sin(a)*13])}
   return s
 }
-const HIDDEN=30,_v=new THREE.Vector3(),_f=new THREE.Frustum(),_m=new THREE.Matrix4(),_s=new THREE.Sphere(),WHITE=new THREE.Color(1,1,1)
+const HIDDEN=30,_v=new THREE.Vector3(),_sz=new THREE.Vector3(),_sx=new THREE.Vector3(),_sy=new THREE.Vector3(),_up=new THREE.Vector3(0,1,0),_scissor=new THREE.Vector4(),_f=new THREE.Frustum(),_m=new THREE.Matrix4(),_s=new THREE.Sphere(),WHITE=new THREE.Color(1,1,1)
 export class Stage{
   constructor(canvas,{quality,mood='night',environment=true}={}){
     this.canvas=canvas
     this.environment=environment
     this.renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'})
+    this.renderer.debug.checkShaderErrors=!!globalThis.location?.search?.includes('debug')
     this.renderer.toneMapping=THREE.CustomToneMapping
     this.scene=new THREE.Scene()
     this.camera=new THREE.PerspectiveCamera(58,1,.1,400)
@@ -207,30 +209,48 @@ export class Stage{
   // a layer the camera skips and drawn together, one call per kind. Ten players
   // carrying eight goods each cost as much as one good of every kind.
   collect(warming=false){
-    const {scene,camera}=this;scene.updateMatrixWorld();camera.updateMatrixWorld()
+    const {scene,camera,batches,focus}=this;scene.updateMatrixWorld();camera.updateMatrixWorld()
     _f.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-    for(const b of this.batches.values())b.n=0
-    const reach=this.renderer.shadowMap.needsUpdate?26:0
+    for(const b of batches.values()){b.n=0;b.matDirty=false;b.colDirty=false}
+    const reach2=this.renderer.shadowMap.needsUpdate?26*26:0
     const walk=o=>{
       if(!o.visible)return
       if(o.userData.batch&&o.isMesh&&!o.isInstancedMesh&&!o.isSkinnedMesh){
         const g=o.geometry,m=o.material
         if(g.userData.shared&&m.userData.shared){
-          o.layers.set(HIDDEN);_s.copy(g.boundingSphere||(g.computeBoundingSphere(),g.boundingSphere)).applyMatrix4(o.matrixWorld)
-          if(warming||m.userData.decal||_f.intersectsSphere(_s)||o.castShadow&&_s.center.distanceToSquared(this.focus)<reach*reach){
-            const key=g.id+'/'+m.id;let b=this.batches.get(key)
-            if(!b||b.n>=b.room){b=this.grow(key,b,o);}
-            b.mesh.setMatrixAt(b.n,o.matrixWorld);b.mesh.setColorAt(b.n,o.userData.tint||WHITE);b.n++
+          o.layers.set(HIDDEN)
+          const bs=g.boundingSphere||(g.computeBoundingSphere(),g.boundingSphere)
+          _s.copy(bs).applyMatrix4(o.matrixWorld)
+          if(warming||m.userData.decal||_f.intersectsSphere(_s)||o.castShadow&&reach2&&_s.center.distanceToSquared(focus)<reach2){
+            const key=g.id*65536+m.id;let b=batches.get(key)
+            if(!b||b.n>=b.room)b=this.grow(key,b,o)
+            const n=b.n,el=o.matrixWorld.elements,ma=b.mesh.instanceMatrix.array,mo=n*16
+            if(b.matDirty){
+              for(let j=0;j<16;j++)ma[mo+j]=el[j]
+            }else{
+              for(let j=0;j<16;j++)if(ma[mo+j]!==el[j]){b.matDirty=true;for(;j<16;j++)ma[mo+j]=el[j];break}
+            }
+            const c=o.userData.tint||WHITE,ca=b.mesh.instanceColor.array,co=n*3
+            if(b.colDirty){
+              ca[co]=c.r;ca[co+1]=c.g;ca[co+2]=c.b
+            }else if(ca[co]!==c.r||ca[co+1]!==c.g||ca[co+2]!==c.b){
+              b.colDirty=true;ca[co]=c.r;ca[co+1]=c.g;ca[co+2]=c.b
+            }
+            b.n=n+1
           }
         }else o.layers.set(0)
       }
-      for(const c of o.children)walk(c)
+      const ch=o.children
+      for(let i=0,len=ch.length;i<len;i++)walk(ch[i])
     }
     walk(scene)
-    for(const [key,b] of this.batches){
-      b.mesh.count=b.n;b.mesh.visible=b.n>0;b.idle=b.n?0:b.idle+1
-      if(b.n)for(const a of [b.mesh.instanceMatrix,b.mesh.instanceColor]){a.clearUpdateRanges();a.addUpdateRange(0,b.n*a.itemSize);a.needsUpdate=true}
-      else if(b.idle>900){b.mesh.removeFromParent();b.mesh.dispose();this.batches.delete(key)}
+    for(const [key,b] of batches){
+      const n=b.n,changed=n!==b.lastN
+      b.mesh.count=n;b.mesh.visible=n>0;b.idle=n?0:b.idle+1;b.lastN=n
+      if(n){
+        if(b.matDirty||changed){const a=b.mesh.instanceMatrix;a.clearUpdateRanges();a.addUpdateRange(0,n*16);a.needsUpdate=true}
+        if(b.colDirty||changed){const a=b.mesh.instanceColor;a.clearUpdateRanges();a.addUpdateRange(0,n*3);a.needsUpdate=true}
+      }else if(b.idle>900){b.mesh.removeFromParent();b.mesh.dispose();batches.delete(key)}
     }
   }
   grow(key,old,o){
@@ -238,7 +258,7 @@ export class Stage{
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(room*3),3).setUsage(THREE.DynamicDrawUsage)
     mesh.castShadow=o.castShadow;mesh.receiveShadow=o.receiveShadow;mesh.renderOrder=o.renderOrder;mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;mesh.userData.kit=true
     if(old){mesh.instanceMatrix.array.set(old.mesh.instanceMatrix.array);mesh.instanceColor.array.set(old.mesh.instanceColor.array);old.mesh.removeFromParent();old.mesh.dispose()}
-    this.scene.add(mesh);const b={mesh,room,n:old?.n||0,idle:0};this.batches.set(key,b);return b
+    this.scene.add(mesh);const b={mesh,room,n:old?.n||0,lastN:-1,idle:0,matDirty:true,colDirty:true};this.batches.set(key,b);return b
   }
   // Compiles every program the scene needs without blocking. Pass extra objects
   // that will appear later. Rendering holds its last frame until this resolves.
@@ -258,7 +278,7 @@ export class Stage{
   primeHidden(roots){
     const r=this.renderer
     if(this.lost||this.fresh||this.hold>performance.now()||!this.painted||r.shadowMap.needsUpdate)return false
-    const saved=[],rect=r.getScissor(new THREE.Vector4()),test=r.getScissorTest()
+    const saved=[],rect=r.getScissor(_scissor),test=r.getScissorTest()
     try{
       for(const root of roots)root.traverse(o=>{
         const g=o.geometry
@@ -299,17 +319,18 @@ export class Stage{
     if(this.snow)this.snow.mesh.geometry.instanceCount=this.tier.snow/(this.pressure?2:1)
     c.updateMatrixWorld();this.snow?.update(dt,c);this.rockets?.update(dt,c)
     const boom=this.rockets?.flash||0;this.hemi.intensity=m.fill*(1+boom*.22);this.sky.material.uniforms.flash.value.copy(this.rockets?.flashColor||WHITE).multiplyScalar(boom*boom)
-    this.vignette.material.uniforms.ratio.value=this.w/this.h
+    this.vignette.visible=this.quality!=='low'&&this.pressure<2
+    if(this.vignette.visible)this.vignette.material.uniforms.ratio.value=this.w/this.h
     // Whole-texel steps keep shadow edges from crawling while the camera moves.
     const at=_v.set(...m.sunAt),f=this.sun.target.position.copy(this.focus)
     if(this.texel){
-      const z=at.clone().normalize(),x=new THREE.Vector3(0,1,0).cross(z).normalize(),y=z.clone().cross(x),k=this.texel*4
+      const z=_sz.copy(at).normalize(),x=_sx.copy(_up).cross(z).normalize(),y=_sy.copy(z).cross(x),k=this.texel*4
       const a=f.dot(x),b=f.dot(y);f.addScaledVector(x,Math.round(a/k)*k-a).addScaledVector(y,Math.round(b/k)*k-b)
     }
     this.sun.position.copy(f).add(at)
     if(this.tier.shadow&&this.clock>=this.shadowAt){
       this.renderer.shadowMap.needsUpdate=true
-      this.shadowAt=this.clock+1/(this.pressure?20:this.quality==='high'?45:30)-.0001
+      this.shadowAt=this.clock+1/(this.pressure>=3?5:this.pressure?10:this.quality==='high'?20:15)-.0001
     }
     this.collect();this.scene.matrixWorldAutoUpdate=false
     this.renderer.render(this.scene,c)
