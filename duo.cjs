@@ -76,7 +76,7 @@ ${scripts}
 </html>`
   fs.writeFileSync(path.join(root,id+'.html'),html)
   const cover=fs.readFileSync(path.join(root,'covers',id+'.webp')).toString('base64')
-  const define={GAME_COVER:JSON.stringify('data:image/webp;base64,'+cover),SOUND_BANK_WORKER:JSON.stringify(soundWorker)}
+  const define={'import.meta.url':'""',GAME_COVER:JSON.stringify('data:image/webp;base64,'+cover),SOUND_BANK_WORKER:JSON.stringify(soundWorker)}
   if(id==='feast'||id==='party')define.NAIWA_LAUGH=laugh
   const {outputFiles:[{text:js}]}=esbuild.buildSync({define,stdin:{contents:`import './js/pages/${id}.js'\n${extra}`,resolveDir:root},bundle:true,platform:'browser',format:'iife',write:false,target:'es2020',minify:true,legalComments:'inline',charset:'utf8'})
   const joined=html.replace('body data-game','body data-standalone="1" data-game')
@@ -89,7 +89,7 @@ ${scripts}
 // The cabinet uses the same exported Blender data as the four games.
 const cabinetSource=read('models.html')
 const cabinetScript=esbuild.buildSync({
-  define:{NAIWA_LAUGH:laugh},
+  define:{NAIWA_LAUGH:laugh,'import.meta.url':'""'},
   entryPoints:[path.join(root,'js/cabinet.js')],bundle:true,platform:'browser',
   format:'iife',target:'es2020',write:false,minify:true,legalComments:'inline',charset:'utf8'
 }).outputFiles[0].text
@@ -104,7 +104,7 @@ console.log('Models-3D.html',Buffer.byteLength(cabinet))
 const dataUrl=(file,type)=>'data:image/'+type+';base64,'+fs.readFileSync(path.join(root,'covers',file)).toString('base64')
 const covers=Object.fromEntries(games.map(([id])=>[id,dataUrl(id+'.webp','webp')]))
 const hubScript=esbuild.buildSync({
-  entryPoints:[path.join(root,'js/pages/hub.js')],define:{HUB_COVERS:JSON.stringify(covers)},
+  entryPoints:[path.join(root,'js/pages/hub.js')],define:{HUB_COVERS:JSON.stringify(covers),'import.meta.url':'""'},
   bundle:true,platform:'browser',format:'iife',target:'es2020',write:false,minify:true,charset:'utf8'
 }).outputFiles[0].text
 let hub=read('index.html').replace('<body>','<body data-standalone="1">')
