@@ -218,7 +218,7 @@ export function createGame(roster, settings={}) {
   const rng=randomSequence(settings.seed??Math.random()*4294967296);
   const s={round:0,total:playlist.length,difficulty,lastModeResult:[]};
   stateOf(s,{playlist,map:settings.map||(settings.rounds?'random':undefined),rounds:settings.rules==='classic'?Math.max(12,ruleRounds(settings.rounds)):ruleRounds(settings.rounds),classic:settings.rules==='classic',
-    teams:settings.teams||{},seq:0,course:sanitizeCourse(settings.course)});
+    teams:settings.teams||{},seq:0,course:sanitizeCourse(settings.course),mineRounds:settings.mineRounds===3?3:undefined});
   s._.api=makeApi(s,rng);
   beginRound(s,roster);
   return s;

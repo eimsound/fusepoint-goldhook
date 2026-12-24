@@ -8,7 +8,7 @@ import {MODES} from './sim.js'
 import {roomPath} from './room.js'
 import {doorOf,served} from './doors.js'
 import {GAMES,PLAY} from './catalog.js'
-import {poolFor,PROGRAM,CLASSICS} from './relay.js'
+import {poolFor,PROGRAM,CLASSICS,turnsFor} from './relay.js'
 import {MAPS,mapChoice,mapPool,W,H} from './fuse-map.js'
 import {readyMap} from './fuse-ready.js'
 import {TIERS,book} from './expansion.js'
@@ -67,6 +67,7 @@ if(fps||game==='party')config.map=mapChoice(query.get('map')||config.map)
 if(game==='party'){
   config.pool=single?[single]:poolFor(config.pool)
   config.order=config.order==='random'?'random':'vote'
+  config.turns=[0,3,5,7].includes(Number(config.turns))?Number(config.turns):5
 }
 let edit,skin,screen='home',dialog='',room=null,net=null,me=null,connecting=false
 let lastSolo,toastTimer,fieldGuide='modes',reconnect=false,seated=new Set(),queueTimer
@@ -264,16 +265,19 @@ function gameOptions(){
       <div class="setting"><span>赛制</span>${group('rounds',[...(classic?[]:[[4,'快局 4 轮']]),[12,'标准 12 轮'],[24,'竞技 24 轮']],edit.rounds||12)}</div>
       <small class="note">${edit.rounds===4?'每轮换边，进圈自动装拆。':'半场换边，平分加赛 6 轮。'+(classic?'':'换边保留海克斯。')} 队伍满员后自动平衡。</small>${teams}${mapSelector()}`
   }
-  const maps=edit.pool?.includes('fuse')?`<div class="poolLine"><b>爆破地图</b>${group('map',[['random','随机'],...Object.entries(MAPS).map(([id,m])=>[id,m.name])],edit.map||'random')}</div>`:''
+  const maps=edit.pool?.includes('fuse')?`<details class="poolLine"><summary><b>爆破地图</b>　${MAPS[edit.map]?.name||'随机选图'}</summary>${group('map',[['random','随机'],...Object.entries(MAPS).map(([id,m])=>[id,m.name])],edit.map||'random')}</details>`:''
   if(game!=='party')return maps
-  return `<div class="poolLine"><b>下一局</b>${group('order',[['vote','大家投票'],['random','随机抽取']],edit.order)}</div>
+  const turns=turnsFor(edit.pool,edit.turns)
+  return `<div class="poolLine"><b>打几局</b>${group('turns',[['3','3 局'],['5','5 局'],['7','7 局'],['0','全部']],String(edit.turns??5))}</div>
+    <small class="note">今晚打 ${turns} 局。投票没选上的玩法，这晚可能就不出现。</small>
+    <div class="poolLine"><b>下一局</b>${group('order',[['vote','大家投票'],['random','随机抽取']],edit.order)}</div>
     <div class="poolLine"><b>玩法 · 已选 ${edit.pool.length} / ${PROGRAM.length}</b>${group('preset',[['all','全选'],['classic','经典七关'],['clear','清空']])}</div>
     <div class="gamePool">${PROGRAM.map(id=>button('pool:'+id,PLAY[id].name,edit.pool.includes(id)?'selected':'')).join('')}</div>${maps}`
 }
 function setup(){
   const maxBots=room?10-room.players.filter(p=>!p.bot).length:9
   edit.bots=Math.max(room?0:1,Math.min(maxBots,edit.bots))
-  modal('custom',room?'房间规则':'练习设置',`<div class="soft"><h3>${fps&&edit.rules==='classic'?'经典 CS':info.name} · ${fps?edit.rounds||12:info.rounds||edit.pool?.length||0} ${info.runes?'轮':info.rounds?'幕':'局'}</h3><p class="note">${fps&&edit.rules==='classic'?'九张 CS 地图，五对五攻防。攒钱买枪，进 A 或 B 下包，守方拆除或守到时间耗尽。':info.desc}</p></div>
+  modal('custom',room?'房间规则':'练习设置',`<div class="soft"><h3>${fps&&edit.rules==='classic'?'经典 CS':info.name} · ${fps?edit.rounds||12:game==='party'?turnsFor(edit.pool,edit.turns):info.rounds||edit.pool?.length||0} ${info.runes?'轮':info.rounds?'幕':'局'}</h3><p class="note">${fps&&edit.rules==='classic'?'九张 CS 地图，五对五攻防。攒钱买枪，进 A 或 B 下包，守方拆除或守到时间耗尽。':info.desc}</p></div>
     ${gameOptions()}
     <div class="setting"><span>${info.festive?'电脑亲戚':'电脑玩家'}</span><div class="row">${button('bots:-1','','smallbtn','minus')}<b class="amount">${edit.bots} 位</b>${button('bots:1','','smallbtn','add')}</div></div>
     <div class="setting"><span>电脑脾气</span><div class="group">${Object.keys(diff).map(k=>button('difficulty:'+k,diff[k],edit.difficulty===k?'selected':'')).join('')}</div></div>
@@ -383,7 +387,7 @@ const shareable=()=>!!room?.shareUrl&&/^https?:\/\//.test(room.shareUrl)
 function lobby(){
   const r=room,local=host(),people=r.players.filter(p=>!p.bot),bots=r.players.length-people.length,link=shareable()
   const slots=Array.from({length:10},(_,i)=>r.players[i])
-  const playlist=r.settings.pool?r.settings.pool.length+' 局 · '+(r.settings.order==='random'?'随机抽取':'投票选关'):fps?(r.settings.rules==='classic'?'经典 CS · ':'')+(MAPS[r.settings.map]?.name||'随机地图')+' · '+(r.settings.rounds||4)+' 轮':r.settings.modes.map(k=>MODES[k]?.name||info.name).join(' · ')
+  const playlist=r.settings.pool?turnsFor(r.settings.pool,r.settings.turns)+' 局 · '+(r.settings.order==='random'?'随机抽取':'投票选关'):fps?(r.settings.rules==='classic'?'经典 CS · ':'')+(MAPS[r.settings.map]?.name||'随机地图')+' · '+(r.settings.rounds||4)+' 轮':r.settings.modes.map(k=>MODES[k]?.name||info.name).join(' · ')
   const owner=r.players.find(p=>p.id===r.host)
   show('room')
   $('room').innerHTML=`<section class="lobby">
@@ -445,10 +449,11 @@ function pause(){
   if(dialog||screen!=='battle'||!battle.state||battle.state.phase==='result')return
   if(!room)battle.pause(true);else battle.reset()
   const s=battle.state,now=PLAY[s.relay?.id]||MODES[s.mode]||info
+  const wrap=game==='party'&&s.relay&&s.relay.turn<s.relay.total&&(!room||host())
   modal('pause',room?'歇口气':'已暂停',`<div class="soft"><b>${now.name}</b><p class="note">${controls(battle.touchMode,s.mode,s,battle.person)}${room?'<br>大家还在打，歇完赶紧回来。':''}</p></div>
     ${toggle('music','音乐')}${toggle('sfx','音效')}${s.mode==='mine'?'':slider()+toggle('invert','上下视角反过来')}${toggle('steady','减少镜头晃动')}
     ${button('close','接着玩','btn','forward')}
-    <div class="actions">${button('quit','不玩了','pill')}${!room?button('again','重新开始','pill'):''}</div>`)
+    <div class="actions">${wrap?button('wrap','打完这局就结算','pill'):''}${button('quit','不玩了','pill')}${!room?button('again','重新开始','pill'):''}</div>`)
 }
 function crashed(kind){
   battle?.stop();syncMatch();rememberSeat()
@@ -457,6 +462,13 @@ function crashed(kind){
 function finish(s){
   const sorted=[...s.players].sort((a,b)=>info.total(b)-info.total(a))
   const self=sorted.find(p=>p.id===me)
+  const place=p=>sorted.findIndex(q=>info.total(q)===info.total(p))+1
+  if(!self){
+    const actions=`<div class="actions">${room&&host()?button('lobby','返回房间','btn blue'):button('quit',room?'离开房间':'返回主页','btn blue')}${room&&!host()?'<b class="wait"><span class="dots" aria-hidden="true"></span>等房主再开，下一局就能入席</b>':button('again','再来一局','btn','forward')}</div>`
+    $('phase').innerHTML=panel('本场战绩',`<div class="setting"><h3>这桌刚打完</h3><b>下一局就能入席</b></div>
+      <div class="scoreList">${sorted.map(p=>`<div class="scoreRow"><strong>${place(p)}</strong>${portrait(p.skin)}<b>${esc(p.name)}</b><small>${esc(p.title||'')}</small><strong>${info.total(p)}</strong></div>`).join('')}</div>${actions}`,true,null)
+    return
+  }
   const rank=p=>sorted.findIndex(q=>info.total(q)===info.total(p))+1
   const tally=s.raid?.teams
   const tied=fps&&tally[0]===tally[1]
@@ -516,7 +528,7 @@ function action(act,arg,el){
     case 'custom':{
       const opt=room?room.settings:config
       edit={...opt,modes:opt.modes.slice()}
-      if(game==='party')Object.assign(edit,{modes:['relay'],pool:poolFor(opt.pool),order:opt.order||'vote'})
+      if(game==='party')Object.assign(edit,{modes:['relay'],pool:poolFor(opt.pool),order:opt.order||'vote',turns:[0,3,5,7].includes(Number(opt.turns))?Number(opt.turns):5})
       setup();break
     }
     case 'bots':edit.bots+=+arg;setup();break
@@ -532,6 +544,12 @@ function action(act,arg,el){
     }
     case 'map':edit.map=arg;setup();break
     case 'order':edit.order=arg;setup();break
+    case 'turns':edit.turns=+arg;setup();break
+    case 'wrap':
+      hide()
+      if(room)net.send({type:'input',input:{wrap:true}})
+      else battle.submit({wrap:true})
+      break
     case 'preset':edit.pool=arg==='clear'?[]:arg==='classic'?[...CLASSICS]:[...PROGRAM];setup();break
     case 'pool':edit.pool=PROGRAM.filter(k=>k===arg?!edit.pool.includes(k):edit.pool.includes(k));setup();break
     case 'nextVote':battle.vote?.(+arg);break
@@ -563,7 +581,7 @@ function action(act,arg,el){
     case 'emote':battle.emote?.(+arg);break
     case 'emotes':battle.emotes?.();break
     case 'skip':battle.skip?.();break
-    case 'again':hide();if(room)net.send({type:'start'});else startPractice(lastSolo);break
+    case 'again':hide();if(room)net.send({type:'start'});else startPractice({...lastSolo,avoid:battle?.state?.played});break
     case 'lobby':net.send({type:'lobby'});break
     case 'quit':
       if((screen==='room'||screen==='battle'&&room&&battle.state?.phase!=='result')&&host()&&transport!=='server'&&room.players.some(p=>p.id!==me&&!p.bot)){

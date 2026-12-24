@@ -16,7 +16,15 @@ export const SEAMS=[
   {name:'黄金风暴',tip:'每第三次下钩，额外发射两支副钩',orders:['crown','gold','ruby'],rubies:.31,crowns:7,rocks:4,scout:228,interval:5.8}
 ]
 export const MINE_TIME=45,INTRO_TIME=4
-export const seam=s=>SEAMS[(s.stage||1)-1]
+export const mineRounds=s=>s.rounds||SEAMS.length
+export const lastMine=s=>(s.stage||1)>=mineRounds(s)
+export const stormMine=s=>lastMine(s)
+export const rubyRock=s=>mineRounds(s)===3?(s.stage||1)>=2:s.stage===3
+export const seam=s=>{
+  const stage=s.stage||1,n=mineRounds(s)
+  if(n===3)return SEAMS[stage>=3?5:stage-1]
+  return SEAMS[stage-1]
+}
 const {sin,cos,sqrt,min,max,round,floor,abs}=Math
 const sq=x=>x*x
 const size=p=>p.augments?.includes('giant')?1.35:1
@@ -199,7 +207,7 @@ export function refill(s,rng,track){
   track.nextSpawn=s.t+(scarce?.95:max(1.16,2.85-n*.22))
   track.holes=track.holes.filter(o=>s.t-o.at<4)
   const vacancies=m.count-m.pending.length-available
-  const batch=min(vacancies,(scarce?4:2)+Math.ceil(n*(s.stage===6?.95:.72)))
+  const batch=min(vacancies,(scarce?4:2)+Math.ceil(n*(stormMine(s)?.95:.72)))
   for(let i=0;i<batch;i++){
     const o=provision(s,rng,null,track.holes)
     if(o)m.pending.push({...o,at:s.t+1})

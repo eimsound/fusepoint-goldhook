@@ -103,7 +103,7 @@ export class FeastBattle extends BaseBattle{
       const again=this.drawKey.split(':')[0]===String(s.deal);this.drawKey=key
       const next=actOf(s.next),locked=p.choice>=0,have=families(p.cards),order=[...s.players].sort((a,b)=>b.points-a.points),last=s.round>0&&order.at(-1)===p
       const pips=(fam,plus)=>`<i class="pips">${[0,1,2].map(i=>`<u class="${i<(have[fam]||0)?'on':i===(have[fam]||0)&&plus?'new':''}"></u>`).join('')}</i>`
-      $('phase').innerHTML=`<section class="kitchen ${again?'still':''} ${locked?'locked':''}"><header><div><small>第${NUM[s.round+1]}幕　${next.name}</small><h1>${locked?'等亲戚们选好':'挑一张祖传秘方'}</h1></div>${last&&!locked?'<em class="lucky">垫底有福<br>好菜先紧着你</em>':''}<div class="egg"><b id="count"></b></div></header>
+      $('phase').innerHTML=`<section class="kitchen ${again?'still':''} ${locked?'locked':''}"><header><div><small>${s.relay?`第 ${s.relay.turn} / ${s.relay.total} 局`:`第${NUM[s.round+1]}幕`}　${next.name}</small><h1>${locked?'等亲戚们选好':'挑一张祖传秘方'}</h1></div>${last&&!locked?'<em class="lucky">垫底有福<br>好菜先紧着你</em>':''}<div class="egg"><b id="count"></b></div></header>
         <div class="recipes">${p.offers.map((id,i)=>{const c=CARDS[id],n=have[c.fam]||0,full=n===2
           return `<button class="recipe fam-${c.fam} t${c.tier} ${p.choice===i?'picked':''}" style="--i:${i}" data-act="card:${i}" ${locked?'disabled':''}><span class="tier">${TIERS[c.tier]}</span><span class="pic">${dish(id)}</span><span class="what"><b>${c.name}</b><em>${c.desc}</em></span>
             <span class="trait ${full?'full':''}">${mark(c.fam)}<b>${FAMILIES[c.fam].name}</b>${pips(c.fam,true)}<small>${n>=3?'已经凑齐':full?'凑齐！'+FAMILIES[c.fam].desc.split('：')[1]:''}</small></span>${this.touchMode?'':`<kbd>${i+1}</kbd>`}${p.choice===i?'<span class="stamp">就它了</span>':''}</button>`}).join('')}</div>
@@ -120,7 +120,7 @@ export class FeastBattle extends BaseBattle{
     const keys=steps(s,s.players.find(q=>q.id===this.me)).map(([key,name,code])=>[this.touchMode?{move:'摇杆',fire:'主键',dash:'副键',jump:'跳键'}[key]:code,name])
     this.beat=9
     return `<section class="premiere" style="--ink:${p.ink};--sheet:${p.paper}"><div class="sheet">${art(act.id)}<div class="tagline">${p.shout}</div><div class="title"><h1>${[...act.name].map((c,i)=>`<i style="--i:${i}">${c}</i>`).join('')}</h1><p>领衔主演　<b>你</b>　${cast}</p><small>${p.crew}</small></div></div>
-      <div class="rules"><small>第${NUM[s.round]}幕</small><p>${act.line.split(/(?<=[，。])/).map(c=>`<span>${c}</span>`).join('')}</p><div class="ways">${keys.map(([k,t])=>`<span><kbd>${k}</kbd>${t}</span>`).join('')}</div></div></section><div class="clap"><b id="count"></b></div>`
+      <div class="rules"><small>${s.relay?`第 ${s.relay.turn} / ${s.relay.total} 局`:`第${NUM[s.round]}幕`}</small><p>${act.line.split(/(?<=[，。])/).map(c=>`<span>${c}</span>`).join('')}</p><div class="ways">${keys.map(([k,t])=>`<span><kbd>${k}</kbd>${t}</span>`).join('')}</div></div></section><div class="clap"><b id="count"></b></div>`
   }
   // ---- after an act: scores first, then everybody slides to the new standing
   tally(s){

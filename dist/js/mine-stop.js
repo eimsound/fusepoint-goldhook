@@ -1,6 +1,6 @@
 import {icon} from './icons.js'
 import {RUNES} from './runes.js'
-import {INTRO_TIME,MINE_TIME,seam} from './mine-field.js'
+import {INTRO_TIME,MINE_TIME,SEAMS,seam} from './mine-field.js'
 import {GOODS,available,bidPrice} from './mine-shop.js'
 import {kitButton} from './mine-kit.js'
 
@@ -29,7 +29,7 @@ export function arrival(s,p,esc,touch){
   const line=job?(peers.length?'和 '+peers.join('、')+' 合抓':'独自抓回')+' '+job.goal+' 件，每人 +35 分':profile.tip
   const guide=touch?'按下钩，松手，进绿区再按一次':'A / D 移车 · 左键或 J 下钩 · 绿区再按一次'
   const receipt=s.receipt
-  return `<section class="pitEntry" style="--accent:${accents[s.stage-1]};--ride:${INTRO_TIME}s;--stop:${(s.stage-.5)/s.rounds*100}%">
+  return `<section class="pitEntry" style="--accent:${accents[Math.max(0,SEAMS.indexOf(seam(s)))]};--ride:${INTRO_TIME}s;--stop:${(s.stage-.5)/s.rounds*100}%">
     <div class="pitShade"></div>
     <div class="pitSign">
       <small>第 ${s.stage} / ${s.rounds} 轮　·　${MINE_TIME} 秒</small>

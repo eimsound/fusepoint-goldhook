@@ -22,7 +22,7 @@ const soundWorker=esbuild.buildSync({
 const games=[
   ['fuse','Fusepoint-3D','海克斯爆破','FUSEPOINT','十二张地图　·　战术攻防　·　逐轮强化','#0b0e10'],
   ['mine','GoldHook-3D','金钩夺宝','GOLD HOOK','六轮夺宝　·　商店竞拍','#120f0c'],
-  ['party','NewYearParty-3D','年味派对','十四个小游戏，一局接一局','投票选关 · 随机开局','#1b1030'],
+  ['party','NewYearParty-3D','年味派对','十四个小游戏，投票选出今晚','默认五局 · 投票选关','#1b1030'],
   ['feast','Feast-3D','开席！','全村就一张主桌','抢完年货抢座位，十人争主桌','#1b1030']
 ]
 // The first script paints the menu, the second brings the 3D half. Fuse and mine

@@ -21,10 +21,11 @@ export const available=(shop,p)=>p.tickets-(shop.leader===p.id?shop.price:0)
 export function openShop(s){
   const {api}=s._
   delete s.mine
-  const auction=s.stage===3||s.stage===6
+  const short=s.rounds===3
+  const auction=short?s.stage===2:s.stage===3||s.stage===6
   s.phase='mineShop';s.t=0;s.left=auction?18:14
   s.deal=s.round*40+20+s.stage
-  s.shop={stock:stock[s.stage-2],auction,price:0,leader:null}
+  s.shop={stock:stock[Math.min(stock.length-1,Math.max(0,s.stage-2))],auction,price:0,leader:null}
   const high=Math.max(...s.players.map(p=>p.score))
   for(const p of s.players){
     const gain=Math.min(6,Math.floor(p.lastHaul/4)),aid=Math.min(4,Math.floor((high-p.score)/80))
@@ -74,7 +75,7 @@ function shopBot(s,p){
   }
   if(shop.auction&&s.t<3.2)return
   const options=shop.stock.filter(k=>GOODS[k].price<=available(shop,p)&&!equipped(p,k))
-  if(options.length&&p.gear.length<(s.stage===6?2:1))order(s,p,'buy:'+api.pick(options))
+  if(options.length&&p.gear.length<((s.rounds===3?s.stage===2:s.stage===6)?2:1))order(s,p,'buy:'+api.pick(options))
   order(s,p,'done')
 }
 export function tickShop(s,inputs){
