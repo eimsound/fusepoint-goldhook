@@ -62,12 +62,27 @@ function plane(a){
 }
 const packetIn=text=>JSON.parse(text.slice(text.indexOf('{detail:')+8,text.lastIndexOf('})')))[1]
 const nodeFs=globalThis.process?.getBuiltinModule?.('node:fs'),nodeZip=globalThis.process?.getBuiltinModule?.('node:zlib')
+const nodeUrl=globalThis.process?.getBuiltinModule?.('node:url')
+// Dist leaves the heavy scripts out of git. Node restores a missing file from
+// the offline copies before the server or a test reads it.
+function restoreKeptMaps(){
+  if(!nodeFs||!nodeUrl)return
+  const kept=nodeUrl.fileURLToPath(new URL('../../standalone/fuse-maps/',import.meta.url))
+  const destDir=nodeUrl.fileURLToPath(new URL('../fuse-maps/',import.meta.url))
+  if(!nodeFs.existsSync(kept))return
+  nodeFs.mkdirSync(destDir,{recursive:true})
+  for(const name of nodeFs.readdirSync(kept)){
+    const dest=destDir+name
+    if(!nodeFs.existsSync(dest))nodeFs.copyFileSync(kept+name,dest)
+  }
+}
 // The server and the tests read a packet the moment a match needs it. A browser
 // has to call loadDistrict first, scripts cannot be fetched in the middle of a tick.
 export function district(id){
   if(!Object.hasOwn(SURVEYS,id))return null
   let t=maps.get(id)
   if(!t&&nodeFs){
+    restoreKeptMaps()
     const file=new URL('../fuse-maps/'+id+'-solid.js',import.meta.url)
     t=decode(id,nodeZip.gunzipSync(bytes(packetIn(nodeFs.readFileSync(file,'utf8')))))
     maps.set(id,t)

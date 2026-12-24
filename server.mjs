@@ -17,13 +17,15 @@ const ROOT = fileURLToPath(new URL('./dist/', import.meta.url));
 const KEPT_MAPS = fileURLToPath(new URL('./standalone/fuse-maps/', import.meta.url));
 // Dist keeps the notices, while the heavy map scripts stay in standalone for
 // offline pages. Put a missing script back so a fresh checkout can still host.
-if (existsSync(KEPT_MAPS)) {
+function restoreKeptMaps() {
+  if (!existsSync(KEPT_MAPS)) return;
   mkdirSync(join(ROOT, 'fuse-maps'), { recursive: true });
   for (const name of readdirSync(KEPT_MAPS)) {
     const dest = join(ROOT, 'fuse-maps', name);
     if (!existsSync(dest)) copyFileSync(join(KEPT_MAPS, name), dest);
   }
 }
+restoreKeptMaps();
 const TYPES = {
   '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8',
   '.css':'text/css; charset=utf-8', '.json':'application/json; charset=utf-8',
