@@ -316,9 +316,9 @@ export class Stage{
     this.shake=Math.max(0,this.shake-dt*3)
     this.sky.position.copy(c.position);this.sky.scale.setScalar(this.tier.far*1.8);this.sky.material.uniforms.time.value=KIT.time.value=this.clock
     this.sky.material.uniforms.cloud.value=this.pressure?0:m.cloud||0
-    if(this.snow)this.snow.mesh.geometry.instanceCount=this.tier.snow/(this.pressure?2:1)
+    if(this.snow)this.snow.mesh.geometry.instanceCount=Math.floor(this.tier.snow*(this.inPlay?.38:1)/(this.pressure?2:1))
     c.updateMatrixWorld();this.snow?.update(dt,c);this.rockets?.update(dt,c)
-    const boom=this.rockets?.flash||0;this.hemi.intensity=m.fill*(1+boom*.22);this.sky.material.uniforms.flash.value.copy(this.rockets?.flashColor||WHITE).multiplyScalar(boom*boom)
+    const boom=(this.rockets?.flash||0)*(this.inPlay?.16:1);this.hemi.intensity=m.fill*(1+boom*.22);this.sky.material.uniforms.flash.value.copy(this.rockets?.flashColor||WHITE).multiplyScalar(boom*boom)
     this.vignette.visible=this.quality!=='low'&&this.pressure<2
     if(this.vignette.visible)this.vignette.material.uniforms.ratio.value=this.w/this.h
     // Whole-texel steps keep shadow edges from crawling while the camera moves.

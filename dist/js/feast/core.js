@@ -298,7 +298,8 @@ export function updateBody(s,api,p,k,dt){
     // cooldown ends. Choreography also uses the dash button while stationary.
     if(dash&&!m.dash&&p.dashCd<=TUNE.dashBuffer&&(m.slow||!p.dashCd)){
       m.dashBuffer=TUNE.dashBuffer
-      ;[m.dx,m.dz]=moving?unit(x,z):aim
+      const directed=act.stationaryAlt||act.id==='dance'&&s.act.step==='vote'
+      ;[m.dx,m.dz]=moving&&!(directed&&Math.hypot(k.ax||0,k.ay||0)>.05)?unit(x,z):aim
     }
   }
   if(control){

@@ -1,28 +1,29 @@
 // 年兽疑云: the temple square, one towering nian, and a traitor among relatives.
 import {Arena,Signs,mood,mx,mz,near,mix,clamp} from './arena.js'
 import {prop,clock} from './sculpt.js'
+import {lightGiant} from '../play/portrait.js'
 import {Beast} from './beast.js'
 import {WARNING} from './decals.js'
 export default class Boss extends Arena{
-  static mood=mood({top:'#120a26',mid:'#43264f',low:'#b04a3a',fog:'#35234a',near:54,far:90,hills:'#3a2140',sun:'#ffc99a',sunPower:2.2,sky:'#a48fe0',ground:'#7e3a2c',fill:1,weather:{snow:.3}})
+  static mood=mood({top:'#120a26',mid:'#43264f',low:'#b04a3a',fog:'#35234a',near:54,far:90,hills:'#3a2140',sun:'#ffdea3',sunAt:[-10,22,14],sunPower:2.06,sky:'#7fabe2',ground:'#564a61',fill:.87,exposure:1.05,weather:{snow:.3}})
   static ground=`void surface(vec2 p,inout S s){
     float d=field(p),r=length(p),t=atan(p.y,p.x);vec3 a=slab(p,vec2(1.45,1.45),0.);float j=smoothstep(.012,.05,a.x);
-    s.c=mix(vec3(.05,.045,.05),mix(vec3(.25,.215,.21),vec3(.36,.30,.28),a.y)*(.72+.5*f2(p*1.9+a.z*8.)),j);s.r=mix(.95,.55+.3*a.z,j);s.h=j*.035+a.z*.012;
+    s.c=mix(vec3(.065,.073,.095),mix(vec3(.094,.143,.213),vec3(.153,.184,.234),a.y)*(.88+.21*f2(p*1.9+a.z*8.)),j);s.r=mix(.95,.55+.3*a.z,j);s.h=j*.035+a.z*.012;
     if(r<7.05){ // A great bronze and stone wheel: trigrams around a yin and yang of clouds.
       float ringId=r<2.1?0.:r<4.?1.:r<6.4?2.:3.;float g=min(min(abs(r-2.1),abs(r-4.)),min(abs(r-6.4),abs(r-7.)));float n=ringId<1.5?8.:ringId<2.5?16.:32.;float sp=ringId<.5?1.:abs(fract(t/6.2832*n)-.5);sp=(.5-sp)*6.2832/n*r;if(ringId<.5)sp=1.;
-      j=smoothstep(.01,.05,min(g,sp));vec3 base=ringId<.5?vec3(.30,.09,.07):ringId<1.5?vec3(.17,.17,.20):ringId<2.5?vec3(.35,.12,.09):vec3(.18,.17,.19);
-      s.c=mix(vec3(.05,.04,.04),base*(.7+.55*f2(p*2.6)),j);s.h=j*.035;s.r=.5;
+      j=smoothstep(.01,.05,min(g,sp));vec3 base=ringId<.5?vec3(.22,.095,.063):ringId<1.5?vec3(.107,.151,.17):ringId<2.5?vec3(.23,.157,.098):vec3(.14,.176,.188);
+      s.c=mix(vec3(.05,.04,.04),base*(.82+.22*f2(p*2.6)),j);s.h=j*.035;s.r=.5;
       float gold=smoothstep(.03,0.,min(abs(r-2.1),abs(r-6.4))-.055);
       vec2 q=p;float s1=length(q-vec2(0.,.95)),s2=length(q+vec2(0.,.95));float yy=step(0.,q.x);yy=s1<.95?0.:s2<.95?1.:yy;if(r<1.9){s.c=mix(s.c,mix(vec3(.62,.55,.44),vec3(.06,.05,.06),yy),.85);float e=min(s1,s2);if(e<.28)s.c=mix(vec3(.06,.05,.06),vec3(.62,.55,.44),s1<s2?0.:1.);}
       if(r>4.4&&r<6.){float sec=floor(t/6.2832*8.+.5),lt=(t-sec*6.2832/8.)*r;float row=floor((r-4.55)/.46);float bar=step(0.,row)*step(row,2.)*smoothstep(.02,.0,abs(fract((r-4.55)/.46)-.42)*.46-.1)*smoothstep(.02,0.,abs(lt)-.95);float br=step(.5,h2(vec2(sec+9.,row)));bar*=1.-br*smoothstep(.16,.13,abs(lt));gold=max(gold,bar);}
-      inlay(s,vec3(.74,.48,.19),gold*.9);}
+      inlay(s,vec3(.74,.48,.19),gold*.33);}
     // Claw marks and burnt cracks.
     for(int i=0;i<6;i++){vec2 c=vec2(sin(float(i)*4.1)*10.,cos(float(i)*2.3)*6.);vec2 q=(p-c)*rot(float(i)*1.9);for(int k=0;k<3;k++){float l=abs(q.y-.32*float(k)+.12*sin(q.x*2.))-.055*(1.-abs(q.x)/1.4);float m=smoothstep(.03,0.,l)*step(abs(q.x),1.4);s.h-=m*.05;s.c*=1.-.65*m;}}
     if(abs(p.x)<1.9&&p.y<-7.4){float f=smoothstep(1.9,1.86,abs(p.x));s.c=mix(s.c,vec3(.46,.035,.03)*(.8+.3*n2(p*vec2(30.,8.))),f);s.r=.95;float g=smoothstep(.03,0.,abs(abs(p.x)-1.62)-.05);inlay(s,vec3(.75,.5,.2),g);}
     puddle(s,p,.33);litter(s,p,.07,vec3(.62,.05,.03));snow(s,p,mix(.1,.84,smoothstep(-1.4,1.3,d)));}`
   build(s){
     this.s=s
-    this.beast=new Beast(this.live);this.b=null;this.clues=new Map();this.was=new Map();this.whisper=null;this.dim=1;this.show=0
+    this.beast=new Beast(this.live);lightGiant(this.beast.lion,this.stage,false);this.b=null;this.clues=new Map();this.was=new Map();this.whisper=null;this.dim=1;this.show=0
     this.under=this.decal(6.4,`put(o,paint(vec3(.02,0.,.02),smoothstep(1.55,.5,d/R)*.72));float m=k;o+=glow(mix(vec3(1.,.6,.2),vec3(1.,.12,.04),m)*(1.+m*.6*sin(T*9.)),band(d-R,.045)*.9);`,{order:0})
     this.cage=prop('cage');this.cage.visible=false;this.live.add(this.cage)
     this.spots=[];const sg=new Signs(['年兽庙']);sg.put('年兽庙',0,5.35,-12.95,2.9,{rx:.14});this.root.add(sg.mesh(1.6))
@@ -32,15 +33,15 @@ export default class Boss extends Arena{
     if(o){
       const x=mx(o.x),z=mz(o.y);this.b??={x,z};const vx=(x-this.b.x)*k/dt,vz=(z-this.b.z)*k/dt;this.b.x=mix(this.b.x,x,k);this.b.z=mix(this.b.z,z,k)
       const foe=s.players.reduce((a,q)=>!a||Math.hypot(q.x-o.x,q.y-o.y)<Math.hypot(a.x-o.x,a.y-o.y)?q:a,null),angry=o.hp/o.maxHp<.45
-      if(angry&&!this.angry&&s.phase==='play'){this.beast.roar=1.2;this.stage.kick(.8);this.over.pop('年兽暴走了！',this.b.x,5.6,this.b.z,{size:28,color:'#ff6a3a',line:'#2a0504',life:1.6})}
+      if(angry&&!this.angry&&s.phase==='play'){this.beast.roar=1.2;this.stage.kick(.8);}
       this.angry=angry;if(s.zones.length>(this.count||0)){this.beast.roar=1;this.fx.burst('dust',this.b.x,.2,this.b.z,2)}this.count=s.zones.length
       if(this.hp!=null&&o.hp<this.hp)this.beast.hurt=Math.min(1,this.beast.hurt+.5);if(this.hp!=null&&o.hp>this.hp){this.fx.burst('star',this.b.x,3.4,this.b.z,1.4);if(s.spy===me&&(p.suspect>0))this.whisper={text:'回血成功，别露馅',until:t+1.6}}this.hp=o.hp
       this.beast.update({x:this.b.x,z:this.b.z,face:s.phase==='intro'?Math.atan2(16-z,(s.round%2?13:-13)-x):foe?Math.atan2(foe.y-o.y,foe.x-o.x):Math.PI/2,speed:Math.hypot(vx,vz),angry},dt,t)
-      if(angry&&(this.steam=(this.steam||0)-dt)<0){this.steam=.16;const a=this.beast.a;this.fx.burst('spark',this.b.x+Math.cos(a)*2.9,2.7,this.b.z+Math.sin(a)*2.9,.45)}
+      if(angry&&(this.steam=(this.steam||0)-dt)<0){this.steam=.45;const a=this.beast.a;this.fx.burst('spark',this.b.x+Math.cos(a)*2.9,2.7,this.b.z+Math.sin(a)*2.9,.45)}
       this.under.at(this.b.x,this.b.z,o.r/40,angry?1:0)
     }else{this.under.hide();if(this.b){if(!this.beast.away){this.fx.burst(s.bossWon?'boom':'dust',this.b.x,2,this.b.z,3);this.fx.burst('gold',this.b.x,3,this.b.z,3);this.stage.kick(1);this.cheer=2}this.beast.leave(dt,s.bossWon)}}
     for(const z of s.zones)if(z.caller){
-      this.actors.marks.put(3,mx(z.x),mz(z.y),z.r/40,{a:z.progress,b:1,c:'#ffe360',y:.07})
+      this.actors.marks.put(3,mx(z.x),mz(z.y),z.r/34,{a:z.progress,b:1,alpha:z.caller===me?1:.38,c:z.caller===me?'#fff299':'#ffbc49',y:.07})
     }
     const list=s.zones.filter(z=>z.type==='warning'&&!z.caller),pool=this.pool('warn',list.length,()=>this.decal(7,WARNING))
     list.forEach((z,i)=>pool[i].at(mx(z.x),mz(z.y),z.r/40,z.progress))
@@ -50,15 +51,15 @@ export default class Boss extends Arena{
     lit.forEach((q,i)=>{const a=this.actors.pos(q.id);if(a)spots[i].at(a.x,a.z,1).color(s.reveal&&q.id===s.spy?'#ff4a2a':q.id===p.vote?'#ff8a3a':'#ffd9a0')})
     for(const q of s.players){
       const a=this.actors.pos(q.id);if(!a)continue
-      if(q.suspect>.55&&!(this.was.get(q.id)>.55)){this.clues.set(q.id,(this.clues.get(q.id)||0)+1);this.over.pop('？！',a.x,2.7,a.z,{size:24,color:'#ff5a4a',line:'#fff2e0',life:.9})}
+      if(q.suspect>.55&&!(this.was.get(q.id)>.55)){this.clues.set(q.id,(this.clues.get(q.id)||0)+1);}
       this.was.set(q.id,q.suspect||0)
       if(q.suspect>0)this.actors.marks.put(1,a.x,a.z,1.5,{c:'#ff2a3a',alpha:clamp(q.suspect*2),y:.05})
       if(q.vote){const g=this.actors.pos(q.vote);if(g&&(s.voteTime||s.reveal))this.actors.streaks.put(a.x,1.5,a.z,g.x-a.x,0,g.z-a.z,q.id===me?.12:.07,q.id===me?'#ffd23f':'#ff8a6a',1.5,{line:1})}
     }
     if(s.reveal){
       const a=this.actors.pos(s.spy);this.show+=dt
-      if(a){this.cage.visible=!!s.caught;const y=Math.max(a.y,9-this.show*this.show*26);this.cage.position.set(a.x,y,a.z);this.cage.rotation.y+=dt*(y>a.y?4:.5);if(s.caught&&y<=a.y&&!this.slam){this.slam=true;this.stage.kick(1);this.fx.burst('dust',a.x,.2,a.z,2.4);this.over.pop('逮住你了！',a.x,4.5,a.z,{size:28,color:'#ffe27a',life:1.6})}
-        if(!s.caught&&!this.slam){this.slam=true;this.fx.burst('boom',a.x,1.5,a.z,1.8);this.over.pop('嘿嘿，没想到吧',a.x,3.6,a.z,{size:25,color:'#ffd0ff',line:'#4a1050',life:1.6})}}
+      if(a){this.cage.visible=!!s.caught;const y=Math.max(a.y,9-this.show*this.show*26);this.cage.position.set(a.x,y,a.z);this.cage.rotation.y+=dt*(y>a.y?4:.5);if(s.caught&&y<=a.y&&!this.slam){this.slam=true;this.stage.kick(1);this.fx.burst('dust',a.x,.2,a.z,2.4);}
+        if(!s.caught&&!this.slam){this.slam=true;this.fx.burst('boom',a.x,1.5,a.z,1.8);}}
     }
   }
   // Voters point at their suspect. At the reveal the traitor sulks or gloats.
@@ -68,14 +69,7 @@ export default class Boss extends Arena{
   turn(p){if(!(this.s?.voteTime&&p.vote))return this.s?.reveal?Math.PI/2:null;const a=this.actors.pos(p.id),b=this.actors.pos(p.vote);return a&&b?Math.atan2(b.z-a.z,b.x-a.x):null}
   // The traitor goes up in the air, clear of the crowd, caged or gloating.
   height(p){const s=this.s;return s?.reveal&&this.slam&&p.id===s.spy?1.9:0}
-  focus(s,p,wide){return s.reveal?this.actors.pos(s.spy):s.boss?this.lean(p,this.b,wide):null}
-  zoom(s){return 1}
-  paintOver(s,p,o){
-    if(!s.boss||!this.b)return
-    const f=s.boss.hp/s.boss.maxHp,q=o.at(this.b.x,5.35,this.b.z),w=118*o.unit;if(q.out)return;q.y=Math.max(q.y,118)
-    o.bar(q.x,q.y,w,f,this.angry?'#ff3a24':'#ffb02e');o.text(this.angry?'年兽 · 暴走':'年兽',q.x,q.y-12*o.unit,{size:14,color:this.angry?'#ff8a6a':'#ffe2a0'})
-  }
-  badge(p,x,y,o){if(p.suspect>0)o.text('！',x,y-4*o.unit,{size:26,color:'#ff3a3a',line:'#fff4e0',scale:1+.15*Math.sin(clock.value*18)})}
+  badge(p,x,y,o){if(p.suspect>0)o.text('！',x,y-4*o.unit,{size:18,color:'#fff',line:null,chip:'#a23a29'})}
   targets(s,p){
     if(s.voteTime&&p.vote){const a=this.actors.pos(p.vote);return a?[{x:a.x,z:a.z,label:'票',color:'#ff8a3a'}]:[]}
     return this.b&&s.boss?[{x:this.b.x,z:this.b.z,y:2,label:'兽',color:'#ff5a3a',ink:'#fff',big:true}]:[]

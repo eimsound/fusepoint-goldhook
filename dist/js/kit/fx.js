@@ -79,17 +79,19 @@ export class Fx{
   // `color` replaces the kind's own palette.
   burst(kind,x,y,z,scale=1,color){
     const k=KIND[kind]||KIND.spark,L=this.live,size=k.size*(k.n===1?scale:Math.sqrt(scale))
-    for(let j=0;j<k.n;j++){
+    const count=this.inPlay?Math.ceil(k.n*.52):k.n
+    if(this.inPlay&&kind==='flash')return
+    for(let j=0;j<count;j++){
       // When full, overwrite the oldest slot without shifting the rest of the cloud.
       let p
       if(L.length===MAX){p=L[this.head];this.head=(this.head+1)%MAX}
       else{p=this.free.pop()||{};L.push(p)}
-      const a=k.n>6?(j+Math.random())/k.n*TAU:Math.random()*TAU,dx=Math.cos(a),dz=Math.sin(a)
+      const a=count>6?(j+Math.random())/count*TAU:Math.random()*TAU,dx=Math.cos(a),dz=Math.sin(a)
       const s=k.speed*(.35+Math.random()*.65)*scale,r=(k.from||0)*Math.sqrt(Math.random())*scale
       p.k=k;p.c=tone(color||k.colors[Math.floor(Math.random()*k.colors.length)])
       p.x=x+dx*r;p.y=y+(k.from?Math.random()*r:0);p.z=z+dz*r
       p.vx=dx*s;p.vy=k.up*(k.n===1?0:.25+Math.random()*.9)*scale;p.vz=dz*s
-      p.age=0;p.life=k.life*(k.n===1?1:.65+Math.random()*.6);p.size=size*(k.n===1?1:.65+Math.random()*.7)
+      p.age=0;p.life=k.life*(k.n===1?1:.65+Math.random()*.6);p.size=size*(k.n===1?1:.65+Math.random()*.7)*(this.inPlay?.79:1)
       p.rot=k.shape==='heart'?Math.random()*.6-.3:Math.random()*TAU;p.spin=(k.spin||0)*(Math.random()-.5)*2;p.seed=Math.random()
     }
     if(k.also)for(const [name,f] of k.also)this.burst(name,x,y,z,scale*f,name==='flash'||name==='ring'?color:undefined)

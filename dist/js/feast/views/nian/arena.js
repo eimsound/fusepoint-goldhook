@@ -115,9 +115,9 @@ export class Arena{
         float r=length(vP);vec2 g=vP/vec2(1.9,1.25);g.x+=.5*mod(floor(g.y),2.);vec2 f=fract(g),e=min(f,1.-f)*vec2(1.9,1.25);float joint=smoothstep(.03,.075,min(e.x,e.y)),slab=h31(vec3(floor(g),3.));
         float broad=fbm(vec3(vP*.28,1.)),fine=fbm(vec3(vP*1.9,5.)),scar=texture2D(melt,vP/52.+.5).r;if(max(abs(vP.x),abs(vP.y))>25.9)scar=0.;
         float path=smoothstep(3.4,1.6,abs(vP.x)+fine)*step(vP.y,0.);
-        float cover=broad*.95+fine*.5+(r-13.5)*.022+(1.-joint)*.16-path*.24;gS=smoothstep(.62,.84,cover)*(1.-smoothstep(.12,.5,scar+fine*.24-.12));
-        vec3 stone=mix(vec3(.105,.115,.15),vec3(.215,.215,.245),slab)*(.72+.6*fine);stone*=mix(.42,1.,joint);stone=mix(stone,stone*vec3(.42,.34,.33),smoothstep(.45,1.,scar));
-        vec3 snow=mix(vec3(.56,.66,.86),vec3(.85,.9,.98),smoothstep(.3,.7,fine));
+        float cover=broad*.95+fine*.5+(r-13.5)*.022+(1.-joint)*.16-path*.24;gS=smoothstep(.46,1.14,cover)*(1.-smoothstep(.12,.5,scar+fine*.24-.12));
+        vec3 stone=mix(vec3(.085,.137,.187),vec3(.153,.20,.253),slab)*(.89+.22*fine);stone*=mix(.77,1.,joint);stone=mix(stone,stone*vec3(.42,.34,.33),smoothstep(.45,1.,scar));
+        vec3 snow=mix(vec3(.235,.348,.47),vec3(.399,.509,.631),smoothstep(.3,.7,fine));
         diffuseColor.rgb=mix(stone,snow,gS);gH=mix(joint*.05+fine*.06,.22+fine*.16+broad*.1,gS);
         gR=mix(mix(.42,.8,fine),.86,gS)-smoothstep(.1,.5,scar)*(1.-gS)*.16;
         gW=0.;for(int i=0;i<8;i++){float d=distance(vP,warm[i].xy);gW+=warm[i].z*exp(-d*d/(warm[i].w*warm[i].w));}`)

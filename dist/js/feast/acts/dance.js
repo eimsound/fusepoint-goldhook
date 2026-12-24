@@ -22,7 +22,8 @@ export const CANNON={x:7.5,y:2.7,z:-2.4}
 const LAND={x:0,z:2.4}
 const EDGE=TABLE.z+TABLE.d/2,DISHES=18
 const ROWS=[[],[1],[2],[2,1],[1,2,1],[3,2],[3,2,1],[2,3,2],[3,2,3],[2,3,4],[3,4,3]]
-const WINDOW=.2,PERFECT=.085,REACH=1.75,BITE=.48,NEAR=2.5,GLOW=3
+export const WINDOW=.2
+const PERFECT=.085,REACH=1.75,BITE=.48,NEAR=2.5,GLOW=3
 export const PAY={perfect:2,good:1,combo:2,packet:2,dish:3,vote:12,caught:3,escape:9,framed:5}
 const STILL=new Set(['ready','dance','lit'])
 const bare={L:1,R:1,U:1,D:1}
@@ -94,7 +95,7 @@ function choreograph(s,api,at){
     // Honest dancers sometimes get one unmarked fake, so a stumble is only a hint.
     if(w.role==='good'){const keep=spots[0];w.alt=slip<.42&&alt[keep]?{[keep]:alt[keep]}:null}
     else w.alt=alt
-    w.res=[];p._.i=0;p._.brain.plan=null;p._.brain.seen=-1
+    w.res=[];w.judge='';p._.i=0;p._.brain.plan=null;p._.brain.seen=-1
   }
 }
 function enter(s,api){
@@ -194,6 +195,7 @@ function perform(s,p,code){
   if(late<-WINDOW)return
   const own=code===call[1],common=code===s.act.moves[m.i][1],q=Math.abs(late)<=PERFECT?2:1
   if(own||common)m.lag=clamp(m.lag+late*.2,-.03,p.bot?.03:.24)
+  w.judge=own||common?q===2?'完美':late<0?'稍早':'稍晚':'动作错了'
   mark(s,p,own||common?q:0,common?q:0)
 }
 function mark(s,p,own,shown){
@@ -235,7 +237,7 @@ function dance(s,api){
   for(const p of s.players){
     for(const code of actions(s,p))perform(s,p,code)
     const call=s.act.moves[p._.i]
-    if(call&&s.t-p._.lag>call[0]+WINDOW)mark(s,p,0,0)
+    if(call&&s.t-p._.lag>call[0]+WINDOW){secret(s,p).judge='漏拍了';mark(s,p,0,0)}
     p.dashCd=Math.max(p.dashCd,.035)
     glide(s,p)
   }
@@ -445,14 +447,24 @@ export default {
   },
   onHit(s,api,a,v,kind){
     const {step}=s.act
-    if(step==='vote'){if(a&&kind==='slam')accuse(s,a,v);return}
+    if(step==='vote'){
+      // One dash can touch several people in a packed square. Only the
+      // first contact chooses a name. A new dash can still revise the vote.
+      if(a&&kind==='slam'){
+        if(a._.votedDuringDash)return false
+        a._.votedDuringDash=true;accuse(s,a,v)
+      }
+      return
+    }
     if(step!=='dark')return false
   },
   // In the dark everybody owns exactly one slow rocket, which lights up what it passes.
   prepare(s,api,p,k){
     if(s.act.step==='dark'&&k.jump&&!p._.jump)p._.dab=true
-    if(s.act.step==='vote'&&p.dash>0){
-      const q=api.near(p,s.players,v=>v.tumble<=0,2.7)
+    if(!p.dash)p._.votedDuringDash=false
+    if(s.act.step==='vote'&&p.dash>0&&!p._.votedDuringDash){
+      const q=api.near(p,s.players,v=>v.tumble<=0&&
+        (v.x-p.x)*p._.dx+(v.z-p.z)*p._.dz>flat(v,p)*.48,2.7)
       if(q){
         const [x,z]=unit(q.x-p.x,q.z-p.z),n=Math.hypot(p._.dx*.62+x*.38,p._.dz*.62+z*.38)||1
         p._.dx=(p._.dx*.62+x*.38)/n;p._.dz=(p._.dz*.62+z*.38)/n
@@ -498,8 +510,8 @@ export default {
   hint(s,p){
     const a=s.act,w=a.mine||{},sly=w.role&&w.role!=='good'
     switch(a.step){
-      case 'ready':return a.loop===2&&Math.abs(a.from-a.beat.at)<.05&&s.t-a.from<1.6?'换人偷了，看清身份':'站好，准备开跳'
-      case 'dance':return w.role==='thief'?'假口令有记号，装不装都行':sly?'跟口令跳，谁都不干净':'跟口令跳，盯住跳错的'
+      case 'ready':return a.loop===2&&Math.abs(a.from-a.beat.at)<.05&&s.t-a.from<1.6?'换人偷了，看清身份':'口令进白框时按键'
+      case 'dance':return w.role==='thief'?'带记号的是假口令':w.streak>=2?'连中 '+w.streak+' 拍，留意谁跳错':'口令进白框时按，连拍要松手'
       case 'dark':
         if(w.duck)return '有人抹油！按踮脚反抹'
         if(w.note)return w.note
@@ -508,7 +520,7 @@ export default {
         if(!w.oil)return '地上有油罐，捡到才能抹'
         return sly?'到桌边偷吃，按住踮脚不留印':'捡红包，照贼只有一次机会'
       case 'lit':return a.oily?.length?'油嘴可能是被陷害的！':'灯亮了，都别动'
-      case 'vote':return w.vote?'再撞可改票，看自己投了谁':'冲撞你怀疑的人'
+      case 'vote':return w.vote?'已投 '+(s.players.find(q=>q.id===w.vote)?.name||'对方')+'，再撞改票':'冲撞你怀疑的人'
       case 'tally':return '开票了'
       case 'load':return '塞进大炮'
       case 'fly':
@@ -524,12 +536,12 @@ export default {
     const A=s._.act,w=A.who[id],me=s.players.find(p=>p.id===id),a=state.act={...s.act}
     if(w){
       a.moves=callsFor(s,id)
-      a.mine={role:w.role,mates:w.mates,ate:w.ate,streak:w.streak,res:w.res.join(''),vote:w.vote,flare:w.flare}
+      a.mine={role:w.role,mates:w.mates,ate:w.ate,streak:w.streak,res:w.res.join(''),judge:w.judge,vote:w.vote,flare:w.flare}
       if((w.role==='thief'||w.role==='any')&&a.moves.length)
         a.mine.fake=a.moves.map((m,i)=>m[1]!==s.act.moves[i]?.[1]?'1':'0').join('')
       if(a.step==='dark'){
         const dab=A.dabs.find(d=>d.to===me)
-        Object.assign(a.mine,{oil:s.t<=a.until-.6?w.oil:0,duck:!!dab,until:dab?.at,wiping:A.dabs.some(d=>d.from===me),note:w.noteUntil>s.t?w.note:''})
+        Object.assign(a.mine,{bite:Math.round(me._.eat/BITE*100)/100,oil:s.t<=a.until-.6?w.oil:0,duck:!!dab,until:dab?.at,wiping:A.dabs.some(d=>d.from===me),note:w.noteUntil>s.t?w.note:''})
       }
     }
     const open=a.out?.guilty!=null

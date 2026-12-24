@@ -2,8 +2,10 @@
 // active act view adds scenery and act-specific actors.
 import * as THREE from '../../vendor/three.js'
 import {Stage,release} from '../kit/engine.js'
+import {lightHero} from '../play/portrait.js'
 import {Hero} from '../kit/character.js'
 import {goods,rocket} from '../kit/props.js'
+import {PlayerFocus} from '../play/focus.js'
 import {Fx} from '../kit/fx.js'
 import Market from './views/market.js'
 import Dumpling from './views/dumpling.js'
@@ -33,8 +35,21 @@ export function follow(at,p,dt,age,local){
 export class FeastView{
   constructor(canvas,quality){
     this.stage=new Stage(canvas,{quality});this.fx=new Fx(this.stage.scene)
+    this.playerFocus=new PlayerFocus(this.stage)
     this.heroes=new Map();this.items=new Map();this.shots=new Map();this.first=false;this.levelId=-1
     this.eye=new THREE.Vector3(0,12,12);this.look=new THREE.Vector3();this.seen=new Set()
+  }
+  // Use the last rendered camera for pointer input. Project to the cook's
+  // feet rather than aiming at a different object each time a model passes.
+  ground({x,y},p){
+    const {w,h,camera}=this.stage
+    if(!w||!h)return
+    this.ray??=new THREE.Raycaster();this.point??=new THREE.Vector3()
+    this.floor??=new THREE.Plane(new THREE.Vector3(0,1,0))
+    this.floor.constant=-Math.max(0,p.y||0)
+    this.ray.setFromCamera({x:x/w*2-1,y:1-y/h*2},camera)
+    if(!this.ray.ray.intersectPlane(this.floor,this.point)||Math.hypot(this.point.x-p.x,this.point.z-p.z)<.6)return
+    return this.point
   }
   setLevel(s){
     if(this.levelId===s.levelId||!s.level)return
@@ -46,7 +61,7 @@ export class FeastView{
     this.preload=rocket()
   }
   clearLevel(){
-    this.act?.dispose();this.act=null;this.levelId=-1;this.lastState=null
+    this.playerFocus?.reset();this.act?.dispose();this.act=null;this.levelId=-1;this.lastState=null
     this.sweep()
   }
   sweep(){
@@ -74,12 +89,14 @@ export class FeastView{
   }
   render(s,me,dt,cam){
     this.setLevel(s);if(!this.act||this.levelId!==s.levelId)return
+    this.fx.inPlay=this.stage.inPlay=s.phase==='play'
     const t=this.stage.clock,self=s.players.find(p=>p.id===me)||s.players[0],seen=this.seen;seen.clear()
     this.age=cam.age??(this.lastState===s?Math.min(.075,this.age+dt):0);this.lastState=s
     for(const p of s.players){
       seen.add(p.id);let h=this.heroes.get(p.id)
-      if(!h){h=new Hero(p.skin,{ring:p.id===me?'#ffd45c':null});h.at={...p,source:p};h.pile=[];this.heroes.set(p.id,h);this.stage.scene.add(h.group)}
+      if(!h){h=new Hero(p.skin,{ring:p.id===me?'#71ffdd':null});h.at={...p,source:p};h.pile=[];this.heroes.set(p.id,h);this.stage.scene.add(h.group)}
       else h.at=follow(h.at,p,dt,this.age,p===self)
+      lightHero(h,this.stage,s.actId,p===self,p,s.act?.step==='dark')
       h.update(h.at,dt,t);this.pile(h,p,t)
       if(p.id===me&&this.first&&!(p.tumble>0))h.group.visible=false
     }
@@ -90,6 +107,11 @@ export class FeastView{
     this.camera(this.heroes.get(self.id)?.at||self,dt,cam)
     this.fx.update(dt,this.stage.h*this.stage.renderer.getPixelRatio())
     this.stage.render(dt,this.preload);this.preload=null
+    if(s.phase==='play'&&this.playerFocus){
+      const beast=s.act.beast===me?this.act.beast:null
+      const ghost=self.down?this.act.localGhost:null
+      this.playerFocus.draw(s.actId,self,this.heroes.get(me),{beast,ghost,first:this.first&&!self.tumble})
+    }else if(this.playerFocus?.pin)this.playerFocus.pin.hidden=true
   }
   // An act may supply its own goods, for example to draw them instanced.
   goods(kind){return this.act?.goods?.(kind)||goods(kind)}

@@ -465,8 +465,15 @@ export default {
     return true
   },
   canDash(s,p){return p.ground||finished(s,p)},
-  prepare(s,api,p,k){
+  prepare(s,api,p,k,dt=1/30){
     if(finished(s,p)){restoreDash(p);return}
+    // Ease out sideways drift on narrow platforms without braking forward.
+    // Moving belts keep their longitudinal speed and a slide stays committed.
+    if(!p.bot&&p.ground&&!p.dash&&!p.hitch&&!p.rider){
+      const side=k.x||0
+      const brake=Math.abs(side)<.08?9:p.vx*side<0?12:0
+      if(brake)p.vx*=Math.exp(-brake*dt)
+    }
     // Open a case as a glider while descending. No lift once below the track.
     if(k.fire&&p.vy<0&&!p.ground&&p.y>0){
       p.vy=Math.max(-3.8,p.vy)

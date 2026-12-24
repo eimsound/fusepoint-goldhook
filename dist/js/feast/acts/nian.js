@@ -363,7 +363,7 @@ function brain(s,api,b,dt){
   h.dazzle=Math.max(0,h.dazzle-dt)
   a.lit=h.haunt+(h.dazzle>0?2:0)
   let slow=NIAN.speed*(a.rage?1.13:1)*(1-.07*Math.min(4,h.haunt))*(h.dazzle>0?.62:1)
-  const heading=()=>Math.hypot(k.x||0,k.y||0)>.1?Math.atan2(k.y,k.x):b.a
+  const heading=()=>!b.bot&&Math.hypot(k.ax||0,k.ay||0)>.1?Math.atan2(k.ay||0,k.ax||0):Math.hypot(k.x||0,k.y||0)>.1?Math.atan2(k.y||0,k.x||0):b.a
   if(a.move==='perch'){
     perchTick(s,api,b,dt);slow=0
   }else if(a.move==='charge'){
@@ -564,7 +564,7 @@ function haunt(s,api,g,b,dt){
     const f=1-Math.exp(-dt*6),v=8.6*m.mods.speed
     g.vx+=((k.x||0)/n*v-g.vx)*f;g.vz+=((k.y||0)/n*v-g.vz)*f
   }
-  if(Math.hypot(k.x||0,k.y||0)>.1){const t=Math.atan2(k.y,k.x);g.a+=Math.atan2(Math.sin(t-g.a),Math.cos(t-g.a))*(1-Math.exp(-dt*12))}
+  if(Math.hypot(k.x||0,k.y||0)>.1){const t=Math.atan2(k.y||0,k.x||0);g.a+=Math.atan2(Math.sin(t-g.a),Math.cos(t-g.a))*(1-Math.exp(-dt*12))}
   const hover=1.15+(k.jump?2.6:0)+Math.sin(s.t*2.6+g.skin)*.16
   g.vy=TUNE.gravity*dt+clamp((hover-g.y)*5,-7,8)
   const d=flat(g,b)
@@ -800,6 +800,9 @@ export default {
     return p.down||p.id===s.act.beast||flat(p,beastOf(s))<8
   },
   prepare(s,api,p,k){
+    // Commit the aimed bearing before deciding between a roar and a lob.
+    if(p.id===s.act.beast&&!p.bot&&k.fire&&p.fireCd<=0&&Math.hypot(k.ax||0,k.ay||0)>.1&&
+      (!s.act.move||['puff','skid','land','roar'].includes(s.act.move)))p.a=Math.atan2(k.ay||0,k.ax||0)
     // A held gong is not consent to spend a part. A new tap can answer
     // the inhale even while the normal gong is cooling down.
     if(k.fire&&!p._.fire&&s.act.mt>0&&canStuff(s,p)){
@@ -829,10 +832,9 @@ export default {
     // A second villager can answer a gong while its echo is still audible.
     const echo=h.gong&&h.gong.id!==p.id&&s.t-h.gong.t<.8
     p.fireCd=p.fireMax
-    api.fx('clang',p,{pid:p.id})
-    if(flat(p,b)<9&&b.y<9){
-      const wall=shelter(s,p.x,p.z,b.x,b.z)
-      if(wall)return true
+    const inReach=flat(p,b)<9&&b.y<9,wall=inReach&&shelter(s,p.x,p.z,b.x,b.z)
+    api.fx('clang',p,{pid:p.id,...(!p.bot&&(!inReach||wall)?{blocked:wall?'cover':'far'}:{})})
+    if(inReach&&!wall){
       h.gong={id:p.id,t:s.t}
       wound(s,api,(echo?2.8:1.55)*Math.sqrt(p._.mods.knock),p,echo?'合奏':'敲锣')
       if(a.move==='perch'&&standing(s).filter(v=>flat(v,s._.act.perch||b)<NIAN.lure+1).length)s._.act.lure=Math.min(1,(s._.act.lure||0)+.34)

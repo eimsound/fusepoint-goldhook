@@ -10,15 +10,13 @@ import {BALL,BAR,PIT,ROLL,barAngle,buildCourse,bunAt,gateOpen,middle,paceCourse,
 import {S,Many,orb,place,ring,soft,surface,tickSurface,tint,tube} from './rush/surface.js'
 import {batch,coach,locomotive,suitcase} from './rush/props.js'
 import {buildScenery,lastTrain} from './rush/scenery.js'
-import {Clock,Shouts} from './rush/signs.js'
+import {Clock} from './rush/signs.js'
 import {Backdrop,Steam,Streaks} from './rush/weather.js'
 
 const mix=(a,b,f)=>a+(b-a)*f,clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
-const MOOD={...MOODS.night,top:'#040a1f',mid:'#122456',low:'#41528c',fog:'#1c2b58',near:34,far:158,sun:'#b4ccff',sunPower:2.5,sunAt:[-19,25,9],sky:'#8fabf0',ground:'#8a5c50',fill:1.25,exposure:1.3,rim:'#7ea6ff',rimPower:.9,env:.42,weather:{snow:.9,wind:3,fireworks:.14}}
+const MOOD={...MOODS.night,top:'#040a1f',mid:'#122456',low:'#41528c',fog:'#29405c',near:13,far:86,sun:'#d9eaff',sunPower:2.15,sunAt:[-23,23,8],sky:'#a2c7ee',ground:'#735b55',fill:1.04,exposure:1.13,rim:'#7ea6ff',rimPower:.9,env:.42,weather:{snow:.9,wind:3,fireworks:.14}}
 const PINK=new THREE.Color('#ff8fb4'),WHITE=new THREE.Color('#fff7ec'),GREEN=new THREE.Color('#2dff7e'),RED=new THREE.Color('#ff2a1c'),CALM=new THREE.Color(1,1,1),HOT=new THREE.Color(1.9,.7,.5)
 const COATS=['#c5362b','#2f6fb0','#e6a233','#3b8c65','#7a4aa8','#c9517f'].map(c=>new THREE.Color(c))
-const FLAT=['压扁了','成煎饼了','好黏'],FALL=['掉坑里了','我先下去了','噗通']
-const pick=a=>a[Math.floor(Math.random()*a.length)]
 const one=new THREE.Matrix4(),two=new THREE.Matrix4(),UP=new THREE.Vector3(0,1,0),axis=new THREE.Vector3(),q1=new THREE.Quaternion(),pos=new THREE.Vector3(),scl=new THREE.Vector3(),eu=new THREE.Euler()
 
 // The kit's riding pose, plus arms up and a scream when the suitcase takes off.
@@ -56,7 +54,7 @@ export default class RushView{
     vents.push({x:m*37.4,y:3.8,z:-370.7,n:16,w:.5,size:3,rise:4.6,life:3.4,drift:1.6*m,color:'#dfe8ff'})
     for(const k of [-1,1])vents.push({x:k*14,y:-1,z:-367.6,n:4,w:1.2,size:1,rise:.9,color:'#8fa4cc'})
     this.steam=new Steam(this.root,vents,low?.5:1);this.back=new Backdrop(this.root,stage.tier.far,low);this.streaks=new Streaks(this.root)
-    this.shade=this.blobs();this.shouts=new Shouts(this.root)
+    this.shade=this.blobs()
     this.reach=Math.min(158,stage.tier.far*1.25);this.t=0;this.slide=0;this.rolls=[];this.spin=new Map();this.flat=new Map();this.lean=new Map();this.done=new Set();this.s=null
   }
   // Soft contact shadows. They also show where a jump will land.
@@ -71,15 +69,13 @@ export default class RushView{
     if(e.type==='trick'&&near){
       const caught=e.move==='hitch'
       this.fx.burst(caught?'star':'confetti',x,y+.75,z,caught?.6:1.1)
-      if(!caught)this.shouts.add({shake:'请下车！',pull:'抓紧我！'}[e.move]||'借过啦！',x,y+2.8,z,'#ffe27a',1.06)
     }
-    else if(e.type==='flat'){this.flat.set(e.pid,1);if(near)this.shouts.add(pick(FLAT),x,y+1.6,z,'#ffc2dc',mine?1.3:1)}
-    else if(e.type==='splash'){this.fx.burst('puff',x,PIT+.5,z,2.2);this.fx.burst('ring',x,PIT+.3,z,1.6);if(near)this.shouts.add(pick(FALL),x,1.4,z,'#9fd4ff',mine?1.3:.9)}
+    else if(e.type==='flat'){this.flat.set(e.pid,1)}
+    else if(e.type==='splash'){this.fx.burst('puff',x,PIT+.5,z,2.2);this.fx.burst('ring',x,PIT+.3,z,1.6)}
     else if(e.type==='launch'||e.type==='boost'){this.fx.burst('spark',x,y+.3,z,1.5);if(mine)this.stage.kick(.3)}
-    else if(e.type==='goal'){this.fx.burst('coins',x,y+1,z,1.6);this.fx.burst('confetti',x,y+2,z,1.3);this.shouts.add('进碗啦！',x,y+3.6,z,'#ffe27a',1.7)}
+    else if(e.type==='goal'){this.fx.burst('coins',x,y+1,z,1.6);this.fx.burst('confetti',x,y+2,z,1.3)}
     else if(e.type==='board'){for(const k of [-1,1])this.fx.burst('confetti',x+k*2.4,4.6,z,1.2);if(mine)this.stage.kick(.5)}
     else if(e.type==='boing')this.fx.burst('dust',x,y,z,.9)
-    else if(e.type==='toss'&&near)this.shouts.add('闸机送你',x,y+2.4,z,'#8fe6ff')
     else if(e.type==='kick')this.fx.burst('star',x,y+1,z,1)
   }
   update(s,me,dt){
@@ -129,12 +125,15 @@ export default class RushView{
     const left=Math.ceil(s.left);this.clock.show(s.phase==='tally'?'发车了　拜拜':play?closing?'关门倒计时　'+left:'还剩　'+left+'　秒':'正在检票',closing)
     this.steam.update(time,x);this.back.update(cam);
     const h=this.view.heroes.get(me)?.at,v=h?Math.hypot(h.vx,h.vz):0,racing=play&&!done.has(me)
-    const fly=s.phase==='intro'&&s.t<3.4?.8:0;this.streaks.update(dt,time,fly||(racing?clamp((v-9.6)/7,0,1):0),racing&&v>12?1:0,this.stage.w/this.stage.h)
-    this.shouts.update(dt)
+    const fly=s.phase==='intro'&&s.t<3.4?.8:0;this.streaks.update(dt,time,fly||(racing?clamp((v-10)/9,0,.4):0),racing&&v>12?.45:0,this.stage.w/this.stage.h)
     // Near an edge the lens slides inwards, so flags and lamp posts stay beside the runner.
-    // It moves sideways without turning: the view must keep pointing where the mouse aims.
+    // Translate both eye and target so the track never rotates under the stick.
     const off=h&&racing?h.x-middle(c,-h.z):0,lean=-Math.sign(off)*clamp((Math.abs(off)-2.5)*.5,0,1.7)
-    this.slide+=(lean-this.slide)*(1-Math.exp(-dt*5))
+    const lead=h&&racing?clamp((middle(c,-h.z+9)-h.x)*.22,-1.1,1.1):0
+    const shoulder=this.stage.w<this.stage.h?.63:1.15
+    this.slide+=(clamp(lean+lead,-shoulder,shoulder)-this.slide)*(1-Math.exp(-dt*5))
+    const speed=racing?clamp((v-9)/8,0,1):0
+    this.speed=(this.speed||0)+(speed-(this.speed||0))*(1-Math.exp(-dt*4))
   }
   riders(s,me,dt,time,away){
     const gunner=this.done.has(me)&&s.phase==='play';this.cases.begin();this.flames.begin();this.marks.begin()
@@ -145,10 +144,10 @@ export default class RushView{
       const turn=Math.atan2(Math.sin(at.a-k.a),Math.cos(at.a-k.a))/Math.max(dt,.001);k.a=at.a
       const side=-p.vx*Math.sin(at.a)+p.vz*Math.cos(at.a);k.roll+=(clamp(side*.05+turn*.03,-.42,.42)-k.roll)*Math.min(1,dt*9)
       k.pitch+=(clamp(p.ground?(v-9)*.012:at.vy*.035,-.3,.34)-k.pitch)*Math.min(1,dt*10)
-      const size=p.size||1,floor=this.floor(at.x,at.y,at.z),lift=at.y-floor
+      const size=(p.size||1)*(h.visualScale||1),floor=this.floor(at.x,at.y,at.z),lift=at.y-floor
       if(lift<7&&lift>.25)this.shade.put({x:at.x+away*(done?1:0),y:floor+.03,z:at.z,s:clamp(1.75-lift*.13,.6,1.75)*size})
       if(done){h.pose=s.phase==='tally'||p.fireCd<=0&&v<1&&Math.sin(time*.9+p.x)>.3?'cheer':null;h.mood='smug';h.group.position.x+=away;continue}
-      if(gunner)this.marks.put({x:at.x,y:at.y+2.5*size+Math.abs(Math.sin(time*5))*.35+Math.abs(at.z+367)*.012,z:at.z,ry:time*3,s:.75+Math.abs(at.z+367)*.022})
+      if(gunner)this.marks.put({x:at.x,y:at.y+2.5*size+Math.abs(at.z+367)*.012,z:at.z,ry:time*3,s:.75+Math.abs(at.z+367)*.022})
       h.mood=flat>0?'dizzy':p.hitch?'smug':null;h.pose=flat>0||p.tumble>0||p.dash>0?null:p.ground?'ride':'whee'
       if(flat>0){
         const w=flat>.25?1:flat*4,wob=flat>.25?Math.sin(time*30)*.04:Math.sin(flat*40)*.2
@@ -188,20 +187,25 @@ export default class RushView{
   camera(p,{yaw,pitch}){
     const s=this.s;if(!s)return
     const tall=this.stage.w<this.stage.h,T=this.course.train
-    if(s.phase==='intro'&&s.t<3.4){
+    if(s.phase==='intro'&&s.t<3.4&&!this.stage.steady){
       // Fly the whole course backwards so everybody has seen what is coming.
       const k=clamp(s.t/3.3,0,1),e=k*k*(3-2*k),z=-352*(1-e)+9*e;return {eye:new THREE.Vector3(Math.sin(e*5)*2.5,10.5-e*3,z),look:new THREE.Vector3(0,2.2,z-17),fov:tall?80:66}
     }
     if(s.phase==='tally')return {eye:new THREE.Vector3(tall?0:-7,6.4,-345),look:new THREE.Vector3(T.x*.5,3.2,-371),fov:tall?82:58}
     if(this.done.has(p.id)){
-      const c=Math.cos(yaw),n=Math.sin(yaw);return {eye:new THREE.Vector3(p.x+c*6.6,p.y+3.4+pitch*3,p.z+n*6.6),look:new THREE.Vector3(p.x-c*16,p.y-1.2-(pitch-.42)*9,p.z-n*16),direct:true,fov:tall?74:60}
+      const c=Math.cos(yaw),n=Math.sin(yaw);return {eye:new THREE.Vector3(p.x+c*5.85,p.y+3.25+pitch*2.8,p.z+n*5.85),look:new THREE.Vector3(p.x-c*16,p.y-1.2-(pitch-.42)*9,p.z-n*16),direct:true,fov:tall?65:57}
     }
-    if(this.view.first)return
-    const c=Math.cos(yaw),n=Math.sin(yaw),d=tall?9.4:7.6,up=(tall?6.3:4.5)+(pitch-.42)*7,base=Math.max(p.y,-.6)*.75
-    return {eye:new THREE.Vector3(p.x-c*d+this.slide,base+up,p.z-n*d),look:new THREE.Vector3(p.x+c*(tall?8.4:7)+this.slide,base+(tall?.3:.9)-(pitch-.42)*3,p.z+n*(tall?8.4:7)),direct:true,fov:tall?72:60}
+    // Keep the landing visible on the way down. Scale the look-ahead by
+    // speed instead of pulsing the FOV each time a belt or a boost is hit.
+    const c=Math.cos(yaw),n=Math.sin(yaw),gain=this.speed||0
+    const d=(tall?7.8:6.62)+gain*.8,up=(tall?5.65:4.55)+gain*.85
+    const base=Math.max(p.y,-.35)*.55,lead=(tall?6.8:5.55)+gain*1.1
+    const eye=new THREE.Vector3(p.x-c*d+this.slide,base+up,p.z-n*d)
+    const look=new THREE.Vector3(p.x+c*lead+this.slide,base+.36,p.z+n*lead)
+    return {eye,look,direct:true,fov:tall?64:55}
   }
   dispose(){
-    this.shouts.dispose();this.root.traverse(o=>{for(const m of [].concat(o.material||[]))if(m.map)m.map.dispose()})
+    this.root.traverse(o=>{for(const m of [].concat(o.material||[]))if(m.map)m.map.dispose()})
     release(this.root)
   }
 }

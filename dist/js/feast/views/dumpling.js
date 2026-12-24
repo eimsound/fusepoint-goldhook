@@ -51,7 +51,6 @@ export default class DumplingView{
   }
   event(e,me){
     this.me=me;const self=this.self||{x:0,z:0},d=Math.hypot(e.x-self.x,e.z-self.z),near=Math.max(0,1-d/22),{fx,bits,sound,stage}=this,dough=['#fff6e2','#f3dcb4','#ffffff']
-    this.hud.event(e,me,this.players||[],this.self?.team)
     switch(e.type){
       case 'trick':
         if(e.move==='splat'){
@@ -73,12 +72,11 @@ export default class DumplingView{
       case 'spit':{const p=POTS[e.t],c=e.t?'#f4e2a4':'#e2381a';bits.lob([p.x,2.6,p.z],[e.x,e.y+.2,e.z],.58,.44,c,()=>{bits.burst(e.x,e.y+.2,e.z,9,1.3,[c,'#ffb04a']);fx.burst('dust',e.x,e.y+.4,e.z,1)},3.4);sound.play('spit',d);break}
       case 'stove':
         this.heat[e.i]=1.8;fx.burst('gold',e.x,1.1,e.z,1.5);fx.burst('fire',e.x,1,e.z,2);sound.play('stove',d)
-        if(e.t===this.self?.team&&d<6)this.hud.call('灶台点着了','面粉来得更快',{team:e.t,low:true,time:1.1})
         break
       case 'stoveOff':{
         const lost=this.owned[e.i]??-1
         this.heat[e.i]=0;fx.burst('smoke',e.x,1.1,e.z,1.5);bits.burst(e.x,.9,e.z,9,1.2,['#6b5a52','#a08c80','#3c302c']);sound.play('douse',lost===this.self?.team?d*.5:d)
-        if(lost>=0&&lost===this.self?.team){this.hud.call('灶台被浇灭了','快去抢回来',{team:1-lost,low:true,time:1.3});stage.kick(near*.2)}
+        if(lost>=0&&lost===this.self?.team){stage.kick(near*.2)}
         break
       }
       case 'stomp':fx.burst('star',e.x,e.y,e.z,1);bits.burst(e.x,.2,e.z,8,1,dough);sound.play('boing',d);break
@@ -175,6 +173,15 @@ export default class DumplingView{
     if(h.dashAge<o.age-.05){o.a=p.a;o.x=p.x;o.y=p.y;o.z=p.z;this.sound.play('sweep',this.self?Math.hypot(p.x-this.self.x,p.z-this.self.z):0)}
     o.age=h.dashAge;h.pose=going?'ladle':null
     o.down+=((going?1:0)-o.down)*(1-Math.exp(-dt*(going?45:12)));o.spoon.rotation.z=(1-o.down)*-2.55
+    // Reuse the actual sweep geometry instead of drawing an approximate
+    // cone. It flashes on contact, then stays hidden through cooldown.
+    if(p.id===this.me&&this.phase==='play'&&!going&&p.dashCd<=0&&p.tumble<=0&&this.win<0){
+      const at=h.at
+      o.arc.visible=true;o.arc.position.set(at.x,Math.max(0,at.y)+.18,at.z)
+      o.arc.rotation.y=-(this.view.facingAim??p.a)
+      o.arc.scale.setScalar(1);o.arc.material.opacity=.15
+      return
+    }
     const k=o.age/.3;o.arc.visible=k<1&&o.a!==undefined
     if(!o.arc.visible)return
     const e=1-(1-k)**2;o.arc.position.set(o.x,Math.max(0,o.y)+.34,o.z);o.arc.rotation.y=-o.a-.25+e*.3;o.arc.scale.setScalar(.72+.28*e);o.arc.material.opacity=.85*(1-k)
@@ -190,7 +197,7 @@ export default class DumplingView{
   }
   camera(p,{yaw,pitch}){
     const view=this.view,portrait=this.stage.w<this.stage.h
-    if(this.phase==='intro'){
+    if(this.phase==='intro'&&!this.stage.steady){
       // Fly from grandma's shoulder down to the squad.
       const k=THREE.MathUtils.smoothstep(this.phaseT||0,.3,4.6),side=(this.self?.team?1:-1),a=(1-k)*1.15,r=THREE.MathUtils.lerp(portrait?46:36,portrait?13:10.5,k)
       const eye=new THREE.Vector3(p.x*k-Math.cos(yaw+a)*r,THREE.MathUtils.lerp(20,5.6,k),p.z*k-Math.sin(yaw+a)*r),look=new THREE.Vector3(THREE.MathUtils.lerp(side*-4,p.x-side*3,k),THREE.MathUtils.lerp(-1,1.4,k),p.z*k)
@@ -199,11 +206,14 @@ export default class DumplingView{
     if(this.win>=0&&this.win<2){
       this.dip=Math.min(1,this.dip+.012);const c=POTS[1-this.win],s=c.x>0?-1:1,eye=new THREE.Vector3(c.x+s*(portrait?22:15),8.5,c.z+9),look=new THREE.Vector3(c.x+s*2,1.6,0);return {eye,look,fov:portrait?64:54}
     }
-    if(view.first)return null
-    // Slightly higher and further back than the other acts: an army needs room.
-    const d=portrait?12:9.2,tilt=pitch*.86+(portrait?.17:.1),h=Math.sin(tilt)*d+1.9,r=Math.cos(tilt)*d,fall=Math.max(-1,p.y||0)
-    const eye=new THREE.Vector3(p.x-Math.cos(yaw)*r,Math.max(.8,fall*.55+h),p.z-Math.sin(yaw)*r),look=new THREE.Vector3(p.x+Math.cos(yaw)*3.4,fall*.55+1.35,p.z+Math.sin(yaw)*3.4)
-    return {eye,look,direct:true,fov:portrait?66:56}
+    // Fixed table axes. Leave room on the attacking side and show the closest
+    // plates and stoves together. A stomp should not lift the whole table.
+    const side=p.team?-1:1,w=portrait?1.2:2.35
+    const x=THREE.MathUtils.clamp(p.x+side*w,portrait?-27:-24,portrait?27:24)
+    const z=THREE.MathUtils.clamp(p.z,-16.8,16.8)
+    const lift=portrait?11.8:9.6,r=portrait?10.2:8.65
+    const look=new THREE.Vector3(x,.8,z),eye=new THREE.Vector3(x-Math.cos(yaw)*r,lift,z-Math.sin(yaw)*r)
+    return {eye,look,direct:true,fov:portrait?57:48}
   }
   dispose(){
     this.hud.dispose();this.sound.dispose();this.room.dispose()

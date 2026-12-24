@@ -4,7 +4,7 @@ import {place} from '../../../kit/town.js'
 import * as THREE from '../../../../vendor/three.js'
 import {NOISE} from '../../../kit/materials.js'
 
-export const INDOOR={top:'#3a1a12',mid:'#6d3520',low:'#a85a30',fog:'#25100a',near:52,far:175,sun:'#ffe2b4',sunPower:1.5,sunAt:[-13,27,10],sky:'#ffdcb4',ground:'#8a3a28',fill:.4,exposure:1.42}
+export const INDOOR={top:'#3a1a12',mid:'#6d3520',low:'#a85a30',fog:'#25100a',near:19,far:78,sun:'#ffe5bd',sunPower:1.84,sunAt:[-20,24,15],sky:'#cddffc',ground:'#84513e',fill:.48,exposure:1.18}
 const SOFT='float soft(float d,float w){return smoothstep(w,-w,d);}float box(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}'
 function backdrop(time,joy){
   return new THREE.Mesh(new THREE.SphereGeometry(165,48,28),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{time,joy},

@@ -488,7 +488,7 @@ function pause(){
   const wrap=game==='party'&&s.relay&&s.relay.turn<s.relay.total&&(!room||host())
   modal('pause',room?'歇口气':'已暂停',`<div class="soft"><b>${now.name}</b><p class="note">${controls(battle.touchMode,s.mode,s,battle.person)}${room?'<br>大家还在打，歇完赶紧回来。':''}</p></div>
     <div id="fpsPauseGuard" class="fpsInlineGuard" hidden></div>
-    ${toggle('music','音乐')}${toggle('sfx','音效')}${s.mode==='mine'?'':slider()+toggle('invert','上下视角反过来')}${toggle('steady','减少镜头晃动')}
+    ${toggle('music','音乐')}${toggle('sfx','音效')}${s.mode==='fuse'||s.actId==='market'?slider()+toggle('invert','上下视角反过来'):''}${toggle('steady','减少镜头晃动')}
     ${button('close','接着玩','btn','forward')}
     <div class="actions">${wrap?button('wrap','打完这局就结算','pill'):''}${button('quit','不玩了','pill')}${!room?button('again','重新开始','pill'):''}</div>`)
   fpsKeys.sync(true)

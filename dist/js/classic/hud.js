@@ -1,8 +1,10 @@
 // Heads-up display, briefing, card draft and leaderboard of the party games.
+import {SignalRail,meter} from '../play/signals.js'
+import {classicEvent,classicSignal,instrument} from './status.js'
 import {MODES,CARDS} from '../sim.js'
 import {heads} from '../art/heads.js'
 import {CAST} from '../cast.js'
-import {FESTIVAL,STEAL,actionsFor,beatName,briefing,guardTower,stealTower} from './rules.js'
+import {FESTIVAL,STEAL,actionsFor,guardTower,distance,handTarget,REACH,WIND,jumpThreat,inspectTarget} from './rules.js'
 import {icon} from '../icons.js'
 import {TEAM,TEAM_NAME} from './decals.js'
 const $=id=>document.getElementById(id)
@@ -40,21 +42,27 @@ ${CAST.map(c=>`.pFace[data-cast="${c.id}"]{--portrait:url("data:image/png;base64
 .pMe .pFace{font-size:16px}.pMe b{display:block;font-size:19px;line-height:1.1;font-variant-numeric:tabular-nums}.pMe small{display:block;font-size:11.500px;color:#f3cfa4;line-height:1.3;margin-top:2px}
 .pMid{position:absolute;left:50%;top:0;transform:translateX(-50%);display:grid;justify-items:center;gap:5px;width:max-content;max-width:min(62vw,560px)}
 .pClock{display:flex;align-items:center;border-radius:15px;overflow:hidden;min-height:44px}
-.pClock>b{padding:2px 16px;font-size:26px;min-width:64px;text-align:center;font-variant-numeric:tabular-nums;color:var(--gold)}.pClock.hot>b{color:#ff8a5a;animation:pBeat .5s infinite alternate}
+.pClock>b{padding:2px 16px;font-size:26px;min-width:64px;text-align:center;font-variant-numeric:tabular-nums;color:var(--gold)}.pClock.hot>b{color:#ff8a5a;}
 .pClock span{align-self:stretch;display:grid;place-items:center;min-width:48px;padding:0 10px;font-size:23px;font-weight:900;color:#fff;background:var(--k)}.pClock span small{font-size:10px;line-height:1;font-weight:700;opacity:.9;margin-bottom:-3px}.pClock span.mine{box-shadow:inset 0 -4px #ffe08a}
 .pLine{padding:5px 15px 6px;border-radius:14px;background:#1d0609d9;font-size:14.500px;font-weight:700;color:#ffeed6;text-align:center;line-height:1.35;border:1px solid #e0a94a66;text-wrap:balance}
-.pLine.hot{background:#c3261ae8;border-color:#ffd9a0;color:#fff;animation:pBeat .38s infinite alternate}.pLine em{font-style:normal;color:var(--gold)}
 .pBar{width:min(260px,52vw);height:8px;border-radius:8px;background:#1d0609d9;border:1px solid #e0a94a88;overflow:hidden}.pBar i{display:block;height:100%;width:100%;transform-origin:0 50%;background:var(--k)}
-@keyframes pBeat{to{transform:scale(1.045)}}
 .pTools{display:flex;gap:8px}.pTools button{width:44px;height:44px;border-radius:50%}.pTools svg{width:21px;height:21px}
-.pSay{position:absolute;left:50%;top:27%;transform:translateX(-50%);padding:8px 26px;font-size:21px;font-weight:800;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;color:#fff4d8;background:linear-gradient(90deg,transparent,#7a1216e6 16%,#7a1216e6 84%,transparent);border-block:1.500px solid #ffcf6b99;animation:pSay 2.100s both;pointer-events:none}
-@keyframes pSay{0%{opacity:0;transform:translateX(-50%) scale(1.300)}9%{opacity:1;transform:translateX(-50%) scale(1)}84%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-12px)}}
 .pKeys{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:13px;align-items:flex-end}
 .pKey{display:grid;justify-items:center;gap:4px;font-size:12px;font-weight:700;color:#ffeed6;text-shadow:0 1px 3px #000}
 .pKey i{position:relative;display:grid;place-items:center;width:50px;height:50px;border-radius:50%;color:var(--gold);overflow:hidden;font-style:normal}.pKey i svg{width:25px;height:25px}.pKey i:after{content:"";position:absolute;inset:0;background:conic-gradient(#0a0204c9 var(--progress,0deg),transparent 0)}
 .pKey.idle,#mobile button.idle{opacity:.3;pointer-events:none}
 .pKey.intercept i,#mobile button.intercept{outline:3px solid #89ffdf;box-shadow:0 0 16px #00e6b8aa}
-.pKey.off i{filter:saturate(.35)}.pKey kbd{font:700 11px/1 ui-monospace,monospace;padding:3px 6px;border-radius:5px;background:#ffeed6;color:#4a1210;text-shadow:none}
+.pKey.off i{filter:saturate(.35)}
+.pKey i,#mobile button[data-pad]{transition:scale .1s ease-out,filter .1s ease-out}
+.pKey.pressing i,#mobile button.pressing{scale:.88;filter:brightness(1.4);transition-duration:.04s}
+.pKey.pressing kbd{background:#ffcd62}
+.pKeys .pKey span{border-radius:12px;padding:4px 7px;background:#270b10bd}
+.pBar{position:relative}
+.pBar.wind:after,.pBar.beat:after{content:"";position:absolute;top:0;bottom:0;width:2px;left:var(--edge);background:#fff;box-shadow:0 0 3px #2d1106}
+.pBar.beat:after{right:0;width:auto;background:#71ffc468;border-left:2px solid #fff}
+#mobile button.aim{outline:3px solid #ffe276}
+#battle .pKeys .cue.onBeat i,#battle #mobile .cue.onBeat{outline-color:#fff;box-shadow:0 0 0 8px #ffcb3ca1,0 0 26px #ffdc54;filter:brightness(1.3)}
+@media(prefers-reduced-motion:reduce){.pLine.hot,.pClock.hot>b{animation:none}.pKey.pressing i,#mobile button.pressing{scale:1}}.pKey kbd{font:700 11px/1 ui-monospace,monospace;padding:3px 6px;border-radius:5px;background:#ffeed6;color:#4a1210;text-shadow:none}
 .pCards{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));display:flex;gap:6px}
 .pCards i{width:40px;height:40px;border-radius:10px;padding:4px}.pCards svg{width:100%;height:100%;display:block}
 .touch .pCards{bottom:auto;top:62px;gap:4px}.touch .pCards i{width:27px;height:27px;padding:2px;border-radius:7px}
@@ -63,7 +71,6 @@ ${CAST.map(c=>`.pFace[data-cast="${c.id}"]{--portrait:url("data:image/png;base64
 .pVote button{display:grid;justify-items:center;gap:1px;padding:5px 2px 4px;border-radius:10px;background:#1d060999;border:1.500px solid #e0a94a44;color:#ffeed6;font-size:12px;min-height:58px}.pVote button b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pVote button small{font-size:10.500px;color:#ffb49a;line-height:1.2}
 .pVote button.on{background:#c3261a;border-color:#ffe08a}.pVote button.on small{color:#fff}.pVote .pFace{font-size:12px}
 .pVote.done{top:auto;bottom:124px;width:max-content;max-width:94vw;padding:8px 20px;pointer-events:none}.pVote.done>div{display:flex;align-items:center;justify-content:center;gap:10px;font-size:20px;font-weight:800}.pVote.done .pFace{font-size:17px}.pVote.done small{font-size:14px;color:#ffcfae}
-.pVote:not([hidden])~#pSay{display:none}
 .pBoard{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(94vw,520px);max-height:92%;overflow:auto;padding:14px 16px;border-radius:18px;pointer-events:auto;z-index:4}
 .pBoard h3{margin:0 0 8px;font-size:22px;text-align:center;color:var(--gold)}
 .pRow{display:grid;grid-template-columns:26px 30px minmax(0,1fr) auto 54px 60px;gap:8px;align-items:center;padding:4px 6px;border-radius:9px;font-size:14px;font-weight:650}.pRow.me{background:#ffcf6b2e;color:#ffe9b4}.pRow>b:last-child,.pRow>span:nth-last-child(2){text-align:right;font-variant-numeric:tabular-nums}
@@ -100,7 +107,7 @@ ${CAST.map(c=>`.pFace[data-cast="${c.id}"]{--portrait:url("data:image/png;base64
 @media(max-width:760px) and (orientation:portrait){
  .pMe{padding:4px 11px 4px 5px;gap:6px}.pMe b{font-size:16px}.pMe small{font-size:10.500px}.pMe .pFace{font-size:14px}.pTools button{width:38px;height:38px}
  .pMid{top:50px;max-width:94vw}.pClock{min-height:36px}.pClock>b{font-size:21px;min-width:54px;padding:1px 12px}.pClock span{font-size:18px;min-width:42px}.pLine{font-size:13.500px;padding:4px 12px}
- .touch .pCards{top:52px}.pVote{top:142px}.pVote.done{bottom:236px}.pSay{top:24%;font-size:17px;padding:7px 20px}
+ .touch .pCards{top:52px}.pVote{top:142px}.pVote.done{bottom:236px}
  .pBrief{grid-template-columns:auto minmax(0,1fr);padding:15px 17px;gap:7px 14px}#phase .pBrief .n{position:absolute;right:16px;top:-78px;font-size:84px}.pBrief p{font-size:15.500px}.pBrief .role{font-size:13.500px}
  .pDraft h1{font-size:25px}.pDraft .wait{width:50px;height:50px;font-size:24px}.pRank{width:186px}.pRank div{grid-template-columns:16px minmax(0,1fr) 26px;font-size:12px;gap:5px}.pRank .pFace,.pRank em{display:none}
  .pDeck{grid-template-columns:minmax(0,1fr);gap:9px;max-width:440px}.pCard{grid-template-columns:62px minmax(0,1fr);justify-items:start;text-align:left;align-items:center;padding:9px 14px 9px 12px;gap:0 12px;align-content:center;min-height:82px}.pCard svg{grid-row:1/3;width:58px;height:58px}.pCard b{align-self:end;font-size:19px}.pCard em{align-self:start;font-size:13px}.pCard kbd{display:none}.pCard.on{transform:scale(1.020)}.pCard:hover{transform:none}
@@ -109,21 +116,30 @@ ${CAST.map(c=>`.pFace[data-cast="${c.id}"]{--portrait:url("data:image/png;base64
 @media(max-height:520px) and (orientation:landscape){
  .pTop{top:max(7px,env(safe-area-inset-top))}.pMe{padding:3px 11px 3px 5px;gap:6px}.pMe b{font-size:15px}.pMe small{font-size:10px;margin-top:0}.pMe .pFace{font-size:12px}.pTools button{width:36px;height:36px}
  .pMid{gap:3px;grid-auto-flow:row}.pClock{min-height:30px;border-radius:11px}.pClock>b{font-size:19px;min-width:48px;padding:0 10px}.pClock span{font-size:16px;min-width:38px}.pClock span small{display:none}.pLine{font-size:12px;padding:2px 11px 3px}.pBar{height:6px}
- .touch .pCards{top:47px}.pVote{top:66px;padding:6px 8px;gap:4px;width:min(66vw,590px)}.pVote.done{top:auto;bottom:12px;width:max-content;padding:5px 18px}.pVote h3{font-size:12.500px}.pVote button{min-height:44px;padding:3px 1px;font-size:11px}.pSay{top:24%;font-size:16px;padding:5px 20px}
+ .touch .pCards{top:47px}.pVote{top:66px;padding:6px 8px;gap:4px;width:min(66vw,590px)}.pVote.done{top:auto;bottom:12px;width:max-content;padding:5px 18px}.pVote h3{font-size:12.500px}.pVote button{min-height:44px;padding:3px 1px;font-size:11px}
  #phase.intro{padding-bottom:12px}.pBrief{padding:10px 20px;gap:4px 16px;width:min(80vw,640px)}.pBrief h1{font-size:26px}.pBrief p{font-size:14px;margin-top:2px}.pBrief p small{font-size:12px}.pBrief .no svg{width:34px;height:34px}#phase .pBrief .n{font-size:54px}.pBrief .role{font-size:12.500px;padding-top:5px}
  .pDraft{gap:4px 12px}.pDraft h1{font-size:20px}.pDraft h1 small{font-size:12px}.pDraft .wait{width:42px;height:42px;font-size:20px}.pRank{width:196px;padding:4px 7px;position:absolute;right:52px;top:0}.pRank div{font-size:11px;grid-template-columns:15px minmax(0,1fr) auto 26px}.pRank .pFace{display:none}.pRank div:nth-child(n+6):not(.me){display:none}
  .pPick{gap:4px}.pPick>p{font-size:12.500px}.pDeck{gap:9px;grid-template-columns:repeat(3,minmax(0,235px))}.pCard{grid-template-columns:44px minmax(0,1fr);justify-items:start;text-align:left;padding:8px 10px;gap:0 8px;align-items:center}.pCard svg{width:42px;height:42px;grid-row:1/3}.pCard b{font-size:15.500px}.pCard em{font-size:11.500px;line-height:1.35}.pCard kbd{display:none}.pCard.on{transform:translateY(-3px)}
  .pBoard{padding:7px 12px}.pBoard h3{font-size:16px;margin-bottom:3px}.pRow{padding:1px 6px;font-size:12px}.pRow .pFace{font-size:10px}
 }
-@media(prefers-reduced-motion:reduce){.pSay{animation:none!important}}
 `
 const by=(s,id)=>s.players.find(p=>p.id===id)
 const leftFor=s=>s.beat?.time??0
 export class Hud{
-  constructor(){const e=document.createElement('style');e.textContent=CSS;document.head.append(e);this.clues=new Map()}
+  constructor(){const e=this.style=document.createElement('style');e.textContent=CSS;document.head.append(e);this.clues=new Map()}
   intro(s,p,touch){
-    const {title:a,desc}=briefing(s,p),keys=actionsFor(s,p)
-    const line=(touch?keys.join(' ／ '):'左键'+keys[0]+'　右键'+keys[1])+'　'+desc;this.clues.clear()
+    const keys=actionsFor(s,p)
+    const a={
+      loot:'捡红包送进金圈，每满五个多得三分',
+      bomb:'留在圈内得分，带炮时尽快传出去',
+      ball:'靠近元宵，按住蓄力，松手射门',
+      boss:s.players.length<4?'金圈引雷，红圈消灾':'合力引雷，记住谁沾了药味',
+      zone:'站进塔圈占领，守住的塔每秒得分',
+      race:'依次过门，按住压弯，松手提速',
+      rhythm:'站上鼓面，进度条进绿区时敲，金鼓双按'
+    }[s.mode]
+    const line=touch?'摇杆移动　'+keys.join('　'):'WASD 移动　左键/J '+keys[0]+'　右键/K '+keys[1]
+    this.clues.clear()
     const turn=s.relay?.turn||s.round,total=s.relay?.total||s.total
     $('phase').innerHTML=`<section class="pBrief lac"><div class="no">${icon(s.mode)}<span>第 ${turn} / ${total} 局</span></div><div><h1 class="kai">${MODES[s.mode].name}</h1><p>${a}<small>${line}</small></p></div><div class="n kai" id="count"></div><div class="role">${this.role(s,p)}</div></section>`
   }
@@ -132,18 +148,24 @@ export class Hud{
     if(s.mode==='boss')return '<b>这局没有内鬼</b>，满 4 人才开始找人。先集火年兽'
     if(s.teams){const n=[0,1].map(t=>s.players.filter(q=>q.team===t).length),few=n[p.team]<n[1-p.team]?(s.mode==='zone'?'　人少，但占塔更快':'　人少，但跑得更快'):n[p.team]>n[1-p.team]?'　人多，对面有补偿，别大意':'';const humans=s.players.filter(q=>q.team===p.team).every(q=>!q.bot);return `你是 <b style="color:${p.team?'#8fbcff':'#ff9a86'}">${TEAM_NAME[p.team]}</b>${s.mode==='ball'?`，往${p.team?'左':'右'}边的碗里踢`:''}${few}${s.mode==='ball'&&humans?'　留个人守碗':''}`}
     if(s.mode==='bomb')return s.holder===p.id?'<b>第一个鞭炮就在你手上！</b>':`<b>${esc(by(s,s.holder)?.name||'有人')}</b> 先拿着鞭炮，躲远点`
-    return p.cards.length?'你的本事　'+p.cards.map(c=>`<b>${CARDS[c].name}</b>`).join('　'):'金色圆环脚下的就是你'
+    return p.cards.length?'你的本事　'+p.cards.map(c=>`<b>${CARDS[c].name}</b>`).join('　'):'带青色描边的角色是你'
   }
   play(s,p,touch){
     const keys=actionsFor(s,p),tower=s.mode==='zone'
-    const h=$('hud');h.classList.toggle('touch',touch)
+    const h=$('hud');h.classList.toggle('touch',touch);h.dataset.arena=s.mode
     h.innerHTML=`<div class="pTop"><button class="pMe lac" data-act="scores" aria-label="排行榜">${face(p)}<span><b id="pScore"></b><small id="pPlace"></small></span></button>
-      <div class="pMid"><div class="pClock lac kai" id="pClock">${s.teams?`<span id="pRed" class="${p.team?'':'mine'}" style="--k:#c3261a"></span>`:''}<b id="timer"></b>${s.teams?`<span id="pBlue" class="${p.team?'mine':''}" style="--k:#2a62bd"></span>`:''}</div><div class="pBar" id="pBar" hidden><i></i></div><div class="pLine" id="hint"></div></div>
+      <div class="pMid"><div class="pClock lac kai" id="pClock">${s.teams?`<span id="pRed" class="${p.team?'':'mine'}" style="--k:#c3261a"></span>`:''}<b id="timer"></b>${s.teams?`<span id="pBlue" class="${p.team?'mine':''}" style="--k:#2a62bd"></span>`:''}</div><div class="pBar" id="pBar" role="meter" aria-label="当前进度" hidden><i></i></div><div class="pLine" id="hint"></div></div>
       <div class="pTools"><button class="lac" id="pLens" data-act="lens" title="V 切换镜头">全景</button><button class="lac" data-act="pause" aria-label="暂停">${icon('pause')}</button></div></div>
       <div class="pCards">${p.cards.map(c=>`<i class="lac" title="${CARDS[c].name}：${CARDS[c].desc}">${cardPicture(c)}</i>`).join('')}</div>
       ${touch?'':`<div class="pKeys ${s.mode==='rhythm'?'drums':''}">${this.key('kFire',art(s,0),keys[0],tower?'左键/1':'左键')}${this.key('kDash',art(s,1),keys[1],tower?'右键/2':'右键')}</div>`}
-      <div class="pVote lac" id="pVote" hidden></div><div id="pSay"></div><div class="pBoard lac" id="pBoard" hidden></div>`
-    this.voteKey=''
+      <div class="pVote lac" id="pVote" hidden></div><div class="pBoard lac" id="pBoard" hidden></div>`
+    this.rail=new SignalRail(h)
+    this.voteKey='';this.feedback=null;this.fuseMax=0;this.touch=touch
+    const track=$('pBar')
+    if(s.mode==='race'||s.mode==='rhythm'){
+      track.classList.add(s.beat?'beat':'wind')
+      track.style.setProperty('--edge',100*(s.beat?1-s.beat.perfect/s.beat.duration:WIND)+'%')
+    }
   }
   key(id,art,name,k){return `<div class="pKey" id="${id}"><i class="lac">${art}</i><span><kbd>${k}</kbd> ${name}</span></div>`}
   pads(s,p){
@@ -151,87 +173,97 @@ export class Hud{
     $('mobile').classList.toggle('rhythm',s.mode==='rhythm')
     $('mobile').innerHTML=`<div id="joystick" data-pad="move"><span id="stick"></span></div><button data-pad="fire" class="${cls}" id="fireKey">${a}</button><button data-pad="dash" class="${cls}" id="dashKey">${b}</button>`
   }
-  tick(s,p){
+  event(e,s,p){
+    if(s.phase==='play')this.rail?.announce(s.t,classicEvent(s,p,e))
+  }
+  judge(text,n){this.feedback={text,n,end:performance.now()+420}}
+  tick(s,p,aim){
     const rank=s.players.filter(q=>q.score>p.score).length+1,sec=Math.ceil(s.left),clock=$('pClock');if(!clock)return
-    set($('pScore'),Math.round(p.score)+' 分');set($('pPlace'),`本局第 ${rank} · 总分 ${p.points}`);set($('timer'),sec);clock.classList.toggle('hot',sec<=5)
+    set($('pScore'),Math.round(p.score)+' 分');set($('pPlace'),`第 ${rank} 名`);set($('timer'),sec);clock.classList.toggle('hot',sec<=5)
     if(s.teams){html($('pRed'),`<small>红</small>${s.teams[0]}`);html($('pBlue'),`<small>蓝</small>${s.teams[1]}`)}
-    const [text,hot]=this.status(s,p),line=$('hint');html(line,text);line.classList.toggle('hot',!!hot)
-    const bar=this.meter(s,p),b=$('pBar');b.hidden=!bar;if(bar){b.firstElementChild.style.transform=`scaleX(${Math.max(0,Math.min(1,bar[0])).toFixed(3)})`;b.style.setProperty('--k',bar[1])}
-    const cool=(ids,left,max)=>{for(const id of ids){const e=$(id);if(e){const f=Math.max(0,Math.min(1,left/max));e.style.setProperty('--progress',(f*360).toFixed(0)+'deg');e.classList.toggle('off',f>.02)}}}
+    this.target=['loot','bomb'].includes(s.mode)?handTarget(s,p,Math.cos(aim)||0,Math.sin(aim)||0):null
+    const line=$('hint'),feedback=this.feedback
+    const verdict=s.mode==='rhythm'&&feedback&&performance.now()<feedback.end&&(feedback.n===s.beat.n||!feedback.text.startsWith('补'))
+    const text=verdict?feedback.text:instrument(s,p)
+    set(line,text);line.hidden=!text
+    line.classList.toggle('judged',!!verdict)
+    this.rail.paint(s.t,classicSignal(s,p))
+    const bar=this.meter(s,p)
+    meter($('pBar'),bar?.[0],bar?.[1])
+    const cool=(ids,left,max)=>{for(const id of ids){const e=$(id);if(e){const f=Math.max(0,Math.min(1,left/max));e.style.setProperty('--progress',(f*360).toFixed(0)+'deg');e.style.setProperty('--cooldown',f.toFixed(3));e.classList.toggle('off',f>.02)}}}
     cool(['kFire','fireKey'],p.fireCd,p.fireMax);cool(['kDash','dashKey'],p.dashCd,p.dashMax)
+    const names=actionsFor(s,p)
     if(s.mode==='zone'){
-      const names=actionsFor(s,p)
-      if(names[0]!=='抓贼')cool(['kFire','fireKey'],p.deployCd,p.deployMax||7)
-      if(names[1]!=='偷炮')cool(['kDash','dashKey'],p.deployCd,p.deployMax||7)
-    }
-    if(s.mode==='bomb'||s.mode==='ball'||s.mode==='zone'){
-      const names=actionsFor(s,p)
-      if(names[1]==='抢断'&&p.cut>0)cool(['kDash','dashKey'],p.cut,STEAL)
-      for(const [i,ids] of [['kFire','fireKey'],['kDash','dashKey']].entries())for(const id of ids){
-        const el=$(id)
-        if(!el)continue
-        const name=names[i],key=el.querySelector('span')
-        const locked=s.mode==='bomb'&&name==='甩锅'&&s.t<(s.passLock||0)
-        el.classList.toggle('idle',!name||locked)
-        const trick=name==='抓贼'||name==='偷炮'
-        if(trick){el.classList.remove('off');el.style.setProperty('--progress','0deg')}
-        if(s.mode==='zone'&&p.deployCd>0&&!trick)el.classList.add('off')
-        el.classList.toggle('intercept',trick||name==='抢断'&&!p.dashCd&&!p.cut)
-        if(key)html(key,'<kbd>'+(i?'右键':'左键')+(s.mode==='zone'?i?'/2':'/1':'')+'</kbd> '+(name||'待机'))
-        else set(el,name||'待机')
+      const exists=s.squads.some(q=>q.owner===p.id)
+      if(p.deployCd>0&&exists){
+        if(names[0]==='驻守')names[0]='回防'
+        if(names[1]==='快攻')names[1]='调兵'
       }
+      for(const [i,ids] of [['kFire','fireKey'],['kDash','dashKey']].entries()){
+        const special=names[i]==='抓贼'||names[i]==='偷炮'
+        if(special||!p.deployCd)cool(ids,0,1)
+        else if(exists)cool(ids,p.fireCd,p.fireMax)
+        else cool(ids,p.deployCd,p.deployMax)
+      }
+    }
+    if(s.mode==='bomb'){
+      if(s.holder===p.id)cool(['kFire','fireKey'],Math.max(0,s.passLock-s.t),.62)
+      if(!s.holder)names[0]=names[1]=''
+    }
+    if(s.mode==='ball'){
+      if(names[1]==='抢断'&&p.cut>0)cool(['kDash','dashKey'],p.cut,STEAL)
+      if(p.charge)names[0]=distance(p,s.ball)<REACH.ball?'松手踢':'蓄力中'
+    }
+    if(s.mode==='race'&&p.wind>.05)names[0]=p.wind>=WIND&&!(p.ribbonReadyAt>s.t)?'松手甩带':'松手冲'
+    const ready=this.opportunity(s,p,names)
+    for(const [i,ids] of [['kFire','fireKey'],['kDash','dashKey']].entries())for(const id of ids){
+      const el=$(id)
+      if(!el)continue
+      const name=names[i],key=el.querySelector('span')
+      el.classList.toggle('idle',!name)
+      if(s.mode==='bomb')el.hidden=!name
+      el.classList.toggle('intercept',!!ready[i])
+      if(key)html(key,'<kbd>'+(i?'右键':'左键')+(s.mode==='zone'?i?'/2':'/1':i?'/K':'/J')+'</kbd> '+(name||'待机'))
+      else set(el,name||'待机')
     }
     if(s.mode==='boss')this.vote(s,p)
     if(s.mode==='rhythm'&&s.beat){
       for(const [id,flag] of [['kFire',1],['fireKey',1],['kDash',2],['dashKey',2]]){
         $(id)?.classList.toggle('cue',!!(s.beat.note&flag))
+        $(id)?.classList.toggle('onBeat',Math.abs(s.beat.time)<=s.beat.perfect&&distance(p,s.zones[0])<=s.zones[0].r)
       }
     }
     if(!$('pBoard').hidden)this.fill(s,p)
   }
-  status(s,p){
-    const has=x=>`<em>${x}</em>`
+  opportunity(s,p,names){
+    const q=this.target
     switch(s.mode){
-      case 'loot':{if(p.magnet>.48&&p.bag)return [has('正在护包')+'　趁现在进金圈！']
-        const n=p.bag||0,v=2*n+Math.floor(n/5)*3;return n?[n>=5?`背着 ${n} 个，快存！能换 ${has(v+' 分')}`:`背着 ${n} 个，存了换 ${has(v+' 分')}，满 5 个有奖`,n>=10]:['捡红包，塞进会跑的金圈']}
-      case 'bomb':{if(!s.holder)return ['鞭炮炸啦，留在圈里！']
-        const z=s.zones[0],out=z&&Math.hypot(p.x-z.x,p.y-z.y)>z.r;return s.holder===p.id?[`鞭炮在你手上！靠近别人甩锅${s.fuse<=1.5?' '+s.fuse.toFixed(1):''}`,true]:[`${has(esc(by(s,s.holder)?.name||'没人'))} 拿着鞭炮，${out?'你出圈了，没分':p.parry>0?'反拍中！':'圈里 +1，靠近时反拍'}`]}
-      case 'ball':if(s.t<s.ball.trapUntil&&s.ball.last===p.id)return [has('护球中，没人抢得走')+'　马上蓄力反击',true]
-        if(s.golden&&s.teams[0]!==s.teams[1])return [has('金球！')+'　'+TEAM_NAME[+(s.teams[1]>s.teams[0])]+'赢了',true]
-        if(s.golden&&!p.charge)return [has('金球决胜')+'　先进先赢，往'+(p.team?'左':'右')+'边踢！',true]
-        if(!p.charge&&actionsFor(s,p)[1]==='抢断'&&p.dashCd<=0&&!(p.cut>0))return [has('贴球抢断！')+'　抢下后能直接反击',true]
-        return [`${p.charge>0?has(Math.round(p.charge*100)+'% ')+' 松手踢！':'靠近元宵蓄力，'}往${p.team?'左':'右'}边的碗里踢`]
-      case 'boss':if(s.reveal)return [s.caught?`内鬼是 ${has(esc(by(s,s.spy)?.name))}，被揪出来了`:`内鬼是 ${has(esc(by(s,s.spy)?.name))}，溜了`]
-        if(s.voteTime)return [p.vote?`你投了 ${has(esc(by(s,p.vote)?.name))}，还能改`:(s.bossWon?'年兽被打败了！':'年兽逃走了！')+'　点名字投票']
-        if(!s.boss)return [s.bossWon?'年兽被赶跑了！':'年兽溜了']
-        return [s.spy===p.id?'贴身偷补，让药味沾到别人身上！':s.players.length>=4?'金圈引雷，红圈快躲。自己记谁沾过药味':'人不够 4 个，这局没有内鬼']
-      case 'zone':{
-        if(guardTower(s,p))return ['有人偷炮！按抓贼把他弹飞',true]
-        if(s.zones.some(z=>z.raider===p.id))return ['稳住！留在圈内偷换炮口',true]
-        if(stealTower(s,p))return ['按偷炮，让敌塔轰自己人']
-        if(s.zones.some(z=>z.gunner&&z.team===p.team&&Math.hypot(z.x-p.x,z.y-p.y)<328))return ['炮口被调包！躲开自家炮弹',true]
-        const own=s.zones.filter(z=>z.team===p.team).length,foe=s.zones.filter(z=>z.team===1-p.team).length;return [`咱们占了 ${has(own+' 座塔')}，对面 ${foe} 座${p.deployCd>0?`，鼓舞调兵 · ${Math.ceil(p.deployCd)} 秒换兵`:'，可派兵'}`]}
-      case 'race':{
-        const close=s.zones.some(z=>z.type==='ribbon'&&z.owner!==p.id&&Math.hypot(p.x-z.x,p.y-z.y)<170)
-        if(close&&!p.hop&&!p.dashCd)return [has('腾跳越彩带！')+'　借风去 '+p.next+' 号门',true]
-        const place=s.players.filter(q=>q.lap*6+q.next>p.lap*6+p.next).length+1;return [`第 ${p.lap} 圈，去 ${has(p.next+' 号花灯')}，${p.snag>0?'被彩带绊住！':p.wind>=.85&&!(p.ribbonReadyAt>s.t)?'松手甩彩带！':p.tailwind>0?'乘风！':p.draft?'借到风了！':p.wind>0?'松手提速':s.players.some(q=>(q.lap-p.lap)*6+q.next-p.next>=2)?'过门借风追上去！':'第 '+place+' 名'}`]}
-      case 'rhythm':return [has(beatName(s.beat.note,!!$('mobile')&&!$('mobile').hidden))+'　'+(p.recover>s.t?'被震开，快跑回鼓面！':p.streak?'连击 '+p.streak:'完美拍能震开对手'),Math.abs(leftFor(s))<=s.beat.perfect]
+      case 'loot':return [!p.fireCd&&s.items.some(o=>distance(p,o)<210),!p.dashCd&&q?.bag&&!(q.magnet>.48)]
+      case 'bomb':{
+        const h=by(s,s.holder)
+        return [h===p&&s.t>=s.passLock&&q&&!(q.parry>0),h&&h!==p&&!(s.players.length>=3&&p.id===s.thrower)&&!p.dashCd&&s.t>=s.passLock-.18&&distance(p,h)<=REACH.bomb]
+      }
+      case 'ball':return [p.charge>=.67,names[1]==='抢断'&&!p.dashCd&&!p.cut]
+      case 'zone':return [names[0]==='抓贼',names[1]==='偷炮']
+      case 'race':return [p.wind>=WIND&&!(p.ribbonReadyAt>s.t),!p.dashCd&&jumpThreat(s,p)]
+      case 'boss':return [false,s.boss&&!p.dashCd&&inspectTarget(s,p)]
+      default:return []
     }
-    return ['']
   }
   meter(s,p){
+    if(s.mode==='loot'&&p.bag)return [Math.min(1,p.bag/5),p.bag>=5?'#90ffda':'#ffce54']
     if(s.mode==='zone'){
       const z=guardTower(s,p)||s.zones.find(q=>q.raider===p.id)
       if(z)return [(z.trigger-s.t)/1.05,z.team===p.team?'#ff4a2a':'#ffe25c']
     }
-    if(s.mode==='race')return [p.wind||0,p.draft?'#96feff':'#ffe25c']
+    if(s.mode==='race'&&p.wind>0)return [p.wind||0,p.wind>=WIND?'#82ffb8':p.draft?'#96feff':'#ffe25c']
     if(s.mode==='ball'&&p.charge)return [p.charge,p.charge>.67?'#82ff8a':'#ffe25c']
     if(s.mode==='bomb'&&s.holder){
       // Later crackers burn shorter fuses. Every new one starts as a full bar.
       if(!this.fuseMax||s.fuse>this.fuse+.2)this.fuseMax=s.fuse
       this.fuse=s.fuse
     }
-    if(s.mode==='bomb'&&s.holder)return [s.fuse/this.fuseMax,s.fuse<1.5?'#ff4a2a':'#ffb02e']
+    if(s.mode==='bomb'&&s.holder&&s.holder!==p.id)return [s.fuse/this.fuseMax,s.fuse<1.5?'#ff4a2a':'#ffb02e']
     if(s.mode==='boss'&&s.boss)return [s.boss.hp/s.boss.maxHp,s.boss.hp/s.boss.maxHp<.45?'#ff4a2a':'#ffb02e']
     if(s.mode==='rhythm'&&s.beat)return [1-leftFor(s)/s.beat.duration,Math.abs(leftFor(s))<=s.beat.perfect?'#7dff9a':'#ffb02e']
     return null
@@ -243,11 +275,10 @@ export class Hud{
     for(const id of ['kFire','kDash','fireKey','dashKey']){const key=$(id);if(key)key.hidden=true}
     const got=q=>s.players.filter(v=>v.vote===q.id).length,key=[s.reveal,p.vote,...s.players.map(q=>this.clues.get(q.id).n+'/'+got(q))].join();if(key===this.voteKey)return;this.voteKey=key
     el.classList.toggle('done',!!s.reveal)
-    el.innerHTML=s.reveal?this.verdict(s,p,got):`<h3>${s.bossWon?'年兽被打败了！':'年兽逃走了！'}　谁是内鬼？</h3><div>${s.players.filter(q=>q.id!==p.id).map(q=>`<button data-act="vote:${esc(q.id)}" class="${q.id===p.vote?'on':''}">${face(q)}<b>${esc(q.name)}</b><small>点名字指认</small></button>`).join('')}</div>`
+    el.innerHTML=s.reveal?this.verdict(s,p,got):`<h3>${s.bossWon?'年兽被打败了！':'年兽逃走了！'}　点名字指认内鬼</h3><div>${s.players.filter(q=>q.id!==p.id).map(q=>`<button data-act="vote:${esc(q.id)}" class="${q.id===p.vote?'on':''}">${face(q)}<b>${esc(q.name)}</b></button>`).join('')}</div>`
   }
   // One slim line, so the cage or the victory dance below stays in full view.
   verdict(s,p,got){const q=by(s,s.spy);return q?`<h3>${s.caught?'抓到内鬼了！':'内鬼溜了！'}</h3><div>${face(q)}<span>${esc(q.name)}</span><small>${got(q)} 票${q.id===p.id?'，就是你':p.vote===q.id?'，你投对了':p.vote?'，你冤枉好人了':''}</small></div>`:''}
-  say(text){const e=$('pSay');if(!e)return;e.innerHTML='';const d=document.createElement('div');d.className='pSay';d.textContent=text;e.append(d);clearTimeout(this.sayWait);this.sayWait=setTimeout(()=>{if(d.parentNode===e)d.remove()},2100)}
   draft(s,p,touch){
     const me=s.lastModeResult.find(r=>r.id===p.id),n=s.lastModeResult.length,praise=me?.rank===1?'全场最佳就是你':me&&me.rank===n&&n>1?'没事，下局翻盘':me?`你拿了第 ${me.rank} 名`:''
     $('phase').innerHTML=`<section class="pDraft"><header><h1 class="kai">${MODES[s.mode].name} 打完啦<small>${praise}${me?`，总分 +${me.gain}`:''}</small></h1><div class="wait lac kai" id="count"></div></header>

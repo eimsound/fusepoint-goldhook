@@ -161,8 +161,8 @@ export class BaseBattle{
     addEventListener('gamepadconnected',()=>{this.padSeen=true;if(this.active)this.onToast?.('手柄接上了')})
     this.glCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(this.active){this.active=false;cancelAnimationFrame(this.raf);this.onCrash?.('lost')}})
     const el=$('battle')
-    const marketPad=target=>this.state?.actId==='market'&&this.touchMode&&target?.closest?.('[data-pad]')
-    const ignoreMouse=target=>!!target?.closest?.('[data-act],#pLens')||!!marketPad(target)
+    const touchPad=target=>this.touchMode&&target?.closest?.('[data-pad]')
+    const ignoreMouse=target=>!!target?.closest?.('[data-act],#pLens')||!!touchPad(target)
     this.mouseCtrl=createMouseControl({
       el,canvas:this.canvas,playing,wantsLock:()=>this.freeLook,ignore:ignoreMouse,
       onButton:(button,down)=>{
@@ -193,7 +193,7 @@ export class BaseBattle{
     this.canvas.addEventListener('mousemove',e=>this.mouseCtrl.onLockedMouseMove(e))
     el.addEventListener('pointerdown',e=>{
       if(!playing()||e.target.closest('[data-act],#pLens'))return
-      if(e.pointerType==='mouse'&&!marketPad(e.target)){
+      if(e.pointerType==='mouse'&&!touchPad(e.target)){
         // Drag suppression may cancel the compatibility mousedown. Latch a
         // middle click here too, using the same one-tick deploy input.
         if(e.button===1&&this.useTool?.()){e.preventDefault();return}
@@ -213,7 +213,7 @@ export class BaseBattle{
     })
     el.addEventListener('pointermove',e=>{
       if(!playing())return
-      if(e.pointerType==='mouse'&&!(this.state?.actId==='market'&&this.holds.has(e.pointerId))){this.mouseCtrl.onPointerMove(e);return}
+      if(e.pointerType==='mouse'&&!this.holds.has(e.pointerId)){this.mouseCtrl.onPointerMove(e);return}
       const p=this.holds.get(e.pointerId);if(!p)return
       if(p.kind==='move'){
         this.tow(p,e)
@@ -235,7 +235,10 @@ export class BaseBattle{
       const p=this.holds.get(e.pointerId);if(!p)return
       this.holds.delete(e.pointerId);this.inputChanged=true
       if(p.kind==='move'){this.move={x:0,y:0};this.restStick()}
-      if(p.kind==='fire'){this.fire=false;this.manual=false}
+      if(p.kind==='fire'){
+        if(e.type==='pointerup'&&this.manual)this.onAimRelease?.()
+        this.fire=false;this.manual=false
+      }
       if(p.kind==='dash')this.dash=false
       if(p.kind==='jump')this.jump=false
     }

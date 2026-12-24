@@ -1,9 +1,12 @@
 // Hosts the seven arenas: picks one per round, runs the camera and the podium.
 import * as THREE from '../../vendor/three.js'
 import {Stage} from '../kit/engine.js'
+import {PlayerFocus} from '../play/focus.js'
 import {Fx} from '../kit/fx.js'
 import {batch,place,commit,clock} from './sculpt.js'
-import {Actors,mx,mz,mix,near,clamp} from './actors.js'
+import {Actors,mix,near,clamp} from './actors.js'
+import {composition} from './framing.js'
+import {fieldCues} from './guidance.js'
 import {Overlay} from './overlay.js'
 import Loot from './loot.js'
 import Bomb from './bomb.js'
@@ -23,11 +26,12 @@ const PLACES=[[0,1.15,-.6],[-2.1,.78,-.1],[2.1,.5,-.1]]
 export class ClassicView{
   constructor(canvas,flat,quality,mode){
     this.stage=new Stage(canvas,{quality,mood:ARENAS[mode]?.mood});this.stage.camera.near=1;this.fx=new Fx(this.stage.scene);this.over=new Overlay(flat,this.stage)
+    this.playerFocus=new PlayerFocus(this.stage)
     this.full=false;this.actors=new Actors(this.stage,this.fx,this.over);this.key='';this.eye=new THREE.Vector3(0,30,30);this.look=new THREE.Vector3();this.fov=34
     this.ray=new THREE.Raycaster();this.floor=new THREE.Plane(new THREE.Vector3(0,1,0),-.6);this.hit=new THREE.Vector3()
     this.ndc=new THREE.Vector2();this.fieldPoint=[0,0]
   }
-  sweep(){this.stand?.removeFromParent();this.arena?.dispose();this.arena=null;this.key='';this.actors.sweep();this.fx.clear();this.over.clear()}
+  sweep(){this.playerFocus?.reset();this.stand?.removeFromParent();this.arena?.dispose();this.arena=null;this.key='';this.actors.sweep();this.fx.clear();this.over.clear()}
   event(e,s,me){this.actors.event(e,s,me);this.arena?.event(e,s,me)}
   fresh(){this.actors.age=0}
   // Screen position to field pixels. Input and HUD read the same scratch pair.
@@ -42,6 +46,7 @@ export class ClassicView{
   frame(){const {w,h}=this.stage;return w<h*.85?FRAMES.tall:h<520?FRAMES.flat:FRAMES.desk}
   render(s,me,dt,{aim,aimLine,podium,age,steady}){
     this.stage.steady=steady
+    this.fx.inPlay=this.stage.inPlay=s.phase==='play'
     // Without a real size the first camera position is NaN and never recovers.
     this.stage.resize();const key=s.round+s.mode
     if(this.key!==key){
@@ -53,46 +58,50 @@ export class ClassicView{
     const p=s.players.find(q=>q.id===me)||s.players[0]
     this.actors.aim=aim;this.actors.aimLine=aimLine
     if(this.wasParty&&!podium)for(const h of this.actors.heroes.values())h.pose=null
-    if(podium&&!this.wasParty)this.over.pops.length=0
     this.wasParty=podium;this.arena.live.visible=!podium;this.over.begin()
     if(podium)this.party(s,me,dt)
     else{
       this.stand&&(this.stand.visible=false)
-      this.actors.update(s,me,dt,this.arena);this.arena.update(s,p,dt,me);this.actors.finish()
+      this.actors.update(s,me,dt,this.arena);this.arena.update(s,p,dt,me)
+      fieldCues(this.actors,s,p,this.arena);this.actors.finish()
       this.camera(s,p,dt)
     }
     this.arena.tick(dt)
     this.fx.update(dt,this.stage.h*this.stage.renderer.getPixelRatio());this.stage.render(dt)
+    if((s.phase==='play'||s.phase==='intro')&&!s.reveal)this.playerFocus.draw(s.mode,p,this.actors.heroes.get(p.id),{label:s.phase==='play'})
+    else if(this.playerFocus.pin)this.playerFocus.pin.hidden=true
     if(!podium){
       const pad=this.frame().pad;this.over.top=pad.top;this.arena.paintOver?.(s,p,this.over,me)
       this.actors.names(s,me,this.arena)
       if(s.phase==='play')for(const t of this.arena.targets(s,p))this.over.arrow(t,pad)
     }
-    this.over.finish(dt)
   }
   camera(s,p,dt){
-    const {stage}=this,f=this.frame(),asp=stage.w/stage.h,me=this.actors.pos(p.id)||{x:0,z:0},zoom=this.arena.zoom?.(s)||1
-    const show=s.reveal&&this.arena.focus?.(s,p,0),wideView=this.full||s.voteTime>0
-    const tilt=show?.6:wideView?.91:f===FRAMES.tall?.85:.74
-    // Fit the full pitch in either aspect ratio. In follow view keep the local player
-    // inside the lower third even if the ball or the boss is behind them.
-    const wide=show?f.close:wideView?Math.max(37.4,21.8*asp):Math.max(f===FRAMES.tall?12.8:21.1,11.28*asp)*zoom
-    // On a portrait display increase the vertical FOV before the lens reaches the fog.
-    const dist=Math.min(41,wide/2/(Math.tan(f.fov*Math.PI/360)*asp))
-    const lens=360/Math.PI*Math.atan(wide/(2*dist*asp))
-    const focus=this.arena.focus?.(s,p,wide)||me
-    const halfX=Math.max(0,17.9-wide*.4),halfZ=Math.max(0,10.6-wide/asp*.34)
-    let x=clamp(focus.x,-halfX,halfX),z=clamp(me.z+clamp((focus.z-me.z)*.54,-1.85,1.85),-halfZ,halfZ)
-    if(wideView){x=0;z=1.4}
-    if(show){x=show.x;z=show.z}
-    const y=show?2.3:.6,look=new THREE.Vector3(x,y,z),eye=new THREE.Vector3(x,y+Math.sin(tilt)*dist,z+Math.cos(tilt)*dist)
+    const {stage}=this,f=this.frame(),asp=stage.w/stage.h,me=this.actors.pos(p.id)||{x:0,z:0,vx:0,vz:0}
+    const show=s.reveal&&this.actors.pos(s.spy)
+    const whole=this.full||s.voteTime>0
+    const plan=composition(s,p,me,asp,whole)
+    const tilt=show?.6:plan.tilt,x=show?show.x:plan.x,z=show?show.z:plan.z
+    const span=show?f.close/asp:plan.span
+    const resize=this.aspect!==asp
+    this.aspect=asp
+    // Smooth the span separately so a fast pass or a new beat doesn't pump
+    // the perspective. An orientation change should take effect immediately.
+    const teleport=!whole&&!show&&!this.wasWide&&Math.hypot(x-this.look.x,z-this.look.z)>span*.83
+    const snap=this.snap||resize||teleport
+    this.wasWide=whole||!!show
+    this.span=snap?span:mix(this.span,span,near(whole||show?8:3.2,dt))
+    const fov=f.fov+(whole||show?0:4)
+    const dist=Math.min(41,this.span/(2*Math.tan(fov*Math.PI/360)))
+    const lens=360/Math.PI*Math.atan(this.span/(2*dist))
+    const y=show?2.3:.76,look=new THREE.Vector3(x,y,z),eye=new THREE.Vector3(x,y+Math.sin(tilt)*dist,z+Math.cos(tilt)*dist)
     if(s.phase==='intro'&&!stage.steady){
       // Opening shot: glide from the scenery down to the playing view.
       const k=clamp(1-(s.left-.35)/3),e=k*k*(3-2*k),side=s.round%2?1:-1
       eye.lerp(new THREE.Vector3(side*13,6.5,16),1-e);look.lerp(new THREE.Vector3(-side*3,2.4,-7),1-e)
     }
-    const a=this.snap?1:near(s.phase==='intro'?9:6.5,dt);this.eye.lerp(eye,a);this.look.lerp(look,a);this.snap=false
-    const c=stage.camera;c.position.copy(this.eye);c.lookAt(this.look);this.fov=mix(this.fov,lens,a);c.fov=this.fov;c.updateProjectionMatrix();stage.focus.set(0,0,0)
+    const a=snap?1:near(s.phase==='intro'?9:s.mode==='race'?10:8,dt);this.eye.lerp(eye,a);this.look.lerp(look,a);this.snap=false
+    const c=stage.camera;c.position.copy(this.eye);c.lookAt(this.look);this.fov=mix(this.fov,lens,a);c.fov=this.fov;c.updateProjectionMatrix();stage.focus.set(whole?0:me.x,0,whole?0:me.z)
   }
   // Between rounds the best three dance on drums while everyone picks a card.
   party(s,me,dt){

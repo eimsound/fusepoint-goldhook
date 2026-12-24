@@ -61,8 +61,14 @@ export class Marks{
           float full=step(.999,v.y);float sw=smoothstep(.0,1.,fract(-ang(p)*3.+T*.6));
           put(o,paint(vec3(.02,.015,.03),band(d-.8,.09)*.7));o+=glow(mix(vec3(.25,.75,1.)*1.3,vec3(.35,1.,.75)*1.5,full)*(full>.5?.75+.5*sw:1.),band(d-.8,.055)*arc(p,v.y));
           o+=glow(vec3(1.,.62,.2)*1.7,band(d-.945,.03)*arc(p,v.z));}
-        else if(v.x<3.5){put(o,paint(C*.2,band(d-.85,.09)*.6));o+=glow(C*1.8,band(d-.85,.07)*arc(p,v.y)*v.w);}
+        else if(v.x<3.5){
+          float w=mix(.025,.064,step(.75,v.w));
+          put(o,paint(C*.2,band(d-.85,w+.014)*.6*v.w));o+=glow(C*1.7,band(d-.85,w)*arc(p,v.y)*v.w);}
         else if(v.x<4.5){float r=smoothstep(1.,0.,d);o+=glow(C,r*r*.9*v.w);o+=glow(C*1.6,band(d-.8,.05)*arc(p,v.y)*v.z);}
+        else if(v.x>5.5){
+          float dash=smoothstep(.12,.19,fract(ang(p)*18.));
+          put(o,paint(vec3(.08,.025,.012),band(d-.88,.045)*dash*v.w));
+          put(o,paint(C*1.5,band(d-.88,.024)*dash*v.w));}
         else {float a=max(abs(p.x)*.74-(p.y+.98)*.67,p.y+.76);put(o,paint(vec3(.05,.02,.02),edge(a-.03)*.6*v.w));put(o,paint(C*1.6,edge(a)*v.w));}
         ${tail}}`}),max)
     this.mesh.frustumCulled=false;this.mesh.renderOrder=3;parent.add(this.mesh);this.tmp=new THREE.Color();this.m=new THREE.Matrix4()

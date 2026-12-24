@@ -21,7 +21,7 @@ export class Beast{
     const inverse=BONES.map(b=>new THREE.Matrix4().makeTranslation(-b[2],-b[3],-b[4]))
     this.skeleton=new THREE.Skeleton(this.bones,inverse)
     const paint=this.paint=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false})
-    const skin=new THREE.SkinnedMesh(decode(meshes.nian),paint)
+    const skin=this.skin=new THREE.SkinnedMesh(decode(meshes.nian),paint)
     skin.bind(this.skeleton,new THREE.Matrix4());skin.frustumCulled=false
     skin.castShadow=true;this.rig.add(skin)
     this.gaze=V(1,0,0)
