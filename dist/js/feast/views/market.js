@@ -14,7 +14,7 @@ import {MarketSound} from './market/sound.js'
 const HALF=Math.PI/2,{smoothstep}=THREE.MathUtils
 const O=new THREE.Object3D(),FROM=new THREE.Vector3(),AIM=new THREE.Vector3(),UP=new THREE.Vector3(0,1,0)
 const pose=(x,y,z,ry=0,s=1,rx=0,rz=0)=>{O.position.set(x,y,z);O.rotation.set(rx,ry,rz);O.scale.setScalar(s);O.updateMatrix();return O.matrix}
-const NIGHT={...MOODS.night,top:'#081233',mid:'#22376c',low:'#7a5468',fog:'#26355f',near:24,far:112,sunPower:.62,fill:.26,env:.2,exposure:1,rimPower:.7,weather:{snow:1,wind:1.1,fireworks:.3}}
+const NIGHT={...MOODS.night,top:'#081233',mid:'#22376c',low:'#7a5468',fog:'#233854',near:11,far:58,sun:'#b3d6fa',sunAt:[-22,24,-12],sunPower:.74,fill:.26,ground:'#534453',env:.17,exposure:1.03,rimPower:.48,weather:{snow:1,wind:1.1,fireworks:.3}}
 
 // One instanced mesh per kind of goods, shared by stalls, streets, heads and tables.
 class Goods{
@@ -136,7 +136,7 @@ export default class MarketView{
     }else if(e.type==='deliver'){
       const home=this.level.homes[e.home],n=e.kinds.length
       e.kinds.forEach((kind,i)=>this.flights.push({kind,home:e.home,t:-i*.075,x:e.x,y:e.y+1.7+(n-1-i)*.3,z:e.z,i,mine}))
-      if(n>=5)fx.burst('confetti',home.tx,1.6,home.tz,.7+n*.07);if(n>1)h?.react('happy',1.4);if(mine)this.stage.kick(Math.min(.6,n*.06))
+      if(mine&&n>=5)fx.burst('confetti',home.tx,1.6,home.tz,.7+n*.07);if(n>1)h?.react('happy',1.4);if(mine)this.stage.kick(Math.min(.6,n*.06))
     }else if(e.type==='reward'&&mine){this.fx.burst('boom',e.x,e.y+2,e.z,1.3);o.play('reward')}
     else if(e.type==='order'){this.shout=3;o.play('pot');this.fx.burst('gold',0,5,-17,1.6)}
     else if(e.type==='freeze'){fx.burst('flakes',e.x,e.y+1,e.z,1.1);o.play('freeze',mine?null:e)}
@@ -151,7 +151,7 @@ export default class MarketView{
     else if(e.type==='oink')o.play('oink',e)
     else if(e.type==='shine'&&!e.pid){this.fx.burst('boom',e.x,e.y+1,e.z,1.5);o.play('shine')}
     else if(e.type==='honk'){o.play('honk',{x:e.x*.5,z:e.z});o.play('bell');this.honk=1}
-    else if(e.type==='late'&&mine){fx.text('没赶上，全丢了',e.x,e.y+3,e.z,{size:.9,life:2.4,color:'#bcd7ff'});h?.react('sad',4);o.play('sad')}
+    else if(e.type==='late'&&mine){h?.react('sad',4);o.play('sad')}
     if(e.type==='boom'&&h){h.burn=1.6;h.react('shocked',1.2)}
     if(mine&&e.type==='boom')this.stage.kick(.5)
   }
@@ -196,10 +196,10 @@ export default class MarketView{
     const {view,stage,dt}=this,me=this.land.surf.shared.uMe.value;me.set(p.x,(p.y||0)+1.5,p.z,view.first||this.intro!=null?0:1);if(view.first)return null
     // Ease only clearance and the extra distance for a tall stack. A pickup
     // must not step the camera backwards, nor should a wall delay a turn.
-    const extra=Math.min(1.5,Math.max(0,(p.stack?.length||0)-4)*.31)
+    const extra=Math.min(2.55,Math.max(0,(p.stack?.length||0)-2)*.43)
     this.extra=view.snap?extra:THREE.MathUtils.damp(this.extra||0,extra,6,dt)
-    const portrait=stage.w<stage.h,base=(portrait?9.1:6.7)+this.extra,cx=Math.cos(yaw),cz=Math.sin(yaw),hx=p.x,hy=(p.y||0)+1.45,hz=p.z
-    const spot=(lift,k)=>{const a=Math.min(1.35,pitch-.052+lift),d=base*k;return [p.x-cx*Math.cos(a)*d,Math.max(.5,(p.y||0)+1.6+Math.sin(a)*d),p.z-cz*Math.cos(a)*d]}
+    const portrait=stage.w<stage.h,base=(portrait?7.4:6.08)+this.extra,cx=Math.cos(yaw),cz=Math.sin(yaw),hx=p.x,hy=(p.y||0)+1.45,hz=p.z
+    const spot=(lift,k)=>{const a=Math.min(1.35,pitch-.105+lift),d=base*k;return [p.x-cx*Math.cos(a)*d,Math.max(.5,(p.y||0)+1.6+Math.sin(a)*d),p.z-cz*Math.cos(a)*d]}
     const inside=(o,x,y,z,r)=>y>o.y-r&&y<o.y+o.h+r&&Math.abs(x-o.x)<o.w/2+r&&Math.abs(z-o.z)<o.d/2+r
     const clear=([x,y,z])=>{
       for(const o of this.blocks){
@@ -210,11 +210,11 @@ export default class MarketView{
     }
     let want=[.4,.55];for(const c of [[0,1],[.12,1],[.24,1],[.08,.78],[.36,.95],[.26,.75],[.48,.85],[.4,.65],[.65,.75]])if(clear(spot(...c))){want=c;break}
     const f=view.snap?1:1-Math.exp(-dt*5);this.lift+=(want[0]-this.lift)*f;this.reach+=(want[1]-this.reach)*f
-    const eye=new THREE.Vector3(...spot(this.lift,this.reach)),look=new THREE.Vector3(p.x+cx*2.2,(p.y||0)+1.49,p.z+cz*2.2)
+    const eye=new THREE.Vector3(...spot(this.lift,this.reach)),look=new THREE.Vector3(p.x+cx*1.08,(p.y||0)+1.01+this.extra*.24,p.z+cz*1.08)
     if(this.intro!=null){
       const k=smoothstep(this.intro,.6,4.7),a=.7-k*.5;eye.lerp(new THREE.Vector3(Math.sin(a)*27,15,Math.cos(a)*25),1-k);look.lerp(new THREE.Vector3(0,2,-4),1-k)
     }
-    return {eye,look,direct:this.intro==null}
+    return {eye,look,direct:this.intro==null,fov:portrait?61:55}
   }
   dress(s,me){
     const key=s.act.homes.map(h=>h[0]).join()+me;if(key===this.owner)return;this.owner=key
@@ -314,8 +314,8 @@ export default class MarketView{
       if(o.y>1.3&&Math.hypot(o.x-eye.x,o.y-eye.y,o.z-eye.z)<5.2&&flat(o,self)>1.8)continue
       const big=o.kind==='gold'?1.25:1.12
       set.put(o.kind,pose(o.x,o.y+Math.sin(t*3+o.id)*.05+.05,o.z,t+o.id,big))
-      const hot=o.kind===order,fine=!!EXTRA[o.kind];this.marks.put(1,o.x,o.y+.035,o.z,hot||fine?1.7:1.15,0,hot?'#ff5a2a':fine?'#ffd23f':'#ffe9c4',hot||fine?1:.55)
-      if(hot&&!self.stack.includes(order))this.beacons.put(o.x,o.y,o.z,.22,3,'#ff7a3a',.65);if(o.kind==='gold')this.beacons.put(o.x,o.y,o.z,.7,13,'#ffc02e',1.1)
+      const hot=o.kind===order,fine=!!EXTRA[o.kind];this.marks.put(1,o.x,o.y+.035,o.z,hot||fine?1.7:1.15,0,hot?'#ff5a2a':fine?'#ffd23f':'#ffe9c4',hot||fine?.85:.26)
+      if(hot&&!self.stack.includes(order))this.beacons.put(o.x,o.y,o.z,.18,2,'#ffbd63',.42);if(o.kind==='gold')this.beacons.put(o.x,o.y,o.z,.7,13,'#ffc02e',.66)
     }
     const flying=this.flying.fill(0)
     if(this.flights.length)this.flights=this.flights.filter(f=>{

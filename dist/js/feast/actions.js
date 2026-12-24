@@ -26,7 +26,7 @@ export function labels(s,p){
     case 'dumpling':return [a.fl?.[p?.team]<3?'鼓舞':'招兵',p?.hotDish===1&&p.dashCd<.12?'退菜':'颠勺','踩兵']
     case 'rush':return a.done?.includes(p?.id)?['扔行李','挤人','跳']:['滑翔','滑铲',p?.rider?'甩客':'起跳']
     case 'dance':
-      if(a.step==='dark')return ['照贼',a.mine?.duck?'反抹':'踮脚',a.mine?.oil?'抹油':'跳']
+      if(a.step==='dark')return [a.mine?.flare===0?'已照过':'照贼',a.mine?.duck?'反抹':'踮脚',a.mine?.oil?'抹油':'跳']
       if(a.step==='vote')return ['欢呼','指认','跳']
       return ['举手','鞠躬','跳']
     case 'nian':

@@ -1,7 +1,7 @@
 // One set of round rules powers practice, rooms and the bot tournament tests.
 // All distances are world pixels. Clocks are simulation seconds.
 import {SPECIAL,SPECIAL_MODES} from './expansion.js'
-import {FESTIVAL,STEAL,beatName,canCut,rivalBall,stealTower} from './classic/rules.js'
+import {FESTIVAL,STEAL,beatName,canCut,rivalBall,stealTower,guardTower,handTarget,stolen,deposit,REACH,WIND,passTarget,strikePoint,inspectTarget,squadGoal} from './classic/rules.js'
 export const MODES = {
   ...SPECIAL_MODES,
   loot: {name:'年货夺金',duration:38,desc:FESTIVAL.loot.desc},
@@ -112,7 +112,6 @@ function makeTeams(s,api) {
 }
 
 // Red envelopes. Depositing at five or ten units rewards a riskier route.
-function cashValue(n) { return 2*n+Math.floor(n/5)*3; }
 function scatter(s,api,rich=false) {
   let q;
   for(let i=0;i<8;i++) {
@@ -146,7 +145,7 @@ function tickLoot(s,api,dt) {
   }
   for(const p of s.players) if(p.bag>0 && inside(p,z)) {
     const n=p.bag;
-    api.score(p,cashValue(n));
+    api.score(p,deposit(n));
     if(n>=10) api.event(p.name+' 存入 '+n+' 个红包',p);
     p.bag=0;
     local(s,p).deposit=false;
@@ -169,9 +168,10 @@ function tickLoot(s,api,dt) {
 function hitLoot(s,api,a,v,type) {
   if(!v.bag) return;
   if(type==='dash') {
-    const n=min(v.bag,max(2,Math.floor(v.bag*.4)));
+    const n=stolen(v.bag);
     v.bag-=n; a.bag+=n;
-    api.fx('score',a.x,a.y,a,'抢到 '+n).duel='从 '+v.name+' 那儿掏到 '+n+' 包'
+    const take=api.fx('score',a.x,a.y,a,'抢到 '+n)
+    take.from=v.id;take.duel='从 '+v.name+' 那儿掏到 '+n+' 包'
     api.fx('score',v.x,v.y,v,'丢了 '+n+' 包').duel=a.name+' 掏走了 '+n+' 包'
   } else if(type==='fire') {
     const angle=api.rng()*TAU;
@@ -263,7 +263,7 @@ function tickBomb(s,api,dt) {
   if(!carrier) return;
   const victims=[];
   for (const p of s.players) {
-    if(dist(carrier,p)<=125) {
+    if(dist(carrier,p)<=REACH.blast) {
       victims.push(p);
       api.hit(null,p,'hazard',p.x-carrier.x,p.y-carrier.y,186);
       api.score(p,p===carrier?-6:-3);
@@ -363,8 +363,14 @@ function rollBall(s,api,dt) {
     const d=dist(p,b), u=local(s,p), guard=s.t<b.trapUntil;
     // A body check must not shake the ball loose from a guarded thief.
     if(d>=(guard?107:b.r+24) || s.t<(u.touch||0)||guard&&b.last!==p.id) continue;
-    // A charging striker keeps the ball at their feet as well.
-    if(guard||p.charge>0&&Math.hypot(b.vx,b.vy)<450){
+    // Soft contact while both bodies are nearly still is a trap. Without it,
+    // the minimum running impulse can kick the ball away before a tap arrives.
+    const speed=Math.hypot(b.vx,b.vy)
+    if(!guard&&!p.charge&&speed<75&&Math.hypot(p.vx,p.vy)<75){
+      b.vx=b.vy=0
+      continue
+    }
+    if(guard||p.charge>0&&speed<450){
       const [dx,dy]=norm(b.x-p.x,b.y-p.y)
       b.x=p.x+dx*55;b.y=p.y+dy*55;b.vx=p.vx;b.vy=p.vy
       continue
@@ -641,36 +647,31 @@ export function modeActions(s,api,commands,dt){
           p.fireCd=p.fireMax;p.magnet=.84
           api.fx('score',p.x,p.y,p,'财来！')
         }
-        if(secondary){
+        if(secondary&&(alt||p.bot)){
           p.dashCd=p.dashMax
-          const other=nearest(s.players,p,q=>{
-            const d=dist(p,q)
-            if(q===p||d>145)return Infinity
-            const empty=q.bag?0:150
-            if(k.ax||k.ay)return empty+1-((q.x-p.x)*dx+(q.y-p.y)*dy)/(d||1)+d*.000001
-            return empty+d
-          })
+          const other=handTarget(s,p,k.ax,k.ay)
           if(other){
             hands.push([p,other])
             if(!other.bag)p.dashCd=.6
-          }else api.fx('score',p.x,p.y,p,'够不着！')
+          }else{p.dashCd=.45;api.fx('score',p.x,p.y,p,'靠近再掏！')}
         }
         break
       }
       case 'bomb':{
-        if(secondary&&alt&&p.id!==s.holder){
+        if(secondary&&alt&&s.holder&&p.id!==s.holder){
           p.parry=.52;p.dashCd=p.dashMax
           api.fx('shield',p.x,p.y,p)
         }
-        if((p.bot?primary:tap)&&p.id===s.holder&&s.t>=m.passAfter){
-          const q=nearest(s.players,p,o=>{
-            const d=dist(o,p)
-            if(o===p||d>176||(s.players.length>=3&&o.id===m.thrower))return Infinity
-            return (k.ax||k.ay)?1-((o.x-p.x)*dx+(o.y-p.y)*dy)/(d||1)+d*.000001:d
-          })
+        // A fresh press in the final 100 ms of a handoff survives the lock.
+        // Possession changes and expiry cancel it. A hold never chains passes.
+        if(p.id!==s.holder||u.pass?.until<s.t)u.pass=null
+        if(tap&&p.id===s.holder&&m.passAfter>s.t&&m.passAfter-s.t<=.100001)u.pass={until:m.passAfter+.04,ax:k.ax,ay:k.ay}
+        if((p.bot?primary:tap||u.pass)&&p.id===s.holder&&s.t>=m.passAfter){
+          const aim=u.pass||k,q=handTarget(s,p,aim.ax,aim.ay)
+          u.pass=null
           if(q){p.fireCd=p.fireMax;hands.push([p,q])}
           else api.fx('score',p.x,p.y,p,s.players.length>=3&&m.thrower?'刚甩过，换个人！':'够不着！')
-        }else if(tap&&p.id===s.holder&&s.t<m.passAfter){
+        }else if(tap&&!u.pass&&p.id===s.holder&&s.t<m.passAfter){
           api.fx('score',p.x,p.y,p,'还烫手，稍等！')
         }
         break
@@ -684,9 +685,8 @@ export function modeActions(s,api,commands,dt){
           p.charge=min(1,p.charge+dt/.76)
           u.aim=k.ax||k.ay?[dx,dy]:null
         }
-        if((secondary&&alt||release&&p.charge>0||p.charge>=1)&&d<107){
-          const to=secondary&&alt?nearest(s.players,p,q=>q!==p&&q.team===p.team?
-            dist(q,p)*.32+dist(q,goal)*.55:Infinity):null
+        if((secondary&&alt||release&&p.charge>0)&&d<REACH.ball){
+          const to=secondary&&alt?passTarget(s,p):null
           if(secondary&&alt&&!to){
             const [nx,ny]=norm(b.x-p.x,b.y-p.y)
             b.x=p.x+nx*55;b.y=p.y+ny*55
@@ -705,7 +705,10 @@ export function modeActions(s,api,commands,dt){
           if(to){m.pass=p.id;m.passUntil=s.t+1.7}
           api.fx('kick',b.x,b.y,p,to?'传！':p.charge>.65?'大力抽射！':'推射').power=to?.5:p.charge
           p.charge=0
-        }else if(release)p.charge=0
+        }else if(release||alt){
+          if(!p.bot&&d>=REACH.ball&&(p.charge||secondary))api.fx('score',p.x,p.y,p,'再靠近球')
+          if(release)p.charge=0
+        }
         break
       }
       case 'boss':{
@@ -722,22 +725,20 @@ export function modeActions(s,api,commands,dt){
         if(!s.boss||s.reveal)break
         if(primary){
           p.fireCd=p.fireMax
-          const b=s.boss,d=dist(p,b)
-          const reach=min(1,225/max(1,d))
-          const x=p.x+(b.x-p.x)*reach,y=p.y+(b.y-p.y)*reach
-          s.zones.push(zone('warning',x,y,96,{caller:p.id,time:.68,duration:.68,progress:0}))
-          api.fx('score',p.x,p.y,p,d<318?'轰隆隆':'走近点！')
+          const {x,y,inRange}=strikePoint(p,s.boss)
+          s.zones.push(zone('warning',x,y,REACH.bolt,{caller:p.id,time:.68,duration:.68,progress:0}))
+          if(!inRange&&!p.bot)api.fx('score',p.x,p.y,p,'靠近再引雷')
         }
         if(secondary){
           if(s.players.length<4){
-            const red=nearest(s.zones,p,z=>!z.caller&&z.type==='warning'&&dist(p,z)<210?dist(p,z):Infinity)
+            const red=inspectTarget(s,p)
             if(red){
               s.zones.splice(s.zones.indexOf(red),1);p.dashCd=p.dashMax
               api.fx('shield',red.x,red.y,p);api.score(p,2)
             }
             break
           }
-          const q=rival(200)
+          const q=inspectTarget(s,p)
           if(!q)break
           p.dashCd=p.dashMax
           if(p.id===s.spy){
@@ -759,6 +760,8 @@ export function modeActions(s,api,commands,dt){
         const order=k.deploy||((tap||alt)?(alt?2:1):0)
         if(order!==1&&order!==2||p.bot)break
         u.trickOrder=order
+        // A special command must not also replace the troop on the same press.
+        if(order===1&&guardTower(s,p)||order===2&&stealTower(s,p))break
         if(p.deployCd<=.100001)u.deploy=order
         else if(p.fireCd<=0)rally(s,api,p,order===1)
         break
@@ -767,15 +770,20 @@ export function modeActions(s,api,commands,dt){
         p.hop=max(0,(p.hop||0)-dt)
         p.tailwind=max(0,(p.tailwind||0)-dt)
         const moving=Math.hypot(p.vx,p.vy)>80
-        if(secondary&&alt){p.hop=.62;p.dashCd=p.dashMax;api.fx('score',p.x,p.y,p,'起！')}
+        if(alt&&ready&&p.dashCd<=.100001)u.jumpUntil=s.t+.11
+        if(!ready)u.jumpUntil=0
+        if(u.jumpUntil>=s.t&&p.dashCd<=1e-6){
+          u.jumpUntil=0;p.hop=.62;p.dashCd=p.dashMax;api.fx('score',p.x,p.y,p,'起！')
+        }
         if(primary&&moving&&!(p.tailwind>0)){
           const slip=s.players.some(q=>q!==p&&dist(q,p)<155&&(q.x-p.x)*p.vx+(q.y-p.y)*p.vy>1)
           p.wind=min(1,p.wind+dt*(slip?1.9:.98))
           if(slip&&!p.draft)api.fx('score',p.x,p.y,p,'借个风！')
           p.draft=slip
         }else p.draft=false
+        if(release&&p.wind<=.05)p.wind=0
         if(release&&p.wind>.05){
-          if(p.wind>=.85&&ready&&moving&&!(p.ribbonReadyAt>s.t)){
+          if(p.wind>=WIND&&ready&&moving&&!(p.ribbonReadyAt>s.t)){
             p.ribbonReadyAt=s.t+3.4
             const [nx,ny]=norm(p.vx,p.vy)
             const {x,y}=field(p.x-nx*25,p.y-ny*25)
@@ -858,13 +866,24 @@ export function onPickup(s,api,p,item) {
   }
 }
 export function onAction(s,api,p,type) {
-  if(s.mode!=='rhythm'||!s.beat||!inside(p,s.zones[0]))return
+  if(s.mode!=='rhythm'||!s.beat)return
   const u=local(s,p),b=s.beat
-  if(Math.abs(b.time)>b.perfect||u.miss)return
+  const left=b.n*b.duration-s.t
+  const feedback=text=>{
+    if(p.bot)return
+    // Both buttons can arrive on one tick. Keep just the final judgement.
+    if(u.pendingJudge?.at===s.t)u.pendingJudge.event.text=text
+    else u.pendingJudge={at:s.t,event:api.fx('judge',p.x,p.y,p,text)}
+  }
+  if(u.miss)return
+  if(left>b.perfect&&b.n>1&&left>b.duration-.48)return feedback('慢了')
+  if(!inside(p,s.zones[0]))return feedback('先上鼓')
+  if(left>b.perfect)return feedback('早了')
+  if(left< -b.perfect)return feedback('慢了')
   u.taps=(u.taps||0)|(type==='fire'?1:2)
   u.miss=!!(u.taps&~b.note)
   u.perfect=u.taps===b.note
-  if(u.miss)api.fx('score',p.x,p.y,p,'敲错鼓了')
+  feedback(u.miss?'敲错鼓':u.perfect?'完美':type==='fire'?'补蓝鼓':'补红鼓')
 }
 export function botTarget(s,api,p) {
   switch(s.mode) {
@@ -903,7 +922,7 @@ export function modeHint(s,p) {
   if(!p) return MODES[s.mode]?.name || '';
   if(SPECIAL[s.mode]) return s.phase==='augment'?'选择你的专属强化':SPECIAL[s.mode].hint(s,p);
   switch(s.mode) {
-    case 'loot': return p.bag?'携带 '+p.bag+' · 进金圈存 '+cashValue(p.bag)+' 分 · 背太多会被掏走四成':'拾取红包 · 进金圈存分 · 别把大包背太久';
+    case 'loot': return p.bag?'携带 '+p.bag+' · 进金圈存 '+deposit(p.bag)+' 分 · 背太多会被掏走四成':'拾取红包 · 进金圈存分 · 别把大包背太久';
     case 'bomb': return s.holder===p.id?'你拿着鞭炮！靠近后点一下甩锅':'留在圈里，远离鞭炮。带炮的人圈里不加分';
     case 'ball': return teamName[p.team]+'队 · 红 '+s.teams[0]+' : '+s.teams[1]+' 蓝 · 攻'+(p.team?'左':'右')+'门';
     case 'boss': {
@@ -935,10 +954,6 @@ export function onDeploy(s,api,p,type) {
   p.deployCd=p.deployMax;
   return true;
 }
-function squadGoal(s,p,guard) {
-  const frontline=guard?[]:s.zones.filter(z=>z.team!==p.team);
-  return nearest(frontline.length?frontline:s.zones,p);
-}
 function intercept(s,api,q) {
   const shooter=getPlayer(s,q.owner);
   if(!shooter) return false;
@@ -956,6 +971,7 @@ function rally(s,api,p,guard){
   const u=local(s,p)
   u.base=squadGoal(s,p,guard);u.rally=s.t+1.3;u.hold=guard
   unit.hp=min(unit.maxHp,unit.hp+(guard?2:1))
+  unit.targetX=u.base.x;unit.targetY=u.base.y
   p.dashCd=p.fireCd=guard?p.fireMax:p.dashMax
   if(!p.bot)api.fx('score',unit.x,unit.y,p,guard?'回防！':'抢塔！')
 }
@@ -983,6 +999,7 @@ function tickSquads(s,api,dt) {
     if(!owner || q.hp<=0 || q.ttl<=0) continue;
     const u=local(s,owner);
     if(!u.hold && u.base.team===q.team) u.base=squadGoal(s,q,false);
+    if(!q.attack){q.targetX=u.base.x;q.targetY=u.base.y}
     const z=u.base;
     const enemy=nearest(s.squads,q,v=>v.team!==q.team && v.hp>0?dist(v,q):Infinity);
     const duel=enemy && dist(q,enemy)<(guard?125:84);

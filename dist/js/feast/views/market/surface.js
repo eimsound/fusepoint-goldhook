@@ -75,15 +75,15 @@ const PATTERN={
     float walk=smoothstep(.12,.82,lm.g+((a-.5)*1.15+(b-.5)*.5)*smoothstep(.0,.25,lm.g));
     vec2 q=floor(vWp.xz*24.)/24.*vec2(1.25,1.7);q.x+=mod(floor(q.y),2.)*.5;vec2 c=floor(q),f=fract(q)-.5;
     float aa=clamp(1.3-length(fwidth(q))*1.6,0.,1.);float stone=mix(.9,smoothstep(.5,.4,max(abs(f.x),abs(f.y))+(b-.5)*.1),aa);
-    vec3 slab=mix(vec3(.095,.065,.125),vec3(.25,.205,.305)*(.72+.6*mix(.5,mh(c),aa)),stone);
-    vec3 slush=mix(vec3(.26,.27,.32),vec3(.44,.48,.57),b);
+    vec3 slab=mix(vec3(.105,.115,.14),vec3(.205,.21,.24)*(.9+.2*mix(.5,mh(c),aa)),stone);
+    vec3 slush=mix(vec3(.21,.295,.39),vec3(.385,.488,.62),b);
     float bare=smoothstep(.5,.72,walk*(.5+a*.75+b*.3)*smoothstep(.45,.8,lm.g+.12));
-    vec3 snowC=mix(vec3(.34,.43,.82),vec3(.67,.73,.99),smoothstep(.15,.7,a*.6+b*.4));
+    vec3 snowC=mix(vec3(.255,.395,.55),vec3(.51,.66,.80),smoothstep(.15,.7,a*.6+b*.4));
     float prints=0.;
     for(int k=0;k<2;k++){vec2 g=vWp.xz*1.5+float(k)*7.3;vec2 id=floor(g);vec2 o=fract(g)-.5-.24*(vec2(mh(id),mh(id+7.))-.5);float an=mh(id+3.)*6.28;
       o=mat2(cos(an),-sin(an),sin(an),cos(an))*o;o.y=abs(o.y)-.1;prints=max(prints,smoothstep(.12,.07,length(o*vec2(.62,1.25)))*step(.38,mh(id+11.)));}
     prints*=smoothstep(.06,.3,lm.g)*(1.-bare);
-    diffuseColor.rgb=mix(mix(snowC,slush,walk*.75),slab,bare);diffuseColor.rgb*=1.-prints*.34;
+    diffuseColor.rgb=mix(mix(snowC,slush,walk*.75),slab,bare);diffuseColor.rgb*=1.-prints*.16;
     mkH=mix(a*1.6+b*.8-prints*1.1,stone*.7+b*.2,bare);mkWet=bare*(1.-.45*b);mkS=1.-walk;}`,
   shine:'mkH=0.;mkWet=.35;'
 }
@@ -125,10 +125,10 @@ export function makeSurfaces(lit){
           vec3 wn=inverseTransformDirection(normal,viewMatrix);
           float face=clamp(.42+.72*dot(wn,normalize(vec3(g.x*5.,.42,g.y*5.))),0.,1.2);
           float w=pow(lm.r,1.6)*face*exp(-max(0.,vWp.y-2.8)*.3);
-          totalEmissiveRadiance+=diffuseColor.rgb*mix(vec3(1.,.33,.08),vec3(1.,.56,.24),lm.r)*w*1.7;
+          totalEmissiveRadiance+=diffuseColor.rgb*mix(vec3(1.,.378,.115),vec3(1.,.606,.302),lm.r)*w*1.26;
           float ao=1.-lm.b*.62*exp(-max(0.,vWp.y)*2.4);diffuseColor.rgb*=ao;totalEmissiveRadiance*=ao;
           float glint=step(.9965,mh(floor(vWp.xz*34.)+floor(vWp.y*20.)))*mkS*far*(.5+.5*sin(uTime*1.7+mh(floor(vWp.xz*34.))*40.+vViewPosition.x*3.));
-          totalEmissiveRadiance+=vec3(.8,.9,1.)*glint*1.1+diffuseColor.rgb*${boost.toFixed(3)};}`)
+          totalEmissiveRadiance+=vec3(.8,.9,1.)*glint*.48+diffuseColor.rgb*${boost.toFixed(3)};}`)
       base.onBeforeCompile.call(m,sh,r)
       sh.fragmentShader=sh.fragmentShader.replace('#include <opaque_fragment>','{float top=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));if(top>.7)outgoingLight*=(.7+(top-.7)/(1.+(top-.7)*1.5))/top;}\n#include <opaque_fragment>')
     }

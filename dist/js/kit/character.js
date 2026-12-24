@@ -92,7 +92,8 @@ export class Hero{
     const time=t+this.seed*20,tumbling=p.tumble>0,air=p.ground===false,load=p.stack?.length||0,stack=load/8
     dt=Math.min(dt,.1);for(const k of JOINTS)T[k]=REST[k]||0
     T.mouth='smile';T.eyes='';T.turn=0;T.squash=0;T.fast=0;T.stride=1
-    g.position.set(p.x,p.y||0,p.z);g.scale.setScalar(size)
+    const displaySize=size*(this.visualScale||1)
+    g.position.set(p.x,p.y||0,p.z);g.scale.setScalar(displaySize)
     if(this.stuck){
       // Released: turn the gap into an offset that melts away.
       const o=this.slip,far=Math.hypot(o.x-p.x,o.z-p.z)>4
@@ -211,9 +212,9 @@ export class Hero{
     this.mesh.castShadow=ghost<.4
     if(ghost>.5&&!this.lamp){this.lamp=lantern(.62);this.lamp.position.set(.05,-.36,0);B.handR.add(this.lamp)}
     if(this.lamp){this.lamp.visible=ghost>.5;this.lamp.rotation.set(-N.axR,0,-N.azR-N.eR-N.hR-N.tz-N.lean+lx*.3)}
-    const lift=Math.max(0,(p.y||0)-this.floor);this.blob.position.y=(this.floor-(p.y||0))/size+.025;this.blob.visible=(p.y||0)>this.floor-.4
-    const near01=1/(1+lift*.7),wide=(tumbling?1.15:1)*(1+lift*.12);this.blob.scale.set(1.08*wide,Math.max(.05,near01*(1-ghost*.7)),.97*wide)
-    g.visible=!(p.inv>0&&!tumbling&&Math.sin(t*32)>.45)
+    const lift=Math.max(0,(p.y||0)-this.floor);this.blob.position.y=(this.floor-(p.y||0))/displaySize+.025;this.blob.visible=(p.y||0)>this.floor-.4
+    const near01=1/(1+lift*.7),wide=(tumbling?1.15:1)*(1+lift*.12);this.blob.scale.set(1.08*wide,Math.max(.05,near01*(1-ghost*.7))*(this.portrait?1.5:1),.97*wide)
+    g.visible=!!this.portrait||!(p.inv>0&&!tumbling&&Math.sin(t*32)>.45)
   }
   express(T,N,dt,time,jig){
     const B=this.bones,k=1-Math.exp(-dt*22),E=this.eye

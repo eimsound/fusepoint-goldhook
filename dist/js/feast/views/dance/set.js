@@ -37,19 +37,22 @@ export function stageFloor(tile){
         vec2 b=abs(vec2(w.x,w.y-.9))-vec2(5.62,4.37);float edge=max(b.x,b.y),line=smoothstep(.05,.03,abs(edge-.16))+smoothstep(.022,.01,abs(edge-.34));
         float key=step(.5,fract(w.x*1.6))*step(.5,fract(w.y*1.6));line+=smoothstep(.07,.05,abs(edge-.52))*(.35+.5*key);
         wood=mix(wood,vec3(.83,.52,.16),clamp(line,0.,1.));
-        diffuseColor.rgb=mix(mix(vec3(.02,.018,.025),wood,1.-inside),vec3(.055,.05,.075),gGlass);
+        diffuseColor.rgb=mix(mix(vec3(.02,.018,.025),wood,1.-inside),vec3(.021,.037,.061),gGlass);
         gRough=mix(.5+.3*grain,.26+.16*fbm(vec3(w*2.5,3.)),gGlass);
         float id=h31(vec3(cell,3.)),pulse=pow(1.-fract(beat),1.7),step2=floor(beat);
         float wave=.5+.5*cos(length(cell)*1.25-beat*3.1416),checker=mod(cell.x+cell.y+step2,2.);
         float amount=(.2+.62*checker*(.35+.65*pulse)+.22*wave*pulse)*power;
-        vec3 lamp=pal(hue+id*.13+cell.x*.05+step2*.06);lamp=lamp*lamp*vec3(1.05,.72,1.15);
+        // One cool pool of light on the stage. Only the home tile and
+        // the next step use the colours of the moving notes.
+        vec3 lamp=mix(vec3(.019,.088,.14),vec3(.058,.177,.226),id);
+        amount=(.32+.11*checker+.17*pulse)*power;
         float soft=mix(.45,1.,exp(-dot(f,f)*4.2)),rim=smoothstep(.36,.45,max(abs(f.x),abs(f.y)));
         gLight=lamp*amount*(soft+rim*.55)*gGlass;
         // Light spots thrown by the turning steamer lid.
         float an=atan(w.y+1.4,w.x)*5.+time*.55,ra=length(w+vec2(0.,1.4));vec2 dot2=fract(vec2(an+floor(ra*1.05)*.37,ra*1.05))-.5;
-        gLight+=mix(vec3(1.,.8,.5),vec3(.55,.8,1.),step(.5,fract(floor(an)*.37)))*smoothstep(.17,.07,length(dot2*vec2(ra*.23,1.)))*.2*power*step(.45,h31(vec3(floor(vec2(an+floor(ra*1.05)*.37,ra*1.05)),4.)));
+        gLight+=mix(vec3(1.,.8,.5),vec3(.55,.8,1.),step(.5,fract(floor(an)*.37)))*smoothstep(.17,.07,length(dot2*vec2(ra*.23,1.)))*.055*power*step(.45,h31(vec3(floor(vec2(an+floor(ra*1.05)*.37,ra*1.05)),4.)));
         vec2 hc=vec2(home.x,(home.y-.9))/${tile.toFixed(3)};
-        if(home.w>.01&&distance(cell,floor(hc+.5))<.1){gLight=mix(gLight,vec3(1.,.62,.16)*.34,.85*home.w)*gGlass;gLight+=flash*(.5+soft)*gGlass;gLight+=vec3(1.,.66,.2)*rim*.8*home.w*gGlass;}
+        if(home.w>.01&&distance(cell,floor(hc+.5))<.1){gLight=mix(gLight,vec3(1.,.66,.235)*.42,.85*home.w)*gGlass;gLight+=flash*(.5+soft)*gGlass;gLight+=vec3(1.,.66,.2)*rim*.8*home.w*gGlass;}
         vec2 gc=vec2(goal.x,(goal.y-.9))/${tile.toFixed(3)};
         if(goal.w>.01){
           vec2 p=t-gc;float inG=step(max(abs(p.x),abs(p.y)),.5);

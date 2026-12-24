@@ -8,7 +8,7 @@ import {CAST} from '../../../cast.js'
 import {Parts} from './sculpt.js'
 
 const TAU=Math.PI*2,cyl=(a,b,h,n=12)=>new THREE.CylinderGeometry(a,b,h,n),ball=(r,n=12)=>new THREE.SphereGeometry(r,n,Math.ceil(n*.7)),GOLD='#f3b642'
-const WHITE=new THREE.Color(1,1,1)
+const WHITE=new THREE.Color(1,1,1),AMBER=new THREE.Color('#ffac49')
 // A batch that is refilled every frame. `tint` compiles it with a colour per copy.
 class Batch{
   constructor(scene,geo,mat,max,{shadow=false,info=0,order=0,tint=false}={}){
@@ -61,17 +61,43 @@ export class Actors{
     const pts=[];for(let i=0;i<LANTERN.length;i+=2)pts.push(new THREE.Vector2(LANTERN[i],LANTERN[i+1]));const body=new THREE.LatheGeometry(pts,22),tail=new THREE.CylinderGeometry(.26,.02,1.05,16,8,true);tail.translate(0,-.88,0)
     const list=[body,tail].map((g,i)=>{const q=g.toNonIndexed(),part=new Float32Array(q.attributes.position.count).fill(i);q.setAttribute('part',new THREE.BufferAttribute(part,1));q.deleteAttribute('uv');g.dispose();return q}),out=THREE.BufferGeometryUtils.mergeGeometries(list);list.forEach(g=>g.dispose());return out
   }
-  ghostSkin(){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,uniforms:{time:this.time},
-    vertexShader:`attribute vec4 info;attribute float part;varying vec3 p,n,vw,c;varying float tail,fl;uniform float time;
-      void main(){p=position;tail=part;c=instanceColor;fl=info.y;vec3 q=position;float k=part*smoothstep(-.3,-1.4,position.y);q.x+=k*(sin(time*5.+position.y*4.+info.x*9.)*.2-info.z*.09);q.z+=k*cos(time*4.1+position.y*5.+info.x*7.)*.17;
-        vec4 m=modelViewMatrix*instanceMatrix*vec4(q,1.);n=normalize(mat3(modelViewMatrix)*mat3(instanceMatrix)*normal);vw=normalize(-m.xyz);gl_Position=projectionMatrix*m;}`,
-    fragmentShader:`varying vec3 p,n,vw,c;varying float tail,fl;uniform float time;
+  // One shader for both the batch in the village and the local, unoccluded
+  // lantern. In the latter draw the model matrix already includes its pose.
+  ghostSkin(){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
+    uniforms:{time:this.time,localInfo:{value:new THREE.Vector4()},localTint:{value:new THREE.Color()}},
+    vertexShader:`attribute float part;varying vec3 p,n,vw,c;varying float tail,fl,mine;uniform float time;
+      #ifdef USE_INSTANCING
+        attribute vec4 info;
+      #else
+        uniform vec4 localInfo;
+        uniform vec3 localTint;
+      #endif
+      void main(){
+        mat4 mv=modelViewMatrix;
+        #ifdef USE_INSTANCING
+          mv=mv*instanceMatrix;c=instanceColor;
+        #else
+          vec4 info=localInfo;c=localTint;
+        #endif
+        p=position;tail=part;fl=info.y;mine=info.w;vec3 q=position;float k=part*smoothstep(-.3,-1.4,position.y);q.x+=k*(sin(time*5.+position.y*4.+info.x*9.)*.2-info.z*.09);q.z+=k*cos(time*4.1+position.y*5.+info.x*7.)*.17;
+        vec4 m=mv*vec4(q,1.);n=normalize(mat3(mv)*normal);vw=normalize(-m.xyz);gl_Position=projectionMatrix*m;}`,
+    fragmentShader:`varying vec3 p,n,vw,c;varying float tail,fl,mine;uniform float time;
       void main(){float f=pow(1.-abs(dot(normalize(n),vw)),1.7);vec3 cold=vec3(.42,.86,1.),o;float a;
         if(tail>.5){float h=smoothstep(-1.4,-.4,p.y);o=mix(cold,c*1.4,.45)*(.25+f*.9)*h;a=.28*h;}
         else{float rib=.7+.3*pow(abs(cos(atan(p.z,p.x)*6.)),.4);vec3 warm=mix(vec3(1.,.5,.14),c,.58);o=warm*(.5+.75*smoothstep(.5,.0,length(p.yz)))*rib+cold*f*1.15;a=.62;
+          // Read as a ribbed, paper lantern from the back and above, even
+          // against the red mane. Keep the existing face on the front.
+          if(mine>.5){
+            float spoke=pow(abs(cos(atan(p.z,p.x)*6.)),18.);
+            float core=1.-smoothstep(.04,.41,abs(p.y));
+            vec3 paper=mix(vec3(.58,.116,.023),vec3(1.3,.74,.18),core);
+            o=(paper+warm*.24)*(.96-.46*spoke)+cold*f*.20;a=.8;
+          }
           if(p.x>.05){vec2 e=vec2(abs(p.z)-.15,p.y-.07);float blink=step(.04,fract(time*.31+c.r*3.));float eye=smoothstep(.02,.0,length(e*vec2(1.,mix(5.,.78,blink)))-.075);float glint=smoothstep(.012,.0,length(e-vec2(-.02,.035))-.02);float mouth=smoothstep(.015,.0,length(vec2(p.z,p.y+.15)*vec2(1.,.7+.2*sin(time*6.)))-.055);float tongue=smoothstep(.01,.0,length(vec2(p.z,p.y+.19)*vec2(1.,.8))-.035);
             o=mix(o,vec3(.05,.01,.06),max(eye,mouth));o=mix(o,vec3(1.),glint);o=mix(o,vec3(1.,.35,.45),tongue);a=mix(a,.95,max(eye,mouth));}
-          if(abs(p.y)>.37){o=vec3(1.,.72,.25)*(.55+f);a=.9;}}
+          if(abs(p.y)>.37){
+            o=mine>.5?mix(vec3(.16,.047,.013),vec3(1.,.58,.09),smoothstep(.12,.16,length(p.xz))):vec3(1.,.72,.25)*(.55+f);a=.9;
+          }}
         o*=.5+fl*.7;gl_FragColor=vec4(o,min(1.,a*1.25));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -96,7 +122,20 @@ export class Actors{
     for(const id of this.last.keys())if(!seen.has(id))this.last.delete(id)
   }
   lob(l){const k=Math.min(1,l.t/l.T),x=l.fx+(l.x-l.fx)*k,z=l.fz+(l.z-l.fz)*k,y=2.9*(1-k)+Math.sin(k*Math.PI)*4.2+.3*k;this.o.position.set(x,y,z);this.o.rotation.set(l.t*7,l.t*5,0);this.o.scale.setScalar(1);this.o.updateMatrix();this.balls.add(this.o.matrix);for(let i=0;i<4;i++)this.fx.fire.emit(x+Math.random()*.6-.3,y+Math.random()*.6-.3,z+Math.random()*.6-.3,Math.random()*2-1,1.4,Math.random()*2-1,i%2?'#ffb54a':'#ff5320',2,.5,.5,{gravity:-1});if(Math.random()<.5)this.fx.puff(x,y,z,1,.3,'#3c2f38',{size:.8,life:.8,up:.5})}
-  ghost(at,p,flash){const o=this.o;o.position.set(at.x,at.y+.55,at.z);o.rotation.set(0,-at.a,Math.sin(this.time.value*3+p.skin)*.12-Math.min(.5,Math.hypot(at.vx||0,at.vz||0)*.03));o.scale.setScalar(1.18);o.updateMatrix();this.ghosts.add(o.matrix,this.tint(p.skin),[p.skin*.37,flash,Math.hypot(at.vx||0,at.vz||0),0]);if(Math.random()<.35)this.fx.fire.emit(at.x,at.y+.1,at.z,Math.random()-.5,-.3,Math.random()-.5,Math.random()<.5?'#7fe3ff':'#ffb866',1.3,.8,.2,{})}
+  ghost(at,p,flash,own=false){
+    const o=this.o,speed=Math.hypot(at.vx||0,at.vz||0),tint=this.tint(p.skin)
+    const info=[p.skin*.37,flash,speed,0]
+    o.position.set(at.x,at.y+(own?.72:.55),at.z)
+    o.rotation.set(0,-at.a,Math.sin(this.time.value*3+p.skin)*.12-Math.min(.5,speed*.03))
+    o.scale.setScalar(own?1.64:1.18);o.updateMatrix()
+    if(own){
+      const u=this.ghosts.mesh.material.uniforms
+      tint.lerp(AMBER,.38);info[1]+=.32;info[3]=1
+      u.localInfo.value.fromArray(info);u.localTint.value.copy(tint)
+    }
+    this.ghosts.add(o.matrix,tint,info)
+    if(Math.random()<.35)this.fx.fire.emit(at.x,at.y+.1,at.z,Math.random()-.5,-.3,Math.random()-.5,Math.random()<.5?'#7fe3ff':'#ffb866',1.3,.8,.2,{})
+  }
   lamp(l,skin){const o=this.o;o.position.set(l.x,0,l.z);o.rotation.set(0,1,0);o.scale.setScalar(1);o.updateMatrix();this.lamps.add(o.matrix);this.beams.add(o.matrix,this.tint(skin).lerp(new THREE.Color('#ffd58a'),.45))}
   badge(type,x,y,z,size,value,max=0,flash=0){this.m.makeScale(size,size,size).setPosition(x,y,z);this.badges.add(this.m,null,[type,value,max,flash])}
   battery(act,dt,target){

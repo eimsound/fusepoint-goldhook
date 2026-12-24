@@ -1,7 +1,7 @@
 // Screens for 《开席！》 on top of the shared input loop: recipe draft, film poster,
 // the running act (hud/play.js), the act tally and the banquet (hud/banquet.js).
 import {BaseBattle} from '../play/base.js'
-import {ACTS,createFeast,stepFeast,snapshotLocalFeast,hintFor} from './index.js'
+import {ACTS,createFeast,stepFeast,snapshotLocalFeast} from './index.js'
 import {CARDS,FAMILIES,families} from './cards.js'
 import {FeastView} from './view.js'
 import {PlayHud} from './hud/play.js'
@@ -14,15 +14,17 @@ const $=id=>document.getElementById(id)
 const set=(id,s)=>{const e=$(id);if(e&&e.textContent!==String(s))e.textContent=s}
 const TIERS=['','家常','拿手','绝活'],NUM=['','一','二','三','四','五']
 import {steps} from './actions.js'
+import {showPress} from '../play/press.js'
+import {fixedInput,fieldGuide,ORIENT} from './controls.js'
 import {marketGuide} from './market-rules.js'
-export const feastGuide=(touch,mode,s,p)=>s?.actId==='market'?marketGuide(touch):s?steps(s,p).map(([,name,key])=>touch?name:key+name).join('　')+'。'+(goalOf(s,p)||actOf(s.actId)?.line||''):touch?'左边走动，拖动右侧看四周，动作随每幕切换':'WASD 移动，鼠标左右键随每幕切换动作，空格跳，数字键喊话'
+export const feastGuide=(touch,mode,s,p)=>s?.actId==='market'?marketGuide(touch):s?steps(s,p).map(([,name,key])=>touch?name:key+name).join('　')+'。'+fieldGuide(s,p,touch)+(goalOf(s,p)||actOf(s.actId)?.line||''):touch?'左边走动，右侧按键随每幕切换':'WASD 移动，鼠标左右键随每幕切换动作，空格跳，数字键喊话'
 // Shared body noises. Acts with their own instruments keep those to themselves.
 const NOISE={slam:'slam',poke:'poke',dash:'dash',jump:'jump',land:'land',fire:'fire',pop:'pop',bonk:'bonk',boom:'boom',spill:'spill',clash:'clash',pick:'pick',score:'score',notice:'alert',emote:'pop'}
 const EXTRA={
   rush:{goal:'cheer',kick:'bonk',boost:'dash',whack:'slam',boing:'jump',splash:'spill',flat:'slam',toss:'fire',board:'horn',lost:'aww',over:'horn'},
   dance:{dark:'gasp',lit:'gong',vote:'click',cannon:'cannon',truth:'gong',bump:'poke',crunch:'rim',burp:'laugh',splat:'land',cheer:'cheer'}
 }
-const OWN={market:['pick'],dumpling:['boom'],nian:['boom']},LOOK=new Set(['market','dumpling','nian'])
+const OWN={market:['pick'],dumpling:['boom'],nian:['boom']}
 // Ten phones share one room, so in the dance nothing may sound louder on the thief's own.
 const HUSH={crunch:.35,burp:.2}
 const actOf=id=>ACTS.find(a=>a.id===id)||ACTS[0]
@@ -42,11 +44,50 @@ export class FeastBattle extends BaseBattle{
   // Level ids restart with every match, so the next one must not match the old map.
   teardown(){
     this.facing=null;this.level=null;this.play.close();this.endBanquet();this.view?.clearLevel()
-    this.drawKey='';this.sound.urgent(false);this.play.taught=false;this.play.coached?.clear();this.play.known.clear()
+    this.drawKey='';this.sound.urgent(false)
   }
   endBanquet(){this.feast?.dispose();this.feast=null}
   toggleView(){if(this.view&&this.freeLook){this.view.first=!this.view.first;this.view.snap=true}}
-  follows(){return LOOK.has(this.state?.actId)&&!this.view?.first}
+  follows(){return this.freeLook&&!this.view?.first}
+  reset(){
+    super.reset()
+    this.cursor=this.stepTap=this.facingAim=null;this.autoTap=false
+  }
+  bind(){
+    super.bind()
+    const field=$('battle')
+    const live=()=>this.active&&!this.paused&&!this.freeLook&&this.phase==='play'&&$('overlay').hidden
+    const dancing=()=>live()&&this.state?.actId==='dance'&&['ready','dance'].includes(this.state.act.step)
+    const point=e=>{
+      if(!live()||this.touchMode||e.pointerType&&e.pointerType!=='mouse'||e.target.closest('[data-act]'))return
+      this.cursor={x:e.clientX,y:e.clientY}
+    }
+    for(const type of ['pointerdown','mousedown','pointermove'])field.addEventListener(type,point)
+    // A quick flick can start and finish before the next 30 Hz sample.
+    field.addEventListener('pointermove',()=>{
+      if(dancing()&&Math.hypot(this.move.x,this.move.y)>=.5)this.stepTap=[this.move.x,this.move.y]
+    })
+    addEventListener('keydown',e=>{
+      if(e.repeat||!live())return
+      if(['KeyK','KeyJ','ShiftLeft','ShiftRight'].includes(e.code))this.autoTap=true
+      if(!dancing())return
+      const d={KeyW:[0,-1],KeyS:[0,1],KeyA:[-1,0],KeyD:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.code]
+      if(d)this.stepTap=d
+    })
+  }
+  input(){
+    const k=super.input(),s=this.state,p=this.person
+    if(!p||this.freeLook||s.phase!=='play')return k
+    if(this.stepTap&&s.actId==='dance'&&['ready','dance'].includes(s.act.step)&&Math.hypot(k.x,k.y)<.5)[k.x,k.y]=this.stepTap
+    this.stepTap=null
+    for(const key of ['fire','dash','jump'])showPress(this.play.keys?.[key],k[key])
+    const manual=this.cursor&&!this.touchMode&&!this.autoTap&&!this.keys.has('KeyK')&&!this.keys.has('KeyJ')&&!this.pad.fire&&!this.pad.dash
+    this.autoTap=false
+    const cursor=manual&&this.view?.ground(this.cursor,p)
+    fixedInput(s,p,k,cursor)
+    this.facingAim=k.ax||k.ay?Math.atan2(k.ay,k.ax):p.a
+    return k
+  }
   incoming(s){
     // A reconnect can miss the opening layout packet. Never attach the previous
     // act's map to the new one while waiting for its periodic refresh.
@@ -61,7 +102,7 @@ export class FeastBattle extends BaseBattle{
   event(e,s,p){
     if(this.view?.levelId===s.levelId&&this.view?.act)this.view.event(e,this.me)
     this.play.event(e,s,p)
-    if(s.actId==='market'&&e.type==='notice')return
+    if(e.type==='notice')return
     const mine=e.pid===this.me,byMe=e.by===this.me,name=EXTRA[s.actId]?.[e.type]||!OWN[s.actId]?.includes(e.type)&&NOISE[e.type]
     if(name){
       const dx=e.x-p.x,dz=e.z-p.z,d=Math.hypot(dx,dz),near=mine||byMe||e.type==='notice',side=(-Math.sin(this.yaw)*dx+Math.cos(this.yaw)*dz)/(d||1)
@@ -76,10 +117,11 @@ export class FeastBattle extends BaseBattle{
     const ph=$('phase');this.drawKey='';this.endBanquet();if(s.phase!=='play')this.play.close()
     if(s.phase==='intro'||s.phase==='play')this.sound.theme(s.actId)
     this.sound.urgent(false);this.sound.part(this.part='')
-    // Every act starts facing the way its spawn points look, so level.face needs no special case.
+    // Retire first person when the next act owns the lens, including reconnects.
     if(s.phase==='intro'||s.phase==='play'){
-      this.freeLook=s.actId!=='dance'
-      if(this.facing!==s.levelId){this.facing=s.levelId;this.yaw=this.freeLook?p.a:-Math.PI/2;this.camPitch=.42}
+      this.freeLook=s.actId==='market'
+      if(!this.freeLook&&this.view)this.view.first=false
+      if(this.facing!==s.levelId){this.facing=s.levelId;this.yaw=this.freeLook?p.a:ORIENT;this.camPitch=.42}
     }
     if(s.phase==='intro'){ph.innerHTML=this.poster(s);this.sound.play('start')}
     else if(s.phase==='tally'){ph.innerHTML=this.tally(s);this.count(s);this.sound.play('gong')}
@@ -108,7 +150,7 @@ export class FeastBattle extends BaseBattle{
     this.sound.urgent(sec<=15&&s.actId!=='dance')
     if(s.actId==='dance'&&s.act.step!==this.part){this.part=s.act.step;this.sound.part(this.part,s.act.loop);if(this.part==='tally'||this.part==='load')this.sound.play('roll')}
     if(s.act?.beat)this.sound.sync(s.t-s.act.beat.at,s.act.beat.bpm)
-    this.play.update(s,p,s.actId==='market'?'':hintFor(s,p))
+    this.play.update(s,p)
   }
   // ---- recipes
   draft(s,p){
@@ -130,20 +172,23 @@ export class FeastBattle extends BaseBattle{
   }
   // ---- film poster
   poster(s){
-    const act=actOf(s.actId),p=POSTER[act.id]||POSTER.market,me=s.players.find(q=>q.id===this.me),cast=s.players.filter(q=>q.id!==this.me).slice(0,innerWidth<innerHeight?3:4).map(q=>this.esc(q.name)).join('　')
+    const act=actOf(s.actId),p=POSTER[act.id]||POSTER.market,me=s.players.find(q=>q.id===this.me)
     const keys=steps(s,me).map(([key,name,code])=>[this.touchMode?{move:'摇杆',fire:'主键',dash:'副键',jump:'跳键'}[key]:code,name])
     const goal=(act.id==='nian'&&s.act.beast===this.me&&p.beast?p.beast:p.rule)
     const twice=s.total>1&&s.round===s.total
+    const mine=s.act.mine
+    const identity=act.id==='dance'&&mine?mine.role==='good'?'你是老实人，关灯后留意碎屑和打嗝。':
+      mine.role==='thief'?'你是偷吃鬼，关灯后去桌边偷吃。'+(mine.mates.length?'同伙是'+mine.mates.map(id=>this.esc(s.players.find(q=>q.id===id)?.name||'')).join('、')+'。':''):'人人可偷，吃得最多的人是偷吃鬼。':''
     this.beat=9
-    return `<section class="premiere" style="--ink:${p.ink};--sheet:${p.paper}"><div class="sheet">${art(act.id)}<div class="tagline">${p.shout}</div><div class="title"><h1>${[...act.name].map((c,i)=>`<i style="--i:${i}">${c}</i>`).join('')}</h1><p>领衔主演　<b>你</b>　${cast}</p><small>${p.crew}</small></div></div>
-      <div class="rules"><small>${s.relay?`第 ${s.relay.turn} / ${s.relay.total} 局`:`第${NUM[s.round]}幕`}${twice?' · 算两份':''}</small><p>${goal.map(c=>`<span>${c}</span>`).join('，')}</p><em class="tips">${act.line}</em>${twice?'<b class="twice">这一幕算两份</b>':''}<div class="ways">${keys.map(([k,t])=>`<span><kbd>${k}</kbd>${t}</span>`).join('')}</div></div></section><div class="clap"><b id="count"></b></div>`
+    return `<section class="premiere" style="--ink:${p.ink};--sheet:${p.paper}"><div class="sheet">${art(act.id)}<div class="tagline">${p.shout}</div><div class="title"><h1>${[...act.name].map((c,i)=>`<i style="--i:${i}">${c}</i>`).join('')}</h1></div></div>
+      <div class="rules"><small>${s.relay?`第 ${s.relay.turn} / ${s.relay.total} 局`:`第${NUM[s.round]}幕`}${twice?' · 算两份':''}</small><p>${goal.map(c=>`<span>${c}</span>`).join('，')}</p><em class="tips">${identity||fieldGuide(s,me,this.touchMode)||act.line}</em><div class="ways">${keys.map(([k,t])=>`<span><kbd>${k}</kbd>${t}</span>`).join('')}</div></div></section><div class="clap"><b id="count"></b></div>`
   }
   // ---- after an act: scores first, then everybody slides to the new standing
   tally(s){
     const act=actOf(s.actId),rows=s.lastModeResult.map(r=>({...r,p:s.players.find(q=>q.id===r.id)})).filter(r=>r.p),was=[...rows].sort((a,b)=>b.p.points-b.gain-(a.p.points-a.gain)),now=[...rows].sort((a,b)=>b.p.points-a.p.points),top=Math.max(10,now[0].p.points)
-    const worst=[...rows].sort((a,b)=>a.score-b.score)[0],best=rows[0],joke=best.score===worst.score?'大家旗鼓相当，谁也别笑谁':`${this.esc(best.p.name)} 笑得最大声，${this.esc(worst.p.name)} 说地太滑`
+
     this.rows=rows.map(r=>({...r,a:was.indexOf(r),b:now.indexOf(r)}))
-    return `<section class="tallyCard"><header><small>第${NUM[s.round]}幕散场${s.total>1&&s.round===s.total?' · 算两份':''}</small><h1>${act.name}</h1><p>${joke}</p></header><div class="standings" style="--n:${rows.length}">${this.rows.map((r,i)=>`<div class="stand ${r.p.id===this.me?'self':''} ${r.rank===1?'first':''}" style="--y:${i};--was:${(r.p.points-r.gain)/top};--now:${r.p.points/top}"><strong>${i+1}</strong>${this.portrait(r.p.skin)}<b>${this.esc(r.p.name)}</b><span class="bar"><i></i><i class="more"></i></span><em class="got">${r.score} 分</em><em class="gain">+${r.gain}</em><em class="sum">${r.p.points-r.gain}</em><s class="${r.b<r.a?'up':r.b>r.a?'down':''}">${r.b<r.a?'▲'+(r.a-r.b):r.b>r.a?'▼'+(r.b-r.a):''}</s></div>`).join('')}</div>${s.round<s.total?'':'<footer>最后一幕打完了，准备开席</footer>'}</section>`
+    return `<section class="tallyCard"><header><small>第${NUM[s.round]}幕散场${s.total>1&&s.round===s.total?' · 算两份':''}</small><h1>${act.name}</h1></header><div class="standings" style="--n:${rows.length}">${this.rows.map((r,i)=>`<div class="stand ${r.p.id===this.me?'self':''} ${r.rank===1?'first':''}" style="--y:${i};--was:${(r.p.points-r.gain)/top};--now:${r.p.points/top}"><strong>${i+1}</strong>${this.portrait(r.p.skin)}<b>${this.esc(r.p.name)}</b><span class="bar"><i></i><i class="more"></i></span><em class="got">${r.score} 分</em><em class="gain">+${r.gain}</em><em class="sum">${r.p.points-r.gain}</em><s class="${r.b<r.a?'up':r.b>r.a?'down':''}">${r.b<r.a?'▲'+(r.a-r.b):r.b>r.a?'▼'+(r.b-r.a):''}</s></div>`).join('')}</div>${s.round<s.total?'':'<footer>最后一幕打完了，准备开席</footer>'}</section>`
   }
   count(s){
     const card=$('phase').querySelector('.tallyCard'),rows=[...card.querySelectorAll('.stand')],live=()=>card.isConnected
@@ -176,9 +221,9 @@ export class FeastBattle extends BaseBattle{
     if(!s.level)return
     this.stagehand()
     this.view.stage.steady=this.prefs.steady!==false
+    this.view.facingAim=this.facingAim
     this.view.render(s,this.me,dt,{yaw:this.yaw,pitch:this.camPitch,age:this.game||this.driven?this.elapsed:undefined})
     this.sound.idleVoice?.(s.phase==='play'?this.view.heroes.get(this.me):null)
-    const turn=this.view.act?.takeYaw?.();if(turn!=null)this.yaw=turn
     if(s.phase==='play')this.play.frame(s,dt,this.view)
   }
 }

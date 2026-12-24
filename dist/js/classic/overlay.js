@@ -1,11 +1,12 @@
-// Text and pointers drawn on the flat canvas above the 3D scene: names, score
-// pops, comic shouts, health bars and arrows to things outside the view.
+// Text and pointers drawn on the flat canvas above the 3D scene: names,
+// tactical markers, health bars and arrows to things outside the view.
 import * as THREE from '../../vendor/three.js'
 const FONT='"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif'
 const TAU=Math.PI*2
 export class Overlay{
-  constructor(canvas,stage){this.canvas=canvas;this.stage=stage;this.c=canvas.getContext('2d');this.pops=[];this.cache=new Map();this.v=new THREE.Vector3()}
+  constructor(canvas,stage){this.canvas=canvas;this.stage=stage;this.c=canvas.getContext('2d');this.cache=new Map();this.v=new THREE.Vector3()}
   begin(){
+    this.pointers=[]
     const w=this.stage.w,h=this.stage.h,k=Math.min(2,globalThis.devicePixelRatio||1),W=Math.round(w*k),H=Math.round(h*k)
     if(this.canvas.width!==W||this.canvas.height!==H){this.canvas.width=W;this.canvas.height=H;this.cache.clear()}
     this.w=w;this.h=h;this.k=k;this.unit=Math.max(.8,Math.min(1.25,Math.min(w,h*1.2)/620))
@@ -28,7 +29,6 @@ export class Overlay{
     const c=this.c;c.save();c.globalAlpha=alpha;c.translate(x,y);if(turn)c.rotate(turn);if(scale!==1)c.scale(scale,scale)
     c.drawImage(s.cv,-s.w/2,-s.h/2,s.w,s.h);c.restore();return s
   }
-  pop(str,x,y,z,o={}){if(this.pops.length>26)this.pops.shift();this.pops.push({str,x,y,z,age:0,life:o.life||1,rise:o.rise??46,turn:o.turn||0,size:o.size||17,color:o.color||'#ffe08a',line:o.line||'#5a0d08'})}
   bar(x,y,w,f,color){const c=this.c,h=5*this.unit;c.fillStyle='#160608c8';c.beginPath();c.roundRect(x-w/2-1.5,y-1.5,w+3,h+3,h);c.fill();c.fillStyle=color;c.beginPath();c.roundRect(x-w/2,y,Math.max(h*.6,w*f),h,h);c.fill()}
   // Pointer pinned to the rim of the screen. Skipped while the target is in view.
   arrow(t,pad){
@@ -36,18 +36,23 @@ export class Overlay{
     if(!s.out&&s.x>left-14&&s.x<right+14&&s.y>top-20&&s.y<bottom+30)return
     const cx=this.w/2,cy=(top+bottom)/2;let dx=s.x-cx,dy=s.y-cy;if(s.out){dx=-dx;dy=-dy}
     const f=Math.min((dx>0?right-cx:cx-left)/Math.max(1,Math.abs(dx)),(dy>0?bottom-cy:cy-top)/Math.max(1,Math.abs(dy)))
-    const x=cx+dx*f,y=cy+dy*f,a=Math.atan2(dy,dx),c=this.c,r=15*this.unit*(t.big?1.25:1),beat=1+.08*Math.sin(performance.now()/130)*(t.hot?2:1)
+    const a=Math.atan2(dy,dx),c=this.c,r=15*this.unit*(t.big?1.25:1),beat=1+.08*Math.sin(performance.now()/130)*(t.hot?2:1)
+    // The ball and goal (or two gates) can share a bearing in a close shot.
+    // Keep the first target on its bearing and tuck the next along the edge.
+    const x0=cx+dx*f,y0=cy+dy*f,vertical=x0<=left+1||x0>=right-1
+    let x,y
+    for(const offset of [0,-1,1,-2,2]){
+      const tx=x0+(vertical?0:offset*44*this.unit),ty=y0+(vertical?offset*44*this.unit:0)
+      if(tx<left-1||tx>right+1||ty<top-1||ty>bottom+1)continue
+      if(this.pointers.some(p=>Math.hypot(p.x-tx,p.y-ty)<r+p.r+5*this.unit))continue
+      x=tx;y=ty
+      break
+    }
+    if(x==null)return
+    this.pointers.push({x,y,r})
     c.save();c.translate(x,y);c.scale(beat,beat);c.fillStyle=t.color||'#ffc65a';c.strokeStyle='#2a0a0ae0';c.lineWidth=2.5
     c.beginPath();c.arc(0,0,r,a+.62,a-.62+TAU);c.lineTo(Math.cos(a)*r*1.65,Math.sin(a)*r*1.65);c.closePath();c.stroke();c.fill();c.restore()
     this.text(t.label||'',x,y,{size:t.label?.length>1?11:14,color:t.ink||'#3a0f0a',line:null,weight:900})
   }
-  finish(dt){
-    this.pops=this.pops.filter(p=>(p.age+=dt)<p.life)
-    for(const p of this.pops){
-      const s=this.at(p.x,p.y,p.z),f=p.age/p.life;if(s.out)continue
-      const grow=f<.14?.4+f/.14*.85:1.25-.25*Math.min(1,(f-.14)/.14)
-      this.text(p.str,s.x,s.y-p.rise*(1-(1-f)*(1-f)),{size:p.size,color:p.color,line:p.line,scale:grow,alpha:Math.min(1,(1-f)*3.2),turn:p.turn,weight:900})
-    }
-  }
-  clear(){this.pops.length=0;this.c.setTransform(1,0,0,1,0,0);this.c.clearRect(0,0,this.canvas.width,this.canvas.height)}
+  clear(){this.c.setTransform(1,0,0,1,0,0);this.c.clearRect(0,0,this.canvas.width,this.canvas.height)}
 }

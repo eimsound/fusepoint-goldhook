@@ -1,5 +1,6 @@
 // The board is about the village. The one callout is always about you.
 // Derive both from snapshots, so a dropped event or a pause can't hide a counter.
+import {danger,special as feature,task} from '../../play/signals.js'
 import {icon} from '../../icons.js'
 import {RULE,GOODS,EXTRA,worth,aboard,nearbyBench,benchThreat,takeCount,destination,activeOrder,featured} from '../market-rules.js'
 
@@ -81,26 +82,24 @@ export function prompt(s,p,{touch=false,feedback,bench,held=false}={}){
   }
 }
 const write=(e,value='')=>{if(e.textContent!==value)e.textContent=value}
-function showTicket(row,data){
-  row.hidden=!data
-  if(!data)return
-  if(row.dataset.kind!==data.kind)row.dataset.kind=data.kind
-  const [title,text,detail,time,bar]=row.children
-  write(title,data.title);write(text,data.text);write(detail,data.detail);write(time,data.time)
-  if(data.ratio!=null)bar.style.transform='scaleX('+Math.min(1,data.ratio)+')'
-  bar.hidden=data.ratio==null
+export function marketSignal(s,p,line){
+  const [kind,text,code,,ratio]=line||[]
+  if(kind==='alarm'||(kind==='ice'&&p.ice>0)||kind==='warn'&&p.sway>.65)
+    return danger(kind,text+(code?' · '+code:''),null,ratio)
+  if(kind==='attack'&&ratio!=null)return danger('hold','跟紧对手',null,ratio)
+  if(kind==='ice')return danger('cold','靠近火堆')
+  const order=ticket(s,p),bonus=special(s,p)
+  if(order)return task('order',order.text+'  '+order.detail,order.time,order.ratio)
+  if(bonus)return feature(bonus.kind,bonus.title==='事件'?bonus.text+'  '+bonus.detail:bonus.title+' · '+bonus.text)
 }
-const row='<div hidden><b></b><strong></strong><span></span><time></time><i></i></div>'
 export class MarketHud{
   constructor(hud){
     this.hud=hud
     const root=document.createElement('div')
     root.className='marketHud'
-    root.innerHTML=`<div class="marketBoard">${row}${row}</div>
-      <div class="marketCue" role="status" hidden><span></span><strong></strong><kbd></kbd><b></b><i></i></div>
-      <div class="marketTemp" hidden>寒气<i></i></div>`
+    root.innerHTML='<div class="marketTemp" hidden>寒气<i></i></div>'
     document.getElementById('hud').append(root)
-    ;[this.board,this.cue,this.temp]=root.children
+    this.temp=root.firstChild
     this.tool=document.getElementById('benchKey')
     if(!hud.b.touchMode){
       this.putDown=document.createElement('span')
@@ -109,18 +108,14 @@ export class MarketHud{
     }
     this.cargo=hud.nodes.hint
     this.cargo.innerHTML=icon('loot',17)+'<span></span>'
-    this.icons={alarm:'shield',attack:'loot',plain:'forward',win:'check',loss:'x',ice:'fire',warn:'shield',ride:'race',tool:'dash'}
   }
   event(e,s,p){
-    const line=result(e,p.id)
-    if(line&&(line[0]!=='plain'||!(this.feedback?.until>s.t)))this.feedback={line,until:s.t+1.45}
+    if(e.type==='deliver'&&e.pid===p.id&&e.bonus)this.hud.rail.announce(s.t,feature('paid','订单完成  +'+e.v+' 分'))
   }
   update(s,p){
-    const {hud,cargo,board,cue,temp}=this,b=hud.b,held=b.fire||b.mouseFire||b.keys?.has('KeyJ'),n=p.stack.length
+    const {hud,cargo,temp}=this,b=hud.b,held=b.fire||b.mouseFire||b.keys?.has('KeyJ'),n=p.stack.length
     const v=worth(p.stack),on=aboard(p,s.act.tri)
-    write(cargo.lastChild,on?'到站 +'+(2*v+RULE.seat)+' 分':n?n+' 件 · 货值 '+v:'空手')
-    showTicket(board.firstChild,ticket(s,p))
-    showTicket(board.lastChild,special(s,p))
+    write(cargo.lastChild,on?'到站 +'+(2*v+RULE.seat)+' 分':n?n+' 件 · '+v+' 分':'空手')
     temp.hidden=p.cold<.45||p.ice>0||on
     if(!temp.hidden)temp.lastChild.style.setProperty('--cold',Math.round(100*p.cold)+'%')
     const bench=nearbyBench(s,p)
@@ -132,19 +127,13 @@ export class MarketHud{
       this.tool.hidden=!!p.heave||!p.bench&&!bench
       write(this.tool,p.bench?'放下':'拿板凳')
     }
-    const line=prompt(s,p,{touch:b.touchMode,feedback:this.feedback,bench,held})
+    const line=prompt(s,p,{touch:b.touchMode,bench,held})
     const key=p.guarding?'dash':line?.[0]==='attack'&&p.canGrab?'fire':line?.[0]==='ice'&&p.ice>0?'jump':line?.[0]==='alarm'?'dash':''
     if(key!==this.hot){
       if(this.hot)hud.keys[this.hot]?.classList.remove('marketHot')
       this.hot=key
       if(key)hud.keys[key]?.classList.add('marketHot')
     }
-    cue.hidden=!line
-    if(!line)return
-    const [kind,text,code,tip,ratio]=line,[badge,label,kbd,action,bar]=cue.children
-    if(cue.dataset.kind!==kind){cue.dataset.kind=kind;badge.innerHTML=icon(this.icons[kind],21)}
-    write(label,text);write(kbd,code);write(action,tip)
-    kbd.hidden=!code;action.hidden=!tip;bar.hidden=ratio==null
-    if(ratio!=null)bar.style.transform='scaleX('+Math.max(0,Math.min(1,ratio))+')'
+    hud.rail.paint(s.t,marketSignal(s,p,line))
   }
 }

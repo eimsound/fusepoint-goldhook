@@ -46,14 +46,14 @@ else if(pat<2.5){vec2 j=joints(uv,vec2(1.15,1.15),.5,id);float m=1.-smoothstep(.
   float wet=smoothstep(.5,.66,w)*step(.6,A.y);col*=1.-.5*wet;gR=mix(gR,.07,wet);gH*=1.-wet*.85;snowy*=(1.-wet)*smoothstep(.36,.62,rut+n*.25)*1.7;}
 else if(pat<3.5){vec2 j=joints(uv.yx,vec2(3.2,.38),.5,id);float m=1.-smoothstep(.006,.022+px,j.x),g=vnoise(vec3(uv.y*2.2,uv.x*26.,j.y*9.));
   col*=.62+.5*j.y+.3*g;col=mix(col,col*.25,m*gFade);gH+=g*.3+(1.-m)*.5;}
-else if(pat<4.5){float d=NOISEFN(P*.21+9.);col=mix(vec3(.5,.62,.86),vec3(.96,.98,1.),smoothstep(.28,.62,d*.55+n*.45));
-  float s=step(.988,h31(floor(P*26.)))*gFade;gE+=vec3(.7,.85,1.)*s*.9;gH=d*2.2+n*.6;snowy=0.;}
+else if(pat<4.5){float d=NOISEFN(P*.21+9.);col=mix(vec3(.27,.427,.596),vec3(.57,.70,.81),smoothstep(.28,.62,d*.55+n*.45));
+  float s=step(.988,h31(floor(P*26.)))*gFade;gE+=vec3(.7,.85,1.)*s*.24;gH=d*2.2+n*.6;snowy=0.;}
 else if(pat<5.5){float r=abs(fract(uv.y*5.)-.5);gH=smoothstep(.1,.3,r)*.35*gFade*step(A.y,.5);col*=.75+.4*n;
   col=mix(col,vec3(.13,.1,.08),smoothstep(.45,.8,n)*.45);gR+=n*.2;}
 else if(pat<6.5){float v=(vC.a-.5)*20.,cx=abs(fract(P.x/4.4+.5)-.5)*4.4,k=P.z+v*uTime,r=smoothstep(.02,.08,abs(fract(k*3.2)-.5)*.3);
   float s=v>0.?-1.:1.,a=fract((k+s*cx*.85)/2.3);float arrow=smoothstep(.0,.05,a)*(1.-smoothstep(.27,.32,a))*step(cx,1.55)*step(.6,A.y);
-  col=mix(vec3(.045,.05,.06),vec3(.11,.115,.13),r);col*=.8+.5*n;gH=r*.7*gFade;gR=.62;vec3 e=v>0.?vec3(.02,.85,.3):vec3(1.,.07,.02);
-  col=mix(col,e*.12,arrow*.95);gE+=e*arrow*(.62+.16*sin(uTime*5.));snowy=0.;}
+  col=mix(vec3(.045,.05,.06),vec3(.11,.115,.13),r);col*=.8+.5*n;gH=r*.7*gFade;gR=.62;vec3 e=v>0.?vec3(.08,.60,.44):vec3(.85,.15,.06);
+  col=mix(col,e*.12,arrow*.95);gE+=e*arrow*.55;snowy=0.;}
 else if(pat<7.5){gE+=col*gG*(.82+.3*n);col*=.22;}
 else if(pat<8.5){float c=NOISEFN(P*2.1+3.),l=smoothstep(.055,.02,abs(fract(c*5.)-.5));float band=step(.86,fract(P.y*.62+.12));
   col=mix(col,vec3(.05,.13,.5),max(l*.8,band*.85));gH=0.;gR=.09+.06*n;}
@@ -69,7 +69,7 @@ else if(pat<14.5){float k=vL.z*.5+uTime*2.6,a=fract(k-abs(vL.x)*.42);float arrow
 else if(pat<15.5){float ribs=.72+.28*abs(sin(atan(vO.z,vO.x)*7.));gE+=col*gG*ribs*(.55+.75*pow(max(0.,dot(normalize(vNormal),normalize(vViewPosition))),1.5));col*=ribs;}
 else{vec3 q=P*6.5,i=floor(q);float s=(1.-smoothstep(.1,.17,length(fract(q)-.3-.4*vec3(h31(i),h31(i+5.),h31(i+9.)))))*step(.8,h31(i+2.))*gFade;float b=smoothstep(.38,.3,length(P.xz))*step(0.,P.y);col=mix(col,vec3(.86,.08,.07),b);col=mix(col,vec3(.12,.07,.06),s*.6);gH=n*.15;}
 float gS=snowy*smoothstep(.45,.75,normalize(vUp).y+.5*(n-.5));
-col=mix(col,mix(vec3(.6,.72,.92),vec3(.95,.98,1.),n),gS);gR=clamp(mix(gR,.85,gS),.04,1.);gM*=1.-gS;gH+=gS*.8*n;
+col=mix(col,mix(vec3(.35,.51,.68),vec3(.67,.78,.89),n),gS);gR=clamp(mix(gR,.85,gS),.04,1.);gM*=1.-gS;gH+=gS*.8*n;
 diffuseColor.rgb=col;`
 
 let clock={value:0}

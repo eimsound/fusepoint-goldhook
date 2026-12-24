@@ -54,6 +54,11 @@ export function clothMaterial(maps,fine){
       float weave=sin(w.x*150.)*sin(w.y*150.),thread=sin((w.x*.7+w.y)*95.+vnoise(vec3(w*3.,1.))*7.),sewn=smoothstep(.5,.7,D.r);
       float worn=vnoise(vec3(w*.45,3.))*.65+vnoise(vec3(w*1.3,7.))*.35;
       vec3 silk=C*(.84+.26*worn)*(1.+near*(.1*weave*(1.-sewn)+.2*thread*sewn));
+      // Tone-on-tone brocade in the playing area, bright silk only on the hem.
+      float hem=smoothstep(.78,.97,max(abs(w.x)/32.,abs(w.y)/20.));
+      float threadValue=dot(silk,vec3(.2126,.7152,.0722));
+      vec3 dyed=mix(vec3(.13,.035,.038),vec3(.30,.083,.064),.38*worn+.28*threadValue);
+      silk=mix(dyed,silk,.025+hem*.36);gGold*=.125+.46*hem;
       diffuseColor.rgb=mix(wood,silk,gCloth);
       gH=gCloth*(.2+D.r*.5+near*(.035*weave*(1.-sewn)+.07*thread*sewn))+(1.-gCloth)*grain*.04;`,
     rough:'roughnessFactor=mix(.24+.3*grain,mix(.93,.46,gGold),gCloth);',

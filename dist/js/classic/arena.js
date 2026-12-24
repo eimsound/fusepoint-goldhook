@@ -24,8 +24,6 @@ export class Arena{
     this.root.add(this.ground.group)
     this.build(s)
   }
-  // Camera target between a player and what matters, never losing the player.
-  lean(p,t,wide){const a=this.actors.pos(p.id);return a&&t?{x:a.x+clamp((t.x-a.x)*.5,-wide*.3,wide*.3),z:a.z+clamp((t.z-a.z)*.4,-3.4,3.4)}:null}
   build(){} update(){} event(){} targets(){return []}
   decal(size,body,o){const d=new Decal(this.live,size,body,o);this.decals.push(d);return d}
   beam(color,h){const d=new Beam(this.live,color,h);this.decals.push(d);return d}
@@ -36,11 +34,13 @@ export class Arena{
       if(!this.rich&&i%2)continue
       const skin=(i+this.fanOffset)%RELATIVES
       if(!groups.has(skin))groups.set(skin,[])
-      groups.get(skin).push({x,y,z,ry:a-Math.PI/2,s:.62+.105*this.rng(),beat:this.rng()*6.283})
+      groups.get(skin).push({x,y,z,ry:a-Math.PI/2,s:.52+.083*this.rng(),beat:this.rng()*6.283})
     }
     this.fans=[]
     for(const [skin,list] of groups){
-      const m=costume(skin);m.userData.shared=true;this.mats.push(m)
+      const m=costume(skin)
+      // Keep spectators in the stands distinct from the playable cast.
+      m.color.set('#a9b5c0');m.userData.shared=true;this.mats.push(m)
       const mesh=new THREE.InstancedMesh(relative(skin),m,list.length)
       mesh.name='Cast / '+skin;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
       mesh.castShadow=this.stage.quality==='high'
@@ -52,7 +52,7 @@ export class Arena{
     // The background crowd moves only a few centimetres between cheers.
     if(!this.cheer&&clock.value<this.nextHop)return
     this.nextHop=clock.value+1/30
-    const height=.032+.38*Math.min(1,this.cheer)
+    const height=.014+.21*Math.min(1,this.cheer)
     for(const {mesh,list} of this.fans){
       for(const [i,p] of list.entries()){
         const hop=height*Math.max(0,Math.sin(clock.value*8+p.beat))

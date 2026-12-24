@@ -443,7 +443,9 @@ function people(s,api,dt){
           m.met.add(q.id);api.hit(p,q,'slam',m.dx,m.dz,.85)
         }
         const near=m.catchUntil>=s.t?[]:A.units.filter(u=>u.o===l.o&&u.k<3&&u.st<FLY&&flat(u,p)<3.6).sort((a,b)=>flat(a,p)-flat(b,p)).slice(0,3)
-        near.forEach((u,i)=>{const t=(i-1)*.2,c=Math.cos(t),n=Math.sin(t);u.x+=(p.x-u.x)*.4;u.z+=(p.z-u.z)*.4;fling(u,m.dx*c-m.dz*n,m.dz*c+m.dx*n,10+i,9+i*.8,l.o,{bomb:true,safe:true})})
+        if(!p.bot&&(near.length||!p.hotDish&&!m.met.size&&flat(p,foePot)>POT.r+2.5&&
+          !A.units.some(u=>u.t!==p.team&&flat(p,u)<3.2)))api.fx('ladle',p,{pid:p.id,n:near.length})
+        near.forEach((u,i)=>{const t=(i-(near.length-1)/2)*.2,c=Math.cos(t),n=Math.sin(t);u.x+=(p.x-u.x)*.4;u.z+=(p.z-u.z)*.4;fling(u,m.dx*c-m.dz*n,m.dz*c+m.dx*n,10+i,9+i*.8,l.o,{bomb:true,safe:true})})
       }
       each(A,p.x+m.dx*1.25,p.z+m.dz*1.25,1.7*p.size,u=>{
         if(u.t===p.team||u.bomb||u.free>0||u.st===ARRIVE||Math.abs(u.y-p.y)>2.4)return
@@ -658,7 +660,7 @@ function onFire(s,api,p){
       u.hp=Math.min(KINDS[u.k].hp,u.hp+4)
       u.cd=Math.min(0,u.cd)
     }
-    api.fx('recruit',p,{k,t:p.team,pid:p.id})
+    api.fx('recruit',p,{k,t:p.team,pid:p.id,boost:true})
   }
   if(A.gold&&flat(p,A.gold)<4.8)hitGold(s,api,20,p)
 }

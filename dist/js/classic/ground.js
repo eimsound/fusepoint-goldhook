@@ -128,19 +128,28 @@ export class Ground{
       return existing.material
     }
     const m=new THREE.MeshStandardMaterial({color:'#fff'})
-    const uniforms={tA:{value:a},tB:{value:b},uWarm:{value:this.warm},uLevel:this.level,uTime:clock}
+    const uniforms={tA:{value:a},tB:{value:b},uWarm:{value:this.warm},uLevel:this.level,uTime:clock,uFoot:{value:this.stage.focus||new THREE.Vector3()}}
     cache[index]={material:m,uniforms}
     m.onBeforeCompile=sh=>{
       Object.assign(sh.uniforms,uniforms)
       sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vQ;varying vec3 vW;')
         .replace('#include <begin_vertex>','#include <begin_vertex>\nvQ=uv;vW=(modelMatrix*vec4(position,1.)).xyz;')
-      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vQ;varying vec3 vW;uniform sampler2D tA,tB;uniform vec3 uWarm;uniform float uLevel,uTime;vec4 gA,gB;float gh(vec2 p){p=fract(p*vec2(.1031,.1137));p+=dot(p,p.yx+31.32);return fract((p.x+p.y)*p.x);}')
+      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vQ;varying vec3 vW;uniform sampler2D tA,tB;uniform vec3 uWarm,uFoot;uniform float uLevel,uTime;vec4 gA,gB;float gh(vec2 p){p=fract(p*vec2(.1031,.1137));p+=dot(p,p.yx+31.32);return fract((p.x+p.y)*p.x);}')
         .replace('#include <map_fragment>','gA=texture2D(tA,vQ);gB=texture2D(tB,vQ);diffuseColor.rgb=gA.rgb*gA.rgb;')
         .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(gA.a,.05,1.);')
         .replace('#include <metalnessmap_fragment>','float metalnessFactor=gB.b;')
         .replace('#include <normal_fragment_maps>','{vec2 g=gB.rg*2.-1.;normal=normalize((viewMatrix*vec4(g.x,sqrt(max(.05,1.-dot(g,g))),g.y,0.)).xyz);}')
-        .replace('#include <emissivemap_fragment>',`{float f=.93+.07*sin(uTime*3.1+vW.x*.7)*sin(uTime*4.7+vW.z*.6);totalEmissiveRadiance+=diffuseColor.rgb*uWarm*gB.a*2.2*uLevel*f;
-          float snowy=smoothstep(.45,.6,diffuseColor.g)*step(.7,gA.a);vec2 c=floor(vW.xz*38.);float tw=gh(c);totalEmissiveRadiance+=snowy*step(.9955,tw)*vec3(.7,.85,1.)*pow(.5+.5*sin(uTime*1.7+tw*900.),4.)*.9;}`)
+        .replace('#include <emissivemap_fragment>',`{vec2 offset=(vW.xz-uFoot.xz)*vec2(.88,1.);
+          float pool=exp(-dot(offset,offset)*.095);
+          float edge=smoothstep(7.,11.,max(abs(vW.z),abs(vW.x)*.59));
+          diffuseColor.rgb*=mix(.91,1.07,pool)*(1.-.22*edge);
+          float f=.94+.028*sin(uTime*1.6+vW.x*.7)*sin(uTime*2.+vW.z*.6);
+          totalEmissiveRadiance+=diffuseColor.rgb*uWarm*gB.a*1.45*uLevel*f;
+          // A warm wash on dark lacquer separates deep blue and brown hair.
+          // Ice, pale boards and flagstones need far less reflected light.
+          float dark=1.-smoothstep(.04,.17,diffuseColor.g);
+          totalEmissiveRadiance+=mix(vec3(.079,.091,.10),vec3(.31,.198,.107),dark)*pool*uLevel;
+          float snowy=smoothstep(.45,.6,diffuseColor.g)*step(.7,gA.a);vec2 c=floor(vW.xz*38.);float tw=gh(c);totalEmissiveRadiance+=snowy*step(.999,tw)*vec3(.7,.85,1.)*pow(.5+.5*sin(uTime*1.7+tw*900.),4.)*.9;}`)
     }
     m.customProgramCacheKey=()=>'classic-ground'
     return m

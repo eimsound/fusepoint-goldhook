@@ -25,6 +25,7 @@ const laugh=JSON.stringify(fs.readFileSync(path.join(root,'audio/naiwa-laugh.mp3
 const steel=read('steel.css'),festive=steel+read('festive.css')
 const mineCss=read('mine.css')
 const styles={fuse:steel+read('iron.css'),mine:steel+mineCss,party:festive+read('relay.css')+mineCss+read('iron.css'),feast:festive+read('feast.css')}
+for(const id of ['feast','party'])styles[id]+='\n'+read('party-play.css')
 const soundWorker=esbuild.buildSync({
   entryPoints:[path.join(root,'js/kit/sound-worker.js')],bundle:true,platform:'browser',
   format:'iife',target:'es2020',write:false,minify:true,charset:'utf8'

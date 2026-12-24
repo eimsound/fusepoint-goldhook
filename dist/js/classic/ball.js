@@ -1,6 +1,6 @@
 // 元宵足球: a swept snow pitch where the goals are two giant soup bowls.
 import * as THREE from '../../vendor/three.js'
-import {Arena,Signs,Banner,mood,mx,mz,near,mix,clamp} from './arena.js'
+import {Arena,Signs,Banner,mood,mx,mz,near,mix} from './arena.js'
 import {prop,clock} from './sculpt.js'
 import {TEAM} from './decals.js'
 import {KICK} from './actors.js'
@@ -20,21 +20,21 @@ POSES.shoot=(T,b,t,h)=>{
   T.y=.26*e;T.mouth='laugh';T.brow=.5;T.fast=38
 }
 export default class Ball extends Arena{
-  static mood=mood({top:'#0d1c44',mid:'#3c5690',low:'#9a7a9c',fog:'#3a5082',near:56,far:92,hills:'#33456f',sun:'#fff0da',sunPower:2.2,sky:'#a5c0ff',ground:'#6b6f92',fill:1.05,exposure:1.02,weather:{snow:.75}})
+  static mood=mood({top:'#0d1c44',mid:'#3c5690',low:'#9a7a9c',fog:'#3a5082',near:56,far:92,hills:'#33456f',sun:'#fff3d9',sunPower:2.02,sunAt:[-18,23,10],sky:'#96d6ee',ground:'#5e7d9c',fill:.89,exposure:1.0,weather:{snow:.75}})
   static ground=`void surface(vec2 p,inout S s){
     float d=field(p),n=f2(p*1.1),fine=n2(p*17.);
     // Swept snow over packed ice, with broom arcs and boot tracks.
     float sweep=.5+.5*sin(p.x*2.09439);sweep=smoothstep(.2,.8,sweep+.25*(n-.5));
-    s.c=mix(vec3(.52,.63,.80),vec3(.66,.76,.90),sweep)*(.86+.2*n);s.r=mix(.42,.72,sweep);s.h=n*.05+fine*.004+sin((p.y+sin(p.x*.8)*.5)*22.)*.0035*sweep;
-    float ice=smoothstep(.6,.72,f2(p*.45+3.));s.c=mix(s.c,vec3(.30,.45,.66),ice*.55);s.r=mix(s.r,.1,ice*.8);s.h*=1.-ice*.8;
+    s.c=mix(vec3(.085,.272,.354),vec3(.146,.365,.437),sweep)*(.86+.2*n);s.r=mix(.42,.72,sweep);s.h=n*.05+fine*.004+sin((p.y+sin(p.x*.8)*.5)*22.)*.0035*sweep;
+    float ice=smoothstep(.6,.72,f2(p*.45+3.));s.c=mix(s.c,vec3(.092,.246,.369),ice*.32);s.r=mix(s.r,.1,ice*.8);s.h*=1.-ice*.8;
     for(int i=0;i<3;i++){vec2 q=p*rot(float(i)*1.1+.3)*1.6+float(i)*9.;vec2 id=floor(q),f=fract(q)-.5;if(h2(id+70.)<.3){f=f*rot(h2(id)*6.);f.x=abs(f.x)-.11;float t=length(f*vec2(1.7,1.));s.h-=.022*smoothstep(.16,.08,t);s.c*=1.-.13*smoothstep(.16,.08,t);}}
     // Beet-juice lines.
-    vec3 red=vec3(.62,.07,.09);float w=.075,L=0.,ln=0.;
+    vec3 red=vec3(.73,.86,.88);float w=.052,L=0.,ln=0.;
     L=max(L,smoothstep(w+.03,w,abs(d+.35)));float c=length(p);L=max(L,smoothstep(w+.03,w,abs(c-2.9)));L=max(L,smoothstep(w+.03,w,abs(p.x))*step(d,-.35));L=max(L,smoothstep(.34,.3,c));
     for(int k=0;k<2;k++){float side=k==0?-1.:1.;vec2 q=vec2((p.x-side*13.3)*-side,p.y);float a=length(q);L=max(L,smoothstep(w+.03,w,abs(a-5.6))*step(0.,q.x)*step(d,-.35));}
     ink(s,red*(.7+.6*fine),L*(.72+.28*step(.25,fine))*step(d,.1));
-    float q=0.;vec2 e=p;float r=c,t=atan(p.y,p.x);q=smoothstep(.05,0.,abs(r-1.9-.32*sin(t*8.))-.05);ink(s,vec3(.70,.42,.14),q*.75);
-    litter(s,p,.035,vec3(.68,.06,.05));
+    float q=0.;vec2 e=p;float r=c,t=atan(p.y,p.x);q=smoothstep(.05,0.,abs(r-1.9-.32*sin(t*8.))-.05);ink(s,vec3(.68,.78,.86),q*.32);
+    litter(s,p,.009,vec3(.68,.06,.05));
     if(d>.25){float k=smoothstep(.25,1.2,d);snow(s,p,.95);s.h+=k*.1;}}`
   build(s){
     this.ball=prop('tangyuan');this.live.add(this.ball);this.q=new THREE.Quaternion();this.axis=new THREE.Vector3();this.dq=new THREE.Quaternion();this.at=null;this.squash=0;this.puff=0
@@ -50,7 +50,6 @@ export default class Ball extends Arena{
   }
   act(p,h){h.load=p.charge||0;h.pose=h.tum>0?null:h.kick>0?'shoot':p.charge>.04?'windup':null}
   dress(p,h,dt){h.kick=Math.max(0,(h.kick||0)-dt)}
-  focus(s,p,wide){return this.lean(p,this.at,wide)}
   update(s,p,dt){
     const o=s.ball;if(!o)return
     const age=Math.min(.09,this.actors.age),x=mx(o.x+o.vx*age),z=mz(o.y+o.vy*age),far=!this.at||Math.hypot(this.at.x-x,this.at.z-z)>4
@@ -67,11 +66,20 @@ export default class Ball extends Arena{
   }
   event(e,s){
     if(e.type==='burst'){const i=e.x<600?0:1;for(const p of s.players)this.actors.heroes.get(p.id)?.react(p.team===i?'sad':'happy',2)
-      this.flash[i]=1;this.cheer=1.6;const x=mx(e.x),z=mz(e.y);for(const k of [1.5,2.2])this.fx.burst('boom',x,1.2,z,k);this.fx.burst('gold',x,2,z,2.6);this.over.pop('咕咚！',x,2.4,z,{size:32,color:'#fff',line:i?'#1d4fa8':'#a3201a',life:1.4,turn:.1})}
+      this.flash[i]=1;this.cheer=1.6;const x=mx(e.x),z=mz(e.y);for(const k of [1.5,2.2])this.fx.burst('boom',x,1.2,z,k);this.fx.burst('gold',x,2,z,2.6);}
   }
   targets(s,p){
     const out=[],g=s.zones[1-p.team];if(this.at)out.push({x:this.at.x,z:this.at.z,label:'球',color:'#fff',big:true,hot:true});if(g)out.push({x:mx(g.x),z:mz(g.y),label:'攻',color:TEAM[1-p.team],ink:'#fff'})
     return out
   }
-  paintOver(s,p,o){s.zones.forEach((g,i)=>{const mine=i===p.team,q=o.at(mx(g.x),.2,mz(g.y)+g.r/40*.62);o.text(mine?'守这碗':'往这踢',q.x,q.y,{size:13,color:'#fff',line:i?'#143a80':'#7a1410'})})}
+  paintOver(s,p,o){
+    // A scrum can hide a white ball completely against the snow. Keep its
+    // outline projected over the players only while it is contested.
+    if(this.at&&s.players.filter(q=>Math.hypot(q.x-s.ball.x,q.y-s.ball.y)<94).length>=2){
+      const q=o.at(this.at.x,.85,this.at.z),r=Math.max(9,Math.abs(o.at(this.at.x+.93,.85,this.at.z).x-q.x))
+      const c=o.c;c.save();c.beginPath();c.arc(q.x,q.y,r,0,Math.PI*2)
+      c.strokeStyle='#602013';c.lineWidth=4;c.stroke()
+      c.strokeStyle='#fff5af';c.lineWidth=2;c.stroke();c.restore()
+    }
+    s.zones.forEach((g,i)=>{const mine=i===p.team,q=o.at(mx(g.x),.2,mz(g.y)+g.r/40*.62);if(!mine)o.text('攻',q.x,q.y,{size:14,color:'#fff',chip:i?'#245992':'#a43b35',line:null})})}
 }

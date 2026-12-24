@@ -1,8 +1,9 @@
 // Beat lane, role card, shouted banners and name tags. Plain DOM above the canvas, so
 // text stays sharp on every phone. The keys under the thumbs borrow the same colours.
+import {WINDOW} from '../../acts/dance.js'
 const COLOR={J:'#6df08f',S:'#c79bff',F:'#ffb23e',L:'#5fd0ff',R:'#5fd0ff',U:'#5fd0ff',D:'#5fd0ff'}
-const NAME={J:'跳',S:'鞠躬',F:'举手',L:'向左',R:'向右',U:'向后',D:'向前'}
-const KEY={J:'空格',S:'Shift',F:'左键',L:'A',R:'D',U:'W',D:'S'}
+const NAME={J:'跳',S:'鞠躬',F:'举手',L:'向左',R:'向右',U:'向上',D:'向下'}
+const KEY={J:'空格',S:'右键/K',F:'左键/J',L:'A',R:'D',U:'W',D:'S'}
 const PAD={J:'jump',S:'dash',F:'fire'}
 const TURN={R:0,D:90,L:180,U:270}
 const stroke='fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"'
@@ -28,6 +29,9 @@ const CSS=`
 .dcNote.fake:after{content:"假";position:absolute;top:-8px;right:-6px;font-size:12px;color:#ffd45c;background:#5a0f0a;border-radius:99px;padding:0 5px}
 .dcNote kbd{position:absolute;bottom:-19px;left:50%;transform:translateX(-50%);font:700 11px/16px ui-monospace,monospace;color:#ffe6bd;background:#120507d9;padding:0 6px;border-radius:4px;white-space:nowrap}
 .dcTouch .dcNote kbd{display:none}
+.dcNote.now{outline:3px solid #fff7c0;box-shadow:0 0 16px #fff0a6}
+.dcNote kbd{white-space:nowrap}
+@media(max-height:480px){.dcNote kbd{font-size:10px}}
 .dcSay{position:absolute;left:50%;top:calc(var(--n) + 122px);transform:translateX(-50%);display:flex;gap:10px;align-items:baseline;white-space:nowrap;font-size:27px;font-weight:900;text-shadow:0 2px 0 #3a0a0a,0 0 14px #000c}
 .dcSay em{font-style:normal;font-size:19px;color:#ffd45c}
 .dcPop{animation:dcPop .5s cubic-bezier(.2,1.8,.4,1) both}
@@ -48,12 +52,12 @@ const CSS=`
 .dcPuff{position:absolute;left:0;top:0;white-space:nowrap}
 .dcPuff span{display:inline-block;transform:translate(-50%,-50%);font-size:clamp(15px,2.8vmin,22px);font-weight:900;color:var(--ink);text-shadow:0 2px 0 #10220a,0 0 10px #000;animation:dcPuff 1.5s ease-out both}
 @keyframes dcPuff{0%{transform:translate(-50%,-20%) scale(.3);opacity:0}18%{transform:translate(-50%,-60%) scale(1.35);opacity:1}100%{transform:translate(-50%,-190%) scale(1);opacity:0}}
-.dcClock{position:absolute;left:50%;top:84px;transform:translateX(-50%);width:min(300px,62%);height:9px;border-radius:9px;background:#0008;box-shadow:inset 0 0 0 1px #ffffff33;overflow:hidden}
-.dcClock i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#ff5a3c,#ffd45c);transform-origin:left}
+
+
 #mobile .dcKey{transition:background-color .12s,box-shadow .12s;background-color:color-mix(in srgb,var(--dc) 34%,#1a0d10bb)!important;border-color:var(--dc)!important;font-weight:800}
 #mobile .dcHot{background-color:var(--dc)!important;color:#1c0c10!important;box-shadow:0 0 0 7px color-mix(in srgb,var(--dc) 42%,transparent),0 0 34px var(--dc)!important;text-shadow:none!important}
-@media(max-width:760px) and (orientation:portrait){.dcRoot{--n:70px}.dcLane{top:98px;width:96%}.dcSay{top:calc(var(--n) + 140px);font-size:25px}.dcRole{top:auto;bottom:calc(env(safe-area-inset-bottom) + 218px)}.dcTag{font-size:11px}.dcTag.big{font-size:13px}.dcClock{top:110px}.dcBanner{top:36%}.sky .dcBanner{top:60%!important}}
-@media(max-height:480px){.dcRoot{--n:54px}.dcLane{top:44px;width:min(430px,56%);height:calc(var(--n) + 16px)}.dcSay{top:calc(var(--n) + 62px);font-size:21px}.dcRole{top:52px;font-size:12px}.dcTag{font-size:11px}.dcClock{top:50px}.dcCard{bottom:3%;padding:8px 14px}.dcCard svg{width:48px;height:48px}.dcCard h3{font-size:17px}.dcCard p{font-size:13px}.dcBanner{top:46%}}
+@media(max-width:760px) and (orientation:portrait){.dcRoot{--n:70px}.dcLane{top:98px;width:96%}.dcSay{top:calc(var(--n) + 140px);font-size:25px}.dcRole{top:auto;bottom:calc(env(safe-area-inset-bottom) + 218px)}.dcTag{font-size:11px}.dcTag.big{font-size:13px}.dcBanner{top:36%}.sky .dcBanner{top:60%!important}}
+@media(max-height:480px){.dcRoot{--n:54px}.dcLane{top:44px;width:min(430px,56%);height:calc(var(--n) + 16px)}.dcSay{top:calc(var(--n) + 62px);font-size:21px}.dcRole{top:52px;font-size:12px}.dcTag{font-size:11px}.dcCard{bottom:3%;padding:8px 14px}.dcCard svg{width:48px;height:48px}.dcCard h3{font-size:17px}.dcCard p{font-size:13px}.dcBanner{top:46%}}
 `
 const FACE={
   good:'<circle cx="32" cy="32" r="27" fill="#ffd45c"/><circle cx="32" cy="32" r="27" fill="none" stroke="#5a2a0a" stroke-width="3"/><circle cx="23" cy="28" r="6.5" fill="#fff" stroke="#5a2a0a" stroke-width="2.5"/><circle cx="41" cy="28" r="6.5" fill="#fff" stroke="#5a2a0a" stroke-width="2.5"/><circle cx="25" cy="28" r="2.6" fill="#241008"/><circle cx="43" cy="28" r="2.6" fill="#241008"/><path d="M24 44q8 4 16-1" fill="none" stroke="#5a2a0a" stroke-width="3.4" stroke-linecap="round"/>',
@@ -70,8 +74,8 @@ export class Prompts{
     this.root=el('div','dcRoot card');this.style=el('style','');this.style.textContent=CSS;this.root.append(this.style)
     this.lane=el('div','dcLane off','<div class="dcHit"><i></i></div>');this.hit=this.lane.querySelector('i');this.say=el('div','dcSay');this.say.hidden=true
     this.banner=el('div','dcBanner');this.banner.hidden=true;this.card=el('div','dcCard');this.card.hidden=true;this.role=el('div','dcRole');this.role.hidden=true
-    this.clock=el('div','dcClock','<i></i>');this.clock.hidden=true;this.bar=this.clock.firstChild
-    this.tags=new Map();this.notes=new Map();this.puffs=new Set();this.root.append(this.lane,this.say,this.banner,this.card,this.role,this.clock)
+
+    this.tags=new Map();this.notes=new Map();this.puffs=new Set();this.root.append(this.lane,this.say,this.banner,this.card,this.role)
     ;(document.getElementById('battle')||document.body).append(this.root);this.pads=new Map();this.findPads();this.bannerT=0;this.sayT=0;this.labels=''
   }
   // The match page rebuilds the thumb keys between phases, so look again every frame.
@@ -91,20 +95,24 @@ export class Prompts{
       const x=left>0?left*rate:done==null?left*rate*.55:0,k=done==null?1:Math.max(0,1+left*2.2+.1)
       e.style.transform=`translateX(${x.toFixed(1)}px) scale(${(done>0?1.32-.25*k:left<.5&&left>0?1.04:.94)})`+(done==='0'?` rotate(${14*(1-k)}deg) translateY(${(1-k)*40}px)`:'')
       e.style.opacity=done==null?left<0?Math.max(0,1+left*3):Math.min(1,(3.4-left)*3):k*k;e.style.filter=done==='0'?'grayscale(1)':''
+      e.classList.toggle('now',done==null&&Math.abs(left)<=WINDOW)
       if(!hot&&done==null&&left<.62){hot=code;const s=Math.max(0,left/.62);this.hit.style.cssText=`--tint:${COLOR[code]};opacity:${1-s*.6};transform:scale(${1+s*.75})`}
     })
     if(!hot)this.hit.style.opacity=0
     for(const [k,e] of this.notes)if(!keep.has(k)){e.remove();this.notes.delete(k)}
-    this.keys(hot,on);return hot
+    if(on)this.keys(hot,true);return hot
   }
-  judged(q,streak){
+  judged(q,streak,verdict){
     const [text,ink]=q==='2'?['完美','#ffe27a']:q==='1'?['不错','#a9f5b8']:['哎呀','#ff8a78']
-    this.say.innerHTML=`<span class="dcPop" style="color:${ink}">${text}</span>${q!=='0'&&streak>1?`<em>${streak} 连</em>`:''}`;this.say.hidden=false;this.sayT=.75
+    const label=el('span','dcPop');label.style.color=ink;label.textContent=verdict||text
+    this.say.replaceChildren(label)
+    if(q!=='0'&&streak>1){const combo=el('em','');combo.textContent=streak+' 连';this.say.append(combo)}
+    this.say.hidden=false;this.sayT=.43
   }
   // ---- thumb keys --------------------------------------------------------------
   keys(hot,dancing,mode='',mine={}){
     if(!this.touch)return
-    const label=mode==='dark'?{fire:'照贼',dash:mine.duck?'反抹':'踮脚',jump:mine.oil?'抹油':'跳'}:mode==='vote'?{fire:'欢呼',dash:'指认',jump:'跳'}:{fire:'举手',dash:'鞠躬',jump:'跳'}
+    const label=mode==='dark'?{fire:mine.flare===0?'已照过':'照贼',dash:mine.duck?'反抹':'踮脚',jump:mine.oil?'抹油':'跳'}:mode==='vote'?{fire:'欢呼',dash:'指认',jump:'跳'}:{fire:'举手',dash:'鞠躬',jump:'跳'}
     const sig=JSON.stringify([label,hot,dancing,mode]);if(sig===this.labels)return;this.labels=sig
     for(const [code,pad] of Object.entries(PAD)){
       const k=document.querySelector(`#mobile [data-pad=${pad}]`);if(!k)continue
@@ -120,13 +128,20 @@ export class Prompts{
     this.root.classList.toggle('card',front)
     const key=role+mates+show;if(key===this.cardKey)return;this.cardKey=key
     const face=`<svg viewBox="0 0 64 64">${FACE[role==='good'?'good':'thief']}</svg>`,[title,text]=CARDS[role]||CARDS.good
-    this.card.hidden=!show;if(show)this.card.innerHTML=face+`<div><h3>${title}</h3><p>${text}${mates?' 同伙是'+mates+'。':''}</p><small>别让旁边的人看见屏幕</small></div>`
+    this.card.hidden=!show
+    if(show){
+      this.card.innerHTML=face+'<div><h3></h3><p></p></div>'
+      this.card.querySelector('h3').textContent=title
+      this.card.querySelector('p').textContent=text+(mates?' 同伙是'+mates+'。':'')
+    }
     this.role.hidden=show;this.role.innerHTML=face+(role==='good'?'老实人':role==='any'?'人人可偷':'偷吃鬼')
   }
   shout(text,small='',ink='',time=1.5){
-    this.banner.innerHTML=`<div class="dcPop"><b>${text}</b>${small?`<small>${small}</small>`:''}</div>`;this.banner.style.setProperty('--ink',ink||'#ffe9b8');this.banner.hidden=false;this.bannerT=time
+    const box=el('div','dcPop'),title=el('b','')
+    title.textContent=text;box.append(title)
+    if(small){const detail=el('small','');detail.textContent=small;box.append(detail)}
+    this.banner.replaceChildren(box);this.banner.style.setProperty('--ink',ink||'#ffe9b8');this.banner.hidden=false;this.bannerT=time
   }
-  countdown(k){this.clock.hidden=k==null;if(k!=null)this.bar.style.transform=`scaleX(${Math.max(0,Math.min(1,k)).toFixed(3)})`}
   // ---- labels that follow the 3D scene ---------------------------------------------
   tag(id,x,y,text,{me=false,big=false,votes=0,alpha=1,hot=false}={}){
     let e=this.tags.get(id);if(!e){e=el('div','dcTag','<span></span>');this.tags.set(id,e);this.root.append(e)}

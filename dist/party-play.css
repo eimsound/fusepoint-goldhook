@@ -1,0 +1,317 @@
+/* The flat marker and the skinned contour share one exclusive player colour. */
+#hud .localPlayer{
+  position:absolute;top:0;left:0;z-index:3;pointer-events:none;
+  display:grid;place-items:center;width:30px;height:22px;margin:-26px 0 0 -15px;
+  background:#70ffdc;color:#0b2525;border:2px solid #10252b;border-radius:8px;
+  font:800 13px/1 "PingFang SC","Microsoft YaHei",sans-serif;box-shadow:0 2px 4px #0c192433;
+}
+#hud .localPlayer[hidden]{display:none}
+.localPlayer:after{content:"";position:absolute;width:8px;height:8px;background:inherit;border-right:2px solid #10252b;border-bottom:2px solid #10252b;transform:rotate(45deg);bottom:-6px}
+.localPlayer[data-side=right]:after{left:-6px;bottom:4px;transform:rotate(135deg)}
+.localPlayer[data-side=left]:after{right:-6px;bottom:4px;transform:rotate(-45deg)}
+@media(max-height:500px),(max-width:550px){#hud .localPlayer{width:25px;height:19px;margin:-23px 0 0 -12px;font-size:11px;border-radius:6px}}
+
+/* One instrument cluster on both entry points. Adapt the Lime medium
+   control and status geometry and Bencho counter's grouped controls to
+   native buttons. Static tabular digits avoid motion for every clock tick. */
+#battle #hud:is([data-scene],[data-arena]){
+  --panel:rgb(18 25 33/.92);--paper:#f8f9f9;--amber:#ffd383;--mint:#70ffdc;
+  --inset:max(18px,env(safe-area-inset-left));--roof:max(15px,env(safe-area-inset-top));--unit:42px;
+  font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  color:var(--paper);font-variant-numeric:tabular-nums;
+}
+#battle #hud :is(.matchBar,.pTop){
+  top:var(--roof);left:var(--inset);right:max(18px,env(safe-area-inset-right));align-items:flex-start;
+}
+#battle #hud :is(.matchTools,.pTools){padding:4px;gap:4px;border-radius:16px;background:var(--panel);zoom:1}
+#battle #hud :is(.matchTools,.pTools) button{
+  display:grid;place-items:center;align-content:center;width:var(--unit);height:var(--unit);max-height:none;
+  padding:0;border:0;border-radius:12px;background:#ffffff0e;box-shadow:none;color:#fff;
+  transition:scale .18s cubic-bezier(.3,.9,.4,1),background-color .16s ease;
+}
+#battle #hud :is(.matchTools,.pTools) button svg{width:20px;height:20px}
+#battle #hud :is(.matchTools,.pTools) button:hover{background:#ffffff23}
+#battle #hud :is(.matchTools,.pTools) button:active{scale:.94}
+#battle #hud :is(.matchSide,.pMe){
+  zoom:1;display:flex;flex-direction:row;gap:9px;border:none;background:var(--panel);color:white;
+  height:calc(var(--unit) + 8px);border-radius:16px;align-items:center;padding:4px 14px 4px 6px;
+  text-shadow:none;box-shadow:none;white-space:nowrap;font-variant-numeric:tabular-nums;
+}
+#battle #hud :is(.matchSide,.pMe) :is(.portrait,.pFace){width:35px;height:35px;min-width:35px;font-size:15px;border:0;border-radius:50%;box-shadow:none}
+#battle #hud .rankBig{order:3;background:none;height:auto;color:#cfd4d7;box-shadow:none;animation:none;padding:0;min-width:auto}
+#battle #hud .rankBig b,#battle #hud .rankBig i,#battle #hud .pMe small{font-family:inherit;font-size:12px;font-weight:500;line-height:1.1;color:#d5d9db;letter-spacing:0}
+#battle #hud .rankBig b:before{content:"第 "}
+#battle #hud :is(.matchSide .mine b,.pMe b){font:700 18px/1.12 "PingFang SC",system-ui,sans-serif;animation:none;color:#fff;letter-spacing:0}
+#battle #hud .matchSide .mine small{color:white;font-size:12px}
+#battle #hud[data-scene=dance] .rankBig,#battle #hud[data-scene=rush] .rankBig{display:none}
+#battle #hud :is(.matchCenter,.pMid){
+  display:flex;align-items:center;justify-content:center;flex-direction:column;gap:0;
+  min-width:84px;max-width:min(46vw,400px);width:max-content;
+  top:0;zoom:1;background:var(--panel);border:0;color:white;box-shadow:none;
+  padding:0;border-radius:16px;overflow:hidden;
+}
+#battle #hud .pClock{background:none;border:0;box-shadow:none;min-height:0;border-radius:0;width:100%;justify-content:center;padding:0}
+#battle #hud .pClock span{font:700 20px/1.15 "PingFang SC",sans-serif;min-width:54px;background:#a43b35;padding-inline:10px;box-shadow:none}
+#battle #hud .pClock #pBlue{background:#245992}
+#battle #hud .pClock span.mine{box-shadow:inset 0 -3px 0 var(--amber)}
+#battle #hud .pClock span small{color:#fff;opacity:1}
+#battle #hud :is(.matchCenter,.pClock) #timer{
+  font:700 23px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em;
+  display:grid;align-items:center;height:var(--unit);min-width:76px;padding:0 13px;
+  background:transparent;color:#fff;border:none;border-radius:0;box-shadow:none;text-shadow:none;animation:none
+}
+#battle #hud #timer.urgent,#battle #hud .pClock.hot #timer{color:#ff916e}
+#battle #hud #hint{
+  font:600 13px/1.2 "PingFang SC",system-ui,sans-serif;
+  display:flex;align-items:center;justify-content:center;gap:4px;max-width:100%;
+  text-align:center;color:#fff;border:0;border-radius:0;animation:none;box-shadow:none;
+  background:none;text-shadow:none;padding:0 13px 8px;margin:0;letter-spacing:0;white-space:nowrap
+}
+#battle #hud .pClock:has(span)~#hint{padding-top:6px}
+#battle #hud #hint.judged{color:var(--amber)}
+#battle #hud :is(#pBar,#answerBar){width:130px;height:5px;box-shadow:none;border:0;border-radius:4px;overflow:hidden;margin:1px 11px 8px}
+#battle #hud #answerBar{position:static;background:var(--amber);width:84px}
+#battle #hud #pBar{background:#ffffff33}
+#battle #hud #pBar i{border-radius:4px}
+#battle #hud #pBar:not([hidden])~#hint{padding-top:0}
+#battle #hud #pBar.beat:after{background:#7cffad99}
+#battle #hud :is(.pBar,#answerBar,#hint,.signal,.localPlayer)[hidden]{display:none}
+#battle #hud .signal{
+  --accent:#95caff;position:absolute;left:var(--inset);top:calc(var(--roof) + var(--unit) + 17px);
+  max-width:min(420px,36vw);display:flex;align-items:center;gap:8px;
+  border-radius:12px;background:var(--panel);overflow:hidden;padding:6px 12px 6px 6px;pointer-events:none;
+  white-space:nowrap;line-height:1.2;z-index:1;letter-spacing:0
+}
+#battle #hud .signal[data-kind=task]{--accent:#ffd383}
+#battle #hud .signal[data-kind=danger]{--accent:#ff927d}
+#battle #hud .signal b{
+  height:24px;padding-inline:8px;display:inline-flex;align-items:center;gap:5px;
+  font-size:12px;font-weight:750;color:#131c20;background:var(--accent);border-radius:6px;flex:none
+}
+.signal b:before{content:'';width:7px;height:7px;transform:rotate(45deg);background:currentColor}
+.signal[data-kind=task] b:before{width:10px;height:10px;border:1.5px solid currentColor;background:conic-gradient(currentColor 25%,transparent 0);border-radius:50%;transform:none}
+.signal[data-kind=danger] b:before{content:'!';font:900 14px/1 system-ui,sans-serif;background:none;transform:none;width:auto;height:auto}
+.signal strong{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;line-height:1.45}
+.signal time{font:650 13px/1.25 system-ui,sans-serif;color:var(--accent)}
+.signal i{position:absolute;left:0;right:0;bottom:0;height:3px;transform-origin:left;background:var(--accent)}
+#battle #hud :is(#keys,.pKeys){zoom:1;gap:6px;bottom:max(17px,env(safe-area-inset-bottom));padding:5px;background:var(--panel);border-radius:16px}
+#battle #hud .pKey,#battle #hud #keys span{
+  display:flex;align-items:center;position:relative;gap:7px;min-height:36px;
+  padding:6px 11px;border:0;border-radius:11px;background:#ffffff0f;color:white;font-size:13px;
+  font-weight:600;box-shadow:none;text-shadow:none;outline:0;overflow:hidden
+}
+#battle #hud #keys span[hidden],#battle #hud .pKey[hidden]{display:none}
+#battle #hud .pKey span{background:none;border:0;padding:0;display:flex;align-items:center;gap:7px}
+#battle #hud .pKey i{width:22px;height:22px;background:none;box-shadow:none;border:0;outline:none;color:#fff}
+#battle #hud .pKey i svg{width:20px;height:20px}
+#battle #hud :is(.pKey,#keys) kbd{
+  padding:3px 6px;background:#ffffff20;color:#fff;border:none;border-radius:5px;
+  font:550 12px/1.15 "PingFang SC",system-ui,sans-serif;box-shadow:none
+}
+#battle #hud #keys span:after,#battle #hud .pKey:after{content:'';position:absolute;top:auto;bottom:0;left:0;height:3px;width:100%;background:#ffd383;transform-origin:left;transform:scaleX(var(--cooldown,0))}
+#battle #hud .pKey:after{width:100%;transform:scaleX(var(--cooldown,0))}
+#battle #hud .pKey i:after{display:none}
+#battle #hud #keys .answerNow,#battle #hud #keys .prompt,#battle #hud #keys .marketHot,#battle #hud .pKey.intercept,#battle #hud .pKey.onBeat.cue{background:#ffd383;color:#181d25}
+#battle #hud .pKey:is(.intercept,.onBeat.cue) i,#battle #hud .pKey:is(.intercept,.onBeat.cue) kbd,#battle #hud #keys :is(.answerNow,.prompt,.marketHot) kbd{color:inherit;background:#0001;box-shadow:none;filter:none}
+#battle #hud .drums #kFire:not(.onBeat) i{color:#ff9686}
+#battle #hud .drums #kDash:not(.onBeat) i{color:#a6d3ff}
+#battle #hud .pKey.idle{opacity:.45}
+#battle #hud .pKey.pressing,#battle #hud #keys .pressing{scale:.97;background:#ffffff3a}
+#battle #hud:is([data-arena],[data-scene])+#mobile button[data-pad]{
+  background:rgb(19 28 37/.84);border:0;box-shadow:inset 0 0 0 1px #fff4;
+  color:white;font-family:"PingFang SC",system-ui,sans-serif;font-size:14px;font-weight:650;text-shadow:none
+}
+#battle #hud:is([data-arena],[data-scene])+#mobile #fireKey{background:#a94131ed}
+#battle #hud:is([data-arena],[data-scene])+#mobile #dashKey.drum{background:#295fa9f2}
+#battle #hud:is([data-arena],[data-scene])+#mobile #joystick{background:#101e2e5c;box-shadow:inset 0 0 0 1px #fff7;border:0}
+#battle #hud:is([data-arena],[data-scene])+#mobile #stick{background:#f6f7f7bc;box-shadow:0 1px 4px #12213726}
+#battle #hud:is([data-arena],[data-scene])+#mobile button:is(.prompt,.answerNow,.intercept,.marketHot,.onBeat.cue){
+  background:#ffcf75;color:#161c24;outline:0;box-shadow:inset 0 0 0 2px #fff4db
+}
+#battle #hud:is([data-arena],[data-scene])+#mobile button.idle{opacity:.45;visibility:hidden}
+#battle #hud .marker span{width:25px;height:25px;animation:none;box-shadow:0 1px 2px #1117;background:#ffd383;color:#252420}
+#battle #hud .marker b{font-size:12px;line-height:1.2;background:var(--panel);color:#fff;text-shadow:none;font-weight:550;padding:3px 7px;top:15px}
+#battle #hud .marketTemp{top:calc(var(--roof) + var(--unit) + 17px);font:550 12px/1.2 "PingFang SC",sans-serif;background:var(--panel)}
+#battle #hud .rushProgress{border-radius:10px;background:var(--panel);top:calc(var(--roof) + var(--unit) + 6px);font-size:13px;color:white;padding:6px 12px}
+#battle #hud .rushProgress div{width:min(18vw,150px);height:4px}
+#battle #hud .rushProgress i{background:var(--amber)}
+#battle #hud .dw{width:min(49vw,440px);gap:4px}
+#battle .dw .dwPot{height:21px;background:var(--panel);border:0;border-radius:7px;box-shadow:none;animation:none}
+#battle .dw .dwPot.r .now{background:#aa423b}
+#battle .dw .dwPot.b .now{background:#315e94}
+#battle .dw .dwPot .lag{background:#848991}
+#battle .dw .dwPot span{font-size:12px;font-weight:600;text-shadow:none}
+#battle .dw .dwPot em{font-style:normal}
+#battle .dw .dwMine{background:var(--panel);border:none;border-radius:10px;padding:4px 10px;text-shadow:none}
+#battle .dw .dwStoves{gap:4px;background:var(--panel);border-radius:6px;padding:5px}
+#battle .dw .dwStoves b{border:none;width:10px;height:10px;border-radius:50%;background:#75777c;animation:none;transform:none}
+#battle .dw .dwStoves .t0{background:#ff9282}
+#battle .dw .dwStoves .t1{background:#91c1ff}
+#battle .nian .top{background:#121922e6;border-radius:11px;padding:6px 9px;width:min(400px,44vw);gap:5px}
+#battle .nian .bar,#battle .nian .load{border:0;box-shadow:none;animation:none;background:#fff2;border-radius:6px}
+#battle .nian .bar i{background:#ab433c}
+#battle .nian .load i{background:#806024}
+#battle .nian .bar b,#battle .nian .load b{color:white;text-shadow:none;font-weight:600;font-size:11px}
+#battle .nian .folk s{width:9px;height:9px;border:0}
+#battle .nian .skills span{border:0;background:#121922ec;color:white}
+#battle .nian .skills .answerNow{background:#ffd383;color:#151b25}
+#battle .nian .skills .answerNow small{color:inherit}
+#battle .nian .skills i{background:#ffffff25}
+#battle .dcRoot{--n:54px}
+#battle .dcRoot .dcLane{top:72px;width:min(470px,72vw);height:86px;border:0;box-shadow:none;background:#121922df;border-radius:16px}
+#battle .dcRoot .dcNote,#battle .dcRoot .dcHit{box-shadow:none;border-radius:12px}
+#battle .dcRoot .dcHit{outline:2px solid white}
+#battle .dcRoot .dcNote kbd{font-family:"PingFang SC",system-ui,sans-serif;background:none}
+#battle .dcRoot .dcSay{top:164px;font-size:17px;text-shadow:0 1px 2px #0009;background:#10181edb;padding:4px 9px;border-radius:10px}
+#battle .dcRoot .dcSay em{font-size:14px}
+#battle .dcRoot .dcBanner{top:21%;max-width:95vw;white-space:normal}
+#battle .dcRoot .dcBanner b{font-size:clamp(24px,3.2vh,36px)}
+#battle .dcRoot .dcBanner small{font-size:14px}
+#battle .dcRoot .dcRole{top:72px;bottom:auto;left:18px;background:#121922ec;border:none}
+#battle .dcRoot .dcTag span{background:#101820ce;color:#fff;text-shadow:none;font-size:12px;padding:2px 5px;border-radius:5px}
+#battle .dcRoot .dcTag.hot span{background:#ffd383;color:#241d1b}
+@media (max-width:700px),(max-height:520px){
+ #battle #hud:is([data-arena],[data-scene]){--inset:max(9px,env(safe-area-inset-left));--roof:max(8px,env(safe-area-inset-top));--unit:34px}
+ #battle #hud :is(.matchBar,.pTop){right:max(9px,env(safe-area-inset-right))}
+ #battle #hud :is(.matchSide,.pMe){gap:5px;padding:4px 8px 4px 5px;border-radius:12px}
+ #battle #hud :is(.matchSide,.pMe) :is(.portrait,.pFace){width:26px;min-width:26px;height:26px;font-size:12px}
+ #battle #hud :is(.matchSide .mine b,.pMe b){font-size:15px}
+ #battle #hud :is(.matchTools,.pTools){gap:4px;padding:0;background:none}
+ #battle #hud :is(.matchTools,.pTools) button{background:var(--panel);height:40px;width:40px}
+ #battle #hud :is(.matchCenter,.pMid){min-width:54px;max-width:37vw;border-radius:12px}
+ #battle #hud :is(.matchCenter,.pClock) #timer{height:32px;min-width:48px;font-size:19px;padding:0 7px}
+ #battle #hud .pClock span{min-width:32px;font-size:16px;padding-inline:5px}
+ #battle #hud .pClock span small{display:none}
+ #battle #hud #hint{font-size:11px;padding:1px 7px 6px;white-space:normal;max-width:36vw}
+ #battle #hud :is(#pBar,#answerBar){max-width:28vw;margin:2px 7px 6px}
+ #battle #hud .signal{font-size:12px;gap:6px;border-radius:10px;padding:4px 8px 4px 4px;top:calc(var(--roof) + 48px)}
+ #battle #hud .signal b{font-size:11px;padding-inline:6px;height:21px}
+ #battle #hud .signal strong,#battle #hud .signal time{font-size:12px}
+ #battle .dcRoot{--n:44px}
+ #battle .dcRoot .dcLane{top:50px;width:min(384px,59vw);height:60px}
+ #battle .dcRoot .dcSay{top:113px;font-size:14px}
+ #battle .dcRoot .dcRole{top:56px;left:9px;font-size:11px}
+ #battle #hud .dw{width:min(44vw,390px)}
+ #battle .dw .dwPot span{font-size:10px;padding-inline:5px}
+ #battle #hud .rushProgress{font-size:11px;padding:4px 8px}
+ #battle #hud :is(#keys,.pKeys){bottom:9px}
+ #battle #hud .pKey,#battle #hud #keys span{padding:3px 7px;min-height:30px;font-size:12px}
+}
+@media (max-width:700px) and (orientation:portrait){
+ #battle #hud .signal{max-width:calc(100vw - 20px);top:calc(var(--roof) + 72px)}
+ #battle #hud[data-scene=dumpling] .signal,#battle #hud[data-scene=nian] .signal{top:calc(var(--roof) + 127px)}
+ #battle #hud[data-scene=rush] .signal{top:calc(var(--roof) + 77px)}
+ #battle #hud .rushProgress{width:max-content}
+ #battle #hud .dw,#battle .nian .top{width:86vw}
+ #battle .dcRoot .dcLane{width:94vw;top:62px}
+ #battle .dcRoot .dcSay{top:128px}
+ #battle .dcRoot .dcRole{top:auto;bottom:calc(env(safe-area-inset-bottom) + 174px)}
+ #battle #hud .matchSide{display:grid;grid-template-columns:auto auto;gap:1px 6px}
+ #battle #hud .matchSide .portrait{grid-row:1/3}
+ #battle #hud .matchSide .rankBig{justify-self:start}
+ #battle #hud .marketTemp{top:calc(var(--roof) + 106px);right:10px}
+}
+@media(max-width:360px){#battle #hud .pMe .pFace{display:none}#battle #hud .pClock span{min-width:27px}}
+
+/* Keep the same active key and personal accent at breakpoints. */
+#battle #hud :is(#kFire,#kDash):is(.intercept,.cue.onBeat) kbd{color:#141c23;background:#0001}
+#battle #hud .pKeys:not(:has(.pKey:not([hidden]))){display:none}
+#battle #hud .pVote,#battle #hud .pBoard,#battle #hud #liveScores{background:#121922f5;border:0;border-radius:16px;box-shadow:0 6px 25px #0002;color:#fff;z-index:5}
+#battle #hud .pVote button{background:#ffffff12;border:0;color:#fff;border-radius:10px}
+#battle #hud .pVote button.on{background:#70ffdc;color:#132323}
+#battle #hud .pRow.me,#battle #hud .rankLine.mine{background:#70ffdc2b;color:#b8ffef}
+#battle #hud .pVote h3{color:#fff}
+#battle #hud .pVote h3,#battle #hud .pBoard h3{font-family:inherit;font-weight:650}
+#battle #hud:has(#liveScores:not([hidden]),.pBoard:not([hidden])) .localPlayer{visibility:hidden}
+#battle #hud .pVote:not([hidden])~.localPlayer{visibility:hidden}
+#battle .dcRoot .dcSay{pointer-events:none}
+@media(max-height:520px){
+ #battle .dcRoot .dcSay{left:auto;right:max(14px,env(safe-area-inset-right));top:56px;transform:none}
+ #battle #hud .signal{max-width:29vw}
+ #battle #hud[data-scene=market] .signal{max-width:43vw}
+ #battle #hud[data-scene=market] .marketTemp{top:54px}
+ #battle #hud[data-scene=rush] .rushProgress{top:calc(var(--roof) + 37px)}
+}
+@media(max-width:700px) and (orientation:portrait){
+ #battle #hud[data-arena=boss] .pVote{top:94px}
+ #battle #hud[data-arena=boss] .pVote.done{top:auto}
+ #battle #hud[data-arena=boss] .pVote>div{gap:4px}
+ #battle #hud .pMe small{font-size:11px}
+}
+
+/* Before play: keep the illustration, shorten the read. */
+#battle #phase .pBrief{
+ background:#111a24ed;border:0;box-shadow:none;border-radius:18px;
+ color:#fff;text-shadow:none;animation:none;gap:9px 22px
+}
+#battle #phase .pBrief .no{color:#e7e9eb;font-family:inherit}
+#battle #phase .pBrief h1,#battle #phase .pBrief .n{color:#fff;font:700 clamp(24px,3.4vh,34px)/1.2 "PingFang SC",sans-serif;letter-spacing:0;text-shadow:none}
+#battle #phase .pBrief .n{color:#ffd383;font-size:38px;position:static}
+#battle #phase .pBrief p{font-weight:550;color:#fff;font-size:16px}
+#battle #phase .pBrief p small{color:#d5d9dd;font-size:14px}
+#battle #phase .pBrief .role{border:0;background:#ffffff0e;padding:7px 12px;border-radius:10px;color:#cef7eb;font-size:14px;font-weight:550}
+#battle #phase .premiere{animation:none}
+#battle #phase .premiere .sheet{rotate:0;transform:none;animation:none;border:0;box-shadow:none;border-radius:20px}
+#battle #phase .premiere .title{padding-bottom:6%}
+#battle #phase .premiere .title h1{font-size:18cqw;text-shadow:none}
+#battle #phase .premiere .rules{background:#121922ed;padding:clamp(18px,3vw,36px);border-radius:20px;animation:none}
+#battle #phase .premiere .rules small{rotate:0;background:transparent;padding:0;color:#ffd383;font-size:14px}
+#battle #phase .rules p{font:700 clamp(20px,3vh,33px)/1.28 "PingFang SC",sans-serif;text-shadow:none;color:#fff}
+#battle #phase .rules .tips{font-size:15px;font-weight:500;color:#eef0f1;opacity:1}
+#battle #phase .ways{font-size:14px;color:#fff;font-weight:550}
+#battle #phase .ways kbd{border-radius:6px;background:#fff2;box-shadow:none;color:#fff}
+#battle #phase .clap #count{font:700 48px/1 system-ui,sans-serif;color:#fff;animation:none;text-shadow:none;background:#121922de;padding:10px 18px;border-radius:18px}
+#battle #phase .clap{right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom))}
+#battle #phase.draft:has(.kitchen),#battle #phase.intermission{background:#191e26}
+#battle #phase.draft:has(.kitchen):before,#battle #phase.draft:has(.kitchen):after{display:none}
+#battle #phase .kitchen h1,#battle #phase .tallyCard h1{font-family:"PingFang SC",sans-serif;text-shadow:none;font-size:clamp(22px,4vh,38px)}
+#battle #phase .recipe{rotate:0;box-shadow:none;border:0;border-radius:18px;background:#f9f6ee;animation:none;transition:transform .16s ease-out}
+#battle #phase .recipe .dish{filter:none}
+#battle #phase .recipe.picked{background:#c2ffe8;box-shadow:none}
+#battle #phase .recipe .what b{font-family:"PingFang SC",sans-serif;color:#241f1a}
+#battle #phase .recipe .what em{color:#51483e}
+#battle #phase .pips .new,#battle #phase .trait small{animation:none}
+#battle #phase .tallyCard .stand.self,#battle #phase .seating .seatRow.self{background:#a0f6dd;color:#102521;box-shadow:none}
+#battle #phase .seating{border:0;box-shadow:none;border-radius:18px}
+#battle #phase .lanternBallot{background:#191e26;border:0;box-shadow:none}
+#battle #phase .lanternBallot .voteOptions button{background:#f9f6ee;border:0;box-shadow:none;border-radius:14px;color:#32231f}
+#battle #phase .lanternBallot .voteOptions button[aria-pressed=true]{background:#a0f6dd;color:#102521;transform:none}
+#battle #phase .lanternBallot .voteOptions button[aria-pressed=true] span{color:#185747}
+#battle #phase .relayRank .here{background:#225348;box-shadow:none}
+body[data-game=party] #battle #phase.result .panel{--cream:#f9f6ee;border:0;box-shadow:none}
+body[data-game=party] #battle #phase.result .panel header{background:#191e26;color:#fff;padding:16px 22px}
+body[data-game=party] #battle #phase.result .panel header:after{display:none}
+body[data-game=party] #battle #phase.result .panel header h2{background:none;color:white;box-shadow:none;rotate:0;padding:0}
+body[data-game=party] #battle #phase.result .scoreRow.self{background:#baf3df;color:#102521;border-radius:10px}
+@media(orientation:portrait){
+ #battle #phase .pBrief{grid-template-columns:1fr auto;gap:7px 12px}
+ #battle #phase .pBrief .no{display:none}
+ #battle #phase .pBrief .n{grid-column:2;grid-row:1}
+ #battle #phase .premiere .sheet{height:min(40svh,86vw)}
+ #battle #phase .premiere{gap:12px;padding:20px 14px 74px}
+ #battle #phase .premiere .rules{width:100%;max-width:430px;padding:16px 20px}
+ #battle #phase .rules .tips{font-size:13px}
+ #battle #phase .clap #count{font-size:26px}
+}
+@media(max-height:520px){
+ #battle #phase .premiere .sheet{height:82svh}
+ #battle #phase .premiere .rules{padding:14px 16px;max-width:47vw}
+ #battle #phase .rules .tips{font-size:12px}
+ #battle #phase .ways{gap:7px 12px;font-size:12px}
+ #battle #phase .pBrief .role,#battle #phase .pBrief p small{font-size:12px}
+ #battle #phase .pBrief p{font-size:14px}
+ #battle #phase .clap #count{font-size:25px;padding:8px 12px}
+}
+/* A phase timer takes the left slot. Keep identity private and readable
+   opposite it, never under a second strip. */
+@media(min-width:701px){
+ #battle:has(#hud .signal:not([hidden])) .dcRoot .dcRole{left:auto;right:max(18px,env(safe-area-inset-right))}
+}
+body:is([data-game=feast],[data-game=party]) #overlay[data-kind=pause] .panel>header{background:#191e26;padding:14px 20px}
+body:is([data-game=feast],[data-game=party]) #overlay[data-kind=pause] .panel>header:after{display:none}
+body:is([data-game=feast],[data-game=party]) #overlay[data-kind=pause] h2{color:white;background:none;padding:0;box-shadow:none;rotate:0}
+body:is([data-game=feast],[data-game=party]) #overlay[data-kind=pause] .panel>header .close{background:#ffffff18}
+#battle #phase .kitchen .recipes .recipe{rotate:0}
+@media(prefers-reduced-motion:reduce){
+ #battle #hud :is(.pKey,.signal,.pClock,.step,.localPlayer),#battle .dcRoot .dcPop,#battle #phase .premiere *{animation:none;transition:none}
+}

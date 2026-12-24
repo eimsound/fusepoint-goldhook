@@ -105,3 +105,23 @@ test('pointer-only right-click aims and dashes without mousedown while K and #pL
   emit(battle,'pointerdown',{pointerType:'mouse',pointerId:2,button:0,buttons:1,clientX:200,clientY:100})
   assert.equal(game.input().fire,false)
 })
+
+test('a quick ball flick keeps its direction through the real pointer release and the next simulation tick',t=>{
+  const {game,battle}=setup(t)
+  game.touchMode=true
+  battle.closest=selector=>selector==='[data-pad]'?{dataset:{pad:'fire'}}:null
+  for(const pointerType of ['touch','mouse']){
+    const emit=(type,x)=>battle.dispatchEvent(Object.assign(new Event(type,{cancelable:true}),{
+      pointerType,pointerId:3,button:0,buttons:type==='pointerup'?0:1,clientX:x,clientY:150
+    }))
+    emit('pointerdown',100);emit('pointermove',45);emit('pointerup',45)
+    const kick=game.input()
+    assert.equal(kick.fire,true)
+    assert.deepEqual(aim(kick),[-1,0])
+    game.spent()
+    const release=game.input()
+    assert.equal(release.fire,false)
+    assert.deepEqual(aim(release),[-1,0])
+    assert.deepEqual(aim(game.input()),[0,0])
+  }
+})

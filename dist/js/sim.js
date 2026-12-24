@@ -438,7 +438,11 @@ function updatePlayer(s,p,k,dt) {
   const race=s.mode==='race'
   const pace=race?(p.snag>0?.48:p.tailwind>0?1.78:k.fire?.83:1):s.mode==='ball'&&p.charge>0?.76:p.recover>s.t?1.4:1
   const speed=p.stun>0?0:SPEED*p.mult*(has(p,'boots')?1.2:1)*pace*(s.left<=8&&has(p,'bounce')?1.2:1)
-  const chase=1-Math.exp(-dt*(race?(k.fire?7:11):23));
+  // Coasting carries momentum. Counter-steering and releasing the stick
+  // should brake promptly enough to thread a gate, even while boosted.
+  const steering=nx*m.mx+ny*m.my
+  const response=race?(len<.08?17:steering<0?19:k.fire&&!(p.tailwind>0)?8:12):23
+  const chase=1-Math.exp(-dt*response);
   m.mx+=(nx*speed-m.mx)*chase;
   m.my+=(ny*speed-m.my)*chase;
   const decay=1-Math.exp(-dt*10);
