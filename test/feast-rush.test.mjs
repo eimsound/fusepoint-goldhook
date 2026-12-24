@@ -206,6 +206,22 @@ test('seeds change the racing line, not only the mirror',()=>{
   assert.ok(keys.size>=12,'only '+keys.size+' layouts')
 })
 
+test('boarding during an empty dash keeps the roof dash speed',()=>{
+  const calm=open(1,5),dashed=open(1,5)
+  put(calm,0,368.9);stepFeast(calm,{},DT)
+  put(dashed,0,8);stepFeast(dashed,{p0:{x:0,y:-1,dash:true}},DT)
+  const rider=dashed.players[0]
+  assert.ok(rider.dash>0&&rider._.mods.dash<rider._.dashMod)
+  put(dashed,0,368.9,{dash:rider.dash,dashCd:rider.dashCd});stepFeast(dashed,{},DT)
+  assert.deepEqual(calm.act.done,['p0']);assert.deepEqual(dashed.act.done,['p0'])
+  for(const s of [calm,dashed])Object.assign(s.players[0],{dashCd:0,inv:0,tumble:0})
+  stepFeast(calm,{p0:{x:0,y:-1,dash:true}},DT)
+  stepFeast(dashed,{p0:{x:0,y:-1,dash:true}},DT)
+  const speed=s=>Math.hypot(s.players[0].vx,s.players[0].vz)
+  assert.ok(Math.abs(speed(dashed)-speed(calm))<.05,'roof dash '+speed(dashed)+' vs '+speed(calm))
+  assert.equal(dashed.players[0]._.mods.dash,calm.players[0]._.mods.dash)
+})
+
 test('a blind dash on empty floor is slower than a dash that ducks a chopstick',()=>{
   const empty=open(1,5),taught=open(1,5),q=taught._.act.course.sweeps[0]
   put(empty,0,8);put(taught,0,-q.z,{x:q.x})

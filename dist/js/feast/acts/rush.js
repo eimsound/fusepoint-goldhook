@@ -215,7 +215,7 @@ function flatten(api,by,p,dx,dz,power){
 function board(s,api,p,leap){
   const place=s.act.done.length;s.act.done.push(p.id)
   if(leap)s.act.leap.push(p.id)
-  delete p.glide;p._.best=FINISH;p._.slow=0;p._.boost=0;p.stack=[]
+  delete p.glide;p._.best=FINISH;p._.slow=0;p._.boost=0;p.stack=[];restoreDash(p)
   award(api,p,leap?LEAP:BONUS[place]||200,'上车')
   api.fx('board',p,{pid:p.id,place});api.fx('boom',{x:p.x,y:2,z:p.z},{pid:p.id})
   if(!place)depart(s,api,p)
@@ -234,6 +234,10 @@ function depart(s,api,p){
   api.say(p.name+' 第一个上车，列车 '+Math.ceil(s.left)+' 秒后开！',p)
 }
 const leaping=(p,T,side)=>!p.ground&&p.y>-1.5&&p.vz<-2&&Math.abs(p.x-T.x)<side
+function restoreDash(p){
+  if(p._.dashMod==null)return
+  p._.mods.dash=p._.dashMod;p._.dashMod=null;p._.dashOk=false
+}
 
 // Catch a handle from behind. Neither suitcase is welded to the other:
 // changing lanes, a gap or a fall can break the tow without teleporting anyone.
@@ -462,7 +466,7 @@ export default {
   },
   canDash(s,p){return p.ground||finished(s,p)},
   prepare(s,api,p,k){
-    if(finished(s,p))return
+    if(finished(s,p)){restoreDash(p);return}
     // Open a case as a glider while descending. No lift once below the track.
     if(k.fire&&p.vy<0&&!p.ground&&p.y>0){
       p.vy=Math.max(-3.8,p.vy)
