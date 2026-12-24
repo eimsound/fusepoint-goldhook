@@ -249,7 +249,7 @@ export function protectFpsKeys({current,dialog,enterFull,onChange,toast},win=win
     }
     if(stale())return status()
     if(ok&&attemptToken===gen&&activePlay()===play&&isFull()&&!doc.pointerLockElement){
-      captureMouse(play.canvas,doc)
+      captureMouse(play.canvas,{doc,source:'pointer'})
     }else if(!ok&&attemptToken===gen&&lockState==='denied'&&denyReason==='keyboard'){
       toast?.('按键锁未获授权，Ctrl+W 仍可能关闭标签页',3200)
     }

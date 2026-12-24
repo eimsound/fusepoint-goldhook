@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Battle} from '../dist/js/duel.js'
+import {captureMouse} from '../dist/js/play/mouse.js'
 import {focal} from '../dist/js/fuse-gl.js'
 import {Harbour} from '../dist/js/fuse3d/engine.js'
 
@@ -207,4 +208,158 @@ test('R1(7): clicking or tapping #fpsGuard text/padding never fires weapon, aims
   assert.equal(captures,1)
   assert.equal(gestures,1)
   assert.equal(b.input().fire,true)
+})
+
+test('pointer-only right-drag captures across boundaries, prioritizes pointer lock and preserves ADS on lock entry',t=>{
+  const {b,doc,win,field,emit}=controls(t)
+  const captured=new Set(),releases=[]
+  let lockRequests=0
+  field.setPointerCapture=id=>captured.add(id)
+  field.hasPointerCapture=id=>captured.has(id)
+  field.releasePointerCapture=id=>{captured.delete(id);releases.push(id)}
+  field.requestPointerLock=()=>{lockRequests++;return Promise.resolve()}
+
+  // Cancelled pointerdown suppresses mousedown/mousemove/mouseup: right press still ADS + captures + requests lock.
+  emit(field,'pointerdown',{pointerType:'mouse',pointerId:1,button:2,buttons:2})
+  assert.equal(b.input().ads,true)
+  assert.equal(captured.has(1),true)
+  assert.equal(lockRequests,1)
+
+  // Dragging across canvas boundary (event target is no longer field) still aims smoothly while captured.
+  const otherTarget=new EventTarget()
+  const moveEvt=Object.assign(new Event('pointermove',{cancelable:true}),{pointerType:'mouse',pointerId:1,buttons:2,movementX:100,movementY:-40})
+  Object.defineProperty(moveEvt,'target',{value:otherTarget})
+  field.dispatchEvent(moveEvt)
+  near(b.angle,.00165*1.5*100)
+  near(b.pitch,.00165*1.5*40)
+
+  // Entering pointer lock triggers lostpointercapture + pointerlockchange; ADS stays held.
+  doc.pointerLockElement=field
+  captured.delete(1)
+  emit(win,'lostpointercapture',{pointerType:'mouse',pointerId:1,buttons:2})
+  emit(doc,'pointerlockchange')
+  assert.equal(b.input().ads,true)
+  assert.equal(captured.size,0)
+
+  // Locked pointermove-only (suppressed mousemove) turns once; paired pointermove+mousemove also turns once.
+  const a0=b.angle
+  emit(field,'pointermove',{pointerType:'mouse',pointerId:1,buttons:2,movementX:40,movementY:0})
+  near(b.angle,a0+.00165*1.5*40)
+  emit(field,'pointermove',{pointerType:'mouse',pointerId:1,buttons:2,movementX:20,movementY:0})
+  emit(field,'mousemove',{movementX:20,movementY:0})
+  near(b.angle,a0+.00165*1.5*60)
+
+  // Pointer-only release clears ADS cleanly.
+  emit(win,'pointerup',{pointerType:'mouse',pointerId:1,button:2,buttons:0})
+  assert.equal(b.input().ads,false)
+})
+
+test('pointer-only two-button chords work in both orders without missed taps and blur/cancel clear state',t=>{
+  const {b,win,field,emit}=controls(t)
+  const captured=new Set()
+  field.setPointerCapture=id=>captured.add(id)
+  field.hasPointerCapture=id=>captured.has(id)
+  field.releasePointerCapture=id=>captured.delete(id)
+
+  // Order 1: Right down -> Left down via pointermove buttons 2->3 -> Left up 3->2 -> re-tap -> Right up.
+  emit(field,'pointerdown',{pointerType:'mouse',pointerId:1,button:2,buttons:2})
+  assert.ok(b.input().ads&&!b.input().fire)
+  emit(field,'pointermove',{pointerType:'mouse',pointerId:1,button:0,buttons:3,movementX:0,movementY:0})
+  assert.ok(b.input().ads&&b.input().fire)
+  emit(field,'pointermove',{pointerType:'mouse',pointerId:1,button:0,buttons:2,movementX:0,movementY:0})
+  // Tap stays latched until spent() so quick clicks while ADS are never dropped.
+  assert.ok(b.input().fire&&b.input().ads)
+  b.spent()
+  assert.ok(!b.input().fire&&b.input().ads)
+  emit(field,'pointermove',{pointerType:'mouse',pointerId:1,button:0,buttons:3,movementX:0,movementY:0})
+  assert.ok(b.input().fire&&b.input().ads)
+  emit(win,'pointerup',{pointerType:'mouse',pointerId:1,button:2,buttons:0})
+  b.spent()
+  assert.ok(!b.input().fire&&!b.input().ads)
+  assert.equal(captured.size,0)
+
+  // Order 2: Left down -> Right joins via pointermove buttons 1->3 (captures!) -> Left released first -> Right released.
+  emit(field,'pointerdown',{pointerType:'mouse',pointerId:2,button:0,buttons:1})
+  assert.ok(b.input().fire&&!b.input().ads)
+  assert.equal(captured.size,0)
+  emit(field,'pointermove',{pointerType:'mouse',pointerId:2,button:2,buttons:3,movementX:0,movementY:0})
+  assert.ok(b.input().fire&&b.input().ads)
+  assert.equal(captured.has(2),true)
+  b.spent()
+  emit(field,'pointermove',{pointerType:'mouse',pointerId:2,button:0,buttons:2,movementX:0,movementY:0})
+  assert.ok(!b.input().fire&&b.input().ads)
+  emit(win,'pointerup',{pointerType:'mouse',pointerId:2,button:2,buttons:0})
+  assert.ok(!b.input().fire&&!b.input().ads)
+  assert.equal(captured.size,0)
+
+  // Blur clears held buttons and pointer capture.
+  emit(field,'pointerdown',{pointerType:'mouse',pointerId:3,button:2,buttons:2})
+  assert.ok(b.input().ads&&captured.has(3))
+  emit(win,'blur')
+  assert.ok(!b.input().ads&&captured.size===0)
+
+  // Gold Hook (fps=false): pointer-only right click triggers recall without pointer lock, and K still works.
+  let lockRequests=0
+  field.requestPointerLock=()=>lockRequests++
+  b.fps=false
+  emit(field,'pointerdown',{pointerType:'mouse',pointerId:4,button:2,buttons:2})
+  assert.ok(b.input().dash&&!b.input().ads)
+  assert.equal(lockRequests,0)
+  b.spent()
+  emit(win,'pointerup',{pointerType:'mouse',pointerId:4,button:2,buttons:0})
+  assert.equal(b.input().dash,false)
+  emit(win,'keydown',{code:'KeyK'})
+  assert.equal(b.input().dash,true)
+  b.spent()
+  emit(win,'keyup',{code:'KeyK'})
+  assert.equal(b.input().dash,false)
+})
+
+test('closing the buy menu via B or close button reacquires pointer lock, while Escape does not',async t=>{
+  const {b,doc,win,field,emit}=controls(t)
+  const phase={hidden:false,innerHTML:'',classList:{remove(){}}}
+  const prevGet=doc.getElementById
+  doc.getElementById=id=>id==='phase'?phase:prevGet(id)
+  let lockRequests=0
+  field.requestPointerLock=()=>{lockRequests++;return Promise.resolve()}
+  b.state={deal:1,hex:true,phase:'play',players:[]}
+
+  // Closing via Escape leaves pointer unlocked.
+  b.shopping=true
+  emit(win,'keydown',{code:'Escape'})
+  assert.equal(b.shopping,false)
+  assert.equal(lockRequests,0)
+
+  // Closing via KeyB reacquires pointer lock.
+  b.shopping=true
+  emit(win,'keydown',{code:'KeyB'})
+  assert.equal(b.shopping,false)
+  assert.equal(lockRequests,1)
+  await Promise.resolve()
+
+  // Closing via [data-store="close"] click reacquires pointer lock.
+  b.shopping=true
+  field.closest=s=>s==='[data-store]'?{dataset:{store:'close'}}:null
+  emit(field,'click',{detail:1,pointerType:'mouse'})
+  assert.equal(b.shopping,false)
+  assert.equal(lockRequests,2)
+  await Promise.resolve()
+
+  // After passive key NotAllowedError denial, KeyB stays quiet while explicit pointer click on close still retries.
+  let denyNext=true
+  field.requestPointerLock=()=>{
+    lockRequests++
+    if(denyNext){denyNext=false;return Promise.reject(new DOMException('Key rejected','NotAllowedError'))}
+    return Promise.resolve()
+  }
+  assert.equal(await captureMouse(field,{source:'key',doc}),false)
+  assert.equal(lockRequests,3)
+  b.shopping=true
+  emit(win,'keydown',{code:'KeyB'})
+  assert.equal(b.shopping,false)
+  assert.equal(lockRequests,3,'passive KeyB resume respects key denial')
+  b.shopping=true
+  emit(field,'click',{detail:1,pointerType:'mouse'})
+  assert.equal(b.shopping,false)
+  assert.equal(lockRequests,4,'explicit store-close pointer click retries despite key denial')
 })

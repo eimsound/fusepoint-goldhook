@@ -83,3 +83,25 @@ test('manual aim keeps the centre dead zone and yields to assist, touch and vote
   assert.ok(vote.fire)
   assert.deepEqual(aim(vote),[0,1])
 })
+
+test('pointer-only right-click aims and dashes without mousedown while K and #pLens stay intact',t=>{
+  const {game,battle,win}=setup(t)
+  const emit=(target,type,fields)=>target.dispatchEvent(Object.assign(new Event(type,{cancelable:true}),fields))
+  emit(battle,'pointerdown',{pointerType:'mouse',pointerId:1,button:2,buttons:2,clientX:100,clientY:220})
+  const first=game.input()
+  assert.equal(first.dash,true)
+  assert.deepEqual(aim(first),[0,1])
+  game.spent()
+  emit(win,'pointerup',{pointerType:'mouse',pointerId:1,button:2,buttons:0})
+  assert.equal(game.input().dash,false)
+  // KeyK fallback stays intact.
+  emit(win,'keydown',{code:'KeyK'})
+  assert.equal(game.input().dash,true)
+  game.spent()
+  emit(win,'keyup',{code:'KeyK'})
+  assert.equal(game.input().dash,false)
+  // Clicking #pLens never triggers fire/dash.
+  battle.closest=s=>s.includes('#pLens')?{}:null
+  emit(battle,'pointerdown',{pointerType:'mouse',pointerId:2,button:0,buttons:1,clientX:200,clientY:100})
+  assert.equal(game.input().fire,false)
+})
