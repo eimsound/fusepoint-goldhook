@@ -50,7 +50,7 @@ export default class Loot extends Arena{
       const h=this.actors.heroes.get(v.id);if(!h||!v.bag)continue
       // The tower trails behind its owner and wobbles more as it grows.
       const m=Math.min(TOWER,v.bag),w=h.tow??={x:0,z:0};w.x=mix(w.x,-v.vx/205*.5,near(5,dt));w.z=mix(w.z,-v.vy/205*.5,near(5,dt))
-      for(let i=0;i<m&&n<220;i++){const f=(i+1)/TOWER,sway=Math.sin(t*6+i*.35+v.x*.01)*.05*f*m*.12;place(this.envelopes,n++,h.at.x+w.x*f*1.5+sway,h.at.y+1.82+i*.15,h.at.z+w.z*f*1.5+sway*.6,{rx:Math.PI/2+w.z*.5*f,ry:i*2.1+h.at.a,rz:-w.x*.5*f,s:.98})}
+      for(let i=0;i<m&&n<220;i++){const f=(i+1)/TOWER,sway=Math.sin(t*6+i*.35+v.x*.01)*.05*f*m*.12,fat=v.bag>TOWER?1+(v.bag-TOWER)*.035:1;place(this.envelopes,n++,h.at.x+w.x*f*1.5+sway,h.at.y+1.82+i*.15,h.at.z+w.z*f*1.5+sway*.6,{rx:Math.PI/2+w.z*.5*f,ry:i*2.1+h.at.a,rz:-w.x*.5*f,s:.98*fat})}
     }
     commit(this.envelopes,n);commit(this.ingots,g)
   }
@@ -61,7 +61,7 @@ export default class Loot extends Arena{
     }
     if(e.type==='notice'&&e.text.includes('外圈'))this.cheer=1
   }
-  badge(p,x,y,o,me){if(p.bag)o.text('×'+p.bag,x,y-3*o.unit,{size:p.bag>=5?17:14,color:p.bag>=5?'#ffd23f':'#ffb7a0',weight:900})}
+  badge(p,x,y,o,me){if(p.bag)o.text((p.bag>=15?'大户 ×':'×')+p.bag,x,y-3*o.unit,{size:p.bag>=10?18:p.bag>=5?17:14,color:p.bag>=15?'#ffe27a':p.bag>=5?'#ffd23f':'#ffb7a0',weight:900})}
   paintOver(s,p,o){const z=s.zones[0];if(!z)return;const q=o.at(this.z.x,.3,this.z.z+z.r/40*.72);o.text('存钱',q.x,q.y,{size:15,color:'#ffe9ac',line:'#6a3206'})}
   targets(s,p){
     const out=[{x:this.z.x,z:this.z.z,label:'存',color:'#ffc23a',big:true,hot:p.bag>=5}]
