@@ -3,7 +3,7 @@
 import * as THREE from '../../vendor/three.js'
 import {commitInstances,uploadUsed} from '../kit/buffer.js'
 import {mapFor} from '../fuse-map.js'
-import {floorAt,floorHeight} from '../fuse-terrain.js'
+import {facing,floorLevel} from '../fuse-terrain.js'
 import {Build,dice} from './build.js'
 import {U,built,HASH} from './surface.js'
 import {SIZE,place} from './yard.js'
@@ -54,12 +54,7 @@ class Sprites{
 // Where a shot met the world: which wall face, or the floor.
 export function surfaceAt(x,y,z,id){
   const WALLS=mapFor(id).walls
-  if(WALLS.cells){
-    const n=floorAt(WALLS,x/U,z/U,y/U)
-    if(n&&Math.abs(n.elev*U-y)<.4)return [0,1,0]
-    const a=x-Math.round(x),b=z-Math.round(z)
-    return Math.abs(a)<Math.abs(b)?[a<0?-1:1,0,0]:[0,0,b<0?-1:1]
-  }
+  if(WALLS.solid)return facing(WALLS,x,y,z)
   let best=.32,n=y<.12?[0,1,0]:null
   if(n)return n
   for(const w of WALLS){
@@ -70,10 +65,10 @@ export function surfaceAt(x,y,z,id){
   for(const [k,m] of [[x,[1,0,0]],[SIZE[0]-x,[-1,0,0]],[z,[0,0,1]],[SIZE[1]-z,[0,0,-1]]])if(k<best){best=k;n=m}
   return n
 }
-// Imported districts stack several floors, all of them well above zero.
+// Imported maps stack several floors, all of them well above zero.
 export function groundLevel(x,y,z,id){
-  const t=mapFor(id).walls,n=t.cells&&floorAt(t,x/U,z/U,y/U)
-  return n?floorHeight(n,x/U,z/U)*U:0
+  const t=mapFor(id).walls
+  return t.solid?(floorLevel(t,x/U,z/U,y/U)??0)*U:0
 }
 const D=new THREE.Vector3(),HOLES=48,CASES=20,PAPER=['#ff4a2a','#ffc23a','#ff8a2a','#ffe9b0','#ff5a7a'].map(c=>new THREE.Color(c))
 export class Effects{

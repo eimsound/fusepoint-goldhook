@@ -3,6 +3,7 @@
 import {createGame, step, snapshot, isPrivate} from './sim.js';
 import {CAP, edition, editionError, profile, settings, roster, receiveInput, consumeInputs, expireInputs} from './room.js';
 import {numberFor} from './doors.js';
+import {readyMap} from './fuse-ready.js';
 
 const partyChannel = code => new BroadcastChannel('feast-v1-' + code);
 const playerId = () => 'p'+Math.random().toString(36).slice(2,13);
@@ -231,13 +232,27 @@ export class LocalNet {
     } else if(m.type==='start'&&(!this.game||this.game.phase==='result')){
       const players=roster({...this,game:null});
       if(players.length<2)return reject('至少需要两位玩家，也可以添加人机');
+      this.launch(reject);
+    }
+  }
+  // The host's browser may still have to load the map of this match.
+  async launch(reject) {
+    if(this.opening)return;
+    const epoch=this.epoch;this.opening=true;
+    try{
+      const chosen=await readyMap(this.settings);
+      if(epoch!==this.epoch||this.stopped)return;
+      // Somebody may have come or gone while the file was on its way.
+      const players=roster({...this,game:null});
+      if(players.length<2)return reject('至少需要两位玩家，也可以添加人机');
       this.stopGame();
       this.gone.clear();
-      this.game=createGame(players,this.settings);
+      this.game=createGame(players,chosen);
       this.tick=0;this.next=performance.now()+DT;
       this.clock=setInterval(()=>this.advance(),16);
       this.announce();this.publish();
-    }
+    }catch(error){console.warn(error);if(epoch===this.epoch)reject('地图没有读完，请再试一次');}
+    finally{this.opening=false;}
   }
 
   advance() {

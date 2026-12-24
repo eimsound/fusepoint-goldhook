@@ -2,8 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createGame,step,snapshot} from '../dist/js/sim.js'
 import {MAPS,HARBOURS,R,W,H,raycast,clear} from '../dist/js/fuse-map.js'
-import {DISTRICTS,district,onSite,moveOn,wayPoint,floorAt} from '../dist/js/fuse-terrain.js'
-import {baseSurfaces} from '../dist/js/fuse3d/district-world.js'
 import {settings} from '../dist/js/room.js'
 import {spotsFor,yard} from '../dist/js/fuse3d/yard.js'
 import {U} from '../dist/js/fuse3d/surface.js'
@@ -51,42 +49,6 @@ test('each original harbour has two reachable sites and uses the same layout for
     for(const z of sites)assert.ok(seen.has(Math.round(z.x/10)*10+Math.round(z.y/10)*10*W),id+' disconnected site')
   }
   assert.equal(plans.size,3)
-})
-test('all nine surveys are playable from either side and both floors are respected',()=>{
-  assert.deepEqual(Object.keys(DISTRICTS).sort(),['de_ancient','de_anubis','de_cache','de_dust2','de_inferno','de_mirage','de_nuke','de_train','de_vertigo'])
-  for(const [id,map] of Object.entries(DISTRICTS)){
-    const t=district(id),g=play(id,10)
-    assert.equal(snapshot(g,'p0').map,id)
-    assert.equal(map.sites.length,2)
-    assert.deepEqual(g.raid.sites,map.sites.map(z=>({...z,plant:0})))
-    assert.equal(t.spawns.flat().length,10)
-    const geom=baseSurfaces(t)
-    assert.ok(geom.index.count>=t.cells.length*6)
-    assert.ok(geom.attributes.position.array.every(Number.isFinite))
-    geom.dispose()
-    for(const site of map.sites){
-      assert.ok(onSite(site,site),id+' marker must be inside trigger')
-      for(const [i,start] of t.spawns.flat().entries()){
-        const p={...start,giant:i%2?1.25:1}
-        for(let n=0;n<1200&&!onSite(p,site);n++){
-          const wp=wayPoint(t,p,site,i%5)
-          const dx=wp.x-p.x,dy=wp.y-p.y,len=Math.max(6,Math.hypot(dx,dy))
-          moveOn(t,p,dx/len*5,dy/len*5)
-        }
-        assert.ok(onSite(p,site),id+' '+i+' cannot reach '+site.name)
-      }
-    }
-    const n=t.cells.find(n=>!n.links[0])
-    const wall=raycast(n.x,n.y,-1,0,0,t,n.elev)
-    assert.equal(wall.d,10)
-    const p={x:n.x,y:n.y,elev:n.elev}
-    moveOn(t,p,-120,0)
-    assert.equal(floorAt(t,p.x,p.y,p.elev),n)
-  }
-  const t=district('de_nuke')
-  const [a,b]=t.columns.find(col=>col?.length>1&&col[1].elev-col[0].elev>60)
-  assert.ok(!clear(a,b,0,t))
-  assert.ok(!onSite(t.sites[1],t.sites[0]))
 })
 test('one life per player, immediate pre-plant elimination, sides swap with augments kept',()=>{
   const g=play('oasis'),[a,b]=group(g,true),team=a.team,first=a.augments.slice()

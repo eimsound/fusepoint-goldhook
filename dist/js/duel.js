@@ -15,9 +15,11 @@ const $=id=>document.getElementById(id)
 const set=(id,s)=>{const e=$(id);if(e&&e.textContent!==String(s))e.textContent=s}
 const clamp=(v,n=1)=>Math.max(-n,Math.min(n,v))
 import {names,scorePanel,store} from './fuse-store.js'
-import {canShop,tactical,GUNS} from './fuse-arms.js'
+import {canShop,buyTime,GUNS} from './fuse-arms.js'
+import {loadDistrict,missing} from './fuse-terrain.js'
 const roundText=s=>s.stage>s.rounds?'加时 '+(s.stage-s.rounds)+' / 6':'第 '+s.stage+' / '+(s.rounds||4)+' 轮'
-export function controlGuide(fps,touch){
+export function controlGuide(fps,touch,classic=false){
+  if(classic)return touch?'左侧移动，右侧拖动瞄准。停下再开枪才准。空中按蹲可以跳上更高的箱子。长按互动安装或拆除，对着梯子前进就能爬。':'WASD 移动　左键开火　右键开镜或重击　R 换弹　1–5 切枪　B 购买　G 丢枪　X 丢晶核　E 拾取或按住装拆　V 切连发　空格跳　Ctrl 蹲，空中蹲能跳更高　Shift 静步　停下再开枪才准'
   return fps?(touch?'左侧移动，右侧拖动瞄准。切枪循环武器，投掷切换道具。长按互动安装或拆除。被扫描时点反侦，送出假脚印。':'WASD 移动　左键开火　右键瞄准或重击　R 换弹　1–5 切枪　B 购买　G 丢枪　X 丢晶核　E 拾取或按住装拆　V 切连发　空格跳　Shift 静步　Ctrl 蹲　K 冲刺　F 声呐，被扫描时按 F 放假脚印'):(touch?'钩对手的矿能截胡。绿区再按快收锁矿，召回会丢矿。':'A / D 移车　左键或 J 下钩　绿区再按快收锁矿　空格丢矿')
 }
 export class Battle{
@@ -38,7 +40,7 @@ export class Battle{
   stop(){
     if(this.active&&!this.fps)closeKit()
     cancelAnimationFrame(this.raf);this.reset();this.shopping=false
-    this.game=this.state=null;this.active=this.paused=false;this.phase='';this.lastEvent=0
+    this.game=this.state=this.queued=null;this.active=this.paused=false;this.phase='';this.lastEvent=0
     this.glCanvas.hidden=true;this.mine?.show(false)
     for(const id of ['phase','hud','mobile']){$(id).hidden=true;$(id).innerHTML=''}
   }
@@ -134,11 +136,24 @@ export class Battle{
     pad.innerHTML=this.touchMode?`<div id="joystick" data-pad="move"><span id="stick"></span></div>
       ${s.hex?'<div class="armPad"><button data-pad="switch">切枪</button><button data-pad="grenade">投掷</button><button data-pad="use">互动</button><button data-pad="jump">跳</button><button data-pad="crouch">蹲</button><button id="dropKey" data-pad="drop">丢枪</button></div>':''}
       <button data-pad="fire" id="fireKey">${icon(fps?'scope':'mine')}${fps?'开火':'<span id="fireAction">下钩</span>'}</button>
-      <button data-pad="dash" id="dashKey">${icon('dash',20)}<span id="dashTime"></span></button>
-      ${fps?'<button id="reloadKey" data-pad="reload">换弹</button><button id="scanKey" data-pad="scan">声呐</button><button data-pad="ads" id="adsKey">开镜</button>':''}`:''
+      ${s.classic?'':`<button data-pad="dash" id="dashKey">${icon('dash',20)}<span id="dashTime"></span></button>`}
+      ${fps?'<button id="reloadKey" data-pad="reload">换弹</button>'+(s.classic?'':'<button id="scanKey" data-pad="scan">声呐</button>')+'<button data-pad="ads" id="adsKey">开镜</button>':''}`:''
+  }
+  // Friends learn the map from the first state, so its files load right here.
+  fetchMap(s){
+    const first=!this.queued;this.queued=s
+    if(!first)return
+    const ph=$('phase'),id=s.map,due=()=>this.active&&this.queued
+    ph.className='intro';ph.hidden=false
+    ph.innerHTML='<div class="brief"><small>'+mapFor(id).name+'</small><b>正在读取地图</b><p>第一次打开需要多等几秒。</p></div>'
+    loadDistrict(id).then(()=>{const next=due();this.queued=null;if(next)this.accept(next)},error=>{
+      console.warn(error);if(!due())return
+      this.onToast('地图没有读完，正在重试',4000);setTimeout(()=>{const next=due();this.queued=null;if(next)this.accept(next)},2500)
+    })
   }
   accept(s){
     if(!this.active||!s)return
+    if(s.map&&missing(s.map))return this.fetchMap(s)
     this.state=s
     const p=this.person;if(!p)return
     if(s.phase!==this.phase||s.stage!==this.stage){this.build(s,p);if(this.port)this.port.stale=true}
@@ -156,7 +171,7 @@ export class Battle{
     }
     if(s.hex&&this.shopping){
       store(this,canShop(s,p))
-      set('buyTime',s.phase==='intro'?sec:Math.ceil((tactical(s)?5:10)-s.t))
+      set('buyTime',s.phase==='intro'?sec:Math.ceil(buyTime(s)-s.t))
     }
     if(s.phase!=='play'){set('count',s.phase==='intro'?Math.min(3,sec):sec);return}
     if(this.touchMode&&s.hex)set('dropKey',s.raid.carrier===this.me?'丢包':'丢枪')
@@ -207,7 +222,7 @@ export class Battle{
     $('timer').classList.toggle('urgent',sec<=5)
     if(this.scoresOpen)this.leaderboard()
     if(this.touchMode){
-      for(const k of ['dash','fire'])$(k+'Key').style.setProperty('--progress',clamp(p[k+'Cd']/(p[k+'Max']||1))*360+'deg')
+      for(const k of ['dash','fire'])$(k+'Key')?.style.setProperty('--progress',clamp(p[k+'Cd']/(p[k+'Max']||1))*360+'deg')
       set('dashTime',p.dashCd>.05?p.dashCd.toFixed(1):this.fps?'冲刺':'召回')
     }
     // The dead listen through the teammate they are watching.

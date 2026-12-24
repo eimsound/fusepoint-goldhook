@@ -38,7 +38,19 @@ function schedule(api){
   return plan
 }
 const spare=(s,p,tier)=>free(p,tier).length-s._.plan.slice(s.stage).filter(x=>x===tier).length*6
+// Classic rules skip the cards and open the shop at once.
+function deploy(s,stage){
+  s.stage=stage;s.half=1+roundSide(s,stage);s.deal=s.round*40+stage;s.level=s.tier=0
+  s.events=[];s.shots=[];s.turrets=[];s.items=[]
+  for(const p of s.players){
+    if(stage===1){p.augments=[];p._.seen=new Set()}
+    p.lastPick=[];p.offers=[];p.choice=-1
+  }
+  s.phase='intro';s.t=0;s.left=15
+  fuse.start(s,s._.api)
+}
 export function dealAugments(s,stage){
+  if(s.classic)return deploy(s,stage)
   const {api}=s._
   const long=tactical(s)
   const mining=s.mode==='mine'
