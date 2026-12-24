@@ -32,7 +32,7 @@ const soundWorker=esbuild.buildSync({
 const games=[
   ['fuse','Fusepoint-3D','海克斯爆破','FUSEPOINT','十二张地图　·　战术攻防　·　逐轮强化','#0b0e10'],
   ['mine','GoldHook-3D','金钩夺宝','GOLD HOOK','六轮夺宝　·　商店竞拍','#120f0c'],
-  ['party','NewYearParty-3D','年味派对','十四个小游戏，一局接一局','投票选关 · 随机开局','#1b1030'],
+  ['party','NewYearParty-3D','年味派对','十四个小游戏，投票选出今晚','默认五局 · 投票选关','#1b1030'],
   ['feast','Feast-3D','开席！','全村就一张主桌','抢完年货抢座位，十人争主桌','#1b1030']
 ]
 // The first script paints the menu, the second brings the 3D half. Fuse and mine
@@ -86,7 +86,7 @@ ${scripts}
 </html>`
   fs.writeFileSync(path.join(root,id+'.html'),html)
   const cover=fs.readFileSync(path.join(root,'covers',id+'.webp')).toString('base64')
-  const define={GAME_COVER:JSON.stringify('data:image/webp;base64,'+cover),SOUND_BANK_WORKER:JSON.stringify(soundWorker)}
+  const define={'import.meta.url':'""',GAME_COVER:JSON.stringify('data:image/webp;base64,'+cover),SOUND_BANK_WORKER:JSON.stringify(soundWorker)}
   if(id==='feast'||id==='party')define.NAIWA_LAUGH=laugh
   const {outputFiles:[{text:js}]}=esbuild.buildSync({define,stdin:{contents:`import './js/pages/${id}.js'\n${extra}`,resolveDir:root},bundle:true,platform:'browser',format:'iife',write:false,target:'es2020',minify:true,legalComments:'inline',charset:'utf8'})
   const joined=html.replace('body data-game','body data-standalone="1" data-game')
@@ -100,7 +100,7 @@ ${scripts}
 // The cabinet uses the same exported Blender data as the four games.
 const cabinetSource=read('models.html')
 const cabinetScript=esbuild.buildSync({
-  define:{NAIWA_LAUGH:laugh},
+  define:{NAIWA_LAUGH:laugh,'import.meta.url':'""'},
   entryPoints:[path.join(root,'js/cabinet.js')],bundle:true,platform:'browser',
   format:'iife',target:'es2020',write:false,minify:true,legalComments:'inline',charset:'utf8'
 }).outputFiles[0].text
@@ -115,7 +115,7 @@ console.log('Models-3D.html',Buffer.byteLength(cabinet))
 const dataUrl=(file,type)=>'data:image/'+type+';base64,'+fs.readFileSync(path.join(root,'covers',file)).toString('base64')
 const covers=Object.fromEntries(games.map(([id])=>[id,dataUrl(id+'.webp','webp')]))
 const hubScript=esbuild.buildSync({
-  entryPoints:[path.join(root,'js/pages/hub.js')],define:{HUB_COVERS:JSON.stringify(covers)},
+  entryPoints:[path.join(root,'js/pages/hub.js')],define:{HUB_COVERS:JSON.stringify(covers),'import.meta.url':'""'},
   bundle:true,platform:'browser',format:'iife',target:'es2020',write:false,minify:true,charset:'utf8'
 }).outputFiles[0].text
 let hub=read('index.html').replace('<body>','<body data-standalone="1">')

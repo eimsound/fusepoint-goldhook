@@ -43,13 +43,15 @@ export const MAPS={...DISTRICTS,...HARBOURS}
 const known=id=>typeof id==='string'&&Object.hasOwn(MAPS,id)
 export const mapFor=id=>known(id)?MAPS[id]:MAPS.deck
 export const mapChoice=id=>known(id)?id:'random'
+// The classic rules belong on the nine imported maps.
+export const mapPool=classic=>Object.keys(classic?DISTRICTS:MAPS)
 
 // x/y identify the normal axis of the first wall hit, not its tangent.
 // dx,dy must have unit length for d to measure world distance.
 // A rising tracer may pass above low cover and hit a taller wall behind it.
 // The top rail of the perimeter fence reaches 59 units.
 export function raycast(x,y,dx,dy,slope=0,walls=WALLS,elev) {
-  if(walls.cells)return terrainRay(walls,x,y,dx,dy,slope,elev)
+  if(walls.solid)return terrainRay(walls,x,y,dx,dy,slope,elev)
   const ix=dx===0?Infinity:1/dx, iy=dy===0?Infinity:1/dy
   const endX=((dx<0?0:W)-x)*ix,endY=((dy<0?0:H)-y)*iy
   let d=Math.min(endX,endY), axis=endX<endY?'x':'y',index=-1
@@ -71,7 +73,7 @@ export function raycast(x,y,dx,dy,slope=0,walls=WALLS,elev) {
 // Segment against expanded rectangles. With padding zero this is line of sight,
 // otherwise it's a collision-free path for an actor of the specified radius.
 export function clear(a,b,pad=0,walls=WALLS){
-  if(walls.cells)return terrainClear(walls,a,b,pad)
+  if(walls.solid)return terrainClear(walls,a,b,pad)
   const dx=b.x-a.x,dy=b.y-a.y
   const minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x)
   const minY=Math.min(a.y,b.y),maxY=Math.max(a.y,b.y)

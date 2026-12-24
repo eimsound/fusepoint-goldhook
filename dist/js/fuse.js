@@ -1,10 +1,12 @@
 // Festival flare match. This is the authoritative simulation for both clients
 // running practice games and multiplayer servers. No rendering dependencies.
 import {W,H,R,mapFor,raycast,clear} from './fuse-map.js'
-import {district,moveOn,onSite,spawnAim,wayPoint,floorAt} from './fuse-terrain.js'
-import {GUNS,GRENADES,equip,storeGun,tactical,balance,payRound,kick,damageAt,halfStart,nextGun,canShop} from './fuse-arms.js'
+import {district,reach,moveOn,walkOn,onSite,spawnAim,wayPoint,watchPosts,EYES,arrange,fresh,swingDoors,doorAt,crossings} from './fuse-terrain.js'
+import {calm,cone,kickOff,afterWall,WALL_REACH} from './fuse-guns.js'
+import {UNIT,JUMP,GRAVITY,drive,fallDamage} from './fuse-motion.js'
+import {GUNS,GRENADES,equip,storeGun,tactical,balance,payRound,damageAt,halfStart,nextGun,canShop} from './fuse-arms.js'
 import {holds} from './fuse-posts.js'
-import {beginKit,order,loseKit,recoverBomb,reloadGun,updateGun,smokeBetween,throwNade,utility,eyes,nearestGun,LOUD} from './fuse-round.js'
+import {beginKit,order,loseKit,recoverBomb,reloadGun,updateGun,smokeBetween,throwNade,utility,eyes,nearestGun,shatter,useDoor,LOUD} from './fuse-round.js'
 
 export const EFFECTS={
   power:'基础枪伤提升 20%。',
@@ -56,7 +58,7 @@ const IN_RANGE=(p,q)=>!p.dead&&p.dashing<=0&&onSite(p,q)
 // Hold constant contact while sliding along an axis, even during dash.
 function move(s,p,dx,dy){
   const {walls}=mapFor(s.map)
-  if(walls.cells)return moveOn(walls,p,dx,dy)
+  if(walls.solid)return moveOn(walls,p,dx,dy)
   const r=R*p.giant
   p.x=clamp(p.x+dx,r,W-r)
   for(const w of walls){
@@ -69,6 +71,60 @@ function move(s,p,dx,dy){
     p.y=dy>0?w.y-r:w.y+w.h+r
   }
 }
+// Legs in a match with weapons. Speed builds up and bleeds off, a jump keeps the
+// momentum it started with and keys in the air only nudge it.
+function travel(s,p,u,key,wx,wy,dt,api){
+  const {walls}=mapFor(s.map),t=walls.solid?walls:null
+  if(key.jump&&!u.pressed)u.leap=.1
+  else u.leap=Math.max(0,(u.leap||0)-dt)
+  u.pressed=!!key.jump
+  // Hands on the core keep the feet still.
+  const a=s.raid,busy=tactical(s)&&p.use&&!p.air&&(p.id===a.carrier&&a.planted<0&&a.sites.some(z=>onSite(p,z))||
+    a.charge&&p.team!==a.attacker&&Math.hypot(p.x-a.charge.x,p.y-a.charge.y,(p.elev||0)-a.charge.elev)<45)
+  if(busy)wx=wy=u.leap=0
+  // Arming and disarming both happen on one knee.
+  const duck=!!key.crouch||busy
+  const jump=u.leap>0&&!p.air&&!(u.tired>.6),brake=p.bot||busy?3:1
+  if(jump)u.leap=0
+  if(!p.air)u.tired=Math.max(0,(u.tired||0)-dt*2.2)
+  if(jump)u.tired=1
+  if(t){
+    const hard=walkOn(t,p,u,{wx,wz:wy,speed:u.speed,jump,duck,brake,pitch:p.pitch,ahead:wx*Math.cos(p.angle)+wy*Math.sin(p.angle)},dt)
+    if(hard>0)tumble(s,p,fallDamage(hard),api)
+    return
+  }
+  p.crouch=clamp(p.crouch+(duck?1:-1)*dt*6.4,0,1)
+  const v=u.vel||={x:0,y:0,z:0}
+  drive(v,wx,wy,u.speed/UNIT,!p.air,dt,brake)
+  if(jump)v.y=JUMP
+  if(jump||p.air){
+    p.air=Math.max(0,p.air+(v.y-GRAVITY*dt*.5)*dt*UNIT);v.y-=GRAVITY*dt
+    if(!p.air)v.y=0
+  }
+  const x=p.x,y=p.y
+  move(s,p,v.x*dt*UNIT,v.z*dt*UNIT)
+  v.x=(p.x-x)/dt/UNIT;v.z=(p.y-y)/dt/UNIT
+}
+// Harm without an opponent: a long drop or the blast of the core.
+function tumble(s,p,amount,api){
+  const loss=Math.min(p.hp,Math.round(amount))
+  if(loss<1||p.dead||p.inv>0)return
+  p.hp-=loss
+  api.fx('hit',p.x,p.y,p,'−'+loss)
+  if(p.hp>0)return
+  p.dead=2.55;p.survived=false;p.deaths++;p.vx=p.vy=p.dashing=p.burn=0
+  loseKit(s,p)
+  s.raid.feed.unshift({k:p.id,v:p.id,gun:'fall',head:false,at:s.t});s.raid.feed.length=Math.min(5,s.raid.feed.length)
+  api.fx('burst',p.x,p.y,p)
+}
+// The core flattens its site. Whoever saves a rifle has to run for it.
+function detonate(s,api){
+  const c=s.raid.charge
+  if(c)for(const p of s.players)if(!p.dead){
+    const d=Math.hypot(p.x-c.x,p.y-c.y,(p.elev||0)-c.elev)/UNIT
+    tumble(s,p,500*Math.exp(-d*d/(2*14.8*14.8))*(p.armor?.5:1)-2,api)
+  }
+}
 function separate(s,players){
   for(let i=0;i<players.length;i++){
     const a=players[i]
@@ -78,7 +134,8 @@ function separate(s,players){
       if(b.dead||b.dashing)continue
       const d=dist(a,b)
       if(Math.abs((a.elev||0)-(b.elev||0))>36)continue
-      const radius=(a.elev==null?R:9)*(a.giant+b.giant)
+      if(Math.abs((a.elev||0)+(a.air||0)-(b.elev||0)-(b.air||0))>36)continue
+      const radius=(a.elev==null?R:7)*(a.giant+b.giant)
       if(d>=radius)continue
       const amount=(radius-d)*.5
       const dx=d?(a.x-b.x)*amount/d:amount, dy=d?(a.y-b.y)*amount/d:0
@@ -162,7 +219,7 @@ function stats(p,u){
   const resist=has(p,'leg') ? .5 : 1
   const slow=(1-(p.slow>0 ? .3 : 0)*resist)*(1-(p.ads ? .28 : 0)*resist)
   p.rush=bonus>0
-  const base=p.guns?(p.elev!=null?128:142)*(w?.move??.92)*(1-.61*p.crouch)*(p.walk?.53:1):193
+  const base=p.guns?(p.elev!=null?127:142)*(w?.move??.92)*(1-.66*p.crouch)*(p.walk?.52:1):193
   u.speed=base*(1+bonus)*u.speedBonus*slow
   const rate=1+rank(p,'swift')*.6+rank(p,'twin')*.1
     +(u.excite>0 ? .6 : 0)+(u.beat>0 ? .3 : 0)+p.tempo*.1+(has(p,'dance')?bonus:0)
@@ -183,7 +240,7 @@ function spawn(s,p,api,returning=false){
   if(retake)y=.53*y+.47*s.raid.sites[s.raid.planted].y
   const target=s.raid.sites[retake?s.raid.planted:(index+m.attempt)%2]
   const angle=seat?spawnAim(terrain,seat,target):Math.atan2(target.y-y,target.x-x)
-  const shortage=size<m.sizes[1-p.team]?1/size:0
+  const shortage=!s.classic&&size<m.sizes[1-p.team]?1/size:0
   const bonus=Math.round((size>2?75:126)*shortage)
   p.giant=has(p,'giant')?1.25:1
   p.maxHp=Math.round((100+bonus)*(has(p,'giant')?1.35:1))
@@ -191,11 +248,11 @@ function spawn(s,p,api,returning=false){
   p.range=(seat?1800:600)+(has(p,'scope')?75:0)+(has(p,'scope2')?150:0)
   Object.assign(p,{x,y,angle,ads:false,pitch:0,ammo:p.mag,hp:p.maxHp,vx:0,vy:0,dead:0,dashCd:0,
     fireCd:0,reload:0,dashing:0,inv:returning ? .75 : 0,shield:false,aimLock:null,
-    burn:0,slow:0,dance:0,tempo:0})
+    burn:0,slow:0,dance:0,tempo:0,air:0,crouch:0})
   delete p.echoUntil
   Object.assign(u,{echoes:[],ping:false,think:0,dx:0,dy:0,power:1+.18*shortage,speedBonus:1+.06*shortage,assist:new Map(),
     sight:null,seen:null,shotBy:null,step:0,rest:0,keys:{},spray:0,pull:false,interrupted:0,oil:[],nextBurn:0,shadow:0,home:0,
-    beat:0,beatSpeed:0,excite:0,hex:0,inferno:0,trail:null,dance:0,tempo:0})
+    beat:0,beatSpeed:0,excite:0,hex:0,inferno:0,trail:null,dance:0,tempo:0,vel:null,rail:false,off:0,leap:0,tired:0,safe:null,lost:0,jam:0,detour:0,careful:0,steps:null,hop:null,punch:calm()})
   if(s.hex){
     p.rangeBonus=75*rank(p,'scope')+150*rank(p,'scope2')
     beginKit(s,p,u)
@@ -205,13 +262,14 @@ function spawn(s,p,api,returning=false){
 }
 function reset(s,api){
   const m=memory.get(s),a=s.raid
-  m.attempt++;m.next=api.rng()<.5?0:1
+  m.attempt++;m.calls=null;m.next=api.rng()<.5?0:1
+  Object.assign(a,fresh(district(s.map)));arrange(district(s.map),a)
   Object.assign(a,{trails:[],planted:-1,fuse:0,defuse:0,reset:0,winner:-1,overtime:false})
   if(s.hex)Object.assign(a,{loot:[],grenades:[],clouds:[],carrier:null,bomb:null,charge:null,halfStart:halfStart(s),feed:[]})
   for(const z of a.sites)z.plant=0
   for(const p of s.players){
     spawn(s,p,api)
-    p.scan=true;delete p.pulse
+    p.scan=!s.classic;delete p.pulse
   }
   if(tactical(s)){
     const squad=s.players.filter(p=>p.team===a.attacker)
@@ -221,7 +279,7 @@ function reset(s,api){
 export function freeze(s,api,inputs){
   const m=memory.get(s)
   for(const p of s.players){
-    order(s,p,m.users.get(p),inputs[p.id])
+    order(s,p,m.users.get(p),inputs[p.id],api)
     stats(p,m.users.get(p))
   }
   if(s.players.every(p=>p.ready||p.bot))s.left=Math.min(s.left,.65)
@@ -270,7 +328,7 @@ function visible(s,p,angle,half=3.15,reach=Infinity){
 // Bots look where they face. Anyone who just shot them, or stands within arm's
 // reach, is noticed all the same, so sneaking up from behind works.
 function spot(s,p,u){
-  const reach=REACH[GUNS[p.gun]?.group],ahead=visible(s,p,p.angle,1.2,reach)
+  const reach=REACH[GUNS[p.gun]?.group]*(p.elev==null?1:2.2),ahead=visible(s,p,p.angle,1.2,reach)
   if(ahead)return ahead
   const any=visible(s,p,p.angle,3.15,reach)
   return any&&(dist(p,any)<70||u.shotBy===any.id&&s.t-u.shotAt<1.2)?any:null
@@ -286,18 +344,55 @@ function hear(s,p,u){
   return out
 }
 function guard(s,p,z,site){
-  const list=holds(s.map,site,p.team===s.raid.attacker?0:1),m=memory.get(s),sentries=s.players.filter(q=>q.team===p.team&&(s.raid.planted>=0||(m.attempt+m.users.get(q).index)%2===site))
+  const terrain=district(s.map),side=p.team===s.raid.attacker?0:1,list=terrain?watchPosts(terrain,site,side):holds(s.map,site,side),m=memory.get(s),sentries=s.players.filter(q=>q.team===p.team&&(s.raid.planted>=0||(m.attempt+m.users.get(q).index)%2===site))
   return list[Math.max(0,sentries.indexOf(p))%list.length]
+}
+// Defenders call out whom they see and where that attacker is heading. Two of them
+// bring one mate over, three or the core bring everybody but the last at home.
+function rotation(s,p,m,home){
+  if(!m.calls?.size)return home
+  const at=[0,0];for(const [id,c] of m.calls){if(s.t-c.t>7||s.players.find(q=>q.id===id)?.dead)m.calls.delete(id);else at[c.site]+=id===s.raid.carrier?3:1}
+  const away=1-home;if(at[away]<2||at[home]>=at[away])return home
+  const mates=s.players.filter(q=>q.team===p.team&&!q.dead&&(m.attempt+m.users.get(q).index)%2===home),turn=mates.indexOf(p)
+  return turn<(at[away]>2?Math.max(1,mates.length-1):1)?away:home
+}
+function call(s,m,terrain,enemy){
+  const cost=s.raid.sites.map(z=>reach(terrain,enemy,z.area))
+  ;(m.calls||=new Map()).set(enemy.id,{site:cost[0]<cost[1]?0:1,t:s.t})
+}
+// A retake goes in together: whoever is close waits for the others, as long as the
+// clock leaves room for the walk and a defuse.
+function gathers(s,p,d){
+  if(s.raid.fuse<(p.kit?19:24)||d<200||d>460)return false
+  const mates=s.players.filter(q=>q!==p&&q.team===p.team&&!q.dead)
+  return mates.length>0&&mates.some(q=>dist(q,s.raid.charge)>520)&&!mates.some(q=>dist(q,s.raid.charge)<200)
 }
 // The carrier lets the teammates bound for the same site open the door. Smoke on
 // the site is the signal to go, and nobody waits out the clock.
 function waits(s,p,z,d){
-  if(s.t>14||onSite(p,z)||s.raid.clouds.some(c=>c.kind==='smoke'&&dist(c,z)<170))return false
+  if(s.t>(z.district?45:14)||onSite(p,z)||s.raid.clouds.some(c=>c.kind==='smoke'&&dist(c,z)<170))return false
   const m=memory.get(s),lane=q=>m.users.get(q).index%3===2,mates=s.players.filter(q=>q.team===p.team&&q!==p&&!q.dead&&lane(q)===lane(p))
   return mates.length>0&&mates.every(q=>dist(q,z)>d-80)
 }
+// Computer players open doors in their way and kick in vents and windows.
+function clearWay(s,p,api,t,angle){
+  const S=t.solid,eye={...p,angle}
+  if(t.doors.length){const n=doorAt(t,eye,0),q=s.raid.doors[n];if(q&&!q.f&&!q.to)useDoor(s,eye,api)}
+  if(t.things.length)for(const h of [.5,1.4]){
+    S.ray(p.x/UNIT,((p.elev||0)+(p.air||0))/UNIT+h,p.y/UNIT,Math.cos(angle),0,Math.sin(angle),1.1,1)
+    if(S.face>=0&&S.piece)shatter(s,api,S.piece,p)
+  }
+}
 function bot(s,p,api,u,dt){
   u.think-=dt
+  // A jump is decided once. Legs up in the air, then on to the landing.
+  if(u.hop){
+    if(s.t<u.hop.until&&(p.air||s.t<u.hop.until-.95)){
+      const dx=u.hop.x-p.x,dy=u.hop.y-p.y,d=Math.max(1,Math.hypot(dx,dy))
+      return {...u.keys,x:dx/d,y:dy/d,jump:!p.air&&!(p.crouch>.05),crouch:p.air>0,fire:false,use:false}
+    }
+    u.hop=null;u.think=0
+  }
   if(u.think>0)return u.keys
   const a=s.raid,m=memory.get(s),attacking=p.team===a.attacker
   const [delay,noise,speed,resolve]=aiParams[s.difficulty]||aiParams.normal
@@ -313,7 +408,7 @@ function bot(s,p,api,u,dt){
     else {
       const alert=a.sites.findIndex(z=>z.plant>.1)
       if(alert>=0)site=alert
-      else site=(m.attempt+u.index)%2
+      else site=rotation(s,p,m,(m.attempt+u.index)%2)
     }
   }
   // Attackers fetch a dropped core, and run back when someone starts to defuse it.
@@ -325,19 +420,20 @@ function bot(s,p,api,u,dt){
   const hold=stand&&(pick||defusing?d<(pick?18:36)&&Math.abs((p.elev||0)-z.elev)<28:terrain?onSite(p,z):d<z.r-7)
   const flank=attacking?1:-1
   // Whoever guards a site takes a corner of their own beside it.
-  const post=s.hex&&!terrain&&!stand&&!pick&&!defusing&&guard(s,p,z,site)
-  const station=post?pathTo(s,post.x,post.y):terrain?{end:z}:pick||defusing?pathTo(s,z.x,z.y):stand?pathTo(s,z.x+((u.index%3)-1)*23,z.y-15+u.index*8)
+  const post=s.hex&&!stand&&!pick&&!defusing&&guard(s,p,z,site)
+  const station=terrain?{end:post||z}:post?pathTo(s,post.x,post.y):pick||defusing?pathTo(s,z.x,z.y):stand?pathTo(s,z.x+((u.index%3)-1)*23,z.y-15+u.index*8)
     :retreat?pathTo(s,z.x-65,z.y+(site?56:-56))
     :pathTo(s,z.x+35,z.y+(site?59:-59))
-  const anchor=terrain&&(pick||defusing)?floorAt(terrain,z.x,z.y,z.elev)?.i:z.anchor
-  const next=terrain?wayPoint(terrain,p,{...z,anchor:anchor??a.sites[site].anchor},u.index):nextPoint(p,station)
+  const next=terrain?wayPoint(terrain,p,station.end,u.index+s.stage+(u.detour||0),u.careful>s.t?u.steps:null):nextPoint(p,station)
   // With nobody to trade a kill, the last attacker sneaks in and then watches the core.
   const alone=s.hex&&attacking&&!s.players.some(q=>q!==p&&q.team===p.team&&!q.dead)
   const enemy=s.hex?spot(s,p,u):visible(s,p,p.angle)
+  if(enemy&&terrain&&!attacking&&a.planted<0)call(s,m,terrain,enemy)
   let dx=next.x-p.x,dy=next.y-p.y
-  const direct=next===station.end,near=dist(p,next)
+  if(next.jump&&next.over&&!p.air)u.hop={...next.over,until:s.t+1.1}
+  const near=dist(p,next),direct=terrain?dist(p,station.end)<24&&Math.abs((p.elev||0)-(station.end.elev||0))<30:next===station.end
   let dash=!hold&&d>175&&near>130&&p.dashCd===0&&api.rng()<(attacking ? .34 : .19)
-  if(hold||direct&&near<20||terrain&&!stand&&onSite(p,z)) {
+  if(hold||direct&&near<20) {
     if(enemy && dist(p,z)<48){
       dx=(api.rng()-.5)*44;dy=(api.rng()-.5)*44
     }else dx=dy=0
@@ -349,11 +445,20 @@ function bot(s,p,api,u,dt){
       if(api.rng()<.3)u.step=api.rng()<.55?0:api.rng()<.5?-1:1
       const ex=enemy.x-p.x,ey=enemy.y-p.y,k=(u.step||0)*30/Math.max(1,Math.hypot(ex,ey))
       dx=-ey*k;dy=ex*k;dash=false
-    }else if(p.id===a.carrier&&waits(s,p,z,d))dx=dy=0
+    }else if(p.id===a.carrier&&waits(s,p,z,d)||s.classic&&terrain&&defusing&&gathers(s,p,d))dx=dy=0
     // Save the sprint for the rotation, opening at a run only trades spawns.
     if(a.planted<0&&!pick)dash=false
   }
-  const len=Math.max(36,Math.hypot(dx,dy))
+  const len=Math.max(terrain?1:36,Math.hypot(dx,dy))
+  // Snagged on a doorway or a crate: hop and slide off it.
+  const moving=terrain&&Math.hypot(dx,dy)>1&&!interact
+  u.jam=moving&&Math.hypot(p.vx,p.vy)<18?(u.jam||0)+u.think:Math.max(0,(u.jam||0)-u.think*2)
+  if(u.jam>.45&&!(u.careful>s.t)){u.careful=s.t+4;u.steps={i:-1,leg:0}}
+  else if(u.jam>.8&&u.steps&&!u.steps.strict){u.careful=s.t+4;u.steps={i:-1,leg:0,strict:true}}
+  if(u.jam>2.6){u.jam=0;u.detour=(u.detour||0)+1;u.careful=0}
+  if(moving)clearWay(s,p,api,terrain,Math.atan2(dy,dx))
+  const free=u.jam>1.6
+  if(free){const q=u.jam%1.4>.7?1:-1,x=dx;dx-=dy*.8*q;dy+=x*.8*q}
   let fire=false,angle=Math.atan2(dy,dx)
   if(enemy&&s.hex){
     const duel=DUEL[s.difficulty]||DUEL.normal,range=dist(p,enemy)
@@ -379,7 +484,7 @@ function bot(s,p,api,u,dt){
     fire=s.t>=u.spray&&api.rng()<resolve*tempo
   }else{
     u.sight=null
-    if(near<20)angle=post?alone&&attacking?Math.atan2(z.y-p.y,z.x-p.x):post.look:flank===1?0:Math.PI
+    if(terrain?direct:near<20)angle=post?alone&&attacking?Math.atan2(z.y-p.y,z.x-p.x):post.look:flank===1?0:Math.PI
     const noise=s.hex&&hear(s,p,u)
     if(noise)angle=Math.atan2(noise.y-p.y,noise.x-p.x)
     // A footstep can distract a sentry, but cannot cause a blind shot
@@ -396,7 +501,7 @@ function bot(s,p,api,u,dt){
       }
     }
   }
-  const pitch=enemy&&terrain?Math.atan2(enemy.elev-p.elev-6,dist(p,enemy)):0
+  const pitch=enemy&&terrain?chest(p,enemy):0
   if(s.hex&&p.ammo===0&&!p.reserve&&p.slot!==3)equip(p,p.slot!==2&&p.guns[2]?.ammo?2:3)
   if(interact){dx=dy=0;dash=fire=false}
   if(s.hex&&enemy&&p.bag?.he&&!u.usedNade&&dist(p,enemy)>200&&dist(p,enemy)<390){
@@ -407,19 +512,32 @@ function bot(s,p,api,u,dt){
     !a.grenades.some(g=>g.kind==='smoke')&&clear(p,z,0,mapFor(s.map).walls)){
     throwNade(s,{...p,angle:Math.atan2(z.y-p.y,z.x-p.x),pitch:clamp((d-250)/500,-.1,.3),vx:0,vy:0},'smoke',api)
   }
+  p.want=moving&&!enemy
   u.keys={x:dx/len*speed,y:dy/len*speed,ax:Math.cos(angle),ay:Math.sin(angle),pitch,dash,fire,use:!!interact,walk:alone&&a.planted<0&&!enemy&&d<SNEAK,ads:!!enemy&&!!GUNS[p.gun]?.zoom,
+    jump:!!terrain&&free&&u.jam>1.9&&!enemy,crouch:!!next.duck,
     deploy:p.scan&&p.echoUntil>s.t&&p.echoUntil-s.t<.91&&api.rng()<resolve?2:!enemy&&p.ammo<=p.mag*.36?1:p.scan&&!p.echoUntil&&d<310&&s.t>3+u.index*1.4&&!s.players.some(q=>q.team===p.team&&q.pulse)?2:0}
   return u.keys
 }
 
+// Up or down to the upper body of a rival on another level.
+const chest=(p,q)=>Math.atan2((q.elev||0)+(q.air||0)+26-(q.crouch||0)*8-EYES-eyes(p),Math.max(12,dist(p,q)))
 // A small aim cone helps horizontal swipe aiming. The artwork uses exactly
 // the same overlap test to show the locked reticle.
-function traceHit(s,p,angle,assist=true,pitch=p.pitch||0){
+// With a gun in w the shot may carry on behind thin walls.
+function traceHit(s,p,angle,assist=true,pitch=p.pitch||0,w=null){
   const dx=Math.cos(angle),dy=Math.sin(angle),hits=[]
   const slope=Math.tan(clamp(pitch,-1.15,1.15))
-  const eye=eyes(p)
-  const wall=raycast(p.x,p.y,dx,dy,slope,mapFor(s.map).walls,eye)
-  let range=wall.d
+  const eye=eyes(p),{walls}=mapFor(s.map),smash=[]
+  const list=w&&walls.solid?crossings(walls,p.x,p.y,eye+32,dx,dy,slope,p.range||600,WALL_REACH,smash):null
+  let range=Infinity,left=1
+  if(list){
+    for(const c of list){
+      const full=damageAt(w,c.d),rest=c.thick===null?0:afterWall(w,full*left,c.thick,c.front,c.back)
+      c.before=left;c.after=rest/full
+      if(rest<1){range=c.d;break}
+      left=c.after
+    }
+  }else range=raycast(p.x,p.y,dx,dy,slope,walls,eye).d
   if(slope<0&&p.elev==null)range=Math.min(range,-(32+eye)/slope)
   if(slope>0&&p.elev==null)range=Math.min(range,160/slope)
   const cap=p.range||600
@@ -431,11 +549,13 @@ function traceHit(s,p,angle,assist=true,pitch=p.pitch||0){
     const scale=1-(q.crouch||0)*.24,feet=(q.elev||0)+(q.air||0)
     const z=32+slope*along+eye-feet,size=(q.giant||1)*scale
     if(z<0||z>42*size||along<0||along>range+.001||side>(s.hex?12:18)*(q.giant||1)+(assist?along*.055:0))continue
-    if(!clear(p,q,0,mapFor(s.map).walls)||assist&&smokeBetween(s,p,q))continue
-    hits.push({q,along,z:z+feet,head:z>33.2*size,leg:z<12*size})
+    if(p.elev==null&&!clear(p,q,0,mapFor(s.map).walls)||assist&&smokeBetween(s,p,q))continue
+    let share=1,wall=false
+    if(list)for(const c of list)if(c.d<along){share=c.after;wall||=c.front!==11}
+    hits.push({q,along,z:z+feet,head:z>33.2*size,leg:z<12*size,share,wall})
   }
   hits.sort((a,b)=>a.along-b.along)
-  return {hits,range,dx,dy,z:Math.max(0,32+range*slope+eye)}
+  return {hits,range,dx,dy,slope,eye,list,smash,z:Math.max(0,32+range*slope+eye)}
 }
 export function aimTarget(s,p,angle=p.angle,pitch=p.pitch||0){
   return traceHit(s,p,angle,true,pitch).hits[0]?.q||null
@@ -445,7 +565,7 @@ function load(p){p.ammo=p.mag;p.reload=0}
 function takedown(s,p){
   if(has(p,'excite'))memory.get(s).users.get(p).excite=4
 }
-function hurt(s,p,q,amount,api,head=false,critical=false,source=p.gun){
+function hurt(s,p,q,amount,api,head=false,critical=false,source=p.gun,wall=false){
   if(q.inv>0||q.dead||p.team===q.team)return false
   const m=memory.get(s),u=m.users.get(q)
   const damage=Math.min(q.hp,Math.max(1,Math.round(amount)))
@@ -461,7 +581,7 @@ function hurt(s,p,q,amount,api,head=false,critical=false,source=p.gun){
   if(s.hex){
     q.deaths++;if(head)p.headshots++
     loseKit(s,q);balance(p,GUNS[source]?.reward??300)
-    s.raid.feed.unshift({k:p.id,v:q.id,gun:source,head,at:s.t})
+    s.raid.feed.unshift({k:p.id,v:q.id,gun:source,head,wall,at:s.t})
     s.raid.feed.length=Math.min(5,s.raid.feed.length)
   }
   p.kills++;takedown(s,p)
@@ -529,7 +649,7 @@ function onHit(s,p,q,api,scale,range){
     for(const target of targets(s,p,118,Math.PI,q))skillDamage(s,p,target,api,22*scale*rank(p,'inferno'))
   }
 }
-function strike(s,p,q,api,amount,{head=false,scale=1,skill=false,leg=false,w=null}={}){
+function strike(s,p,q,api,amount,{head=false,scale=1,skill=false,leg=false,w=null,wall=false}={}){
   if(q.dead||q.inv>0)return
   const critical=rollCrit(s,p,api),range=dist(p,q)
   let damage=amount*(critical?1.65:1)*(head?w?.head??1.6:leg?.75:1)
@@ -538,7 +658,7 @@ function strike(s,p,q,api,amount,{head=false,scale=1,skill=false,leg=false,w=nul
     q.armor=Math.max(0,q.armor-Math.ceil(absorbed*.5))
     damage-=absorbed
   }
-  if(!hurt(s,p,q,damage,api,head,critical))return
+  if(!hurt(s,p,q,damage,api,head,critical,p.gun,wall))return
   if(!scale)return
   onHit(s,p,q,api,scale,range)
   if(critical&&has(p,'double'))onHit(s,p,q,api,scale,range)
@@ -553,33 +673,44 @@ function strike(s,p,q,api,amount,{head=false,scale=1,skill=false,leg=false,w=nul
   }
   if(has(p,'sniper')&&range>=p.range*.7)p.fireCd*=.2
 }
+// How wide the next shot may go. The hex rules forgive a moving shooter more.
+function openness(s,p,u,w){
+  const top=(p.elev!=null?127:142)*(w.move||1),pace=Math.hypot(p.vx,p.vy)/top
+  const c=cone(p,u.punch,w,{pace,rise:(u.vel?.y||0)/.0254,rail:u.rail,easy:s.classic?1:.4})
+  if(!s.classic&&p.ads&&!w.zoom)c.miss*=.6
+  return c
+}
 function volley(s,p,api,w,aim,power,extra,u){
   if(w.id!=='knife')p.ammo--
   if(p.burst){
     if(!p.burstLeft)p.burstLeft=3
     p.burstLeft=Math.min(--p.burstLeft,p.ammo)
-    p.fireCd=p.burstLeft?.067:.31
+    p.fireCd=p.burstLeft?(w.id==='glock'?.05:.075):.4
   }
-  const speed=Math.min(1,Math.hypot(p.vx,p.vy)/105)
-  const spread=w.spread*(w.id==='negev'&&p.recoil>=9?.25:1)
-  const aimError=(spread*(p.ads?.55:1)*(p.crouch?.74:1)+speed*(w.group==='smg'?.014:.039)
-    +(p.air?.078:0)+(w.group==='sniper'&&!p.ads?.078:0))*(p.aimLock?.14:1)
-  const heavy=w.id==='knife'&&p.ads
-  const angle=aim+p.recoilX,tilt=p.pitch+p.recoilY
+  const {spread,miss}=openness(s,p,u,w),steady=p.aimLock?.3:1,heavy=w.id==='knife'&&p.ads
+  // Helped thumbs and computer players counter part of the spray.
+  const pull=p.aimLock?.25:p.bot?({easy:.6,normal:.42,hard:.22})[s.difficulty]??.42:1
+  const angle=aim+p.recoilX*pull,tilt=p.pitch+p.recoilY*pull
+  // One draw for the hands, one more for every pellet.
+  const a0=api.rng()*Math.PI*2,r0=api.rng()*miss*steady,broken=new Set()
   if(heavy)p.fireCd*=2.1
   let first=null
   for(let i=0;i<w.pellets;i++){
-    const theta=api.rng()*Math.PI*2,r=aimError*Math.sqrt(api.rng())
-    const shot=traceHit(s,p,angle+Math.cos(theta)*r,!!p.aimLock||w.id==='knife',tilt+Math.sin(theta)*r)
+    const theta=api.rng()*Math.PI*2,r=api.rng()*spread*steady
+    const shot=traceHit(s,p,angle+Math.cos(a0)*r0+Math.cos(theta)*r,!!p.aimLock||w.id==='knife',tilt+Math.sin(a0)*r0+Math.sin(theta)*r,w)
     const hit=shot.hits[0],d=hit?.along??shot.range
     if(!i||hit)tracer(api,p,p,{x:p.x+shot.dx*(d-.05),y:p.y+shot.dy*(d-.05)},i?'pellet':w.id==='knife'?'blade':has(p,'far')?'lance':'normal',hit?.z??shot.z)
+    for(const [piece,n] of shot.smash)if(shot.list[n].d<=d+.01)broken.add(piece)
+    // Marks where the bullet went in and came out again.
+    if(!i&&shot.list)for(const c of shot.list)if(c.d<d-2&&c.thick!==null&&!c.piece){const e=api.fx('pierce',p.x+shot.dx*c.d,p.y+shot.dy*c.d,p);if(e)Object.assign(e,{elev:32+shot.eye+shot.slope*c.d,deep:+(c.thick*20/Math.hypot(1,shot.slope)).toFixed(1),angle:Math.atan2(shot.dy,shot.dx),slope:shot.slope})}
     if(!hit)continue
     const backstab=w.id==='knife'&&Math.cos(hit.q.angle-p.angle)>.55
-    const dmg=damageAt(w,d)*power/w.damage*(backstab?3:heavy?1.75:1)
-    strike(s,p,hit.q,api,dmg+(first?0:extra),{head:hit.head,leg:hit.leg,scale:first?0:1,skill:!first,w})
+    const dmg=damageAt(w,d)*hit.share*power/w.damage*(backstab?3:heavy?1.75:1)
+    strike(s,p,hit.q,api,dmg+(first?0:extra),{head:hit.head,leg:hit.leg,scale:first?0:1,skill:!first,w,wall:hit.wall})
     first??=hit.q
   }
-  kick(p,w);u.shotTime=s.t
+  for(const piece of broken)shatter(s,api,piece,p)
+  kickOff(p,u.punch,w);u.shotTime=s.t
   storeGun(p)
   if(w.id==='zeus'){p.guns[5].at=s.t+30;p.fireCd=.35;nextGun(p)}
   else if(!p.ammo)reloadGun(p)
@@ -671,7 +802,7 @@ function earth(s,api,dt){
 }
 function control(s,p,api,u,key,dt){
   if(s.hex){
-    order(s,p,u,key)
+    order(s,p,u,key,api)
     if(p.slot===4&&!p.bag[p.nade])nextGun(p)
     updateGun(p,u,s,key,dt)
   }
@@ -697,13 +828,14 @@ function control(s,p,api,u,key,dt){
   p.pitch=!p.aimLock&&Number.isFinite(key.pitch)?clamp(key.pitch,-1.15,1.15):0
   if(p.aimLock&&p.elev!=null){
     const target=s.players.find(q=>q.id===p.aimLock)
-    p.pitch=Math.atan2(target.elev-p.elev-6,dist(p,target))
+    p.pitch=chest(p,target)
   }
-  p.ads=!!key.ads
+  // Rifles without a scope have nothing to look through under classic rules.
+  p.ads=!!key.ads&&(!s.classic||!!GUNS[p.gun]?.zoom||p.slot===3)
   const n=Math.hypot(x,y),norm=Math.max(1,n)
   u.ping=key.deploy===2&&p.scan
   if(!s.hex&&key.deploy===1&&p.reload===0&&p.ammo<p.mag)p.reload=p.reloadMax
-  if(key.dash&&p.dashCd<=1e-6){
+  if(key.dash&&p.dashCd<=1e-6&&!s.classic){
     p.dashCd=p.dashMax;p.dashing=.15
     u.dx=n>.01?x/n:Math.cos(angle)
     u.dy=n>.01?y/n:Math.sin(angle)
@@ -716,11 +848,16 @@ function control(s,p,api,u,key,dt){
     if(p._?.stats)p._.stats.dash++
     api.fx('dash',p.x,p.y,p)
   }
+  if(s.hex&&!p.bot){const w=GUNS[p.gun],c=w?openness(s,p,u,w):null;p.cone=c?+(c.spread+c.miss).toFixed(4):0}
   stats(p,u)
   const speed=u.speed
   const dash=Math.min(p.dashing,dt)
   const x0=p.x,y0=p.y
-  move(s,p,(dt-dash)*x*speed/norm+u.dx*dash*864,(dt-dash)*y*speed/norm+u.dy*dash*864)
+  if(s.hex){
+    if(dash<dt||p.air)travel(s,p,u,key,dash?0:x/norm,dash?0:y/norm,dt,api)
+    if(dash){move(s,p,u.dx*dash*864,u.dy*dash*864);if(u.vel){u.vel.x=u.dx*speed/UNIT;u.vel.z=u.dy*speed/UNIT}}
+    if(p.dead)return
+  }else move(s,p,(dt-dash)*x*speed/norm+u.dx*dash*864,(dt-dash)*y*speed/norm+u.dy*dash*864)
   p.vx=(p.x-x0)/dt;p.vy=(p.y-y0)/dt
   p.dashing=Math.max(0,p.dashing-dt)
   if(dash>0&&u.trail){
@@ -744,8 +881,9 @@ function channel(s,z,team,api,dt,plant){
     if(!user||user.id!==holder.channeler)holder[key]=0
     holder.channeler=user?.id
     if(!user)return null
+    user.work=plant?1:2
     const time=plant?3.2:user.kit?5:10
-    holder[key]=Math.min(1,holder[key]+dt/time)
+    holder[key]=Math.min(1,holder[key]+dt/time);user.done=+holder[key].toFixed(3)
     if(holder[key]<.999999)return null
     api.score(user,5);balance(user,300)
     if(plant)user.plants++
@@ -810,6 +948,7 @@ function objective(s,api,dt){
       award(s,api,1-a.attacker,'拆除成功')
     }else if(a.fuse<1e-6){
       award(s,api,a.attacker,'引爆成功')
+      if(tactical(s))detonate(s,api)
     }
   }
 }
@@ -873,6 +1012,9 @@ export function tick(s,api,inputs,dt){
     return
   }
   if(s.hex){
+    const terrain=district(s.map)
+    for(const p of s.players)p.work=p.done=0
+    if(terrain){swingDoors(terrain,a,s.players,dt);arrange(terrain,a)}
     utility(s,api,dt,hurt)
     recoverBomb(s,api)
   }
@@ -920,6 +1062,7 @@ export function hint(s,p){
   if(s.hex&&!p.dead){
     const item=nearestGun(s,p)
     if(item)return 'E 拾取 '+GUNS[item.gun.id].name
+    const t=district(s.map);if(t?.doors.length&&!(p.id===a.carrier&&a.sites.some(z=>onSite(p,z)))){arrange(t,a);const n=doorAt(t,p);if(n>=0)return a.doors[n]?.to?'E 关门':'E 开门'}
     if(tactical(s)){
       if(a.carrier===p.id)return a.sites.some(z=>onSite(p,z))?'停稳，按住 E 安装晶核':'携带晶核 · 到 A 或 B 安装'
       if(attack&&a.bomb)return '晶核掉落 · 靠近拾取'

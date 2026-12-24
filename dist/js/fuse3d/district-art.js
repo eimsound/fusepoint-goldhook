@@ -1,212 +1,167 @@
-// Local MRF1 scene chunks, texture sheets and finishes from dust2-web.
-// Only the selected level is decoded. The packets are classic scripts so
-// double-clicking the offline game works without file:// fetch permissions.
+// The full scenes of the imported maps: baked vertex colours, wire fences, the
+// original sky and the radar image. Packed by scripts/fuse-maps.mjs.
 import * as T from '../../vendor/three.js'
-import {DISTRICTS} from '../fuse-terrain.js'
+import {bytes,unzip,unfold,readCorners,packet} from '../fuse-terrain.js'
 
-function scriptPacket(id){
-  return new Promise((resolve,reject)=>{
-    const tag=document.createElement('script')
-    const done=()=>{window.removeEventListener('fuse-district',accept);tag.onload=tag.onerror=null;tag.remove()}
-    function accept({detail}){if(detail[0]===id){done();resolve(detail)}}
-    window.addEventListener('fuse-district',accept)
-    tag.src='fuse-maps/'+id+'.js'
-    tag.onload=tag.onerror=()=>{done();reject(Error('未找到有效的本地地图资源 '+id))}
-    document.head.append(tag)
+// Eye positions fall into cells of four metres and storeys of three.
+export const cell=(x,y,z)=>Math.floor(x/4)+Math.floor(z/4)*128+Math.floor(y/3)*16384
+// Kinds: 0 solid, 1 wire fence, 2 glass, 3 a thing that breaks, 4 a door.
+export function readScene(raw,id){
+  const {head,body}=unfold(raw)
+  if(head.id!==id)throw Error('地图标识不符')
+  let at=0
+  const undo=z=>(z>>>1)^-(z&1)
+  const parts=head.parts.map(({f,g,n,i,t,k})=>{
+    const pos=new Uint16Array(n*3),col=new Uint8Array(n*4),m=n*3
+    for(let c=0;c<3;c++)for(let j=0,last=0;j<n;j++){const q=at+c*n+j;last=last+undo(body[q]|body[q+m]<<8)&65535;pos[j*3+c]=last}
+    at+=m*2
+    for(let c=0;c<4;c++)for(let j=0,last=0;j<n;j++){last=last+undo(body[at+c*n+j])&255;col[j*4+c]=last}
+    at+=n*4
+    const wide=n>65535,idx=readCorners(body,at,i,wide?3:2);at+=i*(wide?3:2)
+    return {kind:f,tag:g,pos,col,index:wide?idx:Uint16Array.from(idx),t,k}
   })
+  const {size,keys}=head.sight,sight=new Map();for(const key of keys){sight.set(key,body.subarray(at,at+size));at+=size}
+  if(at!==body.length)throw Error('地图数据不完整')
+  return {parts,sight}
 }
-export async function packet(id){
-  if(!Object.hasOwn(DISTRICTS,id))throw Error('未知地图')
-  // Published copies keep the heavy map packets in app storage, because the
-  // script files are too large for the site upload. Offline pages still use
-  // the classic scripts beside the HTML.
-  if(location.protocol==='http:'||location.protocol==='https:'){
-    try{
-      const res=await fetch('/__cursor/assets/fuse-maps/'+id+'.json',{cache:'no-cache'})
-      if(res.ok){
-        const detail=await res.json()
-        if(Array.isArray(detail)&&detail[0]===id)return detail
-      }
-    }catch{}
-  }
-  return scriptPacket(id)
-}
-const bytes=b64=>Uint8Array.fromBase64?Uint8Array.fromBase64(b64):Uint8Array.from(atob(b64),c=>c.charCodeAt(0))
-async function unzip(data){
-  const result=new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))
-  return new Uint8Array(await new Response(result).arrayBuffer())
-}
-function u32(b,i){return new DataView(b.buffer,b.byteOffset).getUint32(i,true)}
-export function parseDistrict(raw,id){
-  const size=u32(raw,0)
-  if(size>3000000||raw.length>36*1024*1024)throw Error('地图数据长度不符')
-  const h=JSON.parse(new TextDecoder().decode(raw.subarray(4,size+4)))
-  if(h.id!==id)throw Error('地图标识不符')
-  let at=4+((size+3)&~3)
-  function take(Type,count){
-    const start=at
-    at+=count*Type.BYTES_PER_ELEMENT
-    if(at>raw.length)throw Error('地图数据不完整')
-    return start%Type.BYTES_PER_ELEMENT?new Type(raw.slice(start,at).buffer):new Type(raw.buffer,start,count)
-  }
-  // Only the index removals and colour edits require the base export.
-  for(const [,nv,,deleted,paint] of h.edits)at+=deleted*2+paint*nv*4
-  const props=(h.paint||[]).map(([,,,nv,nf])=>{
-    const pos=take(Int32Array,nv*3)
-    take(Float32Array,nv*2) // original UVs reference an absent base texture
-    const colors=take(Uint8Array,nv*4),faces=take(Uint16Array,nf*3)
-    return {kind:0,x:0,y:0,z:0,step:1,nv,pos,colors,faces,prop:true}
-  })
-  const cells=h.cells.map(([kind,x,y,z,step,nv,nf])=>{
-    const pos=take(step?Uint16Array:Float32Array,nv*3),colors=take(Uint8Array,nv*4)
-    const faces=take(Uint16Array,nf*3),uv=kind>=4?take(Uint16Array,nv*3):null
-    return {kind,x,y,z,step,nv,pos,colors,faces,uv}
-  })
-  at+=(h.zones?.length||0)*Math.ceil(cells.length/8)
-  const [side,layers,n]=h.sheets||[0,0,0],sheets=take(Uint8Array,n)
-  if(at!==raw.length)throw Error('地图库索引错位')
-  return {cells:cells.concat(props),sheets,side,layers}
-}
-const bitmap=data=>createImageBitmap(new Blob([data],{type:'image/webp'}),{colorSpaceConversion:'none',premultiplyAlpha:'none'})
-async function propAtlas({sheets,side,layers}){
-  if(!layers)return null
-  const img=await bitmap(sheets),page=document.createElement('canvas')
-  page.width=img.width;page.height=img.height
-  const ctx=page.getContext('2d',{willReadFrequently:true})
-  ctx.drawImage(img,0,0)
-  const src=ctx.getImageData(0,0,img.width,img.height).data
-  const cols=img.width/side,rowBytes=side*4,stride=img.width*4
-  const data=new Uint8Array(4*side*side*layers)
-  for(let i=0;i<layers;i++){
-    const sx=(i%cols)*rowBytes,sy=Math.floor(i/cols)*side
-    let dst=i*side*rowBytes
-    for(let y=0;y<side;y++){
-      const off=(sy+y)*stride+sx
-      data.set(src.subarray(off,off+rowBytes),dst)
-      dst+=rowBytes
-    }
-  }
-  img.close()
-  const atlas=new T.DataArrayTexture(data,side,side,layers)
-  atlas.colorSpace=T.SRGBColorSpace;atlas.wrapS=atlas.wrapT=T.RepeatWrapping
-  atlas.minFilter=T.LinearMipmapLinearFilter;atlas.magFilter=T.LinearFilter
-  atlas.generateMipmaps=atlas.needsUpdate=true
-  return atlas
-}
-function paint(kind,atlas,finishes){
-  const glass=kind===2,overlay=kind===5
-  const m=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false,
-    transparent:glass||overlay,opacity:glass?.29:1,depthWrite:!glass&&!overlay})
-  if(kind===1||overlay){
-    m.polygonOffset=true;m.polygonOffsetFactor=m.polygonOffsetUnits=overlay?-1:1
-  }
-  if(kind===-1){
-    // Props in the replacement stream have a light mask but their original
-    // diffuse map is external. Reuse this district's own two finish sheets.
-    m.customProgramCacheKey=()=>'district-replacement-surface'
-    m.onBeforeCompile=s=>{
-      Object.assign(s.uniforms,finishes)
-      s.vertexShader='varying vec3 surfacePoint;\n'+s.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\nsurfacePoint=position;')
-      s.fragmentShader=`varying vec3 surfacePoint;
-        uniform vec3 walls,floorColor; uniform sampler2D plaster,stone;
-        uniform vec2 scale,contrast;\n`+s.fragmentShader.replace('#include <color_fragment>',`
-        #include <color_fragment>
-        vec3 direction=normalize(cross(dFdx(surfacePoint),dFdy(surfacePoint)));
-        vec2 uv=vec2(abs(direction.x)>.6?surfacePoint.z:surfacePoint.x,surfacePoint.y);
-        vec3 pigment=abs(direction.y)>.68?
-          floorColor*(1.+(texture2D(stone,surfacePoint.xz/scale.y).r-.5)*2.*contrast.y):
-          walls*(1.+(texture2D(plaster,uv/scale.x).r-.5)*2.*contrast.x);
-        float shading=.74+.25*dot(direction,normalize(vec3(.6,1.,.3)));
-        diffuseColor.rgb=pigment*(diffuseColor.rgb*.77+.18)*shading;
-        `)
-    }
-  }
-  if(kind>=4){
-    m.customProgramCacheKey=()=>'district-'+kind
-    m.onBeforeCompile=s=>{
-      s.uniforms.sheet={value:atlas}
-      s.vertexShader='attribute vec3 localUV; varying vec3 coord;\n'+s.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\ncoord=vec3(localUV.xy/4096.,localUV.z);')
-      s.fragmentShader='uniform highp sampler2DArray sheet; varying vec3 coord;\n'+s.fragmentShader.replace('#include <map_fragment>',
-        'vec4 pigment=texture(sheet,coord); diffuseColor.rgb*=pigment.rgb;'+(overlay?'diffuseColor.a*=pigment.a;':''))
-    }
+// Grain on top of the baked colour, projected in map space: plaster on the walls,
+// stone or dirt on the ground. It fades out before it could shimmer.
+function grain(m,tones,meta){
+  m.customProgramCacheKey=()=>'district-grain'
+  m.onBeforeCompile=s=>{
+    Object.assign(s.uniforms,{plaster:{value:tones[0]},stone:{value:tones[1]},grain:{value:new T.Vector4(1/meta[0][0],meta[0][1],1/meta[1][0],meta[1][1])}})
+    s.vertexShader='varying vec3 spot;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nspot=(modelMatrix*vec4(transformed,1.)).xyz;')
+    s.fragmentShader='varying vec3 spot;uniform sampler2D plaster,stone;uniform vec4 grain;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      vec3 n=normalize(cross(dFdx(spot),dFdy(spot)));
+      float up=abs(n.y),near=1.-smoothstep(14.,48.,distance(spot,cameraPosition));
+      float tone=up>.6?(texture2D(stone,spot.xz*grain.z).r-.5)*grain.w:(texture2D(plaster,vec2(abs(n.x)>abs(n.z)?spot.z:spot.x,-spot.y)*grain.x).r-.5)*grain.y;
+      diffuseColor.rgb*=1.+tone*1.7*near;`)
   }
   return m
 }
-
-// Partition in world space. Three can reject entire buildings behind the
-// camera without recompiling or allocating a new index buffer each frame.
-function buildings(world,chunks,atlas){
-  const groups=new Map(),mats=new Map(),[ox,oy,oz]=world.t.origin
-  for(const c of chunks){
-    const x=c.prop?c.pos[0]*.001:c.step?c.x*.001:c.pos[0],z=c.prop?c.pos[2]*.001:c.step?c.z*.001:c.pos[2]
-    const key=(c.prop?-1:c.kind)+':'+Math.floor(x/18)+':'+Math.floor(z/18)
-    if(!groups.has(key))groups.set(key,[])
-    groups.get(key).push(c)
+function pane(){
+  // Barely there head on, brighter at a slant, with a few long streaks.
+  const m=new T.MeshBasicMaterial({color:0xc4dfe8,side:T.DoubleSide,transparent:true,depthWrite:false,toneMapped:false,fog:false,forceSinglePass:true})
+  m.customProgramCacheKey=()=>'district-pane'
+  m.onBeforeCompile=s=>{
+    s.vertexShader='varying vec3 spot;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nspot=(modelMatrix*vec4(transformed,1.)).xyz;')
+    s.fragmentShader='varying vec3 spot;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      vec3 n=normalize(cross(dFdx(spot),dFdy(spot))),e=normalize(cameraPosition-spot);float slant=1.-abs(dot(n,e));
+      float line=spot.x+spot.z+spot.y*1.4,streak=smoothstep(.82,.95,sin(line*2.1)*.5+.5)*.10;
+      diffuseColor.a=.10+streak+.34*slant*slant*slant;`)
   }
-  for(const list of groups.values()){
-    const kind=list[0].prop?-1:list[0].kind,n=list.reduce((v,c)=>v+c.nv,0)
-    if(!mats.has(kind))mats.set(kind,world.keep(paint(kind,atlas,world.shell.material.uniforms)))
-    const pos=new Float32Array(n*3),col=new Uint8Array(n*4),uv=kind>=4?new Uint16Array(n*3):null
-    const idx=new (n>=65535?Uint32Array:Uint16Array)(list.reduce((v,c)=>v+c.faces.length,0))
-    let head=0,base=0
-    for(const c of list){
-      const k=c.step ? .001*c.step : 1,x=c.x*.001-ox,y=c.y*.001-oy,z=c.z*.001-oz
-      for(let i=0,j=base*3;i<c.pos.length;i+=3,j+=3){
-        pos[j]=x+c.pos[i]*k;pos[j+1]=y+c.pos[i+1]*k;pos[j+2]=z+c.pos[i+2]*k
-      }
-      col.set(c.colors,base*4)
-      if(uv)uv.set(c.uv,base*3)
-      const faces=c.faces
-      for(let i=0,len=faces.length;i<len;i++)idx[head++]=faces[i]+base
-      base+=c.nv
-    }
-    const g=world.keep(new T.BufferGeometry())
-    g.setAttribute('position',new T.BufferAttribute(pos,3))
-    g.setAttribute('color',new T.BufferAttribute(col,4,true))
-    if(uv)g.setAttribute('localUV',new T.BufferAttribute(uv,3))
-    g.setIndex(new T.BufferAttribute(idx,1));g.computeBoundingSphere()
-    const mesh=new T.Mesh(g,mats.get(kind))
-    mesh.name='district-'+kind;mesh.matrixAutoUpdate=false;world.scene.add(mesh)
-  }
+  return m
 }
-async function surfaces(input){
-  const pixels=await unzip(bytes(input))
-  if(pixels.length!==2*512*512)throw Error('材质尺寸不符')
-  for(let i=0;i<pixels.length;i+=512){
-    let prev=0
-    for(let j=i;j<i+512;j++){prev=(prev+pixels[j])&255;pixels[j]=Math.round(prev*255/63)}
+function paint(fence,tones,meta){
+  const m=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false,fog:false})
+  if(!fence)return tones?grain(m,tones,meta):m
+  m.transparent=true;m.depthWrite=false;m.forceSinglePass=true
+  m.customProgramCacheKey=()=>'district-fence'
+  m.onBeforeCompile=s=>{
+    s.vertexShader='attribute vec2 grid;varying vec2 q;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nq=grid;')
+    s.fragmentShader='varying vec2 q;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      vec2 g=vec2(q.x+q.y,q.x-q.y)*7.,d=.5-abs(fract(g)-.5),w=clamp(fwidth(g),.0001,1.);
+      // Far away the wires blend into an even veil instead of sparkling.
+      vec2 line=1.-smoothstep(vec2(.05),vec2(.05)+w,d);
+      diffuseColor.a*=mix(max(line.x,line.y),.3,smoothstep(.35,.9,max(w.x,w.y)));`)
   }
+  return m
+}
+// Diamonds of wire need a direction along each panel, worked out once in metres.
+function panels(g,p){
+  const flat=g.toNonIndexed(),pos=flat.attributes.position,grid=new Float32Array(pos.count*2),v=[0,1,2].map(()=>new T.Vector3()),n=new T.Vector3(),k=new T.Vector3().setScalar(p.k),t=new T.Vector3().fromArray(p.t)
+  for(let i=0;i<pos.count;i+=3){
+    for(let c=0;c<3;c++)v[c].fromBufferAttribute(pos,i+c).multiply(k).add(t)
+    n.subVectors(v[1],v[0]).cross(new T.Vector3().subVectors(v[2],v[0])).normalize()
+    const lying=Math.abs(n.y)>.9,l=Math.hypot(n.x,n.z)||1
+    let x=n.z/l,z=-n.x/l;if(x<0||x===0&&z<0){x=-x;z=-z}
+    for(let c=0;c<3;c++){grid[(i+c)*2]=lying?v[c].x:v[c].x*x+v[c].z*z;grid[(i+c)*2+1]=lying?v[c].z:v[c].y}
+  }
+  flat.setAttribute('grid',new T.BufferAttribute(grid,2))
+  return flat
+}
+const SKY=`varying vec3 way;uniform sampler2D map;uniform float turn;
+  void main(){vec3 r=normalize(way);float u=atan(r.z,r.x)*.15915494309+turn,v=acos(clamp(r.y,-1.,1.))*.31830988618;
+  gl_FragColor=vec4(texture2D(map,vec2(u,v)).rgb,1.);
+  #include <colorspace_fragment>
+  }`
+function dome(texture,yaw){
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3))
+  const u={back:{value:new T.Matrix4()},view:{value:new T.Matrix4()},map:{value:texture},turn:{value:yaw/360}}
+  const m=new T.ShaderMaterial({uniforms:u,toneMapped:false,depthWrite:false,depthFunc:T.LessEqualDepth,fragmentShader:SKY,
+    vertexShader:'uniform mat4 back,view;varying vec3 way;void main(){way=mat3(view)*(back*vec4(position.xy,1.,1.)).xyz;gl_Position=vec4(position.xy,1.,1.);}'})
+  const o=new T.Mesh(g,m)
+  o.name='sky';o.frustumCulled=false;o.renderOrder=999
+  o.onBeforeRender=(_,scene,camera)=>{u.back.value.copy(camera.projectionMatrixInverse);u.view.value.copy(camera.matrixWorld)}
+  return o
+}
+async function grains(packed){
+  const pixels=await unzip(bytes(packed)),side=512
+  if(pixels.length!==2*side*side)throw Error('材质尺寸不符')
+  for(let i=0;i<pixels.length;i+=side)for(let j=i,last=0;j<i+side;j++){last=last+pixels[j]&255;pixels[j]=Math.round(last*255/63)}
   return [0,1].map(i=>{
-    const a=new T.DataTexture(pixels.subarray(i*262144,(i+1)*262144),512,512,T.RedFormat)
-    a.wrapS=a.wrapT=T.RepeatWrapping;a.magFilter=T.LinearFilter;a.minFilter=T.LinearMipmapLinearFilter
-    a.generateMipmaps=a.needsUpdate=true
-    return a
+    const t=new T.DataTexture(pixels.subarray(i*side*side,(i+1)*side*side),side,side,T.RedFormat)
+    t.wrapS=t.wrapT=T.RepeatWrapping;t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.anisotropy=4
+    t.generateMipmaps=t.needsUpdate=true
+    return t
   })
 }
-export async function decorate(world){
-  const [id,encoded,tones,meta,panorama]=await packet(world.t.id)
-  if(world.disposed)return
-  const packetBytes=bytes(encoded)
-  if(u32(packetBytes,0)!==0x3146524d)throw Error('地图资源格式无效')
-  const raw=await unzip(packetBytes.subarray(8))
-  if(raw.length!==u32(packetBytes,4))throw Error('地图库文件缺失')
-  const parsed=parseDistrict(raw,id)
-  const [atlas,detail,img]=await Promise.all([propAtlas(parsed),surfaces(tones),
-    createImageBitmap(new Blob([bytes(panorama)],{type:'image/webp'}),{imageOrientation:'flipY',colorSpaceConversion:'none'})])
-  if(world.disposed){atlas?.dispose();for(const tex of detail)tex.dispose();img.close();return}
-  if(atlas)world.keep(atlas)
-  for(let i=0;i<2;i++){
-    const u=world.shell.material.uniforms
-    u[i?'stone':'plaster'].value=world.keep(detail[i])
-    u.scale.value.setComponent(i,meta[i][1]);u.contrast.value.setComponent(i,meta[i][2])
+const picture=(data,type,options)=>createImageBitmap(new Blob([bytes(data)],{type}),options)
+
+const spin=new T.Matrix4(),shift=new T.Matrix4()
+// Doors turn and broken panes vanish with the match.
+export function dress(world,raid){
+  if(!world.loaded)return
+  for(const [n,list] of world.things)for(const o of list)o.gone=!!raid?.broken?.includes(n)
+  for(const [n,list] of world.leaves){
+    const d=world.t.doors[n],f=raid?.doors?.[n]?.f||0;world.swing||=[]
+    // Snapshots come in steps, the eye wants one motion.
+    const at=world.swing[n]??f,to=at+(f-at)*.35;world.swing[n]=Math.abs(f-to)<.004?f:to
+    spin.makeTranslation(d.x,0,d.z).multiply(shift.makeRotationY(world.swing[n]*d.turn)).multiply(shift.makeTranslation(-d.x,0,-d.z))
+    for(const o of list){o.matrix.multiplyMatrices(spin,o.rest);o.matrixWorldNeedsUpdate=true}
   }
-  const sky=world.keep(new T.Texture(img))
-  sky.colorSpace=T.SRGBColorSpace;sky.mapping=T.EquirectangularReflectionMapping;sky.needsUpdate=true
-  world.keep({dispose(){img.close()}})
-  world.scene.background=sky
-  world.scene.backgroundRotation.y=-Math.PI*world.t.yaw/180
-  buildings(world,parsed.cells,atlas)
+}
+// Leaves out every block that nobody standing here could see.
+export function cull(world,{x,y,z}){
+  if(!world.loaded)return
+  const key=cell(x,y,z)
+  let row=world.sight.get(key)||world.sight.get(key-16384)||world.sight.get(key+16384)
+  if(world.showAll)row=null
+  for(let i=0;i<world.blocks.length;i++){
+    const o=world.blocks[i]
+    o.visible=!o.gone&&(o.loose||!row||(row[i>>3]&1<<(i&7))!==0||o.box.distanceToPoint(EYE.set(x,y,z))<5)
+  }
+}
+const EYE=new T.Vector3()
+
+export async function decorate(world){
+  const {id}=world.t,[,scene,panorama,radar,packed,meta,lower]=await packet(id,'fuse-district',id)
+  if(world.disposed)return
+  const [raw,tones,sky,chart,cellar]=await Promise.all([unzip(bytes(scene)),grains(packed),
+    picture(panorama,'image/webp',{premultiplyAlpha:'none',colorSpaceConversion:'none'}),world.t.picture||picture(radar,'image/png'),world.t.cellar||lower&&picture(lower,'image/png')])
+  world.t.picture=chart;world.t.cellar=cellar||null
+  if(world.disposed){sky.close();for(const t of tones)t.dispose();return}
+  for(const t of tones)world.keep(t)
+  // Weak devices skip the grain, it costs a texture read on every pixel.
+  const mats=[paint(false,world.tier==='low'?null:tones,meta),paint(true),pane(),paint(false)].map(m=>world.keep(m)),{parts,sight}=readScene(raw,id)
+  world.blocks=[];world.sight=sight;world.things=new Map();world.leaves=new Map()
+  for(const p of parts){
+    let g=new T.BufferGeometry()
+    g.setAttribute('position',new T.BufferAttribute(p.pos,3,true));g.setAttribute('color',new T.BufferAttribute(p.col,4,true))
+    g.setIndex(new T.BufferAttribute(p.index,1))
+    if(p.kind===1)g=panels(g,p)
+    world.keep(g).computeBoundingBox();g.computeBoundingSphere()
+    const glass=p.kind===3&&world.t.things[p.tag-1]?.[0],o=new T.Mesh(g,mats[p.kind===1?1:p.kind===2||glass?2:p.kind?3:0])
+    o.position.fromArray(p.t);o.scale.setScalar(p.k);o.updateMatrix();o.matrixAutoUpdate=false;o.name=['tile','fence','glass','thing','door'][p.kind]
+    o.box=g.boundingBox.clone().applyMatrix4(o.matrix)
+    world.blocks.push(o);world.scene.add(o)
+    const list=p.kind===3?world.things:p.kind===4?world.leaves:null
+    if(list){if(!list.has(p.tag))list.set(p.tag,[]);list.get(p.tag).push(o);o.rest=o.matrix.clone();o.loose=true}
+  }
+  const map=world.keep(new T.Texture(sky))
+  map.colorSpace=T.SRGBColorSpace;map.wrapS=T.RepeatWrapping;map.flipY=map.generateMipmaps=false;map.minFilter=map.magFilter=T.LinearFilter;map.needsUpdate=true
+  world.keep({dispose(){sky.close()}})
+  const o=dome(map,world.t.yaw);world.keep(o.geometry);world.keep(o.material);world.scene.add(o)
   world.loaded=true
 }

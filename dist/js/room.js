@@ -23,18 +23,20 @@ export function settings(raw, previous = DEFAULTS) {
   return {
     modes:list,
     ...(['relay','fuse'].includes(list[0])?{map:mapChoice(raw?.map??previous.map)}:{}),
-    ...(list[0]==='fuse'?{rounds:ruleRounds(raw?.rounds??previous.rounds),
+    ...(list[0]==='fuse'?{rules:(raw?.rules??previous.rules)==='classic'?'classic':'hex',rounds:ruleRounds(raw?.rounds??previous.rounds),
       teams:Object.fromEntries(Object.entries(raw?.teams??previous.teams??{}).filter(([id,v])=>/^[a-z0-9_-]{1,64}$/i.test(id)&&(v===0||v===1)).slice(0,10))}:{}),
-    ...(list[0]==='relay'?{pool:poolFor(raw?.pool??previous.pool),order:(raw?.order??previous.order)==='random'?'random':'vote'}:{}),
+    ...(list[0]==='relay'?{pool:poolFor(raw?.pool??previous.pool),order:(raw?.order??previous.order)==='random'?'random':'vote',
+      turns:[0,3,5,7].includes(Number(raw?.turns??previous.turns))?Number(raw?.turns??previous.turns):5}:{}),
     course: sanitizeCourse(raw?.course === undefined ? previous.course : raw.course),
     difficulty: ['easy','normal','hard'].includes(raw?.difficulty) ? raw.difficulty : previous.difficulty,
-    bots: Number.isInteger(raw?.bots) ? limit(raw.bots,0,CAP-1) : previous.bots
+    bots: Number.isInteger(raw?.bots) ? limit(raw.bots,0,CAP-1) : previous.bots,
+    ...(list[0]==='feast'?{length:(raw?.length??previous.length)==='quick'?'quick':'full'}:{})
   };
 }
 export function roster(room) {
   // Reserve seats for reconnects in an active match. Between matches, friends can
   // always take bot seats, even when the host's chosen bot count fills the table.
-  if (room.game) return room.game.players.map(({id,name,skin,bot}) => ({id,name,skin,bot}));
+  if (room.game && room.game.phase !== 'result') return room.game.players.map(({id,name,skin,bot}) => ({id,name,skin,bot}));
   const list = [...room.people.values()].filter(p => p.ws).map(({id,name,skin}) => ({id,name,skin,bot:false}));
   const available = Array.from({length:CAST.length}, (_,i) => i).filter(n => !list.some(p => p.skin===n));
   for (let i=0; i < room.settings.bots && list.length < CAP; i++) {
@@ -62,10 +64,11 @@ export function receiveInput(room,id,v) {
     deploy:v.deploy === 1 || v.deploy === 2 ? v.deploy : latch ? prev.deploy : 0,
     accuse:Number.isInteger(v.accuse)&&v.accuse>=0&&v.accuse<10?v.accuse:latch?prev.accuse:-1,
     nextVote:Number.isInteger(v.nextVote)&&v.nextVote>=0&&v.nextVote<3?v.nextVote:-1,
+    wrap:v.wrap===true||!!prev?.wrap,
     turn:Number.isInteger(v.turn)?v.turn:0,
     deal:Number.isInteger(v.deal)?v.deal:0,
     reroll:Number.isInteger(v.reroll)&&v.reroll>=0&&v.reroll<=2?v.reroll:latch?prev.reroll:-1,
-    choice:Number.isInteger(v.choice) && v.choice>=0 && v.choice<=2 ? v.choice : latch ? prev.choice : -1,
+    choice:Number.isInteger(v.choice) && v.choice>=0 && v.choice<=3 ? v.choice : latch ? prev.choice : -1,
     pending:true, heldFire:v.fire === true, heldDash:v.dash === true, heldJump:v.jump === true, at:room.tick
   };
 }
@@ -87,6 +90,7 @@ export function consumeInputs(room) {
     input.ops = [];
     input.choice = -1;
     input.reroll = -1;
+    input.wrap = false;
   }
 }
 

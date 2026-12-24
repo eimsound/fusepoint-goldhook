@@ -1,24 +1,53 @@
-# 海克斯爆破九图适配
+# 九张 CS 地图
 
-从「练习设置」或房主的「房间规则」点选地图。开局后只加载所选地图的场景包。同一队伍换边后从另一侧出生，地图保持不变。地址参数如 `fuse.html?map=de_dust2` 可以预选地图。
+从「练习设置」或房主的「房间规则」点选地图，也可以用 `fuse.html?map=de_dust2` 预选。开局时只读取所选的那一张。
 
-## 来源和范围
+## 来源和权利
 
-工程使用本地提供的 [ETO-ze/dust2-web](https://github.com/ETO-ze/dust2-web/tree/f3eed8d) 版本 `f3eed8d`。原作者的 MIT 声明及第三方说明随地图包提供，见 [NOTICES.txt](../dist/fuse-maps/NOTICES.txt)。原地图几何与相关内容的权利属于 Valve 和各原作者。项目与 Valve 无隶属关系。
+地图取自 [ETO-ze/dust2-web](https://github.com/ETO-ze/dust2-web/releases/tag/online-v1.4.0-perf.7.1) 发行页的 `maps-v1-doors.tgz`，包含完整场景、碰撞、导航、出生点和雷达图。天空、包点范围、梯子位置、墙地纹理和选图预览取自同一仓库的源码。
 
-- `client/map-repairs` 提供 MRF1 网格、顶点色、道具纹理图集和可见区域。运行时按原坐标和 UV 解码独立片段，按毫米坐标还原 `paint` 中的替换网格。缺少基础贴图的部分复用该图已有的饰面。依赖基础模型索引的删面和重新着色无法单独应用。
-- `client/map-finishes`、`client/flat-skies`、`shared/performance-skies.json` 与 `scripts/maps/mode-previews` 提供各地图的表面纹理、天空和选图预览。原文件保持不变。
-- `shared/bomb-zones-data.js`、`shared/map-data.js` 和 `server/data/team-rounds` 提供包点范围、沙二导航节点、双阵营出生位置和实战轨迹。转换时保留米制比例，每米对应 20 个游戏单位。九图基础射程为 90 米。
-- 当前源目录没有各图的 `map.gltf`、`map.bin`、`physics.f32` 和 `nav.json`。适配器按一米水平网格推算可走表面和分层连接，用修补网格的垂直面裁剪通行区域，为缺失墙体和地面补建表面。角色、机器人、射线、小地图共用这份地形。射线另行检测墙面三角形、低掩体与上下层楼板，按射手和目标的跳跃高度、下蹲程度计算命中。门窗、掩体、天桥、陡坡、楼梯及场景外轮廓可能有偏差。部分装饰可能悬空或与碰撞边界不同。
+原地图的几何、碰撞、导航、雷达和天空归 Valve 及各创作者所有。本项目与 Valve 无关，仓库里的 MIT 许可不覆盖这些内容。原始说明见 [NOTICES.txt](../dist/fuse-maps/NOTICES.txt)。权利人要求时，删除 `dist/fuse-maps`、`standalone/fuse-maps` 和 `dist/js/art/districts.js` 即可移除。
 
-## 构建与检查
+## 早先的版本为什么不对
 
-已生成的游戏可直接运行。仅在替换本地素材后需要重新编译。将源目录保留在项目根目录的 `dust2-web`，在有 NumPy 和 SciPy 的 Python 3.10 或更新环境下运行以下命令。
+第一版只用了源码仓库里的修补片段。那些片段对应一个没有公开的底模，单独使用时只剩零散的墙角和道具，其余墙面靠行走记录推算。现在换成完整场景，移动、子弹、投掷物、跳跃和电脑寻路都使用原图的碰撞面。
+
+## 文件
+
+| 文件 | 内容 |
+| --- | --- |
+| `dist/fuse-maps/<地图>.js` | 场景、天空、雷达图和两张纹理，只有画面需要 |
+| `dist/fuse-maps/<地图>-solid.js` | 碰撞面和导航网格，服务器和本机对局都需要 |
+| `dist/js/art/districts.js` | 名称、预览、出生点和包点 |
+| `dist/js/solid.js` | 射线和方盒扫掠，与地图无关 |
+| `dist/js/fuse-motion.js` | 加速、摩擦、跳跃、蹲跳、台阶和梯子 |
+| `dist/js/fuse-terrain.js` | 读取地图、门窗、寻路、守点、视线和子弹穿过的墙 |
+| `dist/js/fuse-guns.js` | 每把枪的弹道、散布和穿墙能力 |
+| `dist/js/fuse3d/district-art.js` | 画面分块、玻璃和门，以及每个位置能看见哪些分块 |
+
+网页里先读完碰撞文件才开局，随机地图也在开局前抽好。房间服务器在第一次用到某张图时读取。离线版请连同 `standalone/fuse-maps` 一起复制，双击 HTML 也能玩。
+
+## 处理方式
+
+- 距离保持原尺寸，每米对应 20 个游戏单位。
+- 碰撞面经过简化，可走区域附近误差在 3 厘米内，屋顶等远处在 8 厘米内。站在地面上永远碰不到的面被剔除。
+- 导航网格的每条连线都用游戏里的移动代码实际走过一遍，走不通的删掉。
+- 每个门口都用角色的身形量过，寻路只走身体真正过得去的那一段。
+- 核子危机、殒命大厦、死城之谜和炼狱小镇的门可以开关。通风口、百叶窗和标为可破坏的玻璃能用子弹、短刃或手雷打碎，每回合复原。
+- 每个碰撞面带材质，子弹按材质和厚度损失伤害。列车停放站和炼狱小镇的原始数据把大部分表面都标成木头，砖墙也在内，这些面改按普通石料计算。
+- 有些窗户和铁皮只有碰撞、没有画面。窗户补成能看穿的玻璃，其余整块补画。墙前方贴着的薄碰撞层不补画，画面和碰撞可能差几十厘米。
+- 画面按 8 米一格分块，每块地面预先算好能看见哪些分块，看不见的不画。
+- 核子危机、列车停放站和殒命大厦有上下两张雷达图，按自己的高度切换，箭头标出队友高低。
+
+## 重新编译
+
+解压 `maps-v1-doors.tgz`，再克隆一份 dust2-web 源码，然后运行：
 
 ```sh
-python scripts/fuse-districts.py
-node --test test/hex.test.mjs test/fuse.test.mjs test/armory.test.mjs
-node duo.cjs
+npm install
+node --max-old-space-size=8000 scripts/fuse-maps.mjs <地图目录> <源码目录>
+node --test test/cs-maps.test.mjs
+npm run build
 ```
 
-地形写入 `dist/js/art/districts.js`，场景与材质写入 `dist/fuse-maps`。构建时会复制到 `standalone/fuse-maps`，离线版需保留该目录与 HTML 的相对位置。多人房间请让服务器和浏览器加载同一版地形。
+后面可以加地图名只编译一张。首次编译每张图需要几分钟，中间结果会存在地图目录里，之后只要几秒。

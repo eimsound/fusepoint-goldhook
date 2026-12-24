@@ -71,6 +71,9 @@ function plates(uMe){
 }
 export default class MarketView{
   constructor({stage,level,quality,fx,view}){
+    if(level.stalls&&!level.solids.some(o=>o.kind==='awning')){
+      level={...level,solids:[...level.solids,...level.stalls.map(([x,z])=>({x,y:2.25,z,w:3.5,h:.2,d:2.3,kind:'awning'}))]}
+    }
     Object.assign(this,{stage,level,quality,fx,view});const low=quality==='low'
     this.root=new THREE.Group();stage.scene.add(this.root);stage.setMood(NIGHT)
     for(let i=1;i<=RULE.cap;i++)fx.primeText(stage.renderer,'+'+i,i>5?'#ffd23f':'#fff3dc')
@@ -144,6 +147,8 @@ export default class MarketView{
     else if(e.type==='shatter'){fx.burst('puff',e.x,e.y+1,e.z,1.4);fx.burst('splash',e.x,e.y+1,e.z,1.3);o.play('shatter',mine?null:e);if(mine)this.stage.kick(.4)}
     else if(e.type==='boing'){this.fx.burst('dust',e.x,e.y,e.z,.8);o.play('boing',e)}
     else if(e.type==='thud'){this.fx.burst('dust',e.x,e.y+.2,e.z,1.6);o.play('thud',e);if(mine)this.stage.kick(.3)}
+    else if(e.type==='miss'&&mine){this.fx.burst('dust',e.x,e.y+.4,e.z,.55);o.play('miss',e)}
+    else if(e.type==='lift'&&mine)o.play('thud',e)
     else if(e.type==='smash'){this.fx.burst('star',e.x,e.y+.5,e.z,1);this.fx.burst('dust',e.x,e.y+.3,e.z,1.3);o.play('smash',e)}
     else if(e.type==='poof')this.fx.burst('dust',e.x,e.y+.3,e.z,1)
     else if(e.type==='oink')o.play('oink',e)
@@ -338,6 +343,9 @@ export default class MarketView{
       if(b.s>1)continue;this.benches.setMatrixAt(n++,pose(b.x,b.y,b.z,b.o?HALF:0));if(!b.s)this.marks.put(1,b.x,b.y+.03,b.z,1.9,0,'#6fa6e0',.28)
     }
     for(const p of s.players)if(p.bench&&n<6){const h=this.view.heroes.get(p.id);if(h?.group.visible){const a=h.at.a;this.benches.setMatrixAt(n++,pose(h.at.x+Math.cos(a)*.5,h.at.y+.35,h.at.z+Math.sin(a)*.5,HALF-a,.8,0,.25))}}
+    for(const p of s.players)if(p.heave)this.marks.put(1,p.heave.x,.05,p.heave.z,2.7,0,'#ff4a2e',1.2)
+    const corners=this.level.corners||(this.level.stalls||[]).filter(o=>o[4]!=null).sort((a,b)=>a[4]-b[4]).map(([x,z])=>[x,z])
+    if(corners.length&&s.act.corner!=null){const [x,z]=corners[s.act.corner];this.beacons.put(x,0,z,.55,8,'#ffd23f',.55)}
     this.benches.count=n;this.benches.instanceMatrix.needsUpdate=true
   }
   // Decorations and delivered goods share one batch. Neither moves between deliveries.

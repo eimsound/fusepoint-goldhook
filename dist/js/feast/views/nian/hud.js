@@ -2,6 +2,7 @@
 // the beast's three attacks, big callouts and pointers to things off screen.
 import * as THREE from '../../../../vendor/three.js'
 import {CAST} from '../../../cast.js'
+import {beastPay} from '../../acts/nian.js'
 
 const CSS=`
 .nian{position:absolute;inset:0;pointer-events:none;overflow:hidden;color:#fff6e4;font-weight:700;z-index:2;text-shadow:0 1px 3px #000a}
@@ -42,8 +43,9 @@ export class NianHud{
     const a=s.act,on=s.phase==='play';this.el.hidden=!on;if(!on)return
     const own=me===a.beast,now=performance.now(),k=a.hp/a.max
     this.el.classList.toggle('rage',a.rage&&!a.over);this.el.classList.toggle('cine',a.morph<1);this.q['bar i'].style.transform=this.q['bar u'].style.transform=`scaleX(${k})`
-    this.set('bar b',own?'你的血':a.rage?'年兽 · 暴怒':'年兽');this.q['load i'].style.transform=`scaleX(${Math.min(1,a.load/a.need)})`;this.q.load.classList.toggle('hot',a.fuse>0)
-    this.set('load b',a.fuse>0?'点火！':a.over?'':(a.super?'超级烟花 ':'大炮台 ')+a.load+' / '+a.need);this.set('lives',a.lives>0?'土地公 ×'+a.lives:'')
+    this.set('bar b',own?'你的血':a.move==='perch'?'年兽 · 门楼':a.loot?'年兽 · 抢零件':a.rage?'年兽 · 暴怒':'年兽');this.q['load i'].style.transform=`scaleX(${Math.min(1,a.load/a.need)})`;this.q.load.classList.toggle('hot',a.fuse>0)
+    this.set('load b',a.fuse>0?'点火！':a.over?'':(a.super?'超级烟花 ':'大炮台 ')+a.load+' / '+a.need)
+    this.set('lives',own&&!a.over?`撑过 ${Math.floor(s.t)} 秒，已得 ${a.pay??beastPay(s)} 分`:a.lives>0?'土地公 ×'+a.lives:'')
     const folk=s.players.filter(p=>p.id!==a.beast).map(p=>p.skin+(p.down?'x':'')).join();if(folk!==this.folk){this.folk=folk;this.q.folk.innerHTML=s.players.filter(p=>p.id!==a.beast).map(p=>`<s class="${p.down?'gone':''}" style="background:${(CAST[p.skin]||CAST[0]).coat}"></s>`).join('')}
     if(now>(this.measure||0)){
       this.measure=now+400;const box=document.querySelector('.matchCenter')?.getBoundingClientRect(),base=this.el.getBoundingClientRect();if(box?.height)this.el.style.setProperty('--y',Math.round(box.bottom-base.top+7)+'px')

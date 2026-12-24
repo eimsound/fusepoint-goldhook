@@ -34,7 +34,7 @@ export class PlayHud{
     this.answer='';this.answerBar=$('answerBar')
     this.nodes={timer:$('timer'),hint:$('hint'),rank:$('rank'),personal:$('personal'),ladder:$('ladder'),feed:$('feed')};this.rows=new Map()
     this.keys=Object.fromEntries([...document.querySelectorAll('#keys [data-key],#mobile [data-pad]')].map(e=>[e.dataset.key||e.dataset.pad,e]))
-    if(s.round===1&&s.t<3&&s.actId!=='dance'&&!this.taught)this.coach={done:new Set(),x:p.x,z:p.z,until:10}
+    if(s.t<3&&!this.coached?.has(s.actId)){this.coached??=new Set;this.coached.add(s.actId);this.coach={done:new Set(),x:p.x,z:p.z,until:8}}
     this.resize()
     this.here=s.t<2?4:0
   }
@@ -122,7 +122,13 @@ export class PlayHud{
     }
     if(!changed)return
     const n=this.nodes
-    if(this.text('personal',p.score))this.bump(n.personal,'hop')
+    if(this.text('personal',p.score??'？'))this.bump(n.personal,'hop')
+    const veiled=s.actId==='dance'&&s.phase==='play'&&s.act?.out?.guilty==null
+    if(veiled){
+      this.text('rank','？');this.rank=0;this.climb([],p);this.lead=null
+      if(this.b.scoresOpen)this.b.board(true)
+      return
+    }
     const list=[...s.players].sort((a,b)=>b.score-a.score||b.points-a.points),rank=list.findIndex(q=>q.score===p.score)+1
     if(rank!==this.rank){
       this.text('rank',rank)

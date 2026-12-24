@@ -137,7 +137,7 @@ export function createPartyServer() {
     if (count > 120) return reply(429,{message:'问得太快了，喝口茶再试'});
     const room = rooms.get(req.url.slice(10,16));
     if (!room || req.url.length !== 16) return reply(404,{message:'没找到这个房间，再核对一下号码'});
-    reply(200,{path:roomPath(room.settings), playing:!!room.game, people:[...room.people.values()].filter(p => p.ws).length});
+    reply(200,{path:roomPath(room.settings), playing:!!room.game&&room.game.phase!=='result', people:[...room.people.values()].filter(p => p.ws).length});
   }
   const wss = new WebSocketServer({
     server, path:'/ws', maxPayload:4096,
@@ -198,14 +198,17 @@ export function createPartyServer() {
         }
         return changeRoom(ws,r,q);
       }
-      if (r.game) return problem(ws,'这桌正在对战，等房主返回房间后再加入');
+      if (r.game && r.game.phase !== 'result') return problem(ws,'这桌正在对战，等这局打完或房主返回房间后再加入');
       if ([...r.people.values()].filter(x=>x.ws).length >= CAP) return problem(ws,'房间已满，最多 10 人');
       const player = {id:'p'+randomBytes(5).toString('hex'), resume:randomBytes(20).toString('hex'), ...profile(m)};
       r.people.set(player.id,player);
       return changeRoom(ws,r,player);
     }
     if (!room) return problem(ws,'请先加入房间');
-    if (m.type === 'input') return receiveInput(room,p.id,m.input);
+    if (m.type === 'input') {
+      if (m.input?.wrap && p.id !== room.host) m.input = {...m.input, wrap:false};
+      return receiveInput(room,p.id,m.input);
+    }
     if (m.type === 'profile') {
       if (room.game) return;
       Object.assign(p,profile(m,p));
@@ -222,7 +225,7 @@ export function createPartyServer() {
       for (const [id,q] of room.people) if (!q.ws) room.people.delete(id);
       room.inputs = {};
       room.tick = 0;
-      room.game = createGame(list, {...room.settings,modes:[...room.settings.modes]});
+      room.game = createGame(list, {...room.settings,modes:[...room.settings.modes],avoid:room.game?.played});
       announce(room);
       publish(room,true);
     } else if (m.type === 'lobby') {

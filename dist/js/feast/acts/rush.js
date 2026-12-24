@@ -12,19 +12,21 @@ const RIDE=1.26,G=TUNE.gravity,TAU=Math.PI*2,SLUMP=.8,REFORM=3
 export const LAST={soonest:50,wait:6,each:.6,close:10,call:2.6,reach:3.2,help:20}
 const SHUT=.6
 const BONUS=[500,440,390,350,320,290,270,250,235,220],LEAP=150
+const MARKS=[57,90,137,180,250,324,346]
 const frac=v=>v-Math.floor(v)
 const ease=k=>k*k*(3-2*k)
 
 export function buildCourse(seed){
-  const rng=random(seed),m=rng()<.5?-1:1
-  const c={seed,m,solids:[],belts:[],boxes:[],tiles:[],gates:[],cars:[],lanes:[],sweeps:[],rollers:[],pads:[],goals:[],balls:[],cps:[],avoid:[],main:[],cut:[],train:{},doors:[DOORS,SECONDS-SHUT]}
+  const rng=random(seed),m=rng()<.5?-1:1,pick=n=>Math.floor(rng()*n)
+  const weave=pick(3),tileShift=pick(3)-1,gatePace=.86+pick(3)*.12,mood=pick(3)
+  const c={seed,m,weave,mood,solids:[],belts:[],boxes:[],tiles:[],gates:[],cars:[],lanes:[],sweeps:[],rollers:[],pads:[],goals:[],balls:[],cps:[],avoid:[],main:[],cut:[],train:{},doors:[DOORS,SECONDS-SHUT]}
   const add=(kind,x,u,w,h,d,y=0,o)=>{const q={kind,x:x*m,y,z:-u,w,h,d,...o};c.solids.push(q);return q}
   const slab=(u0,u1,x,w,o={})=>add('slab',x,(u0+u1)/2,w,(o.top||0)-PIT,u1-u0,PIT,o)
   const rail=(u0,u1,x,top=0)=>add('rail',x,(u0+u1)/2,.3,.95,u1-u0,top)
   const cp=(u,x,hw,y=0)=>c.cps.push({u,x:x*m,hw,y,wp:c.main.length})
   const pad=(kind,x,u,w,d,y=0)=>c.pads.push({kind,x:x*m,z:-u,w,d,y})
   const way=(u,x=0,hw=4.5)=>c.main.push({u,x:x*m,hw})
-  const road=(u0,u1,hw=4.5)=>{for(let u=u0;u<=u1;u+=7)way(u,0,hw)}
+  const road=(u0,u1,hw=4.5,x=0)=>{for(let u=u0;u<=u1;u+=7)way(u,x,hw)}
   const belt=(u0,u1,x,w,v)=>c.belts.push(slab(u0,u1,x,w,{kind:'belt',vz:-v}))
   const track=(u,d,top,v,cars,gap)=>{
     const len=11,step=12,loop=cars*step+gap,n=Math.ceil(78/loop),lane={u,d,top,v:v*m,loop,n,cars:[]}
@@ -33,6 +35,7 @@ export function buildCourse(seed){
     }
     lane.span=n*loop;lane.phase=rng()*lane.span;c.lanes.push(lane)
   }
+  const sweep=(x,u,len,v)=>{c.sweeps.push({x:x*m,z:-u,len,v:v*m,v0:v*m,phase:rng()*TAU,arms:2});add('pivot',x,u,2.2,2.5,2.2);c.avoid.push({x:x*m,u,r:1.1})}
   // Waiting hall. Two tangyuan are parked in front of the grid for instant chaos.
   slab(-12,16,0,16);add('wall',0,-11.6,16,3.4,.8);rail(-11,16,7.85);rail(-11,16,-7.85)
   cp(-3,0,7);road(4,11)
@@ -45,20 +48,23 @@ export function buildCourse(seed){
   }
   slab(29.6,30.4,0,13.3);road(18,42,4.2)
   track(45.8,3.1,-.95,7.5,4,7)
-  // Hotpot tables: giant chopsticks sweep the floor.
-  slab(47.6,84,0,13.4);cp(49.5,0,6);road(52,83,4.6)
-  const sweep=(x,u,len,v)=>{c.sweeps.push({x:x*m,z:-u,len,v:v*m,phase:rng()*TAU,arms:2});add('pivot',x,u,2.2,2.5,2.2);c.avoid.push({x:x*m,u,r:1.1})}
-  sweep(0,57,5.9,1.4);cp(64,0,6);sweep(-3.5,70.5,5,-1.65);sweep(3.5,78,5,1.65)
+  // Hotpot: one slow teaching chopstick, then the road weaves so a straight line falls.
+  const side=weave===1?1:-1,laneW=5.6
+  slab(47.6,63.4,side*-4,laneW);cp(49.5,side*-4,2.6);road(52,60,2.2,side*-4)
+  sweep(side*-4,56.5,2.45,1.02)
+  slab(61.2,75.2,side*4,laneW);cp(64,side*4,2.6);road(66,72,2.2,side*4)
+  slab(73.4,84,side*-3.8,5.8);road(76,83,2.2,side*-3.8)
   track(86,3.4,-.95,-6.5,3,9)
   // Loose paving falls after a warning. The girder on the side never does.
-  slab(88,92,.6,17);cp(89.6,0,5);road(91,115,4.4)
-  for(let r=0;r<6;r++)for(let k=-1;k<=1;k++){const q=add('tile',k*4.3,94+r*4,4.05,.55,3.75,-.55);q.i=c.tiles.length;c.tiles.push(q)}
-  add('girder',8.2,104,1.05,.6,24.2,-.6)
+  slab(88,92,.6,17);cp(89.6,tileShift*1.4,5);road(91,96,4.4,tileShift*1.4)
+  for(let r=0;r<6;r++)for(let k=-1;k<=1;k++){const q=add('tile',k*4.3+tileShift*1.15,94+r*4,4.05,.55,3.75,-.55);q.i=c.tiles.length;c.tiles.push(q)}
+  add('girder',(tileShift>=0?8.2:-8.2),104,1.05,.6,24.2,-.6)
+  road(100,115,3.6,tileShift*1.4)
   // The road bends around the pit. Two giant chopsticks cut straight across it.
   slab(116,125,6.2,26.4);cp(119,0,5);way(121,0,3)
   c.cut=[{u:123.6,x:1.35*m,hw:.05},{u:131,x:1.35*m,hw:.05},{u:141,x:1.35*m,hw:.05},{u:149,x:1.35*m,hw:.05},{u:153,x:0,hw:3}]
   for(const x of [-1.35,1.35])add('stick',x,137.5,.95,.8,25.4,-.8)
-  c.bun={x:0,z:-137.5,y:1.15,r:1.05,reach:3.7,v:1.75,phase:rng()*TAU}
+  c.bun={x:0,z:-137.5,y:1.15,r:1.05,reach:3.7,v:mood===2?2.05:1.75,phase:rng()*TAU}
   way(122,8,1.5);way(123.5,14.5,1.5);slab(125,150,15,8.6);way(130,15,2.4);way(137,15,2.4)
   cp(138,15,4);way(144,15,2.4);way(150,14.5,2)
   for(const [x,u] of [[12.8,133.5],[17.2,142]]){add('cart',x,u,2.5,1.5,1.5);c.avoid.push({x:x*m,u,r:1.25})}
@@ -67,7 +73,7 @@ export function buildCourse(seed){
   // Ticket gates rise and sink. Fare dodgers may hop over the machines.
   slab(158,190,0,14.6);road(159,187,5)
   for(const [r,u] of [163,171.5,180].entries()){
-    const row={u,doors:[]},P=2.9-r*.2,off=rng()
+    const row={u,doors:[]},P=(2.9-r*.2)*gatePace,off=rng()
     for(let i=0;i<6;i++)add('post',-6.9+i*2.76,u,.56,1.3,1.7)
     for(let i=0;i<5;i++){const q=add('gate',-5.52+i*2.76,u,2.2,2,.34);Object.assign(q,{period:P,phase:frac(off+i*.4),row:r});row.doors.push(q)}
     c.gates.push(row)
@@ -83,18 +89,21 @@ export function buildCourse(seed){
   for(const x of [-6.6,-3.3,0,3.3,6.6])c.balls.push({x:x*m,z:-(x?223:226)})
   for(const x of [-7.4,7.4]){add('goal',x,241,5,3.2,.8);c.goals.push({x:x*m,z:-239,w:4.2,d:3});c.avoid.push({x:x*m,u:240.6,r:2.5})}
   cp(243.4,0,4.6)
-  // Tangyuan pour down the hill into the drain at the bottom.
+  // Tangyuan pour down the hill. Lanes sway so the old yellow lines are no longer a free pass.
   for(let i=0;i<20;i++)slab(248.6+i*1.3,249.9+i*1.3,0,12.8,{top:(i+1)*.15,kind:'hill'})
   slab(274.6,284,0,13,{top:3});road(249,281,4.2);cp(279,0,5.5,3)
-  for(const x of [-4.1,0,4.1])c.rollers.push({x:x*m,period:2.5,phase:rng()*2.5})
+  const hill=mood===1?[-4.1,-2,0,2,4.1]:[-4.1,0,4.1]
+  for(const x of hill)c.rollers.push({x:x*m,period:mood===1?2.15:2.5,phase:rng()*2.5,sway:1.7+rng()*.5})
   for(let i=0;i<20;i++)slab(284+i*.7,284.7+i*.7,0,10,{top:3-(i+1)*.15,kind:'slide',vz:-4})
   way(288,0,3);way(295,0,3)
-  // Hop across the roofs of two passing trains.
+  // Hop across the roofs of two passing trains, then the late chopsticks.
   slab(298,303.2,0,13);cp(299,0,5.5);way(302,0,4)
-  track(306.2,5.4,-.12,4.4,3,7);slab(309.2,312.2,0,13);way(310.7,0,4);track(315.2,5.4,-.12,-4.8,3,8)
-  slab(318.2,325,0,13);cp(320,0,5.5);way(321,0,4)
+  track(306.2,5.4,-.12,4.4,3,7);slab(309.2,312.2,0,13);way(310.7,0,4)
+  track(315.2,5.4,-.12,-4.8,3,8)
+  slab(318.2,326.2,0,13);cp(318.8,0,5.5);way(319.4,0,4)
+  sweep(side*-1.6,324.1,4.15,1.42)
   for(let i=-1;i<=1;i++)belt(325,339,i*4.35,4.3,i?5:7)
-  slab(339,352,0,13);road(328,349,4.4);cp(340.5,0,5.5);sweep(0,346,5.4,-1.9)
+  slab(339,352,0,13);road(328,349,4.4);cp(340.5,0,5.5);sweep(0,346,6.75,-1.9)
   slab(352,366,0,44);pad('boost',-3.6,353,3,2);pad('boost',3.6,353,3,2);cp(354.5,0,20);way(357,0,4);way(364.8,0,2.2)
   c.balls.push({x:-5*m,z:-358},{x:5*m,z:-358})
   // The last train. One wide door, and a roof for everyone who made it.
@@ -105,6 +114,21 @@ export function buildCourse(seed){
   T.leafL=add('train',0,368.7,1,3.2,.3,0,{part:'leaf'});T.leafR=add('train',0,368.7,1,3.2,.3,0,{part:'leaf'})
   c.main.push({u:371,x:0,hw:.4,door:true})
   pose(c,0,[])
+  return c
+}
+export function roadSpan(c,u){
+  let min=Infinity,max=-Infinity
+  for(const o of c.solids){
+    if(o.kind!=='slab'&&o.kind!=='belt'&&o.kind!=='ramp'&&o.kind!=='hill'&&o.kind!=='slide')continue
+    if(Math.abs(-o.z-u)<o.d/2+1.4){min=Math.min(min,o.x-o.w/2);max=Math.max(max,o.x+o.w/2)}
+  }
+  return Number.isFinite(min)?[min,max]:[-8,8]
+}
+export function paceCourse(c,difficulty){
+  const k=difficulty==='easy'?.8:1
+  if(c.paced===k)return c
+  for(const q of c.sweeps){q.v0??=q.v;q.v=q.v0*k}
+  c.paced=k
   return c
 }
 // How far the departure has come: 0 while boarding, 1 when the doors are shut.
@@ -122,7 +146,8 @@ export function rolling(c,t,out=[]){
     for(let age=(t+q.phase)%q.period,n=Math.floor((t+q.phase)/q.period);age<life;age+=q.period,n--){
       const roll=age-ROLL.drop,u=ROLL.top-Math.max(0,roll)*ROLL.speed,over=(ROLL.end-u)/ROLL.speed
       const smooth=clamp((u-248.6)/1.3*.15+.08,0,3)
-      out.push({id:i*100+(((n%100)+100)%100),x:q.x,z:-Math.max(u,247.3),y:roll<0?3+ROLL.lift*(1-(age/ROLL.drop)**2):over>0?-.5*G*over*over:smooth})
+      const sway=(q.sway||0)*Math.sin(t*.95+q.phase+i)
+      out.push({id:i*100+(((n%100)+100)%100),x:clamp(q.x+sway,-5.6,5.6),z:-Math.max(u,247.3),y:roll<0?3+ROLL.lift*(1-(age/ROLL.drop)**2):over>0?-.5*G*over*over:smooth})
     }
   }
   return out
@@ -160,11 +185,22 @@ export function pose(c,t,fall=[]){
 const inside=(p,o,r=.3)=>Math.abs(p.x-o.x)<o.w/2+r&&Math.abs(p.z-o.z)<o.d/2+r
 const finished=(s,p)=>s.act.done.includes(p.id)
 const award=(api,p,n,why)=>{p._.extra=(p._.extra||0)+n;api.score(p,n,why)}
+function dashUseful(s,p){
+  const c=s._.act.course,rolls=s._.act.rolls||[]
+  if(p.hitch||p.rider)return true
+  for(const q of c.sweeps)if(Math.hypot(p.x-q.x,p.z-q.z)<q.len+1.35)return true
+  for(const q of c.boxes)if(q.y>-.4&&Math.abs(p.x-q.x)<q.w/2+1.15&&Math.abs(p.z-q.z)<q.d/2+1.45)return true
+  for(const row of c.gates)for(const q of row.doors)if(Math.abs(p.z-q.z)<1.7&&Math.abs(p.x-q.x)<q.w/2+.85)return true
+  const bun=bunAt(c,s.t)
+  if(Math.hypot(p.x-bun.x,p.z-bun.z)<c.bun.r+2.3)return true
+  for(const q of rolls)if(Math.hypot(p.x-q.x,p.z-q.z)<ROLL.r+1.9)return true
+  return s.players.some(q=>q!==p&&!finished(s,q)&&q.ground&&p.z-q.z>.3&&p.z-q.z<4.4&&Math.abs(q.x-p.x)<1.45)
+}
 function respawn(s,api,p){
   if(finished(s,p)){const T=s._.act.course.train;api.place(p,{x:T.x+(api.rng()-.5)*20,y:4.6,z:-370.7,a:Math.PI/2});return}
   const m=p._,c=s._.act.course,at=c.cps[m.cp],b=m.brain
   api.place(p,{x:at.x+(api.rng()-.5)*Math.min(at.hw,4)*1.5,y:at.y+1.5,z:-at.u,a:-Math.PI/2})
-  m.boost=0;b.wp=at.wp;b.path=null;b.best=at.u;b.bestT=s.t
+  m.boost=0;m.clean=0;m.dirty=true;b.wp=at.wp;b.path=null;b.best=at.u;b.bestT=s.t
 }
 function tumbleDown(s,api,p){
   api.fx('splash',p,{pid:p.id});api.stat(p,'falls')
@@ -179,7 +215,7 @@ function flatten(api,by,p,dx,dz,power){
 function board(s,api,p,leap){
   const place=s.act.done.length;s.act.done.push(p.id)
   if(leap)s.act.leap.push(p.id)
-  delete p.glide;p._.best=FINISH;p._.slow=0;p._.boost=0;p.stack=[]
+  delete p.glide;p._.best=FINISH;p._.slow=0;p._.boost=0;p.stack=[];restoreDash(p)
   award(api,p,leap?LEAP:BONUS[place]||200,'上车')
   api.fx('board',p,{pid:p.id,place});api.fx('boom',{x:p.x,y:2,z:p.z},{pid:p.id})
   if(!place)depart(s,api,p)
@@ -198,6 +234,10 @@ function depart(s,api,p){
   api.say(p.name+' 第一个上车，列车 '+Math.ceil(s.left)+' 秒后开！',p)
 }
 const leaping=(p,T,side)=>!p.ground&&p.y>-1.5&&p.vz<-2&&Math.abs(p.x-T.x)<side
+function restoreDash(p){
+  if(p._.dashMod==null)return
+  p._.mods.dash=p._.dashMod;p._.dashMod=null;p._.dashOk=false
+}
 
 // Catch a handle from behind. Neither suitcase is welded to the other:
 // changing lanes, a gap or a fall can break the tow without teleporting anyone.
@@ -315,15 +355,15 @@ export default {
   level(rng){
     const course=buildCourse(Math.floor(rng()*4294967296)>>>0)
     const spawns=Array.from({length:10},(_,i)=>({x:(i%5-2)*2.7,y:0,z:i<5?0:3.2,a:-Math.PI/2}))
-    return {w:60,d:400,open:true,floor:null,grip:.36,solids:course.solids,spawns,course}
+    return {w:60,d:400,open:true,floor:null,grip:course.mood===0?.3:.36,solids:course.solids,spawns,course}
   },
   start(s,api){
-    const course=s._.level.course
+    const course=paceCourse(s._.level.course,s.difficulty)
     // Clients rebuild the whole course from its seed.
     s.level={seed:course.seed,w:60,d:400}
     s._.act={course,balls:[],rolls:[],next:6,warned:false}
     s.act={done:[],leap:[],fall:[],balls:course.balls.map(h=>hidden({x:h.x,y:0,z:h.z},{home:h,vx:0,vy:0,vz:0,by:null,byT:0,wait:0}))}
-    for(const p of s.players)Object.assign(p._,{cp:0,best:0,extra:0,boost:0,padT:0,shelter:0,slow:RIDE})
+    for(const p of s.players)Object.assign(p._,{cp:0,best:0,extra:0,boost:0,padT:0,shelter:0,slow:RIDE,clean:0,dirty:false,markU:0})
   },
   tick(s,api,dt){
     const a=s.act,{course:c,rolls}=s._.act,t=s.t
@@ -336,13 +376,19 @@ export default {
       m.padT=Math.max(0,m.padT-dt);m.boost=Math.max(0,m.boost-dt);m.shelter=Math.max(0,m.shelter-dt)
       if(finished(s,p)){this.roof(s,api,p);continue}
       const gap=lead-m.best
-      m.slow=RIDE*(1+clamp((gap-14)/110,0,.24))*(m.boost>0?1.5:1)*(m.brake>t?.62:p.rider?.88:1)
+      m.slow=RIDE*(1+clamp((gap-14)/110,0,.24))*(m.boost>0?1.5:1)*(m.brake>t?.62:p.rider?.88:1)*(c.mood===0?.9:1)
       if(p.y<PIT+.5||Math.abs(p.x)>27){tumbleDown(s,api,p);continue}
       // Nobody rides a freight car out of the world.
       if(Math.abs(p.x)>11.5&&c.lanes.some(l=>Math.abs(u-l.u)<l.d/2+.6)){tumbleDown(s,api,p);continue}
       if(p.y>-1.2)m.best=Math.max(m.best,Math.min(u,FINISH-1))
       p.score=Math.round(m.best/FINISH*500)+m.extra
       if(p.ground)for(let i=m.cp+1;i<c.cps.length;i++){const q=c.cps[i];if(u>=q.u&&u<q.u+16&&Math.abs(p.x-q.x)<=q.hw)m.cp=i}
+      if(p.tumble>0){m.clean=0;m.dirty=true}
+      for(const mark of MARKS)if(u>mark&&(m.markU||0)<mark){
+        m.markU=mark
+        if(!m.dirty){m.clean=(m.clean||0)+1;if(m.clean>=3){m.boost=Math.max(m.boost,1.05);api.fx('boost',p,{pid:p.id})}}
+        m.dirty=false
+      }
       const T=c.train
       if(u>368.6&&p.y<3&&p.y>-1&&Math.abs(p.x-T.x)<T.half+.4){board(s,api,p);continue}
       if(t>=c.doors[1]-LAST.call&&u>FINISH-5&&leaping(p,T,T.half+LAST.reach)){board(s,api,p,true);continue}
@@ -420,13 +466,22 @@ export default {
   },
   canDash(s,p){return p.ground||finished(s,p)},
   prepare(s,api,p,k){
-    if(finished(s,p))return
+    if(finished(s,p)){restoreDash(p);return}
     // Open a case as a glider while descending. No lift once below the track.
     if(k.fire&&p.vy<0&&!p.ground&&p.y>0){
       p.vy=Math.max(-3.8,p.vy)
       if(!p.glide)api.fx('boing',p,{pid:p.id})
       p.glide=true
     }else delete p.glide
+    if(p.dash>0){
+      if(dashUseful(s,p))p._.dashOk=true
+      if(p._.dashMod==null)p._.dashMod=p._.mods.dash
+      p._.mods.dash=(p._.dashOk?1:.52)*p._.dashMod
+    }else if(p._.dashMod!=null){
+      if(p._.dashOk){p._.boost=Math.max(p._.boost||0,.82);p._.clean=(p._.clean||0)+1}
+      else{p._.brake=s.t+.32;p._.clean=0;p._.dirty=true}
+      p._.mods.dash=p._.dashMod;p._.dashMod=null;p._.dashOk=false
+    }
   },
   onFire(s,api,p){
     if(finished(s,p))battery(s,api,p)
@@ -490,7 +545,7 @@ export default {
         else{tx=q.x-gx*2.1;tz=q.z-gz*2.1}
       }
     }
-    for(const q of rolls){const d=-q.z-u;if(d>-.5&&d<7+sk*3&&Math.abs(q.x-p.x)<1.7&&u>247){const side=Math.sign(p.x-q.x)||b.side;tx=clamp(q.x+side*2.05,-5.8,5.8);tz=p.z-3.4}}
+    for(const q of rolls){const d=-q.z-u;if(d>-.5&&d<7+sk*3&&Math.abs(q.x-p.x)<1.9&&u>247){const side=Math.sign(p.x-q.x)||b.side;tx=clamp(q.x+side*2.05,-5.8,5.8);tz=p.z-3.4}}
     let [dx,dz]=unit(tx-p.x,tz-p.z)
     const v=Math.hypot(p.vx,p.vz),full=TUNE.speed*m.slow*m.mods.speed
     // Where would a jump from here land? Moving roofs are extrapolated.
@@ -511,14 +566,16 @@ export default {
         const x=p.x-q.x,z=p.z-q.z;if(Math.hypot(x,z)>q.len+.8)continue
         const arc=TAU/q.arms,k=Math.sign(q.v),eta=((((Math.atan2(z,x)-barAngle(q,t))*k)%arc+arc)%arc)/Math.abs(q.v)
         if(eta>.6)b.watch=null
-        else if(eta<.42){b.watch??=rng()<.5+sk*.4;if(b.watch&&eta<.34)jump=true}
+        else if(eta<.42){b.watch??=rng()<.55+sk*.4;if(b.watch&&eta<.34)jump=true;if(b.watch&&eta<.26&&p.dashCd<=0)b.duck=true}
       }
     }
     const n=.79+sk*.15
     if(hold)return {x:p.vx>.6?-.6:p.vx<-.6?.6:0,y:p.vz<-1?.9:0}
     const foe=api.near(p,s.players,q=>!finished(s,q)&&q.tumble<=0&&(q.x-p.x)*dx+(q.z-p.z)*dz>0,11),fd=foe?flat(p,foe):99
     const clear=groundAt(s,{x:p.x+dx*5,y:p.y,z:p.z+dz*5}).top>p.y-1
-    const dash=p.ground&&clear&&p.dashCd<=0&&(fd<2.6&&rng()<.03+sk*.03||v>7&&rng()<.004+sk*.012)
+    const nearBar=c.sweeps.some(q=>Math.hypot(p.x-q.x,p.z-q.z)<q.len+1.2)
+    const dash=p.ground&&clear&&p.dashCd<=0&&(b.duck||fd<2.6&&rng()<.05+sk*.05||v>7&&rng()<.01+sk*.02||nearBar&&rng()<.12+sk*.18)
+    b.duck=false
     const [ax,ay]=foe?unit(foe.x-p.x,foe.z-p.z):[dx,dz]
     if(p.rider&&t>=b.shake&&p.ground&&clear)jump=true
     if(t>=c.doors[1]-LAST.call&&p.ground&&u>FINISH-9.5)jump=true

@@ -1,6 +1,7 @@
 // Authoritative equipment, economy and throwable simulation for the FPS.
 import {mapFor,clear,raycast} from './fuse-map.js'
-import {floorAt,floorHeight} from './fuse-terrain.js'
+import {floorLevel,toss,doorAt,turnDoor,arrange} from './fuse-terrain.js'
+import {FEEL,rest} from './fuse-guns.js'
 import {GUNS,GRENADES,newRound,tactical,role,equip,storeGun,nextGun,gearState,purchase,autoBuy} from './fuse-arms.js'
 const {min,max,hypot,cos,sin,abs}=Math
 const pos=p=>({x:p.x,y:p.y,elev:p.elev||0})
@@ -42,6 +43,20 @@ export function recoverBomb(s,api){
     }
   }
 }
+// Breaks a pane, vent or shutter for the rest of the round.
+export function shatter(s,api,piece,p){
+  const a=s.raid,t=mapFor(s.map).walls,thing=t.things?.[piece-1]
+  if(!thing||a.broken.includes(piece))return
+  a.broken=[...a.broken,piece];arrange(t,a)
+  const e=api.fx('shatter',thing[1]*20,thing[3]*20,p)
+  if(e)Object.assign(e,{elev:thing[2]*20,glass:!!thing[0]})
+}
+export function useDoor(s,p,api){
+  const t=mapFor(s.map).walls,n=doorAt(t,p)
+  if(n<0||!turnDoor(t,s.raid,n,p))return false
+  const d=t.doors[n],e=api?.fx('door',d.c[0]*20,d.c[2]*20,p);if(e)e.elev=d.c[1]*20
+  return true
+}
 export function nearestGun(s,p){
   let best=41,out
   for(const item of s.raid.loot||[]){
@@ -50,7 +65,7 @@ export function nearestGun(s,p){
   }
   return out
 }
-export function order(s,p,u,key){
+export function order(s,p,u,key,api){
   if(!s.hex||p.dead||s.raid.winner>=0||key?.deal!==s.deal)return
   const freeze=s.phase==='intro'
   for(const command of key.ops||[]){
@@ -71,14 +86,15 @@ export function order(s,p,u,key){
         if(!list.length)continue
         p.nade=list[p.slot!==4?0:(list.indexOf(p.nade)+1)%list.length]
       }else if(slot===p.slot)continue
-      equip(p,slot,freeze?0:.31)
+      // Classic hands take as long as the original to bring a gun up.
+      equip(p,slot,freeze?0:s.classic&&FEEL[p.guns[slot]?.id]?.draw*.75||.31)
     }else if(action==='burst'&&GUNS[p.gun]?.burst){
       p.burst=p.guns[p.slot].burst=!p.burst;p.burstLeft=0
     }else if(!freeze&&action==='drop')dropGun(s,p)
     else if(!freeze&&action==='bomb')dropBomb(s,p)
     else if(!freeze&&action==='take'){
       const item=nearestGun(s,p)
-      if(!item)continue
+      if(!item){useDoor(s,p,api);continue}
       const slot=GUNS[item.gun.id].slot
       s.raid.loot.splice(s.raid.loot.indexOf(item),1)
       dropGun(s,p,slot);p.guns[slot]=item.gun;equip(p,slot)
@@ -94,29 +110,13 @@ export function reloadGun(p){
 }
 export function updateGun(p,u,s,key,dt){
   const w=GUNS[p.gun]
-  for(const k of ['draw','flash','singe','jumpCd'])p[k]=max(0,p[k]-dt)
+  for(const k of ['draw','flash','singe'])p[k]=max(0,p[k]-dt)
   if(p.guns[5]&&s.t>=p.guns[5].at){
     p.guns[5].ammo=1;delete p.guns[5].at
     if(p.slot===5)p.ammo=1
   }
   p.walk=!!key.walk;p.use=!!key.use
-  p.crouch=min(1,max(0,p.crouch+(key.crouch?1:-1)*dt*7))
-  if(key.jump&&p.air===0&&!p.jumpCd&&!p.crouch){
-    p.jumpCd=.67;u.vz=109
-  }
-  if(u.vz||p.air){
-    u.vz-=340*dt;p.air=max(0,p.air+u.vz*dt)
-    if(!p.air)u.vz=0
-    const t=mapFor(s.map).walls
-    if(t.cells){
-      const n=floorAt(t,p.x,p.y,p.elev),above=t.columns[n?.k]?.find(q=>q.elev>p.elev+35)
-      if(above&&p.air+40>above.elev-p.elev){p.air=max(0,above.elev-p.elev-40);u.vz=min(u.vz,0)}
-    }
-  }
-  if(s.t-u.shotTime>.115){
-    const fade=Math.exp(-dt*9)
-    p.recoil*=fade;p.recoilX*=fade;p.recoilY*=fade
-  }
+  rest(p,u.punch,w,s.t-u.shotTime,dt)
   if(w?.tube&&key.fire&&p.ammo>0)p.reload=0
   if(p.reload>0){
     p.reload=max(0,p.reload-dt)
@@ -142,9 +142,10 @@ export function updateGun(p,u,s,key,dt){
 }
 export function throwNade(s,p,kind,api){
   if(!Object.hasOwn(GRENADES,kind)||!p.bag[kind])return
-  const angle=p.angle,tilt=p.pitch+.17,v=328*cos(tilt)
-  s.raid.grenades.push({...pos(p),z:eyes(p)+28,vx:v*cos(angle)+p.vx*.33,vy:v*sin(angle)+p.vy*.33,vz:328*sin(tilt),
-    kind,owner:p.id,time:kind==='flash'?1.12:1.52})
+  // The big maps use the throw of the original game, 675 inches a second.
+  const far=!!mapFor(s.map).walls.solid,angle=p.angle,tilt=p.pitch*(far?.89:1)+.17,speed=far?343:328,v=speed*cos(tilt),carry=far?1.25:.33
+  s.raid.grenades.push({...pos(p),z:eyes(p)+28,vx:v*cos(angle)+p.vx*carry,vy:v*sin(angle)+p.vy*carry,vz:speed*sin(tilt),
+    kind,owner:p.id,time:far?({flash:1.6,he:1.6,fire:2.2})[kind]||4:kind==='flash'?1.12:1.52})
   p.bag[kind]--
   api.fx('throw',p.x,p.y,p)
   if(p.slot===4)nextGun(p)
@@ -157,7 +158,16 @@ export function smokeBetween(s,p,q){
     return hypot(p.x+t*x-c.x,p.y+t*y-c.y,eyes(p)*(1-t)+eyes(q)*t-c.elev)<c.radius
   })
 }
-function fly(t,g,dt){
+export const DROP=162
+function fly(t,g,dt,smash){
+  if(t.solid){
+    g.vz-=DROP*dt
+    const down=g.vz<0,still=toss(t,g,dt,smash)
+    g.elev=floorLevel(t,g.x,g.y,g.z+2,8)??g.z-1
+    // Smoke and decoys start where they come to rest, fire where it first lands.
+    if(still&&['smoke','decoy'].includes(g.kind)||g.kind==='fire'&&g.touched&&down&&g.z-g.elev<14)g.time=0
+    return
+  }
   const step=dt/3
   for(let i=0;i<3;i++){
     const len=hypot(g.vx,g.vy)||1,dx=g.vx/len,dy=g.vy/len
@@ -169,14 +179,6 @@ function fly(t,g,dt){
       g.x+=g.vx*step;g.y+=g.vy*step
     }
     g.vz-=440*step;g.z+=g.vz*step
-    if(t.cells){
-      const n=floorAt(t,g.x,g.y,g.elev)
-      if(n){
-        g.elev=floorHeight(n,g.x,g.y)
-        const upper=t.columns[n.k].find(q=>q.elev>n.elev+35)
-        if(upper&&g.z>upper.elev-6){g.z=upper.elev-6;g.vz=-abs(g.vz)*.4}
-      }
-    }
     if(g.z<=g.elev+2){
       g.z=g.elev+2;g.vz=abs(g.vz)*.32;g.vx*=.58;g.vy*=.58
       if(g.kind==='fire')g.time=0
@@ -186,9 +188,10 @@ function fly(t,g,dt){
 export function utility(s,api,dt,hurt){
   const a=s.raid,walls=mapFor(s.map).walls
   for(const g of a.grenades){
-    fly(walls,g,dt);g.time-=dt
-    if(g.time>0)continue
     const owner=s.players.find(p=>p.id===g.owner)
+    fly(walls,g,dt,piece=>shatter(s,api,piece,owner));g.time-=dt
+    if(g.time>0)continue
+    if(g.kind==='he')walls.things?.forEach((q,n)=>{if(hypot(q[1]*20-g.x,q[3]*20-g.y,q[2]*20-g.z)<130)shatter(s,api,n+1,owner)})
     if(g.kind==='he'||g.kind==='flash'){
       const event=api.fx('burst',g.x,g.y,owner)
       if(event)event.elev=g.z

@@ -20,15 +20,19 @@ if (fs.existsSync(keptDir)) {
 
 fs.mkdirSync(outDir, { recursive: true })
 
-const maps = fs.readdirSync(srcDir).filter(name => name.endsWith('.js'))
+// Prefer the kept offline copies so packed JSON always matches the current
+// standalone scripts, even if dist still holds an older restored file.
+const packetDir = fs.existsSync(keptDir) ? keptDir : srcDir
+const maps = fs.readdirSync(packetDir).filter(name => name.endsWith('.js'))
 if (!maps.length) {
-  console.error('No district packets in dist/fuse-maps')
+  console.error('No district packets in ' + packetDir)
   process.exit(1)
 }
 
 for (const name of maps) {
-  const id = name.slice(0, -3)
-  const source = fs.readFileSync(path.join(srcDir, name), 'utf8')
+  const file = name.slice(0, -3)
+  const id = file.endsWith('-solid') ? file.slice(0, -6) : file
+  const source = fs.readFileSync(path.join(packetDir, name), 'utf8')
   let detail
   vm.runInNewContext(source, {
     window: { dispatchEvent(event) { detail = event.detail } },
@@ -36,11 +40,11 @@ for (const name of maps) {
       constructor(type, init) { this.type = type; this.detail = init.detail }
     }
   })
-  if (!Array.isArray(detail) || detail[0] !== id || detail.length !== 5) {
+  if (!Array.isArray(detail) || detail[0] !== id || detail.length < 2) {
     console.error('Bad packet', name)
     process.exit(1)
   }
-  const out = path.join(outDir, id + '.json')
+  const out = path.join(outDir, file + '.json')
   fs.writeFileSync(out, JSON.stringify(detail))
-  console.log(id, fs.statSync(out).size)
+  console.log(file, fs.statSync(out).size)
 }

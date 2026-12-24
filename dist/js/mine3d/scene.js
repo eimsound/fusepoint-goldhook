@@ -13,7 +13,8 @@ import {Miner,WEIGHT} from './miner.js'
 import {Ores} from './ores.js'
 import {Ropes,CHAIN,CABLE,ARC} from './rope.js'
 import {Fx,TINT} from './fx.js'
-import {MOOD} from './mood.js'
+import {MOOD,moodFor} from './mood.js'
+import {seam} from '../mine-field.js'
 import {Watch} from './watch.js'
 import {Labels} from './labels.js'
 const {sin,cos,atan2,hypot,min,max,PI,abs}=Math
@@ -96,7 +97,7 @@ export class MineScene{
     if(e.type==='cast'){if(e.main)who.recoil();return}
     if(e.type==='catch'){fx.catch(X,Y,k,own);const a=this.grips.get(e.hid);if(a)a.pluck=1;if(e.main)who.yank(clamp((e.x-(this.at.get(e.pid)?.x??e.x))/300,-1,1),WEIGHT[k]);if(own&&!this.still)this.stage.kick(.12+WEIGHT[k]*.18);if(e.stolen){who.play('gloat',1,1)}return}
     if(e.type==='bank'){this.ghosts.push({o:e.o,pid:e.pid,age:0,own,value:ORE[k].value});return}
-    if(e.type==='empty'){if(e.main)who.play('empty',.75);fx.dust(who.mesh.position.x,wy(RAIL)-.3,2,.2);return}
+    if(e.type==='empty'){if(e.main)who.play('empty',1.15);fx.dust(who.mesh.position.x,wy(RAIL)-.3,3,.28);return}
     if(e.type==='drop'){if(e.main||k){fx.boom(X,Y,own?1:.6,TINT[k||'dirt']);this.burst(X,Y,own?1:.5);who.play('boom',1);if(own&&!this.still)this.stage.kick(.5);this.cave.gust=max(this.cave.gust,own?1:.4)}return}
     if(e.type==='stolen'){
       const thief=this.miners.get(e.by),dir=(this.at.get(e.by)?.x??0)-(this.at.get(e.pid)?.x??0);who.play('robbed',1.7,Math.sign(dir)||1);thief?.play('gloat',1.35,-Math.sign(dir)||1);const mine=own||e.by===me.id;fx.steal(X,Y,mine);if(mine&&!this.still)this.stage.kick(.42)
@@ -133,6 +134,11 @@ export class MineScene{
   }
   render(state,id,dt){
     const t=this.surfaces.time.value+=dt;this.tick=(this.tick||0)+1;this.tune()
+    if(this.look!==state.stage){
+      this.look=state.stage
+      this.stage.setMood(moodFor(state.stage))
+      this.cave.dress(seam(state))
+    }
     this.fresh=this.sample!==state
     if(this.fresh){
       this.sample=state;this.at.clear()

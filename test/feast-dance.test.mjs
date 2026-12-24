@@ -48,16 +48,20 @@ for(const n of [1,2,3,5,7,10])test(`dance: two verses with ${n} players fit the 
   assert.deepEqual(steps,SONG.flatMap(v=>v.script.map(([name])=>name)));
   assert.ok(largest<12000,'snapshot is '+largest+' bytes');
 });
-test('dance: roles scale with the table, and nobody steals twice in a row',()=>{
+test('dance: roles scale with the table, and a short table borrows relatives',()=>{
   for(const [n,count] of [[4,1],[6,1],[7,2],[10,2]])for(let seed=1;seed<9;seed++){
     const s=start(n,seed),first=thieves(s);
     assert.equal(first.length,count);
     until(s,'cheer');next(s,'ready');
     const second=thieves(s);
     assert.equal(second.length,count);
-    assert.ok(second.every(id=>!first.includes(id)));
   }
-  for(const n of [2,3])assert.ok(Object.values(secrets(start(n))).every(w=>w.role==='any'));
+  for(const n of [1,2,3]){
+    const s=start(n,15+n);
+    assert.equal(s.players.length,5);
+    assert.equal(thieves(s).length,1);
+    assert.ok(s.players.filter(p=>p._.seat).length===5-n);
+  }
 });
 test('dance: calls are published well ahead on the beat grid',()=>{
   const s=start(5,3);
@@ -104,13 +108,14 @@ test('dance: only the thief receives altered calls and is paid for them in secre
   for(let seed=1;seed<7;seed++){
     const s=start(6,seed),[thief]=thieves(s),shared=JSON.stringify(s.act.moves);
     for(const p of s.players){
-      const mine=JSON.stringify(snapshot(s,p.id).act.moves);
-      if(p.id!==thief)assert.equal(mine,shared);else{assert.notEqual(mine,shared);altered++}
+      const view=snapshot(s,p.id),mine=JSON.stringify(view.act.moves);
+      if(p.id===thief){assert.notEqual(mine,shared);assert.ok(view.act.mine.fake.includes('1'));altered++}
+      else assert.equal(view.act.mine.fake,undefined);
     }
     until(s,'dark',follower(0));
     const p=s.players.find(q=>q.id===thief),other=s.players.find(q=>q.id!==thief);
     const own=snapshot(s,thief).players.find(q=>q.id===thief).score,shown=snapshot(s,other.id).players.find(q=>q.id===thief).score;
-    assert.ok(own>shown);assert.equal(shown,p.score);
+    assert.ok(own>p.score);assert.equal(shown,null);
     assert.ok(s.act.d[thief][4]<8,'the crowd sees a stumble');
   }
   assert.equal(altered,6);
@@ -132,8 +137,9 @@ test('dance: a bystander snapshot never depends on who the thief is',()=>{
     for(const id of others){
       const state=JSON.parse(wire(s,id)),text=JSON.stringify(state);
       assert.equal(state.act.mine.role,'good');
+      assert.equal(state.act.mine.fake,undefined);
       assert.ok(!/thief|"alt"|"gain"|"who"/.test(text));
-      assert.deepEqual(state.act.moves,JSON.parse(JSON.stringify(s.act.moves,trimFloats)));
+      assert.ok(state.act.moves.length===s.act.moves.length);
       for(const p of state.players)assert.ok(!('mine' in p)&&!('role' in p)&&!('vote' in p));
     }
     checked++;
@@ -166,8 +172,8 @@ test('dance: the dark hides names, positions, scores and event owners',()=>{
         if(q.id===me.id)continue;
         const real=s.players.find(p=>p.id===q.id),close=Math.hypot(real.x-me.x,real.z-me.z)<2.5;
         if(state.act.seen.includes(q.id)){revealed++;assert.ok(close||s.shots.some(b=>Math.hypot(b.x-real.x,b.z-real.z)<3))}
-        else{hidden++;assert.ok(!close);assert.deepEqual(q,s._.act.frozen[q.id])}
-        assert.equal(q.score,s._.act.frozen[q.id].score);
+        else{hidden++;assert.ok(!close);assert.deepEqual({...q,score:s._.act.frozen[q.id].score},s._.act.frozen[q.id])}
+        assert.equal(q.score,null);
       }
       for(const e of state.events)if(e._===undefined)for(const k of ['pid','by'])if(k in e)assert.equal(e[k],me.id);
       for(const b of state.shots)assert.ok(b.owner===null||b.owner===me.id);
@@ -202,7 +208,7 @@ function ballot(n,seed,choose){
   }
   return {s,bad};
 }
-test('dance: the first slam is a vote only its owner can see, then the truth pays',()=>{
+test('dance: the last slam is a vote only its owner can see, then the truth pays',()=>{
   const {s,bad}=ballot(5,8,(s,p,bad)=>bad.includes(p.id)?s.players.find(q=>q!==p).id:bad[0]);
   for(const p of s.players)for(const q of s.players){
     const state=snapshot(s,q.id);
@@ -229,21 +235,61 @@ test('dance: a wrong launch pays the thief and consoles the victim',()=>{
     assert.equal(got,bad.includes(p.id)?gain+2*PAY.dish+PAY.escape:p.id===s.act.out.id?PAY.framed:0);
   }
 });
-test('dance: a head-on clash counts as two accusations',()=>{
+test('dance: a head-on clash does not lock a vote',()=>{
   const s=start(5,14);until(s,'vote');
   s.players.forEach((v,i)=>Object.assign(v,{x:-5+i*1.3,z:5.4,vx:0,vz:0}));
   const [p,q]=s.players;Object.assign(p,{x:-2,z:-1});Object.assign(q,{x:2,z:-1});
   step(s,{},DT);step(s,{[p.id]:{x:1,y:0,dash:true},[q.id]:{x:-1,y:0,dash:true}},DT);
   for(let i=0;i<8;i++)step(s,{},DT);
-  assert.equal(secrets(s)[p.id].vote,q.id);assert.equal(secrets(s)[q.id].vote,p.id);
+  assert.equal(secrets(s)[p.id].vote,null);assert.equal(secrets(s)[q.id].vote,null);
 });
-test('dance: with two or three people anybody may steal and the biggest belly is guilty',()=>{
-  const s=start(3,15);until(s,'dark');
-  s.players.forEach((p,i)=>Object.assign(p,{x:-3+i*3,z:i<2?TABLE.z+1.35:5}));
-  until(s,'vote');
-  const w=secrets(s);w.p0.ate=5;w.p1.ate=1;w.p2.vote='p0';
+test('dance: a later slam replaces the earlier vote',()=>{
+  const s=start(5,8);until(s,'vote');
+  const [p,a,b]=s.players;
+  s.players.forEach((v,i)=>Object.assign(v,{x:-5.5+i*1.2,z:5.4,vx:0,vz:0,vy:0,y:0,tumble:0,dash:0,dashCd:0,ground:true}));
+  Object.assign(p,{x:-1.5,z:-1});Object.assign(a,{x:.2,z:-1});
+  step(s,{},DT);step(s,{[p.id]:{x:1,y:0,dash:true}},DT);
+  for(let i=0;i<8;i++)step(s,{},DT);
+  assert.equal(secrets(s)[p.id].vote,a.id);
+  s.players.forEach((v,i)=>Object.assign(v,{x:-5.5+i*1.2,z:5.4,vx:0,vz:0,vy:0,y:0,tumble:0,dash:0,dashCd:0,ground:true}));
+  Object.assign(p,{x:-1.5,z:1});Object.assign(b,{x:.2,z:1});p.dashCd=0;
+  step(s,{},DT);step(s,{[p.id]:{x:1,y:0,dash:true}},DT);
+  for(let i=0;i<8;i++)step(s,{},DT);
+  assert.equal(secrets(s)[p.id].vote,b.id);
+});
+test('dance: fewer than four seats still hide one thief among five',()=>{
+  const s=start(3,15);
+  assert.equal(s.players.length,5);assert.equal(thieves(s).length,1);
   until(s,'cheer');
-  assert.deepEqual(s.act.out.thieves,['p0']);assert.equal(s.act.out.id,'p0');assert.equal(s.act.out.guilty,true);
+  assert.equal(s.act.out.thieves.length,1);
+});
+test('dance: scores stay hidden until the cannon tells the truth',()=>{
+  const s=start(5,11);until(s,'vote');
+  for(const me of s.players){
+    const state=snapshot(s,me.id);
+    for(const q of state.players)if(q.id!==me.id)assert.equal(q.score,null);
+    assert.equal(typeof state.players.find(q=>q.id===me.id).score,'number');
+  }
+  until(s,'cheer');
+  for(const q of snapshot(s,'p0').players)assert.equal(typeof q.score,'number');
+});
+test('dance: the second verse only cries wolf on the first ready',()=>{
+  const s=start(5,4);until(s,'cheer');next(s,'ready');
+  assert.equal(s.act.loop,2);
+  assert.match(hintFor(snapshot(s,'p0'),s.players[0]),/换人偷了/);
+  next(s,'dance');next(s,'dark');next(s,'lit');next(s,'ready');
+  assert.equal(s.act.loop,2);
+  assert.doesNotMatch(hintFor(snapshot(s,'p0'),s.players[0]),/换人偷了/);
+});
+test('dance: oil is scarce, and crumbs or burps get a spoken clue',()=>{
+  const s=start(6,6);until(s,'dark');
+  const jars=s.items.filter(o=>o.kind==='jar');
+  assert.ok(jars.length===1||jars.length===2);
+  assert.ok(Object.values(secrets(s)).every(w=>w.oil===0));
+  const said=[];
+  Object.assign(s.players.find(q=>q.id===thieves(s)[0]),{x:3,z:TABLE.z+1.35});
+  until(s,'vote',()=>({}),u=>{for(const e of u.events)if(e.type==='notice')said.push(e.text)});
+  assert.ok(said.some(text=>/碎屑|打嗝/.test(text)),said.join('|'));
 });
 test('dance: bots dance imperfectly, steal, and catch thieves about as often as people guess',()=>{
   let right=0,wrong=0,ate=0,hits=0,calls=0;

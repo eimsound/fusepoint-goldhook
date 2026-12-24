@@ -3,6 +3,7 @@
 import * as THREE from '../../vendor/three.js'
 import {prop,ornament,lacquer} from '../kit/lantern.js'
 import {HASH} from './surface.js'
+import {mapFor} from '../fuse-map.js'
 import {spotsFor} from './yard.js'
 import {sign} from './signs.js'
 
@@ -37,7 +38,7 @@ export class Charge{
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`});this.junk.push(m)
-      const o=new THREE.Mesh(g,m);o.position.set(spot.x,(spot.height||0)+5.95,spot.z);o.updateMatrix();scene.add(o);return o})
+      const o=new THREE.Mesh(g,m);o.position.set(spot.x,(spot.height||0)+5.95,spot.z);o.updateMatrix();o.visible=!mapFor(shared.mapId?.value).imported;scene.add(o);return o})
     this.rise=0;this.site=-1;this.shown=''
   }
   // Returns the flame position while the fuse burns.

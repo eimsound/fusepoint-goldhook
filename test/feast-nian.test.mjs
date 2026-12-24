@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from '../dist/vendor/three.js';
 import {createGame,step,snapshot} from '../dist/js/sim.js';
 import {trimFloats} from '../dist/js/room.js';
 import {TUNE,flat} from '../dist/js/feast/core.js';
-import nian,{NIAN,PARTS,pickBeast} from '../dist/js/feast/acts/nian.js';
+import {facade} from '../dist/js/kit/town.js';
+import nian,{NIAN,PARTS,pickBeast,beastPay} from '../dist/js/feast/acts/nian.js';
+import {Arena} from '../dist/js/feast/views/nian/arena.js';
+import NianView from '../dist/js/feast/views/nian.js';
 import {clearSeat,giantSeat} from '../dist/js/feast/views/nian/sight.js';
 
 const DT=1/30;
@@ -27,11 +31,11 @@ const put=(p,x,z,y=0)=>Object.assign(p,{x,y,z,vx:0,vy:0,vz:0,tumble:0,dash:0,inv
 const clearArena=s=>{s._.level.solids=s._.level.solids.filter(o=>!o.brk);s.items=[]};
 const types=list=>list.map(e=>e.type);
 
-test('the lowest total becomes the beast, and a close human is preferred',()=>{
+test('the lowest total becomes the beast, and a tied human is preferred',()=>{
   const P=(points,bot=false)=>({points,bot}),zero=()=>0;
   const a=[P(20),P(9),P(14)];assert.equal(pickBeast(a,zero),a[1]);
   const tie=[P(9,true),P(9),P(20)];assert.equal(pickBeast(tie,zero),tie[1]);
-  const close=[P(8,true),P(11),P(20)];assert.equal(pickBeast(close,zero),close[1]);
+  const close=[P(8,true),P(11),P(20)];assert.equal(pickBeast(close,zero),close[0]);
   const far=[P(8,true),P(12),P(20)];assert.equal(pickBeast(far,zero),far[0]);
   const bots=[P(8,true),P(5,true)];assert.equal(pickBeast(bots,zero),bots[1]);
 });
@@ -105,13 +109,141 @@ test('the last twenty seconds bring rage and the super firework',()=>{
   for(let i=0;i<150&&!types(seen).includes('strike');i++){put(beast,0,-9);run(s,DT,{},seen)}
   assert.ok(types(seen).includes('finale'));assert.equal(a.spent,true);assert.ok(hp-a.hp>a.max*.2);
 });
-test('both sides can win, and the ranking follows',()=>{
+test('both sides can win, and the beast is scored on its own',()=>{
   const village=start(4);village.a.hp=.5;village.folk[0].fireCd=0;clearArena(village.s);put(village.beast,10,0);put(village.folk[0],10,6);
   run(village.s,1,{[village.folk[0].id]:{ax:0,ay:-1,fire:true}});assert.equal(village.a.over,'village');
-  run(village.s,9);assert.equal(village.s.lastModeResult.at(-1).id,village.a.beast);
+  run(village.s,9);
+  const lost=village.s.lastModeResult.find(r=>r.id===village.a.beast);
+  assert.ok(lost.gain>=6&&lost.gain<=10,'a losing beast still gets a comeback score, got '+lost.gain);
   const wiped=start(4);wiped.a.lives=0;for(const p of wiped.folk){p.hp=1;p.inv=0;put(p,9,9)}wiped.a.lobs=[{id:1,x:9,z:9,fx:0,fz:0,t:.93,T:.95}];
-  run(wiped.s,.2);assert.equal(wiped.a.over,'beast');run(wiped.s,9);assert.equal(wiped.s.lastModeResult[0].id,wiped.a.beast);
+  run(wiped.s,.2);assert.equal(wiped.a.over,'beast');run(wiped.s,9);
+  const won=wiped.s.lastModeResult.find(r=>r.id===wiped.a.beast);
+  assert.ok(won.gain>=16,'a winning beast is paid above the old table, got '+won.gain);
   const late=start(4);late.s.left=.2;run(late.s,.4);assert.equal(late.a.over,'beast','surviving is winning');
+});
+test('the beast can read its running score, and a roar always gives time to dodge',()=>{
+  const {s,a,beast,folk}=start(2);clearArena(s);
+  s.t=60;s._.act.lived=60;s._.act.downs=2;
+  assert.equal(beastPay(s),6+Math.round(4*Math.min(1,60/110)));
+  put(beast,0,-12);beast.a=Math.PI/2;beast.fireCd=0;a.move='';put(folk[0],0,-8);
+  run(s,.2,{[beast.id]:{ax:0,ay:1,fire:true}});
+  assert.equal(a.move,'inhale');assert.ok(a.ml>=.74);
+  a.rage=true;a.move='';beast.fireCd=0;run(s,.2,{[beast.id]:{ax:0,ay:1,fire:true}});
+  assert.equal(a.move,'inhale');assert.ok(a.ml>=.65);
+});
+test('the live beast pay matches the session award',()=>{
+  const lost=start(4);lost.a.hp=.5;lost.folk[0].fireCd=0;clearArena(lost.s);
+  put(lost.beast,10,0);put(lost.folk[0],10,6);lost.s._.act.downs=lost.folk.length;
+  run(lost.s,1,{[lost.folk[0].id]:{ax:0,ay:-1,fire:true}});
+  assert.equal(lost.a.over,'village');
+  const before=lost.beast.points;
+  let shown=lost.a.pay;
+  while(lost.s.phase==='play'){shown=lost.s.act.pay;step(lost.s,{},DT)}
+  const lostRow=lost.s.lastModeResult.find(r=>r.id===lost.a.beast);
+  assert.equal(lostRow.gain,shown);
+  assert.ok(lostRow.gain>=6&&lostRow.gain<=10);
+  assert.equal(lost.beast.points,before+lostRow.gain);
+  const won=start(4);won.a.lives=0;for(const p of won.folk){p.hp=1;p.inv=0;put(p,9,9)}
+  won.a.lobs=[{id:1,x:9,z:9,fx:0,fz:0,t:.93,T:.95}];
+  run(won.s,.2);assert.equal(won.a.over,'beast');
+  const wonBefore=won.beast.points;
+  let winShown=won.a.pay;
+  while(won.s.phase==='play'){winShown=won.s.act.pay;step(won.s,{},DT)}
+  const wonRow=won.s.lastModeResult.find(r=>r.id===won.a.beast);
+  assert.equal(winShown,16);
+  assert.equal(wonRow.gain,winShown);
+  assert.equal(won.beast.points,wonBefore+16);
+});
+test('a drum between the beast and a villager stops the roar, then wears out',()=>{
+  const {s,a,beast,folk}=start(3);clearArena(s);
+  const drum=s._.level.solids.find(o=>o.kind==='drum');
+  put(beast,drum.x,drum.z-3.2);beast.a=Math.PI/2;put(folk[0],drum.x,drum.z+2.2);
+  const hp=folk[0].hp;a.move='inhale';a.mt=a.ml=0;a.dir=Math.PI/2;folk[0].inv=0;
+  // Drive the roar by finishing a wind-up already in progress.
+  a.move='inhale';a.ml=.01;run(s,.05);
+  assert.equal(folk[0].hp,hp,'cover eats the first roar');
+  folk[0].inv=0;a.move='inhale';a.ml=.01;run(s,.05);
+  assert.ok((a.worn||[]).includes(drum.id),'two roars wear the cover');
+  folk[0].inv=0;a.move='inhale';a.ml=.01;run(s,.05);
+  assert.ok(folk[0].hp<hp,'a spent drum no longer stops the roar');
+});
+test('one roar wears a drum once, even when the whole village hides behind it',()=>{
+  const {s,a,beast,folk}=start(5);clearArena(s);
+  const drum=s._.level.solids.find(o=>o.kind==='drum');
+  put(beast,drum.x,drum.z-2.8);beast.a=Math.PI/2;
+  [[-0.48,1.7],[0.48,1.7],[-0.48,2.55],[0.48,2.55]].forEach(([dx,dz],i)=>{put(folk[i],drum.x+dx,drum.z+dz);folk[i].inv=0});
+  const hp=folk.map(p=>p.hp);
+  a.move='inhale';a.ml=.01;a.dir=Math.PI/2;run(s,.05);
+  assert.deepEqual(folk.map(p=>p.hp),hp,'every villager behind the drum is still covered');
+  assert.equal(s._.act.chips[drum.id],1);
+  assert.equal((a.worn||[]).includes(drum.id),false);
+  folk.forEach(p=>p.inv=0);a.move='inhale';a.ml=.01;run(s,.05);
+  assert.ok((a.worn||[]).includes(drum.id));
+  assert.deepEqual(folk.map(p=>p.hp),hp,'the second roar still covers everyone before the drum wears out');
+});
+test('one shockwave wears a drum once, and keeps covering villagers reached on later ticks',()=>{
+  const {s,a,beast,folk}=start(4);clearArena(s);
+  const drum=s._.level.solids.find(o=>o.kind==='drum');
+  put(beast,12,12);put(folk[0],drum.x,drum.z+1.8);put(folk[1],drum.x+.4,drum.z+2.5);
+  folk.forEach(p=>p.inv=0);
+  const hp=folk.map(p=>p.hp);
+  a.waves=[{id:1,x:drum.x,z:drum.z-3.4,r:.3,R:NIAN.wave}];
+  run(s,.7);
+  assert.deepEqual(folk.map(p=>p.hp),hp,'the wave does not leak through after the first covered tick');
+  assert.equal(s._.act.chips[drum.id],1);
+  assert.equal((a.worn||[]).includes(drum.id),false);
+  folk.forEach(p=>{p.inv=0;put(p,p===folk[0]?drum.x:drum.x+.4,drum.z+(p===folk[0]?1.8:2.5))});
+  a.waves=[{id:2,x:drum.x,z:drum.z-3.4,r:.3,R:NIAN.wave}];
+  run(s,.7);
+  assert.ok((a.worn||[]).includes(drum.id));
+  assert.deepEqual(folk.map(p=>p.hp),hp,'the second wave still covers everyone before the drum wears out');
+});
+test('spent cover stays marked after a crack and after a snapshot restore',t=>{
+  const {s}=start(3);const drum=s.level.solids.find(o=>o.kind==='drum');
+  facade();
+  const ink={fillRect(){},strokeRect(){},fillText(){},save(){},restore(){},translate(){},rotate(){}};
+  globalThis.document={createElement:()=>({getContext:()=>ink})};
+  t.after(()=>{delete globalThis.document});
+  const arena=new Arena({scene:new THREE.Scene()},s.level,'high');
+  const first=arena.wear(drum.id);
+  assert.ok(first&&first.visible!==false&&first.children.length>0);
+  assert.equal(arena.wear(drum.id),first);
+  const worn=[];
+  const view=Object.assign(Object.create(NianView.prototype),{arena:{props:new Map(),wear:id=>worn.push(id),break(){return null}},shatter(){}});
+  view.catchUp({broken:[],worn:[drum.id]});
+  assert.deepEqual(worn,[drum.id]);
+  arena.dispose();
+});
+test('health gates change the fight, and rage can start from a low bar',()=>{
+  const {s,a,beast}=start(4);clearArena(s);
+  a.hp=a.max*NIAN.gate-.1;run(s,.2);
+  assert.equal(a.phase,1);assert.ok(['howl','perch'].includes(a.move));
+  a.hp=a.max*NIAN.steal-.1;a.move='';run(s,.2);
+  assert.equal(a.phase,2);assert.ok(a.loot>0);
+  const rage=start(5);rage.a.hp=rage.a.max*NIAN.fury-.1;run(rage.s,.2);
+  assert.equal(rage.a.rage,true);
+  assert.ok(Number.isFinite(beast.x));
+});
+test('the last ring is not always the same square, and inner cover stays inside it',()=>{
+  const spots=new Set();
+  for(const seed of [1,2,3,4,5,6,7,8]){
+    const s=createGame(people(4,true),{modes:['feast'],acts:['nian'],seed});
+    while(s.phase!=='play')step(s,{},DT);
+    spots.add((s.level.cx||0)+','+(s.level.cz||0));
+    const drums=s.level.solids.filter(o=>o.kind==='drum');
+    assert.ok(drums.every(o=>Math.hypot(o.x-(s.level.cx||0),o.z-(s.level.cz||0))<NIAN.ringRage+.4));
+  }
+  assert.ok(spots.size>=2,'ring ends vary: '+[...spots]);
+});
+test('a villager fits the alley, the beast does not',()=>{
+  const {s,beast,folk}=start(3);const posts=s._.level.solids.filter(o=>o.kind==='post').slice(0,2);
+  const gap={x:(posts[0].x+posts[1].x)/2,z:(posts[0].z+posts[1].z)/2};
+  put(folk[0],gap.x,gap.z-2.2);put(beast,12,12);
+  run(s,.7,{[folk[0].id]:{x:0,y:1}});
+  assert.ok(folk[0].z>gap.z+.2,'villager walks the alley');
+  put(beast,gap.x,gap.z-3.2);beast.size=NIAN.size;
+  run(s,.8,{[beast.id]:{x:0,y:1}});
+  assert.ok(beast.z<gap.z+.4,'beast stays out of the alley');
 });
 test('a small village gets up again before the beast can win',()=>{
   const {s,a,folk}=start(2),lives=a.lives;assert.ok(lives>0);folk[0].hp=1;put(folk[0],9,9);a.lobs=[{id:1,x:9,z:9,fx:0,fz:0,t:.93,T:.95}];

@@ -24,6 +24,8 @@ const CSS=`
 .dcNote{position:absolute;left:calc(17px + var(--n)/2);top:50%;width:var(--n);height:var(--n);margin:calc(var(--n)/-2) 0 0 calc(var(--n)/-2);border-radius:24%;background:var(--tint);color:#1c0c10;display:grid;place-items:center;will-change:transform,opacity;box-shadow:0 5px 14px #0008,inset 0 2px 0 #fff9,inset 0 -5px 0 #0002}
 .dcNote svg{width:62%;height:62%;margin-bottom:14%}
 .dcNote b{position:absolute;bottom:5%;left:0;right:0;text-align:center;font-size:calc(var(--n)*.22);line-height:1.1}
+.dcNote.fake{outline:3px dashed #ff8a6a;outline-offset:2px}
+.dcNote.fake:after{content:"假";position:absolute;top:-8px;right:-6px;font-size:12px;color:#ffd45c;background:#5a0f0a;border-radius:99px;padding:0 5px}
 .dcNote kbd{position:absolute;bottom:-19px;left:50%;transform:translateX(-50%);font:700 11px/16px ui-monospace,monospace;color:#ffe6bd;background:#120507d9;padding:0 6px;border-radius:4px;white-space:nowrap}
 .dcTouch .dcNote kbd{display:none}
 .dcSay{position:absolute;left:50%;top:calc(var(--n) + 122px);transform:translateX(-50%);display:flex;gap:10px;align-items:baseline;white-space:nowrap;font-size:27px;font-weight:900;text-shadow:0 2px 0 #3a0a0a,0 0 14px #000c}
@@ -41,7 +43,7 @@ const CSS=`
 .dcRole svg{width:21px;height:21px}
 .dcTag{position:absolute;left:0;top:0;white-space:nowrap;font-size:13px;line-height:1.25;text-align:center;text-shadow:0 1px 2px #000,0 0 5px #000;will-change:transform;transition:opacity .2s}
 .dcTag span{display:inline-block;transform:translate(-50%,-100%)}
-.dcTag.me{color:#ffd45c}.dcTag.big{font-size:15px}
+.dcTag.me{color:#ffd45c}.dcTag.big{font-size:15px}.dcTag.hot span{color:#ffe27a;text-shadow:0 0 8px #ffb23e,0 1px 2px #000}
 .dcTag strong{display:table;margin:0 auto 3px;font-size:19px;line-height:1.35;padding:0 9px;border-radius:99px;background:#e0301e;color:#fff;font-weight:900;box-shadow:0 0 0 2px #ffe0a0,0 3px 8px #0009;text-shadow:none}
 .dcPuff{position:absolute;left:0;top:0;white-space:nowrap}
 .dcPuff span{display:inline-block;transform:translate(-50%,-50%);font-size:clamp(15px,2.8vmin,22px);font-weight:900;color:var(--ink);text-shadow:0 2px 0 #10220a,0 0 10px #000;animation:dcPuff 1.5s ease-out both}
@@ -58,8 +60,8 @@ const FACE={
   thief:'<circle cx="32" cy="32" r="27" fill="#ffd45c"/><circle cx="32" cy="32" r="27" fill="none" stroke="#5a2a0a" stroke-width="3"/><path d="M6 25q26-9 52 0l-2 10q-10 5-19 0l-5-4-5 4q-9 5-19 0z" fill="#241018"/><circle cx="22" cy="29.500" r="3.200" fill="#fff"/><circle cx="42" cy="29.500" r="3.200" fill="#fff"/><path d="M20 43q12 12 24 0-12 4-24 0z" fill="#a5261a" stroke="#5a2a0a" stroke-width="2.600"/><circle cx="47" cy="47" r="3" fill="#fff"/><circle cx="51" cy="42" r="2" fill="#fff"/>'
 }
 const CARDS={
-  good:['你是老实人','跟着口令跳，盯住跳错的人。关灯后留意饭桌边的眼睛。'],
-  thief:['你就是偷吃鬼','关灯就溜去桌边吃菜，灯亮前赶紧回来。你的口令有几个是假的，装像点。'],
+  good:['你是老实人','跟着口令跳。跳错只是嫌疑。关灯后看碎屑和打嗝，油罐捡到才能抹。'],
+  thief:['你就是偷吃鬼','假口令有记号：照跳多拿分，躲开就不露馅。关灯偷菜，灯亮前回来。'],
   any:['人人都能偷吃','关灯后谁都能去桌边吃菜。吃得最多的人，才是偷吃鬼。']
 }
 const el=(tag,cls,html='')=>{const e=document.createElement(tag);e.className=cls;e.innerHTML=html;return e}
@@ -78,14 +80,14 @@ export class Prompts{
     this.pad=pad;this.pads.clear();this.labels='';this.touch=!!pad;this.root.classList.toggle('dcTouch',this.touch)
   }
   // ---- beat lane -------------------------------------------------------------
-  beats(moves,now,res,on){
+  beats(moves,now,res,on,fake=''){
     this.findPads()
     this.lane.classList.toggle('off',!on);if(this.laneW==null||this.wide!==innerWidth){this.wide=innerWidth;this.laneW=this.lane.clientWidth;this.n=this.lane.firstChild.clientWidth||70}
     const rate=Math.max(this.n*1.12/.9,(this.laneW-this.n)/3.1),keep=new Set();let hot=''
     if(on)moves.forEach(([t,code],i)=>{
       const left=t-now,done=res[i];if(left>3.4||left<-.6)return
-      const key=t.toFixed(2)+i;keep.add(key);let e=this.notes.get(key)
-      if(!e){e=el('div','dcNote',glyph(code)+`<b>${NAME[code]}</b><kbd>${KEY[code]}</kbd>`);e.style.setProperty('--tint',COLOR[code]);this.lane.append(e);this.notes.set(key,e)}
+      const key=t.toFixed(2)+i+code+(fake[i]||'');keep.add(key);let e=this.notes.get(key)
+      if(!e){e=el('div','dcNote'+(fake[i]==='1'?' fake':''),glyph(code)+`<b>${NAME[code]}</b><kbd>${KEY[code]}</kbd>`);e.style.setProperty('--tint',COLOR[code]);this.lane.append(e);this.notes.set(key,e)}
       const x=left>0?left*rate:done==null?left*rate*.55:0,k=done==null?1:Math.max(0,1+left*2.2+.1)
       e.style.transform=`translateX(${x.toFixed(1)}px) scale(${(done>0?1.32-.25*k:left<.5&&left>0?1.04:.94)})`+(done==='0'?` rotate(${14*(1-k)}deg) translateY(${(1-k)*40}px)`:'')
       e.style.opacity=done==null?left<0?Math.max(0,1+left*3):Math.min(1,(3.4-left)*3):k*k;e.style.filter=done==='0'?'grayscale(1)':''
@@ -126,9 +128,9 @@ export class Prompts{
   }
   countdown(k){this.clock.hidden=k==null;if(k!=null)this.bar.style.transform=`scaleX(${Math.max(0,Math.min(1,k)).toFixed(3)})`}
   // ---- labels that follow the 3D scene ---------------------------------------------
-  tag(id,x,y,text,{me=false,big=false,votes=0,alpha=1}={}){
+  tag(id,x,y,text,{me=false,big=false,votes=0,alpha=1,hot=false}={}){
     let e=this.tags.get(id);if(!e){e=el('div','dcTag','<span></span>');this.tags.set(id,e);this.root.append(e)}
-    const key=text+me+big+votes;if(e.key!==key){e.key=key;e.className='dcTag'+(me?' me':'')+(big?' big':'');e.firstChild.textContent=text;if(votes){const s=el('strong','dcPop');s.textContent=votes+' 票';e.firstChild.prepend(s)}}
+    const key=text+me+big+votes+hot;if(e.key!==key){e.key=key;e.className='dcTag'+(me?' me':'')+(big?' big':'')+(hot?' hot':'');e.firstChild.textContent=text;if(votes){const s=el('strong','dcPop');s.textContent=votes+' 票';e.firstChild.prepend(s)}}
     e.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;e.style.opacity=alpha;e.live=true
   }
   sweepTags(){for(const [id,e] of this.tags){if(!e.live){e.remove();this.tags.delete(id)}else e.live=false}}

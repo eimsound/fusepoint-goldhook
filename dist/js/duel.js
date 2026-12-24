@@ -8,16 +8,19 @@ import {seam} from './mine-field.js'
 import {arrival,kit,shopPage,updateShop} from './mine-stop.js'
 import {closeKit,kitButton,kitBar,refreshKit,toggleKit,previewKit} from './mine-kit.js'
 import {MineView} from './mine-view.js'
-import {shotFx,markFx,Footsteps} from './port-sound.js'
+import {shotFx,markFx,Footsteps,noise} from './port-sound.js'
+import {typed} from './fuse3d/handiwork.js'
 import {PortView} from './fuse-gl.js'
 import {captureMouse} from './play/mouse.js'
 const $=id=>document.getElementById(id)
 const set=(id,s)=>{const e=$(id);if(e&&e.textContent!==String(s))e.textContent=s}
 const clamp=(v,n=1)=>Math.max(-n,Math.min(n,v))
 import {names,scorePanel,store} from './fuse-store.js'
-import {canShop,tactical,GUNS} from './fuse-arms.js'
+import {canShop,buyTime,GUNS} from './fuse-arms.js'
+import {loadDistrict,missing} from './fuse-terrain.js'
 const roundText=s=>s.stage>s.rounds?'加时 '+(s.stage-s.rounds)+' / 6':'第 '+s.stage+' / '+(s.rounds||4)+' 轮'
-export function controlGuide(fps,touch){
+export function controlGuide(fps,touch,classic=false){
+  if(classic)return touch?'左侧移动，右侧拖动瞄准。停下再开枪才准。空中按蹲可以跳上更高的箱子。长按互动安装或拆除，开门也点互动。木板和薄铁皮能打穿，玻璃能打碎。对着梯子前进就能爬。':'WASD 移动　左键开火　右键开镜或重击　R 换弹　1–5 切枪　B 购买　G 丢枪　X 丢晶核　E 拾取、开门或按住装拆　V 切连发　空格跳　Ctrl 蹲，空中蹲能跳更高　Shift 静步　停下再开枪才准，木板和薄铁皮能打穿，玻璃能打碎'
   return fps?(touch?'左侧移动，右侧拖动瞄准。切枪循环武器，投掷切换道具。长按互动安装或拆除。被扫描时点反侦，送出假脚印。':'WASD 移动　左键开火　右键瞄准或重击　R 换弹　1–5 切枪　B 购买　G 丢枪　X 丢晶核　E 拾取或按住装拆　V 切连发　空格跳　Shift 静步　Ctrl 蹲　K 冲刺　F 声呐，被扫描时按 F 放假脚印'):(touch?'钩对手的矿能截胡。绿区再按快收锁矿，召回会丢矿。':'A / D 移车　左键或 J 下钩　绿区再按快收锁矿　空格丢矿')
 }
 export class Battle{
@@ -38,7 +41,7 @@ export class Battle{
   stop(){
     if(this.active&&!this.fps)closeKit()
     cancelAnimationFrame(this.raf);this.reset();this.shopping=false
-    this.game=this.state=null;this.active=this.paused=false;this.phase='';this.lastEvent=0
+    this.game=this.state=this.queued=null;this.active=this.paused=false;this.phase='';this.lastEvent=0
     this.glCanvas.hidden=true;this.mine?.show(false)
     for(const id of ['phase','hud','mobile']){$(id).hidden=true;$(id).innerHTML=''}
   }
@@ -134,13 +137,30 @@ export class Battle{
     pad.innerHTML=this.touchMode?`<div id="joystick" data-pad="move"><span id="stick"></span></div>
       ${s.hex?'<div class="armPad"><button data-pad="switch">切枪</button><button data-pad="grenade">投掷</button><button data-pad="use">互动</button><button data-pad="jump">跳</button><button data-pad="crouch">蹲</button><button id="dropKey" data-pad="drop">丢枪</button></div>':''}
       <button data-pad="fire" id="fireKey">${icon(fps?'scope':'mine')}${fps?'开火':'<span id="fireAction">下钩</span>'}</button>
-      <button data-pad="dash" id="dashKey">${icon('dash',20)}<span id="dashTime"></span></button>
-      ${fps?'<button id="reloadKey" data-pad="reload">换弹</button><button id="scanKey" data-pad="scan">声呐</button><button data-pad="ads" id="adsKey">开镜</button>':''}`:''
+      ${s.classic?'':`<button data-pad="dash" id="dashKey">${icon('dash',20)}<span id="dashTime"></span></button>`}
+      ${fps?'<button id="reloadKey" data-pad="reload">换弹</button>'+(s.classic?'':'<button id="scanKey" data-pad="scan">声呐</button>')+'<button data-pad="ads" id="adsKey">开镜</button>':''}`:''
+  }
+  // Friends learn the map from the first state, so its files load right here.
+  fetchMap(s){
+    const first=!this.queued;this.queued=s
+    if(!first)return
+    const ph=$('phase'),id=s.map,due=()=>this.active&&this.queued
+    ph.className='intro';ph.hidden=false
+    ph.innerHTML='<div class="brief"><small>'+mapFor(id).name+'</small><b>正在读取地图</b><p>第一次打开需要多等几秒。</p></div>'
+    loadDistrict(id).then(()=>{const next=due();this.queued=null;if(next)this.accept(next)},error=>{
+      console.warn(error);if(!due())return
+      this.onToast('地图没有读完，正在重试',4000);setTimeout(()=>{const next=due();this.queued=null;if(next)this.accept(next)},2500)
+    })
   }
   accept(s){
     if(!this.active||!s)return
+    if(s.map&&missing(s.map))return this.fetchMap(s)
     this.state=s
-    const p=this.person;if(!p)return
+    const p=this.person
+    if(!p){
+      if(s.phase==='result'&&(s.phase!==this.phase||s.stage!==this.stage)){this.build(s,p);if(this.port)this.port.stale=true}
+      return
+    }
     if(s.phase!==this.phase||s.stage!==this.stage){this.build(s,p);if(this.port)this.port.stale=true}
     if(s.phase==='result')return
     const sec=Math.ceil(s.left)
@@ -156,7 +176,7 @@ export class Battle{
     }
     if(s.hex&&this.shopping){
       store(this,canShop(s,p))
-      set('buyTime',s.phase==='intro'?sec:Math.ceil((tactical(s)?5:10)-s.t))
+      set('buyTime',s.phase==='intro'?sec:Math.ceil(buyTime(s)-s.t))
     }
     if(s.phase!=='play'){set('count',s.phase==='intro'?Math.min(3,sec):sec);return}
     if(this.touchMode&&s.hex)set('dropKey',s.raid.carrier===this.me?'丢包':'丢枪')
@@ -179,7 +199,7 @@ export class Battle{
       set('personal',p.score+' 分 · 第 '+(s.players.filter(q=>q.score>p.score).length+1)+' 名')
     }
     const hint=SPECIAL[s.mode].hint(s,p)
-    set('hint',this.fps&&this.touchMode?hint.replace('按 F 反侦','点反侦'):hint)
+    set('hint',this.fps&&this.touchMode?hint.replace('按 F 反侦','点反侦').replace('按住 E ','长按互动').replace(/^E (?=[开关]门)/,'点互动'):hint)
     if(!this.fps){
       const bar=$('winch'),h=activeHook(p),w=winch(p,h)
       if(s.left<=1e-6)set('timer','收钩')
@@ -198,30 +218,55 @@ export class Battle{
         $('fireKey').classList.toggle('pull',!!w)
         $('fireKey').classList.toggle('ready',!!w?.ready)
       }
-    }else if(this.touchMode&&$('scanKey')){
-      $('scanKey').disabled=!p.scan||!!p.dead
-      const back=p.scan&&p.echoUntil>s.t
-      set('scanKey',back?'反侦':'声呐')
-      $('scanKey').style.background=back?'#b33b17':''
+    }else if(this.touchMode){
+      // Classic rifles have no sight to look through, a blade has a heavy stab.
+      const key=$('adsKey');if(key){key.hidden=!!s.classic&&!GUNS[p.gun]?.zoom&&p.slot!==3;set('adsKey',p.slot===3?'重击':'开镜')}
+      const ping=$('scanKey'),back=p.scan&&p.echoUntil>s.t
+      if(ping){ping.disabled=!p.scan||!!p.dead;set('scanKey',back?'反侦':'声呐');ping.style.background=back?'#b33b17':''}
     }
     $('timer').classList.toggle('urgent',sec<=5)
     if(this.scoresOpen)this.leaderboard()
     if(this.touchMode){
-      for(const k of ['dash','fire'])$(k+'Key').style.setProperty('--progress',clamp(p[k+'Cd']/(p[k+'Max']||1))*360+'deg')
+      for(const k of ['dash','fire'])$(k+'Key')?.style.setProperty('--progress',clamp(p[k+'Cd']/(p[k+'Max']||1))*360+'deg')
       set('dashTime',p.dashCd>.05?p.dashCd.toFixed(1):this.fps?'冲刺':'召回')
     }
     // The dead listen through the teammate they are watching.
     const ear=this.fps&&p.dead&&s.hex&&s.raid.winner<0&&s.players.find(q=>q.team===p.team&&!q.dead)||p,yaw=ear===p?this.angle:ear.angle
     const audible=this.fps&&this.sound.bank
-    if(audible)this.feet.update(this.sound,s,ear,yaw)
+    if(audible){this.feet.update(this.sound,s,ear,yaw);this.labour(s,ear,yaw)}
     for(const e of s.events){
       if(e.id<=this.lastEvent)continue
       this.lastEvent=e.id
       if(audible&&e.type==='hit'&&e.owner===this.me&&e.pid!==this.me)markFx(this.sound,s.players.find(q=>q.id===e.pid)?.dead?'down':e.head?'dink':'tick')
       if(this.fps&&e.type==='fire'){if(audible)shotFx(this.sound,e,ear,yaw,mapFor(s.map).walls);else if(e.pid===this.me)this.sound.play('fire')}
       else if(e.type==='burst')this.sound.play('boom')
+      else if(e.type==='door'||e.type==='shatter'){if(audible)noise(this.sound,e.type==='door'?'door':e.glass?'glass':'panel',e,ear,yaw,mapFor(s.map).walls)}
+      else if(e.type==='pierce')continue
       else if(e.pid===this.me)this.sound.play(e.type==='winch'?'bell':e.type==='miss'?'back':e.type)
     }
+  }
+  // Every key pressed on the core and every wire cut is worth listening for.
+  labour(s,ear,yaw){
+    const walls=mapFor(s.map).walls,mem=this.hands||=new Map()
+    for(const q of s.players){
+      const now=q.work===1?typed(q.done):q.work===2?100+Math.floor(q.done*(q.kit?5:10)*1.35):-1,was=mem.get(q.id)??-1
+      if(now>was&&now>0&&now!==100)noise(this.sound,q.work===1?'key':'snip',q,ear,yaw,walls,q.id===ear.id)
+      mem.set(q.id,now)
+    }
+    if(s.raid.charge&&!this.armed)noise(this.sound,'armed',s.raid.charge,ear,yaw,walls)
+    this.armed=!!s.raid.charge
+  }
+  // Frames a second, and the slowest one in twenty, for whoever wants to know.
+  meter(dt){
+    const on=this.prefs?.fps&&this.phase==='play'&&this.fps,el=$('fpsMeter')
+    if(!on){if(el)el.hidden=true;return}
+    const list=this.frames||=[];list.push(dt);this.meterAge=(this.meterAge||0)+dt
+    if(this.meterAge<.5)return
+    this.meterAge=0;while(list.length>240)list.shift()
+    const slow=[...list].sort((a,b)=>b-a),worst=slow.slice(0,Math.max(1,Math.ceil(list.length/20))),mean=a=>a.reduce((v,n)=>v+n,0)/a.length
+    let box=el
+    if(!box){box=document.createElement('div');box.id='fpsMeter';box.style.cssText='position:absolute;right:max(16px,env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + 48px);z-index:5;pointer-events:none;font:600 11px system-ui;color:#dff5e6;background:#0b1119b8;padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums';$('battle').append(box)}
+    box.hidden=false;box.textContent=Math.round(1/mean(list.slice(-60)))+' 帧 · 最低 '+Math.round(1/mean(worst))
   }
   leaderboard(open=true){
     if(this.phase!=='play')return
@@ -271,7 +316,7 @@ export class Battle{
   frame(now){
     if(!this.active)return
     this.raf=requestAnimationFrame(t=>this.frame(t))
-    const dt=Math.max(.001,Math.min((now-this.prev)/1000,.18));this.prev=now
+    const dt=Math.max(.001,Math.min((now-this.prev)/1000,.18));this.meter((now-this.prev)/1000);this.prev=now
     if(!this.state||this.paused||this.phase==='result')return
     if(this.phase==='play')this.steer(dt)
     if(this.game){

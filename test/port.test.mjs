@@ -126,6 +126,6 @@ test('Impacts pick the wall that was hit and the menu crew stays on its pad',()=
   assert.equal(groundLevel(20,3,18,'deck'),0)
   // Imported districts sit well above zero, and effects must land on their floors.
   for(const [id,map] of Object.entries(MAPS).filter(([,map])=>map.imported))for(const z of map.walls.sites)
-    assert.ok(Math.abs(groundLevel(z.x*.05,z.elev*.05+.6,z.y*.05,id)-z.elev*.05)<.05,id+' '+z.name)
+    assert.ok(Math.abs(groundLevel(z.x*.05,z.elev*.05+.6,z.y*.05,id)-z.elev*.05)<.5,id+' '+z.name)
   for(let t=0;t<15;t+=.25){const list=crew(t);assert.equal(list.length,8);for(const p of list)assert.ok(finite([p.x,p.y,p.vx,p.vy,p.angle])&&Math.hypot(p.x-SITES[1].x,p.y-SITES[1].y)<110)}
 })

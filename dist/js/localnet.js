@@ -3,6 +3,7 @@
 import {createGame, step, snapshot, isPrivate} from './sim.js';
 import {CAP, edition, editionError, profile, settings, roster, receiveInput, consumeInputs, expireInputs} from './room.js';
 import {numberFor} from './doors.js';
+import {readyMap} from './fuse-ready.js';
 
 const partyChannel = code => new BroadcastChannel('feast-v1-' + code);
 const playerId = () => 'p'+Math.random().toString(36).slice(2,13);
@@ -202,10 +203,12 @@ export class LocalNet {
     if(m.type==='join'){
       const mismatch=editionError(this.settings,m.settings);
       if(mismatch)return reject(mismatch);
-      if(this.game)return reject('这桌正在对战，等房主返回房间后再加入');
+      if(this.game&&this.game.phase!=='result')return reject('这桌正在对战，等这局打完或房主返回房间后再加入');
       if(!p&&this.people.size>=CAP)return reject('房间已满，最多 10 人');
       this.people.set(id,{id,wire:id,key:p?.key??secret(),...profile(m),ws:true,last:Date.now()});
-      return this.announce();
+      this.announce();
+      if(this.game)this.deliver(id,{type:'state',state:snapshot(this.game,isPrivate(this.game)?id:undefined)});
+      return;
     }
     if(!p)return;
     p.last=Date.now();
@@ -218,7 +221,10 @@ export class LocalNet {
       if(dropped)dropped.bot=true;
       return this.announce();
     }
-    if(m.type==='input')return receiveInput(this,id,m.input);
+    if(m.type==='input'){
+      if(m.input?.wrap&&id!==this.id)m={...m,input:{...m.input,wrap:false}};
+      return receiveInput(this,id,m.input);
+    }
     if(m.type==='profile'&&!this.game){
       Object.assign(p,profile(m,p));
       return this.announce();
@@ -231,13 +237,28 @@ export class LocalNet {
     } else if(m.type==='start'&&(!this.game||this.game.phase==='result')){
       const players=roster({...this,game:null});
       if(players.length<2)return reject('至少需要两位玩家，也可以添加人机');
+      this.launch(reject);
+    }
+  }
+  // The host's browser may still have to load the map of this match.
+  async launch(reject) {
+    if(this.opening)return;
+    const epoch=this.epoch;this.opening=true;
+    try{
+      const chosen=await readyMap(this.settings);
+      if(epoch!==this.epoch||this.stopped)return;
+      // Somebody may have come or gone while the file was on its way.
+      const players=roster({...this,game:null});
+      if(players.length<2)return reject('至少需要两位玩家，也可以添加人机');
+      const avoid=this.game?.played;
       this.stopGame();
       this.gone.clear();
-      this.game=createGame(players,this.settings);
+      this.game=createGame(players,{...chosen,avoid});
       this.tick=0;this.next=performance.now()+DT;
       this.clock=setInterval(()=>this.advance(),16);
       this.announce();this.publish();
-    }
+    }catch(error){console.warn(error);if(epoch===this.epoch)reject('地图没有读完，请再试一次');}
+    finally{this.opening=false;}
   }
 
   advance() {

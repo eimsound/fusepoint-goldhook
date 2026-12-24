@@ -1,4 +1,4 @@
-import {GUNS,GRENADES,EQUIPMENT,CATALOG,canShop,price,reasonToSkip,role,tactical} from './fuse-arms.js'
+import {GUNS,GRENADES,EQUIPMENT,CATALOG,canShop,buyTime,lossPay,price,reasonToSkip,role,tactical} from './fuse-arms.js'
 import {mapFor} from './fuse-map.js'
 import {RUNES} from './runes.js'
 import {weaponModel} from './fuse3d/armory.js'
@@ -81,7 +81,7 @@ export function store(b,show){
   const team=p.team?'二队':'一队'
   const tip=tactical(s)?(ct?'守住包点，靠近晶核按住 E 拆除。':'携带晶核进 A 或 B，停稳并按住 E 安装。'):'进圈自动安装或拆除，倒计时 8 秒。'
   const rule=s.raid.halfStart?'换边 · 资金与装备重置':s.stage>1?'上轮结算 +$'+p.earned:'每人一命'
-  const left=()=>Math.ceil(intro?s.left:(tactical(s)?5:10)-s.t)
+  const left=()=>Math.ceil(intro?s.left:buyTime(s)-s.t)
   el.innerHTML=`<section class="armory" aria-label="武器商店">
    <header><div><small>${map}　/　${stage}　/　${team} · ${roleText}</small><h1>购买装备 <i>${s.raid.teams.join('　∶　')}</i></h1></div>
     <div class="balance"><small>${rule}</small><strong>$${p.money}</strong></div><div class="armTime"><strong id="buyTime">${left()}</strong><small>${intro?'开局':'购买'}倒计时</small></div></header>
@@ -108,8 +108,8 @@ export function names(ids){
 export function scorePanel(b){
   const {raid:r,players}=b.state
   return [0,1].map(team=>{
-    const heading=(team?'二队':'一队')+' · '+(team===r.attacker?'进攻':'防守')
     const list=players.filter(p=>p.team===team).sort((a,c)=>c.score-a.score)
+    const heading=(team?'二队':'一队')+' · '+(team===r.attacker?'进攻':'防守')+(list[0]?' · 失利补偿 $'+lossPay(list[0].streak):'')
     return `<div class="armyRow head"><strong>${heading}　${r.teams[team]}</strong><span>击倒 / 阵亡 / 助攻</span><span>资金</span><span>得分</span></div>`+
       list.map(p=>`<div class="armyRow ${p.id===b.me?'self':''}"><b>${p.dead?'× ':p.id===r.carrier&&p.team===b.person.team?'◆ ':''}${b.esc(p.name)}</b><span>${p.kills} / ${p.deaths} / ${p.assists}</span><span>${p.team===b.person.team?'$'+p.money:'—'}</span><span>${p.score}</span></div>`).join('')
   }).join('')+'<div class="gearLine">'+names(b.person.augments)+'</div>'

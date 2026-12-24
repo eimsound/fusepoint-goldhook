@@ -1,4 +1,4 @@
-import test from 'node:test'
+﻿import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createGame,step,snapshot} from '../dist/js/sim.js'
 import {equip,purchase,fullGun,GUNS,GRENADES,matchOver,payRound,roundSide,price} from '../dist/js/fuse-arms.js'
@@ -108,7 +108,8 @@ test('team assignment, multiple queued buys, armour upgrades, undo and no stale 
   assert.equal(purchase(s,a,'ak'),false)
   assert.equal(purchase(s,b,'kit'),true)
   live(s)
-  advance(s,160)
+  advance(s,500);assert.equal(purchase(s,a,'decoy'),true)
+  advance(s,110)
   assert.equal(purchase(s,a,'awp'),false)
   assert.equal(s.raid.teams[0]+s.raid.teams[1],0)
 })
@@ -121,7 +122,7 @@ test('every firearm consumes ammunition and obeys its trigger and reload policy'
     assert.ok(s.events.some(e=>e.type==='fire'&&e.gun===w.id),w.id)
     if(w.slot>=3)continue
     assert.equal(p.ammo,w.mag-1,w.id)
-    assert.ok(p.recoilY>0)
+    assert.ok(p.recoil>0)
     if(w.mode==='semi'&&!w.charge){advance(s,14,key);assert.equal(p.ammo,w.mag-1,w.id)}
     advance(s,1,{p0:{deploy:1}})
     assert.ok(p.reload>0,w.id)
@@ -244,7 +245,7 @@ test('carried charge can be relayed, plant interrupted, retaken and defused usin
   a.dead=c.dead=1;Object.assign(b,{x:z.x,y:z.y})
   advance(s,149,{p1:{use:true}});assert.equal(s.raid.winner,-1)
   step(s,{p1:{use:true}});assert.equal(s.raid.winner,1)
-  assert.equal(b.defuses,1);assert.equal(b.money,4200);assert.equal(a.money,3000)
+  assert.equal(b.defuses,1);assert.equal(b.money,4300);assert.equal(a.money,3300)
   advance(s,92);draft(s)
   assert.equal(s.raid.attacker,0);assert.equal(b.kit,true)
   assert.equal(a.augments.length>=2,true)
