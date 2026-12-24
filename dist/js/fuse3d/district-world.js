@@ -6,7 +6,7 @@ import {createShared} from './surface.js'
 import {signTexture} from './signs.js'
 import {pickTier} from './engine.js'
 import {pixelRatio} from '../kit/pixel.js'
-import {decorate} from './district-art.js'
+import {decorate,dress,cull} from './district-art.js'
 
 const SCALES=[1,.84,.7,.6]
 export class DistrictWorld{
@@ -64,8 +64,9 @@ export class DistrictWorld{
     if(this.scale!==scale){this.scale=scale;this.size(this.w,this.h,true)}
   }
   get pixels(){return this.canvas.height}
-  render(dt,{gun=true}={}){
+  render(dt,{gun=true,raid}={}){
     const r=this.renderer
+    dress(this,raid);cull(this,this.camera.position)
     r.info.reset();this.shared.uTime.value+=dt;this.watch(dt)
     r.clear();r.render(this.scene,this.camera)
     if(gun){r.clearDepth();r.render(this.gun,this.gunCamera)}
