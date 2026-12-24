@@ -11,7 +11,7 @@ import {MineView} from './mine-view.js'
 import {shotFx,markFx,Footsteps,noise} from './port-sound.js'
 import {typed} from './fuse3d/handiwork.js'
 import {PortView} from './fuse-gl.js'
-import {captureMouse,createMouseControl,releaseMouse} from './play/mouse.js'
+import {captureMouse,createMouseControl,onSuppressedEvent,releaseMouse} from './play/mouse.js'
 const $=id=>document.getElementById(id)
 const set=(id,s)=>{const e=$(id);if(e&&e.textContent!==String(s))e.textContent=s}
 const clamp=(v,n=1)=>Math.max(-n,Math.min(n,v))
@@ -451,7 +451,9 @@ export class Battle{
       if(cmd==='open'){this.reset();store(this,true);return}
       if(cmd==='close'){
         store(this,false)
-        if(this.phase==='play'&&!this.touchMode&&this.fps)captureMouse(this.canvas,{source:'resume'})
+        if(this.phase==='play'&&!this.touchMode&&this.fps){
+          captureMouse(this.canvas,{source:e.detail===0&&!e.pointerType?'resume':'pointer'})
+        }
         return
       }
       if(cmd.startsWith('group:')){this.group=cmd.slice(6);this.inspect=null;store(this,true);return}
@@ -506,7 +508,10 @@ export class Battle{
         this.angle+=x*gain;this.pitch=clamp(this.pitch+(this.prefs?.invert?1:-1)*y*gain,1.15);p.x=e.clientX;p.y=e.clientY
       }
     }
+    const seen=new WeakSet()
     const release=e=>{
+      if(seen.has(e))return
+      seen.add(e)
       if(e.pointerType==='mouse'){
         if(e.type==='pointerup')this.mouseCtrl.onPointerUp(e)
         else if(e.type==='pointercancel')this.mouseCtrl.onPointerCancel(e)
@@ -520,6 +525,11 @@ export class Battle{
       if(p.kind==='use')this.use=false
       if(p.kind==='crouch')this.crouch=false
       if(p.kind==='fire'){this.fire=false;this.manual=false}
+    }
+    const mouseUp=e=>{
+      if(seen.has(e))return
+      seen.add(e)
+      this.mouseCtrl.onMouseUp(e)
     }
     el.addEventListener('pointerdown',e=>{
       if(!playing()||e.target.closest('[data-act],[data-store],#kitBar,#kitPage'))return
@@ -548,9 +558,20 @@ export class Battle{
       if(kind==='use'){this.use=true;this.command('take')}
     })
     el.addEventListener('pointermove',motion)
-    for(const t of ['pointerup','pointercancel','lostpointercapture'])addEventListener(t,release)
+    for(const t of ['pointerup','pointercancel','lostpointercapture']){
+      el.addEventListener(t,release)
+      addEventListener(t,release)
+    }
     el.addEventListener('mousedown',e=>this.mouseCtrl.onMouseDown(e))
-    addEventListener('mouseup',e=>this.mouseCtrl.onMouseUp(e))
+    el.addEventListener('mouseup',mouseUp)
+    addEventListener('mouseup',mouseUp)
+    onSuppressedEvent(document,e=>{
+      if(seen.has(e))return
+      if(e.type==='mouseup'||(e.pointerType==='mouse'&&(e.type==='pointerup'||e.type==='pointermove'))){
+        seen.add(e)
+        this.mouseCtrl.onExternalRelease(e)
+      }
+    })
     document.addEventListener('pointerlockchange',()=>{
       if(!this.active)return
       if(document.pointerLockElement===this.canvas){

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Battle} from '../dist/js/duel.js'
+import {captureMouse} from '../dist/js/play/mouse.js'
 import {focal} from '../dist/js/fuse-gl.js'
 import {Harbour} from '../dist/js/fuse3d/engine.js'
 
@@ -236,7 +237,26 @@ test('closing the buy menu via B or close button reacquires pointer lock, while 
   // Closing via [data-store="close"] click reacquires pointer lock.
   b.shopping=true
   field.closest=s=>s==='[data-store]'?{dataset:{store:'close'}}:null
-  emit(field,'click')
+  emit(field,'click',{detail:1,pointerType:'mouse'})
   assert.equal(b.shopping,false)
   assert.equal(lockRequests,2)
+  await Promise.resolve()
+
+  // After passive key NotAllowedError denial, KeyB stays quiet while explicit pointer click on close still retries.
+  let denyNext=true
+  field.requestPointerLock=()=>{
+    lockRequests++
+    if(denyNext){denyNext=false;return Promise.reject(new DOMException('Key rejected','NotAllowedError'))}
+    return Promise.resolve()
+  }
+  assert.equal(await captureMouse(field,{source:'key',doc}),false)
+  assert.equal(lockRequests,3)
+  b.shopping=true
+  emit(win,'keydown',{code:'KeyB'})
+  assert.equal(b.shopping,false)
+  assert.equal(lockRequests,3,'passive KeyB resume respects key denial')
+  b.shopping=true
+  emit(field,'click',{detail:1,pointerType:'mouse'})
+  assert.equal(b.shopping,false)
+  assert.equal(lockRequests,4,'explicit store-close pointer click retries despite key denial')
 })

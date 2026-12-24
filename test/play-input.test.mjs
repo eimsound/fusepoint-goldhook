@@ -215,7 +215,7 @@ test('BaseBattle handles pointer-only right-drag capture, both chord orders, loc
   assert.ok(!game.input().fire&&!game.input().dash)
   lock(false)
 
-  // Chord order B: Left down -> Right joins via buttons=3 (captures!) -> Right released first -> Left pointerup.
+  // Chord order B: Left down -> Right joins via buttons=3 (captures!) -> Right released first (releases capture!) -> Left pointerup.
   emit(battle,'pointerdown',{pointerType:'mouse',pointerId:2,button:0,buttons:1})
   emit(battle,'pointermove',{pointerType:'mouse',pointerId:2,button:2,buttons:3,movementX:0,movementY:0})
   assert.ok(game.input().fire&&game.input().dash)
@@ -223,8 +223,19 @@ test('BaseBattle handles pointer-only right-drag capture, both chord orders, loc
   game.spent()
   emit(battle,'pointermove',{pointerType:'mouse',pointerId:2,button:2,buttons:1,movementX:0,movementY:0})
   assert.ok(game.input().fire&&!game.input().dash)
+  assert.equal(captured.has(2),false,'capture released when right leaves chord')
   emit(win,'pointerup',{pointerType:'mouse',pointerId:2,button:0,buttons:0})
   assert.ok(!game.input().fire&&!game.input().dash)
+  assert.equal(captured.size,0)
+
+  // Inactive sibling sharing #battle must never release the active controller's capture.
+  const sibling=new BaseBattle({prefs:{look:1},send(){},draw(){}})
+  sibling.active=false
+  emit(battle,'pointerdown',{pointerType:'mouse',pointerId:9,button:2,buttons:2})
+  assert.equal(captured.has(9),true)
+  emit(win,'pointerup',{pointerType:'mouse',pointerId:9,button:0,buttons:2})
+  assert.equal(captured.has(9),true)
+  emit(win,'pointerup',{pointerType:'mouse',pointerId:9,button:2,buttons:0})
   assert.equal(captured.size,0)
 
   // KeyK fallback stays intact.

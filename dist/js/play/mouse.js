@@ -5,7 +5,25 @@
 const lockStates=new WeakMap()
 const watchedDocs=new WeakSet()
 const lastRequestedByDoc=new WeakMap()
+const suppressedByDoc=new WeakMap()
 const clock=()=>globalThis.performance?.now?.()??Date.now()
+
+export function onSuppressedEvent(doc,fn){
+  if(!doc||typeof fn!=='function')return ()=>{}
+  let set=suppressedByDoc.get(doc)
+  if(!set){
+    set=new Set()
+    suppressedByDoc.set(doc,set)
+  }
+  set.add(fn)
+  return ()=>set.delete(fn)
+}
+
+export function notifySuppressedEvent(doc,e){
+  const set=doc&&suppressedByDoc.get(doc)
+  if(!set)return
+  for(const fn of set)fn(e)
+}
 
 function stateFor(canvas){
   let s=lockStates.get(canvas)
@@ -143,8 +161,8 @@ export function createMouseControl({el,canvas,doc=canvas?.ownerDocument||globalT
   }
 
   const uncapture=(id=captureId)=>{
-    if(id==null)return
-    if(captureId===id)captureId=null
+    if(captureId==null||id==null||captureId!==id)return
+    captureId=null
     if(typeof el.releasePointerCapture!=='function')return
     try{if(!el.hasPointerCapture||el.hasPointerCapture(id))el.releasePointerCapture(id)}catch{}
   }
@@ -174,6 +192,8 @@ export function createMouseControl({el,canvas,doc=canvas?.ownerDocument||globalT
     if(!hasLeft&&!hasRight){
       active=false
       if(captureId!=null&&(pointerId==null||pointerId===captureId))uncapture()
+    }else if(!hasRight&&captureId!=null&&(pointerId==null||pointerId===captureId)){
+      uncapture()
     }
   }
 
@@ -229,13 +249,27 @@ export function createMouseControl({el,canvas,doc=canvas?.ownerDocument||globalT
         if(!(e.buttons&1))setButton(0,false)
         if(!(e.buttons&2))setButton(2,false)
       }
-      if(!left&&!right){active=false;uncapture(e.pointerId)}
-      else if(!right&&captureId===e.pointerId)uncapture(e.pointerId)
+      const match=e.pointerId==null||captureId===e.pointerId
+      if(!left&&!right){active=false;if(match)uncapture()}
+      else if(!right&&match)uncapture()
     },
     onMouseUp(e){
       seenLocked=null
       if(e.button===0||e.button===2)setButton(e.button,false)
       if(!left&&!right){active=false;uncapture()}
+      else if(!right)uncapture()
+    },
+    onExternalRelease(e){
+      if(e.type==='pointerup'){this.onPointerUp(e);return}
+      if(e.type==='mouseup'){this.onMouseUp(e);return}
+      if(e.type==='pointermove'&&Number.isInteger(e.buttons)){
+        seenLocked=null
+        if(!(e.buttons&1))setButton(0,false)
+        if(!(e.buttons&2))setButton(2,false)
+        const match=e.pointerId==null||captureId===e.pointerId
+        if(!left&&!right){active=false;if(match)uncapture()}
+        else if(!right&&match)uncapture()
+      }
     },
     onPointerCancel(){clear()},
     onLostPointerCapture(e){

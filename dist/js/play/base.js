@@ -1,6 +1,6 @@
 // Shared input, touch controls and frame loop for the 3D party games. It has the
 // same outer interface as Battle in duel.js, so launch.js can host either one.
-import {createMouseControl,releaseMouse} from './mouse.js'
+import {createMouseControl,onSuppressedEvent,releaseMouse} from './mouse.js'
 const $=id=>document.getElementById(id)
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const THROW=46,IDLE={x:0,y:0,fire:false}
@@ -212,7 +212,10 @@ export class BaseBattle{
         this.look(e.clientX-p.x,e.clientY-p.y,.0062);p.x=e.clientX;p.y=e.clientY
       }
     })
+    const seen=new WeakSet()
     const release=e=>{
+      if(seen.has(e))return
+      seen.add(e)
       if(e.pointerType==='mouse'){
         if(e.type==='pointerup')this.mouseCtrl.onPointerUp(e)
         else if(e.type==='pointercancel')this.mouseCtrl.onPointerCancel(e)
@@ -225,9 +228,25 @@ export class BaseBattle{
       if(p.kind==='dash')this.dash=false
       if(p.kind==='jump')this.jump=false
     }
-    for(const t of ['pointerup','pointercancel','lostpointercapture'])addEventListener(t,release)
+    const mouseUp=e=>{
+      if(seen.has(e))return
+      seen.add(e)
+      this.mouseCtrl.onMouseUp(e)
+    }
+    for(const t of ['pointerup','pointercancel','lostpointercapture']){
+      el.addEventListener(t,release)
+      addEventListener(t,release)
+    }
     el.addEventListener('mousedown',e=>this.mouseCtrl.onMouseDown(e))
-    addEventListener('mouseup',e=>this.mouseCtrl.onMouseUp(e))
+    el.addEventListener('mouseup',mouseUp)
+    addEventListener('mouseup',mouseUp)
+    onSuppressedEvent(document,e=>{
+      if(seen.has(e))return
+      if(e.type==='mouseup'||(e.pointerType==='mouse'&&(e.type==='pointerup'||e.type==='pointermove'))){
+        seen.add(e)
+        this.mouseCtrl.onExternalRelease(e)
+      }
+    })
   }
   // The stick appears under the thumb and is towed along when the thumb slides too far.
   tow(p,e){

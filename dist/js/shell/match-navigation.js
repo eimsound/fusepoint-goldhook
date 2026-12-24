@@ -1,4 +1,4 @@
-import {captureMouse,resetMouseLock} from '../play/mouse.js'
+import {captureMouse,onSuppressedEvent,resetMouseLock} from '../play/mouse.js'
 
 const LOCK_KEYS=/^(Key[WASDQERFJK]|Digit[1-5]|Arrow(Up|Right|Down|Left)|Space|ShiftLeft|ShiftRight|ControlLeft|ControlRight)$/
 
@@ -101,18 +101,30 @@ export function protectMatch({current,dialog,pause,resume,toast},win=window){
     distance+=Math.hypot(dx,dy)
     if(distance>20)recent=now
   }
-  win.addEventListener('pointermove',e=>{
+  const seen=new WeakSet()
+  const once=fn=>e=>{if(seen.has(e))return;seen.add(e);fn(e)}
+  const onPointerMove=once(e=>{
     if(e.pointerType&&e.pointerType!=='mouse')return
     stepDrag(e,true)
-  },true)
-  win.addEventListener('mousemove',e=>{stepDrag(e,false)},true)
+  })
+  const onMouseMove=once(e=>{stepDrag(e,false)})
+  win.addEventListener('pointermove',onPointerMove,true)
+  win.addEventListener('mousemove',onMouseMove,true)
   function endDrag(e){
     if(e.button!==2&&!(rightDown&&Number.isInteger(e.buttons)&&!(e.buttons&2)))return
     if(distance>20&&playing())recent=win.performance.now()
     distance=0;rightDown=false;lastX=lastY=NaN;seenMove=null
   }
-  win.addEventListener('pointerup',e=>{if(e.pointerType&&e.pointerType!=='mouse')return;endDrag(e)},true)
-  win.addEventListener('mouseup',endDrag,true)
+  const onPointerUp=once(e=>{if(e.pointerType&&e.pointerType!=='mouse')return;endDrag(e)})
+  const onMouseUp=once(endDrag)
+  win.addEventListener('pointerup',onPointerUp,true)
+  win.addEventListener('mouseup',onMouseUp,true)
+  onSuppressedEvent(document,e=>{
+    if(e.type==='pointermove')onPointerMove(e)
+    else if(e.type==='mousemove')onMouseMove(e)
+    else if(e.type==='pointerup')onPointerUp(e)
+    else if(e.type==='mouseup')onMouseUp(e)
+  })
   // Only cancel a single traversal to our own menu immediately after a right drag.
   navigation?.addEventListener('navigate',e=>{
     if(!armed||!baseKey||!own()||!playing()||e.navigationType!=='traverse'||!e.userInitiated||

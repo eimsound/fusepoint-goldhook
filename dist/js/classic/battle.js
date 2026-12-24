@@ -120,7 +120,9 @@ export class ClassicBattle extends BaseBattle{
       const x=e.clientX-h.ox,y=e.clientY-h.oy,n=Math.hypot(x,y);if(n>16||this.manual){this.manual=true;if(n>4)this.drag=[x/n,y/n]}
       $('fireKey')?.classList.toggle('aim',this.manual)
     })
-    addEventListener('pointerup',()=>{if(!this.manual)$('fireKey')?.classList.remove('aim')})
+    const clearAim=()=>{if(!this.manual)$('fireKey')?.classList.remove('aim')}
+    el.addEventListener('pointerup',clearAim)
+    addEventListener('pointerup',clearAim)
     el.addEventListener('click',e=>{
       const b=e.target.closest('[data-act^="vote:"]')
       if(!b||!this.active||!this.state?.voteTime||this.state.reveal)return
