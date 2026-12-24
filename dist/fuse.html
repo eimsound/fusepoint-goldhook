@@ -509,6 +509,20 @@ body[data-game=fuse] #mobile #fireKey{background:#374857bf;border-color:#c3dfea}
 @media(max-width:735px) and (orientation:landscape){
  #mobile .armPad button{width:clamp(31px,calc((100vw - 320px)/6 - 4px),41px)}
 }
+#fpsGuard{position:absolute;top:calc(max(11px,env(safe-area-inset-top)) + 64px);left:50%;transform:translateX(-50%);z-index:2;display:inline-flex;align-items:center;gap:10px;max-width:min(92vw,680px);padding:5px 12px;border-radius:3px;font-size:13px;line-height:1.35;pointer-events:auto;backdrop-filter:blur(6px)}
+#fpsGuard.warn{background:#231411e8;border:1px solid #ff947c99;color:#ffe6de}
+#fpsGuard.busy{background:#0c1119e8;border:1px solid #798ea088;color:#d6e7f2}
+#fpsGuard.ok{background:#0c1719cc;border:1px solid #6cc3a677;color:#c7f2e3;padding:3px 10px;font-size:12px;pointer-events:none}
+#fpsGuard span,.fpsInlineGuard span{display:inline-flex;align-items:center;gap:6px}
+#fpsGuard small{color:#a8c7be;font-size:12px}
+#fpsGuard button,.fpsInlineGuard button{padding:4px 10px;min-height:28px;border-radius:3px;background:#bedde4;color:#10191f;font-size:12px;font-weight:720;pointer-events:auto;flex:none}
+.fpsInlineGuard{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:6px;padding:7px 11px;border-radius:3px;font-size:13px;line-height:1.4}
+.fpsInlineGuard.warn{background:#231411cc;border:1px solid #ff947c80;color:#ffe6de}
+.fpsInlineGuard.ok{background:#0c1719cc;border:1px solid #6cc3a666;color:#c7f2e3}
+.fpsInlineGuard.busy{background:#0c1119cc;border:1px solid #798ea077;color:#d6e7f2}
+@media(max-height:600px) and (orientation:landscape){
+ #fpsGuard{top:calc(max(6px,env(safe-area-inset-top)) + 44px);font-size:12px;padding:3px 9px}
+}
 </style>
 </head>
 <body data-game="fuse">

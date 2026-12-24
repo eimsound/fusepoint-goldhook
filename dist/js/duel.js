@@ -19,9 +19,10 @@ import {names,scorePanel,store} from './fuse-store.js'
 import {canShop,buyTime,GUNS} from './fuse-arms.js'
 import {loadDistrict,missing} from './fuse-terrain.js'
 const roundText=s=>s.stage>s.rounds?'加时 '+(s.stage-s.rounds)+' / 6':'第 '+s.stage+' / '+(s.rounds||4)+' 轮'
+const FPS_LOCK_NOTE='。桌面端按 Ctrl+W 蹲走前建议点「全屏防误关」（仅支持键盘锁的 HTTPS / localhost 全屏有效，按 Esc 可退出；不支持或窗口模式下 Ctrl+W 仍可能关页）'
 export function controlGuide(fps,touch,classic=false){
-  if(classic)return touch?'左侧移动，右侧拖动瞄准。停下再开枪才准。空中按蹲可以跳上更高的箱子。长按互动安装或拆除，开门也点互动。木板和薄铁皮能打穿，玻璃能打碎。对着梯子前进就能爬。':'WASD 移动　左键开火　右键开镜或重击　R 换弹　1–5 切枪　B 购买　G 丢枪　X 丢晶核　E 拾取、开门或按住装拆　V 切连发　空格跳　Ctrl 蹲，空中蹲能跳更高　Shift 静步　停下再开枪才准，木板和薄铁皮能打穿，玻璃能打碎'
-  return fps?(touch?'左侧移动，右侧拖动瞄准。切枪循环武器，投掷切换道具。长按互动安装或拆除。被扫描时点反侦，送出假脚印。':'WASD 移动　左键开火　右键瞄准或重击　R 换弹　1–5 切枪　B 购买　G 丢枪　X 丢晶核　E 拾取或按住装拆　V 切连发　空格跳　Shift 静步　Ctrl 蹲　K 冲刺　F 声呐，被扫描时按 F 放假脚印'):(touch?'钩对手的矿能截胡。绿区再按快收锁矿，召回会丢矿。':'A / D 移车　左键或 J 下钩　绿区再按快收锁矿　空格丢矿')
+  if(classic)return touch?'左侧移动，右侧拖动瞄准。停下再开枪才准。空中按蹲可以跳上更高的箱子。长按互动安装或拆除，开门也点互动。木板和薄铁皮能打穿，玻璃能打碎。对着梯子前进就能爬。':'WASD 移动　左键开火　右键开镜或重击　R 换弹　1–5 切枪　B 购买　G 丢枪　X 丢晶核　E 拾取、开门或按住装拆　V 切连发　空格跳　Ctrl 蹲，空中蹲能跳更高　Shift 静步　停下再开枪才准，木板和薄铁皮能打穿，玻璃能打碎'+FPS_LOCK_NOTE
+  return fps?(touch?'左侧移动，右侧拖动瞄准。切枪循环武器，投掷切换道具。长按互动安装或拆除。被扫描时点反侦，送出假脚印。':'WASD 移动　左键开火　右键瞄准或重击　R 换弹　1–5 切枪　B 购买　G 丢枪　X 丢晶核　E 拾取或按住装拆　V 切连发　空格跳　Shift 静步　Ctrl 蹲　K 冲刺　F 声呐，被扫描时按 F 放假脚印'+FPS_LOCK_NOTE):(touch?'钩对手的矿能截胡。绿区再按快收锁矿，召回会丢矿。':'A / D 移车　左键或 J 下钩　绿区再按快收锁矿　空格丢矿')
 }
 export class Battle{
   constructor(svc){
@@ -41,13 +42,15 @@ export class Battle{
   stop(){
     if(this.active&&!this.fps)closeKit()
     cancelAnimationFrame(this.raf);this.reset();this.shopping=false
-    this.game=this.state=this.queued=null;this.active=this.paused=false;this.phase='';this.lastEvent=0
+    this.game=this.state=this.queued=null;this.active=this.paused=this.fps=false;this.phase='';this.lastEvent=0
     this.glCanvas.hidden=true;this.mine?.show(false)
     for(const id of ['phase','hud','mobile']){$(id).hidden=true;$(id).innerHTML=''}
+    this.onGuardSync?.()
   }
   pause(on){
     if(this.game){this.paused=on;this.sound.scene(on?'silent':this.phase==='play'?'play':'lobby')}
     this.reset()
+    this.onGuardSync?.()
   }
   online(me,settings,driven=false){
     this.stop()
@@ -131,9 +134,10 @@ export class Battle{
       ${fps?'<div class="matchCenter"><strong id="timer"></strong><b id="hint"></b></div>':
         '<div class="matchCenter"><div class="oreOrder"><strong id="timer"></strong><span id="contract"></span></div><b id="hint"></b><div id="winch" hidden><i></i></div></div>'}
       <div class="matchTools">${s.hex?'<button id="buyBtn" data-store="open" aria-label="购买">B</button>':''}<button data-act="scores" aria-label="排行榜">${icon('medal')}</button><button data-act="pause" aria-label="暂停">${icon('pause')}</button></div>
-    </div><div id="liveScores" hidden></div>
+    </div>${fps&&!this.touchMode?'<div id="fpsGuard" hidden></div>':''}<div id="liveScores" hidden></div>
     ${!fps?kitBar(p):''}
     ${!this.touchMode&&!fps&&s.stage===1?'<div id="controlsHint"><div class="desktopHelp">'+controlGuide(false,false)+'</div></div>':''}`
+    this.onGuardSync?.(true)
     pad.innerHTML=this.touchMode?`<div id="joystick" data-pad="move"><span id="stick"></span></div>
       ${s.hex?'<div class="armPad"><button data-pad="switch">切枪</button><button data-pad="grenade">投掷</button><button data-pad="use">互动</button><button data-pad="jump">跳</button><button data-pad="crouch">蹲</button><button id="dropKey" data-pad="drop">丢枪</button></div>':''}
       <button data-pad="fire" id="fireKey">${icon(fps?'scope':'mine')}${fps?'开火':'<span id="fireAction">下钩</span>'}</button>
@@ -406,13 +410,12 @@ export class Battle{
       }
       if(this.phase!=='play')return
       if(this.state.hex){
-        if(e.repeat)return
-        if(e.code==='KeyB'){if(canShop(this.state,this.person)){this.reset();store(this,true)}return}
-        if(/^Digit[1-5]$/.test(e.code)){this.command('slot:'+e.code[5]);return}
-        if(e.code==='KeyQ'){this.cycle();return}
-        if(e.code==='KeyG'||e.code==='KeyX'||e.code==='KeyV'){this.command({KeyG:'drop',KeyX:'bomb',KeyV:'burst'}[e.code]);return}
-        if(e.code==='KeyE')this.command('take')
-        if(e.code==='Space')this.tapJump=true
+        if(e.code==='KeyB'){e.preventDefault();if(!e.repeat&&canShop(this.state,this.person)){this.reset();store(this,true)}return}
+        if(/^Digit[1-5]$/.test(e.code)){e.preventDefault();if(!e.repeat)this.command('slot:'+e.code[5]);return}
+        if(e.code==='KeyQ'){e.preventDefault();if(!e.repeat)this.cycle();return}
+        if(e.code==='KeyG'||e.code==='KeyX'||e.code==='KeyV'){e.preventDefault();if(!e.repeat)this.command({KeyG:'drop',KeyX:'bomb',KeyV:'burst'}[e.code]);return}
+        if(!e.repeat&&e.code==='KeyE')this.command('take')
+        if(!e.repeat&&e.code==='Space')this.tapJump=true
       }
       if(e.code==='Tab'){e.preventDefault();if(!e.repeat&&!this.scoresOpen)this.leaderboard();return}
       if(!/^(Key[WASDQERJKF]|Arrow(Up|Right|Down|Left)|Space|ShiftLeft|ShiftRight|ControlLeft|ControlRight)$/.test(e.code))return
@@ -505,7 +508,7 @@ export class Battle{
       let kind=e.target.closest('[data-pad]')?.dataset.pad
       if(e.pointerType==='mouse'){
         if(e.button!==0&&e.button!==2)return
-        if(!kind){if(this.fps)captureMouse(this.canvas);return}
+        if(!kind){if(this.fps){captureMouse(this.canvas);this.onPlayGesture?.()}return}
       }
       if(!kind)kind=e.clientX<innerWidth*.45?'move':this.fps?'look':'fire'
       e.preventDefault()

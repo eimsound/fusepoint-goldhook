@@ -58,13 +58,13 @@ function inventory(p){
 }
 export function store(b,show){
   const s=b.state,p=b.person,el=document.getElementById('phase')
-  const on=show&&canShop(s,p)
+  const on=show&&canShop(s,p),changed=b.shopping!==on
   b.shopping=on
-  if(!on){el.classList.remove('buyScreen');if(b.phase==='play'){el.innerHTML='';el.hidden=true}return}
+  if(!on){el.classList.remove('buyScreen');if(b.phase==='play'){el.innerHTML='';el.hidden=true}if(changed)b.onGuardSync?.(true);return}
   if(document.pointerLockElement)document.exitPointerLock?.()
   const intro=s.phase==='intro',ct=role(s,p),ready=s.players.filter(q=>q.ready||q.bot).length
   const key=[b.group,p.money,p.armor,p.helmet,p.kit,p.refunds,p.slot,p.ready,ready,inventory(p)].join('/')
-  if(el.dataset.store===key&&el.classList.contains('buyScreen'))return
+  if(el.dataset.store===key&&el.classList.contains('buyScreen')){if(changed)b.onGuardSync?.(true);return}
   el.dataset.store=key;el.classList.add('buyScreen');el.hidden=false
   const cat=b.group||'pistol'
   const list=Object.keys(CATALOG).filter(id=>{
@@ -91,10 +91,11 @@ export function store(b,show){
      return `<button class="armCard" data-ware="${id}" data-store="buy:${id}" aria-disabled="${!!why}" data-own="${why==='已装备'}"><span>${CATALOG[id].name}</span>${thumbnail(id)}<footer><b>$${price(p,id)}</b><small>${why||'购买'}</small></footer></button>`
    }).join('')}</div>
    <aside><div id="itemInfo">${detail(inspected)}</div><div class="armLoad"><small>当前装备</small>${inventory(p)}</div></aside></div>
-   <div class="armActions"><div><b>${p.lastPick.map(id=>RUNES[id].name).join(' · ')}</b><small>${tip}</small></div>
+   <div class="armActions"><div><b>${p.lastPick.map(id=>RUNES[id].name).join(' · ')}</b><small>${tip}</small>${b.touchMode?'':'<div id="fpsStoreGuard" class="fpsInlineGuard" hidden></div>'}</div>
    <button data-store="undo" ${intro&&p.refunds?'':'disabled'}>撤销</button><button data-store="auto">推荐购买</button>
    <button class="go" data-store="${intro?'ready':'close'}">${intro?(p.ready?'已就绪 '+ready+'/'+s.players.length:'就绪 ↵'):'关闭 B'}</button></div>
   </section>`
+  b.onGuardSync?.(true)
   el.onpointerover=e=>{
     const item=e.target.closest('[data-ware]')?.dataset.ware
     if(item&&b.inspect!==item){b.inspect=item;document.getElementById('itemInfo').innerHTML=detail(item)}

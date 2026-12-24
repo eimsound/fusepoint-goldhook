@@ -15,8 +15,9 @@ import {TIERS,book} from './expansion.js'
 import {RUNES} from './runes.js'
 import {icon} from './icons.js'
 import {scene,SCENE_CSS} from './shell/scenes.js'
-import {buzz,canBuzz,canFull,guard,isFull,keepAwake,toggleFull} from './shell/device.js'
+import {buzz,canBuzz,canFull,enterFull,guard,isFull,keepAwake,toggleFull} from './shell/device.js'
 import {protectMatch} from './shell/match-navigation.js'
+import {protectFpsKeys} from './shell/keyboard-lock.js'
 const game=document.body.dataset.game,fps=game==='fuse',info=GAMES[game]
 const $=id=>document.getElementById(id)
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -79,10 +80,32 @@ const host=()=>!!room&&me===room.host
 const solo=()=>!room
 const botNames=SKINS.map(s=>s.name)
 const syncMatch=protectMatch({current:()=>screen==='battle'?battle:null,dialog:()=>dialog,pause,resume:hide,toast})
+const fpsKeys=protectFpsKeys({current:()=>screen==='battle'?battle:null,dialog:()=>dialog,enterFull,onChange:renderFpsGuard,toast})
+function fpsGuardView(st,inline=false){
+  if(!st||st.state==='off')return null
+  if(st.state==='locked')return {cls:'ok',html:inline?`<span>${icon('shield',15)}已全屏防误关（按 Esc 可退出）</span>`:`<span>${icon('shield',15)}全屏防误关已开</span><small>Esc 可退出</small>`}
+  if(st.state==='ready')return inline?{cls:'ok',html:`<span>${icon('shield',15)}已全屏 · 回到实战后自动启用防误关（Esc 可退出）</span>`}:null
+  if(st.state==='locking')return {cls:'busy',html:`<span>${icon('shield',15)}正在启用全屏防误关…</span>`}
+  if(st.state==='windowed')return {cls:'warn',html:`<span>窗口模式按 Ctrl+W 会关闭标签页</span><button data-act="fpsProtect">${icon('full',15)}全屏防误关</button>`}
+  if(st.state==='denied')return {cls:'warn',html:`<span>${st.reason==='fullscreen'?'未能进入全屏，Ctrl+W 仍可能关闭标签页':'按键锁未获授权，Ctrl+W 仍可能关闭标签页'}</span><button data-act="fpsProtect">${icon('full',15)}重试全屏防误关</button>`}
+  if(st.state==='insecure')return {cls:'warn',html:`<span>非 HTTPS / localhost 无法锁定 Ctrl+W，蹲走请勿按 Ctrl+W</span>`}
+  return {cls:'warn',html:`<span>当前浏览器不支持键盘锁，全屏下 Ctrl+W 仍可能关闭标签页</span>`}
+}
+function paintFpsGuard(el,view,base){
+  if(!el)return
+  if(!view){el.hidden=true;el.innerHTML='';return}
+  el.hidden=false;el.className=base+' '+view.cls;el.innerHTML=view.html
+}
+function renderFpsGuard(st){
+  paintFpsGuard($('fpsGuard'),fpsGuardView(st,false),'fpsGuard')
+  paintFpsGuard($('fpsStoreGuard'),fpsGuardView(st,true),'fpsInlineGuard')
+  paintFpsGuard($('fpsPauseGuard'),fpsGuardView(st,true),'fpsInlineGuard')
+}
 const services={sound,esc,portrait,send:input=>net?.send({type:'input',input}),touch:()=>prefs.touch,prefs,buzz:p=>{if(prefs.buzz)buzz(p)},
-  results:finish,onToast:toast,onCrash:crashed,onPhase:s=>{
+  results:finish,onToast:toast,onCrash:crashed,onGuardSync:force=>fpsKeys.sync(force),onPlayGesture:()=>fpsKeys.onGesture(),onPhase:s=>{
     if(dialog==='pause'&&room)hide()
     syncMatch()
+    fpsKeys.sync()
     if(info.runes&&(s.phase==='draft'||s.phase==='result')){
       const own=s.lastModeResult.find(v=>v.id===me)
       if(own){
@@ -142,7 +165,7 @@ function show(which){
   $('stage').hidden=which==='battle'
   stage(which!=='battle');poseStage()
   keepAwake(which!=='home')
-  if(which!=='battle'){battle?.stop();syncMatch();sound.scene(which==='room'?'lobby':'menu')}
+  if(which!=='battle'){battle?.stop();syncMatch();fpsKeys.sync();sound.scene(which==='room'?'lobby':'menu')}
 }
 function panel(title,body,wide=false,close='close'){
   return `<section class="panel ${wide?'wide':''}"><header><h2>${title}</h2>${close?`<button class="close" aria-label="关闭" data-act="${close}">${icon('x')}</button>`:''}</header><div class="content">${body}</div></section>`
@@ -161,9 +184,12 @@ function hide(){
   $('overlay').hidden=true;$('overlay').replaceChildren()
   for(const id of ['home','room','battle'])$(id).inert=false
   // Quit also closes the pause panel. Wait for the destination screen before rearming.
-  if(dialog==='pause'){battle?.pause(false);queueMicrotask(syncMatch)}
+  const wasPause=dialog==='pause'
+  if(wasPause)battle?.pause(false)
   const mirror=['profile','door'].includes(dialog)
   dialog='';if(mirror)backdrop?.wear?.(user.skin)
+  if(wasPause)queueMicrotask(()=>{syncMatch();fpsKeys.sync(true)})
+  else if(screen==='battle')fpsKeys.sync(true)
   poseStage()
 }
 function updateAudio(){
@@ -454,12 +480,14 @@ function pause(){
   const s=battle.state,now=PLAY[s.relay?.id]||MODES[s.mode]||info
   const wrap=game==='party'&&s.relay&&s.relay.turn<s.relay.total&&(!room||host())
   modal('pause',room?'歇口气':'已暂停',`<div class="soft"><b>${now.name}</b><p class="note">${controls(battle.touchMode,s.mode,s,battle.person)}${room?'<br>大家还在打，歇完赶紧回来。':''}</p></div>
+    <div id="fpsPauseGuard" class="fpsInlineGuard" hidden></div>
     ${toggle('music','音乐')}${toggle('sfx','音效')}${s.mode==='mine'?'':slider()+toggle('invert','上下视角反过来')}${toggle('steady','减少镜头晃动')}
     ${button('close','接着玩','btn','forward')}
     <div class="actions">${wrap?button('wrap','打完这局就结算','pill'):''}${button('quit','不玩了','pill')}${!room?button('again','重新开始','pill'):''}</div>`)
+  fpsKeys.sync(true)
 }
 function crashed(kind){
-  battle?.stop();syncMatch();rememberSeat()
+  battle?.stop();syncMatch();fpsKeys.sync();rememberSeat()
   modal('crash',kind==='lost'?'显卡打了个盹':'画面卡住了',`<p class="center">${room?'座位给你留着，电脑先替你打。':'这局没法接着画了。'}<br>点一下，马上回来。</p>${button('reload','重新入席','btn','random')}`,false,null)
 }
 function finish(s){
@@ -524,7 +552,8 @@ function action(act,arg,el){
     case 'toggle':prefs[arg]=!prefs[arg];el.classList.toggle('on',prefs[arg]);el.setAttribute('aria-checked',prefs[arg]);updateAudio();if(arg==='buzz')services.buzz(30);break
     case 'quality':prefs.quality=arg;write('prefs',prefs,'club');settings();break
     case 'settings':settings();break
-    case 'full':toggleFull().then(()=>{if(dialog==='settings')hide()}).catch(()=>toast('这个浏览器不让全屏'));break
+    case 'full':toggleFull().then(()=>{if(dialog==='settings')hide();fpsKeys.sync(true)}).catch(()=>toast('这个浏览器不让全屏'));break
+    case 'fpsProtect':fpsKeys.enable();break
     case 'guideTab':fieldGuide=arg;guide();break
     case 'guide':fieldGuide='modes';guide();break
     case 'records':records();break

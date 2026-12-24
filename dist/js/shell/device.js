@@ -11,9 +11,13 @@ export function buzz(pattern){if(canBuzz)try{navigator.vibrate(pattern)}catch{}}
 const root=document.documentElement
 export const canFull=!!(document.fullscreenEnabled||document.webkitFullscreenEnabled)
 export const isFull=()=>!!(document.fullscreenElement||document.webkitFullscreenElement)
+export async function enterFull(){
+  if(isFull())return
+  await(root.requestFullscreen||root.webkitRequestFullscreen).call(root,{navigationUI:'hide'})
+}
 export async function toggleFull(){
   if(isFull())await(document.exitFullscreen||document.webkitExitFullscreen).call(document)
-  else await(root.requestFullscreen||root.webkitRequestFullscreen).call(root,{navigationUI:'hide'})
+  else await enterFull()
 }
 export function guard(){
   const battle=document.getElementById('battle'),phase=document.getElementById('phase'),overlay=document.getElementById('overlay')

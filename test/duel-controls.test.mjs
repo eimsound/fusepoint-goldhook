@@ -105,3 +105,72 @@ test('automatic harbour quality lowers reflections first and restores resolution
   run(1200,1/60);assert.equal(h.scale,1);assert.equal(ground.u.uMirrorOn.value,1)
   h.fixed=true;run(200,1/20);assert.equal(h.load,0)
 })
+
+test('Ctrl+W crouch-forward preserves movement and crouch on both Ctrl sides and prevents default on repeats without C remap or trapping Escape',t=>{
+  for(const rules of [{hex:true,classic:true},{hex:true,classic:false},{hex:false,classic:false}]){
+    const {b,win,emit}=controls(t,true)
+    b.state={deal:1,...rules,players:[{id:'p1',guns:{1:{id:'ak47'},2:{id:'glock'},3:{id:'knife'}},slot:1}],raid:{winner:-1}}
+    b.me='p1';b.angle=0
+    const sendKey=(type,code,extra={})=>{
+      const ev=Object.assign(new Event(type,{cancelable:true}),{code,...extra})
+      win.dispatchEvent(ev)
+      return ev.defaultPrevented
+    }
+    for(const ctrl of ['ControlLeft','ControlRight']){
+      assert.equal(sendKey('keydown',ctrl,{ctrlKey:true}),true)
+      assert.equal(sendKey('keydown','KeyW',{ctrlKey:true}),true)
+      let k=b.input()
+      assert.equal(k.crouch,true,ctrl+' should crouch')
+      near(k.x,1);near(k.y,0)
+      // Repeated Ctrl+W and Ctrl keydowns must still preventDefault without swallowing crouch or forward movement.
+      assert.equal(sendKey('keydown','KeyW',{ctrlKey:true,repeat:true}),true)
+      assert.equal(sendKey('keydown',ctrl,{ctrlKey:true,repeat:true}),true)
+      k=b.input()
+      assert.equal(k.crouch,true,ctrl+' repeat must keep crouch')
+      near(k.x,1);near(k.y,0)
+      sendKey('keyup','KeyW',{ctrlKey:true})
+      assert.equal(b.input().crouch,true)
+      near(b.input().x,0);near(b.input().y,0)
+      sendKey('keyup',ctrl)
+      assert.equal(b.input().crouch,false)
+    }
+    // Normal WASD movement and chord-susceptible FPS keys still work and preventDefault on initial + repeat.
+    assert.equal(sendKey('keydown','KeyR',{ctrlKey:true}),true)
+    assert.equal(b.input().deploy,1)
+    b.spent()
+    assert.equal(sendKey('keydown','KeyR',{ctrlKey:true,repeat:true}),true)
+    assert.equal(b.input().deploy,0)
+    sendKey('keyup','KeyR')
+    if(rules.hex){
+      assert.equal(sendKey('keydown','Digit2',{ctrlKey:true}),true)
+      assert.deepEqual(b.input().ops,['slot:2'])
+      b.spent()
+      assert.equal(sendKey('keydown','Digit2',{ctrlKey:true,repeat:true}),true)
+      assert.deepEqual(b.input().ops,[])
+      assert.equal(sendKey('keydown','KeyQ',{ctrlKey:true}),true)
+      assert.equal(sendKey('keydown','KeyQ',{ctrlKey:true,repeat:true}),true)
+      b.spent()
+    }
+    // No C remap and never swallow Escape during play.
+    assert.equal(sendKey('keydown','KeyC'),false)
+    assert.equal(b.input().crouch,false)
+    assert.equal(sendKey('keydown','Escape'),false)
+  }
+})
+
+test('FPS canvas pointer capture notifies play gesture hook without interfering with mine mode',t=>{
+  let gestures=0,syncs=0,captures=0
+  const {b,field,mouse}=controls(t,true)
+  b.onPlayGesture=()=>{gestures++}
+  b.onGuardSync=()=>{syncs++}
+  field.requestPointerLock=()=>{captures++}
+  mouse('pointerdown',{button:0})
+  assert.equal(captures,1)
+  assert.equal(gestures,1)
+  b.fps=false
+  mouse('pointerdown',{button:0})
+  assert.equal(captures,1)
+  assert.equal(gestures,1)
+  b.pause(true)
+  assert.equal(syncs,1)
+})
