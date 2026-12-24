@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {BaseBattle} from '../dist/js/play/base.js'
-import {captureMouse} from '../dist/js/play/mouse.js'
+import {captureMouse,releaseMouse} from '../dist/js/play/mouse.js'
 
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,a+' ≠ '+b)
 function setup(t){
@@ -24,7 +24,7 @@ function setup(t){
     const data={pointerType:'mouse',movementX,movementY,buttons}
     emit(battle,'pointermove',data);emit(field,'mousemove',data)
   }
-  return {game,packets,field,lock,key,move,down:button=>emit(battle,'mousedown',{button}),
+  return {game,packets,field,win,lock,key,move,down:button=>emit(battle,'mousedown',{button}),
     up:button=>emit(win,'mouseup',{button}),press:button=>emit(battle,'pointerdown',{button,pointerType:'mouse'})}
 }
 
@@ -135,4 +135,102 @@ test('idle input keeps the 30 Hz room cadence across display refresh rates',t=>{
     for(let frame=0;frame<hz;frame++)game.frame(now+=1000/hz)
     assert.ok(Math.abs(packets.length-30)<=1,hz+' Hz sent '+packets.length+' packets')
   }
+})
+
+test('pointer lock guards against concurrent permission prompts, key denial, and post-exit cooldown',async t=>{
+  const {field,lock}=setup(t)
+  let resolveLock,calls=0
+  field.requestPointerLock=()=>{
+    calls++
+    return new Promise(r=>{resolveLock=r})
+  }
+  const first=captureMouse(field,{source:'pointer'})
+  // A second request while the first is pending must not compete with browser permission prompts.
+  assert.equal(await captureMouse(field,{source:'pointer'}),false)
+  assert.equal(await captureMouse(field,{source:'key'}),false)
+  assert.equal(calls,1)
+  resolveLock()
+  assert.equal(await first,true)
+
+  // A fresh canvas: passive key NotAllowedError stops passive retries without blocking explicit canvas press.
+  const canvas2=new EventTarget()
+  let calls2=0
+  canvas2.requestPointerLock=()=>{
+    calls2++
+    if(calls2===1)return Promise.reject(new DOMException('Key gesture rejected','NotAllowedError'))
+    return Promise.resolve()
+  }
+  assert.equal(await captureMouse(canvas2,{source:'key'}),false)
+  assert.equal(await captureMouse(canvas2,{source:'key'}),false)
+  assert.equal(calls2,1)
+  assert.equal(await captureMouse(canvas2,{source:'pointer'}),true)
+  assert.equal(calls2,2)
+
+  // Programmatic releaseMouse allows immediate reacquisition without unexpected-exit cooldown.
+  let exits=0
+  document.exitPointerLock=()=>{exits++;lock(false)}
+  lock(true)
+  releaseMouse(field)
+  assert.equal(exits,1)
+  field.requestPointerLock=()=>{calls++;return Promise.resolve()}
+  assert.equal(await captureMouse(field,{source:'resume'}),true)
+  assert.equal(calls,2)
+})
+
+test('BaseBattle handles pointer-only right-drag capture, both chord orders, locked pointermove and K dash',t=>{
+  const {game,field,win,lock,key}=setup(t)
+  const battle=document.getElementById('battle')
+  const captured=new Set()
+  battle.setPointerCapture=id=>captured.add(id)
+  battle.hasPointerCapture=id=>captured.has(id)
+  battle.releasePointerCapture=id=>captured.delete(id)
+  let lockRequests=0
+  field.requestPointerLock=()=>{lockRequests++;return Promise.resolve()}
+  const emit=(el,type,data)=>el.dispatchEvent(Object.assign(new Event(type,{cancelable:true}),data))
+
+  // Pointer-only right press captures drag and requests lock; entering lock keeps dash held.
+  const startYaw=game.yaw
+  emit(battle,'pointerdown',{pointerType:'mouse',pointerId:1,button:2,buttons:2})
+  assert.equal(game.input().dash,true)
+  assert.equal(captured.has(1),true)
+  assert.equal(lockRequests,1)
+  lock(true)
+  assert.equal(game.input().dash,true)
+  assert.equal(captured.size,0)
+
+  // Locked pointermove-only (when mousemove is suppressed) turns once; paired move also turns once.
+  emit(battle,'pointermove',{pointerType:'mouse',pointerId:1,buttons:2,movementX:100,movementY:0})
+  near(game.yaw,startYaw+100*.0028)
+  emit(battle,'pointermove',{pointerType:'mouse',pointerId:1,buttons:2,movementX:50,movementY:0})
+  emit(field,'mousemove',{movementX:50,movementY:0})
+  near(game.yaw,startYaw+150*.0028)
+
+  // Chord order A: Right held -> Left pressed via buttons=3 -> Left released via buttons=2 -> Right pointerup.
+  emit(battle,'pointermove',{pointerType:'mouse',pointerId:1,button:0,buttons:3,movementX:0,movementY:0})
+  assert.ok(game.input().fire&&game.input().dash)
+  game.spent()
+  emit(battle,'pointermove',{pointerType:'mouse',pointerId:1,button:0,buttons:2,movementX:0,movementY:0})
+  assert.ok(!game.input().fire&&game.input().dash)
+  emit(win,'pointerup',{pointerType:'mouse',pointerId:1,button:2,buttons:0})
+  assert.ok(!game.input().fire&&!game.input().dash)
+  lock(false)
+
+  // Chord order B: Left down -> Right joins via buttons=3 (captures!) -> Right released first -> Left pointerup.
+  emit(battle,'pointerdown',{pointerType:'mouse',pointerId:2,button:0,buttons:1})
+  emit(battle,'pointermove',{pointerType:'mouse',pointerId:2,button:2,buttons:3,movementX:0,movementY:0})
+  assert.ok(game.input().fire&&game.input().dash)
+  assert.equal(captured.has(2),true)
+  game.spent()
+  emit(battle,'pointermove',{pointerType:'mouse',pointerId:2,button:2,buttons:1,movementX:0,movementY:0})
+  assert.ok(game.input().fire&&!game.input().dash)
+  emit(win,'pointerup',{pointerType:'mouse',pointerId:2,button:0,buttons:0})
+  assert.ok(!game.input().fire&&!game.input().dash)
+  assert.equal(captured.size,0)
+
+  // KeyK fallback stays intact.
+  key('KeyK',true)
+  assert.equal(game.input().dash,true)
+  game.spent()
+  key('KeyK',false)
+  assert.equal(game.input().dash,false)
 })

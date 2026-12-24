@@ -11,7 +11,7 @@ import {MineView} from './mine-view.js'
 import {shotFx,markFx,Footsteps,noise} from './port-sound.js'
 import {typed} from './fuse3d/handiwork.js'
 import {PortView} from './fuse-gl.js'
-import {captureMouse} from './play/mouse.js'
+import {captureMouse,createMouseControl,releaseMouse} from './play/mouse.js'
 const $=id=>document.getElementById(id)
 const set=(id,s)=>{const e=$(id);if(e&&e.textContent!==String(s))e.textContent=s}
 const clamp=(v,n=1)=>Math.max(-n,Math.min(n,v))
@@ -30,13 +30,14 @@ export class Battle{
   }
   reset(){
     this.keys=new Set();this.holds=new Map();this.move={x:0,y:0}
-    this.mouse=this.mouseDash=this.fire=this.dash=this.tap=this.boost=this.ads=this.manual=false
+    this.mouse=this.mouseDash=this.mouseAds=this.fire=this.dash=this.tap=this.boost=this.ads=this.manual=false
     this.inputChanged=true;this.released=false
     this.reload=0;this.choice=this.reroll=-1;this.scoresOpen=false
     this.ops=[];this.use=this.tapJump=this.crouch=false
     if($('liveScores'))$('liveScores').hidden=true
     if($('stick'))$('stick').style.transform=''
-    if(document.pointerLockElement===this.canvas)document.exitPointerLock?.()
+    this.mouseCtrl?.clear()
+    releaseMouse(this.canvas)
   }
   stop(){
     if(this.active&&!this.fps)closeKit()
@@ -286,7 +287,7 @@ export class Battle{
       order.map(p=>`<span class="rankLine ${p.id===this.me?'mine':''}"><span>${order.findIndex(q=>q.score===p.score)+1}　${this.fps?(p.team?'二队 · ':'一队 · '):''}${this.esc(p.name)}</span><b>${p.score}</b><b>${this.fps?p.kills:p.hauled}</b></span>`).join('')+
       `<span class="gearLine">${names(this.person.augments)||'首轮 · 基础装备'}${kit(this.person)?'<br>本轮　'+kit(this.person):''}</span>`
   }
-  assisted(){return this.keys.has('KeyJ')||this.fire&&!this.manual&&!this.ads}
+  assisted(){return this.keys.has('KeyJ')||this.fire&&!this.manual&&!(this.ads||this.mouseAds)}
   command(cmd){
     if(this.ops.length<8)this.ops.push(cmd)
     this.inputChanged=true
@@ -306,7 +307,7 @@ export class Battle{
     }
     const assisted=this.assisted(),hex=!!this.state.hex
     if(this.shopping)return {ops:this.ops,deal:this.state.deal,ax:c,ay:s,pitch:this.pitch}
-    return {x:clamp(x),y:clamp(y),ax:assisted?0:c,ay:assisted?0:s,pitch:this.pitch,ads:this.ads,deploy:this.reload,
+    return {x:clamp(x),y:clamp(y),ax:assisted?0:c,ay:assisted?0:s,pitch:this.pitch,ads:!!(this.ads||this.mouseAds),deploy:this.reload,
       ops:this.ops,jump:!!(this.tapJump||k('Space')),walk:!!(k('ShiftLeft')||k('ShiftRight')),crouch:!!(this.crouch||k('ControlLeft')||k('ControlRight')),use:!!(this.use||k('KeyE')),
       fire:!!(this.tap||this.fire||this.mouse||k('KeyJ')),dash:!!(this.boost||this.dash||this.mouseDash||!hex&&(k('Space')||k('ShiftLeft')||k('ShiftRight'))||k('KeyK')),
       choice:this.choice,reroll:this.reroll,deal:this.state.deal}
@@ -341,7 +342,7 @@ export class Battle{
     if(!this.active||this.phase==='result'||this.phase==='mineShop')return
     if(!this.fps&&this.drawMine(dt))return
     if(this.phase!=='intro'&&this.phase!=='play')return
-    const args=[this.state,this.me,dt,this.angle,this.touchMode,this.pitch,this.ads]
+    const args=[this.state,this.me,dt,this.angle,this.touchMode,this.pitch,!!(this.ads||this.mouseAds)]
     if(!this.noGL){
       try{
         this.port??=new PortView(this.glCanvas,this.canvas,this.state.map,this.prefs)
@@ -401,7 +402,10 @@ export class Battle{
       if(this.phase==='augment'&&/^Digit[123]$/.test(e.code)&&!e.repeat)this.choose(+e.code[5]-1)
       if(this.state?.hex&&this.shopping){
         if(e.code==='Enter'){e.preventDefault();this.command('ready')}
-        if((e.code==='KeyB'||e.code==='Escape')&&this.phase==='play')store(this,false)
+        if((e.code==='KeyB'||e.code==='Escape')&&this.phase==='play'){
+          store(this,false)
+          if(e.code==='KeyB'&&!this.touchMode&&this.fps)captureMouse(this.canvas,{source:'resume'})
+        }
         return
       }
       if(this.phase!=='play')return
@@ -445,52 +449,69 @@ export class Battle{
       if(!enabled()||!item||!this.state?.hex)return
       const cmd=item.dataset.store
       if(cmd==='open'){this.reset();store(this,true);return}
-      if(cmd==='close'){store(this,false);return}
+      if(cmd==='close'){
+        store(this,false)
+        if(this.phase==='play'&&!this.touchMode&&this.fps)captureMouse(this.canvas,{source:'resume'})
+        return
+      }
       if(cmd.startsWith('group:')){this.group=cmd.slice(6);this.inspect=null;store(this,true);return}
       if(item.getAttribute('aria-disabled')!=='true')this.command(cmd)
     })
     this.canvas.addEventListener('wheel',e=>{
       if(playing()&&this.state?.hex){e.preventDefault();this.cycle(Math.sign(e.deltaY))}
     },{passive:false})
-    // Locked mice deliver relative mousemove events. Use pointermove only
-    // outside capture so one physical sample cannot turn the view twice.
     const turn=e=>{
+      const ads=this.ads||this.mouseAds
       const zoom=this.state?.hex?GUNS[this.person?.gun]?.zoom:0
-      const gain=(this.ads?zoom?.00255/zoom:.00165:.003)*(this.prefs?.look||1)
+      const gain=(ads?zoom?.00255/zoom:.00165:.003)*(this.prefs?.look||1)
       if(Number.isFinite(e.movementX))this.angle+=e.movementX*gain
       if(Number.isFinite(e.movementY))this.pitch=clamp(this.pitch+(this.prefs?.invert?1:-1)*e.movementY*gain,1.15)
     }
-    this.canvas.addEventListener('mousemove',e=>{
-      if(this.fps&&playing()&&document.pointerLockElement===this.canvas)turn(e)
+    const ignoreMouse=target=>!!target?.closest?.('[data-act],[data-pad],[data-store],#kitBar,#kitPage')
+    this.mouseCtrl=createMouseControl({
+      el,canvas:this.canvas,playing,wantsLock:()=>this.fps,ignore:ignoreMouse,
+      onButton:(button,down)=>{
+        if(button===0){
+          this.mouse=down
+          if(down)this.tap=true
+        }else if(button===2){
+          if(down){
+            if(this.fps)this.mouseAds=true
+            else this.mouseDash=this.boost=true
+          }else{
+            this.mouseAds=this.mouseDash=false
+          }
+        }
+        this.inputChanged=true
+      },
+      onMove:(e,locked,captured)=>{
+        if(!this.fps)return
+        if(locked)return turn(e)
+        if((captured||e.target===this.canvas)&&((e.buttons&3)||!e.buttons&&!this.released))turn(e)
+      }
     })
-    const clearMouse=()=>{
-      this.mouse=this.mouseDash=this.ads=false;this.inputChanged=true
-    }
+    this.canvas.addEventListener('mousemove',e=>this.mouseCtrl.onLockedMouseMove(e))
     const motion=e=>{
       if(!playing())return
       const p=this.holds.get(e.pointerId)
-      if(e.pointerType==='mouse'&&!p){
-        // A drag can leave the window when the browser denied pointer lock.
-        if(!document.pointerLockElement&&Number.isInteger(e.buttons)){
-          if(!(e.buttons&1)&&this.mouse){this.mouse=false;this.inputChanged=true}
-          if(!(e.buttons&2)&&(this.mouseDash||this.ads&&!this.holds.size)){this.mouseDash=this.ads=false;this.inputChanged=true}
-        }
-        if(this.fps&&!document.pointerLockElement&&e.target===this.canvas&&((e.buttons&3)||!e.buttons&&!this.released))turn(e)
-        return
-      }
+      if(e.pointerType==='mouse'&&!p){this.mouseCtrl.onPointerMove(e);return}
       if(!p)return
       const x=e.clientX-p.x,y=e.clientY-p.y,n=Math.max(32,Math.hypot(x,y))
       if(p.kind==='move'){
         this.move={x:x/n,y:y/n}
         if($('stick'))$('stick').style.transform=`translate(${x/n*27}px,${y/n*27}px)`
       }else if(this.fps&&(p.kind==='look'||p.kind==='fire')){
-        const gain=(this.ads?.0035:.0067)*(this.prefs?.look||1)
+        const gain=((this.ads||this.mouseAds)?.0035:.0067)*(this.prefs?.look||1)
         if(Math.abs(x)+Math.abs(y)>2)this.manual=true
         this.angle+=x*gain;this.pitch=clamp(this.pitch+(this.prefs?.invert?1:-1)*y*gain,1.15);p.x=e.clientX;p.y=e.clientY
       }
     }
     const release=e=>{
-      if(e.pointerType==='mouse'&&e.type==='pointercancel')clearMouse()
+      if(e.pointerType==='mouse'){
+        if(e.type==='pointerup')this.mouseCtrl.onPointerUp(e)
+        else if(e.type==='pointercancel')this.mouseCtrl.onPointerCancel(e)
+        else if(e.type==='lostpointercapture')this.mouseCtrl.onLostPointerCapture(e)
+      }
       const p=this.holds.get(e.pointerId);if(!p)return
       this.holds.delete(e.pointerId);this.inputChanged=true
       if(p.kind==='move'){this.move={x:0,y:0};if($('stick'))$('stick').style.transform=''}
@@ -505,7 +526,7 @@ export class Battle{
       let kind=e.target.closest('[data-pad]')?.dataset.pad
       if(e.pointerType==='mouse'){
         if(e.button!==0&&e.button!==2)return
-        if(!kind){if(this.fps)captureMouse(this.canvas);return}
+        if(!kind){this.mouseCtrl.onPointerDown(e);return}
       }
       if(!kind)kind=e.clientX<innerWidth*.45?'move':this.fps?'look':'fire'
       e.preventDefault()
@@ -528,26 +549,17 @@ export class Battle{
     })
     el.addEventListener('pointermove',motion)
     for(const t of ['pointerup','pointercancel','lostpointercapture'])addEventListener(t,release)
-    // A second physical mouse button does not dispatch a second pointerdown.
-    el.addEventListener('mousedown',e=>{
-      if(!playing()||e.target.closest('[data-act],[data-pad],[data-store],#kitBar,#kitPage'))return
-      if(e.button===0)this.mouse=this.tap=this.inputChanged=true
-      if(e.button===2){
-        if(this.fps)this.ads=true
-        else this.mouseDash=this.boost=true
-        this.inputChanged=true
-      }
-    })
-    addEventListener('mouseup',e=>{
-      if(e.button===0&&this.mouse){this.mouse=false;this.inputChanged=true}
-      if(e.button===2&&(this.ads||this.mouseDash)){this.ads=this.mouseDash=false;this.inputChanged=true}
-    })
+    el.addEventListener('mousedown',e=>this.mouseCtrl.onMouseDown(e))
+    addEventListener('mouseup',e=>this.mouseCtrl.onMouseUp(e))
     document.addEventListener('pointerlockchange',()=>{
       if(!this.active)return
       if(document.pointerLockElement===this.canvas){
-        if(!playing()||!this.fps)document.exitPointerLock?.()
+        if(!playing()||!this.fps){releaseMouse(this.canvas);return}
+        this.released=false
+        this.mouseCtrl.onPointerLockChange()
       }else{
-        this.released=true;clearMouse()
+        this.released=true
+        this.mouseCtrl.onPointerLockChange()
       }
     })
   }

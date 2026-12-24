@@ -1,6 +1,6 @@
 // Shared input, touch controls and frame loop for the 3D party games. It has the
 // same outer interface as Battle in duel.js, so launch.js can host either one.
-import {captureMouse} from './mouse.js'
+import {createMouseControl,releaseMouse} from './mouse.js'
 const $=id=>document.getElementById(id)
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const THROW=46,IDLE={x:0,y:0,fire:false}
@@ -19,7 +19,8 @@ export class BaseBattle{
     this.fire=this.dash=this.jump=false;this.tapFire=this.tapDash=this.tapJump=false
     this.deploy=0;this.choice=this.reroll=-1;this.manual=false;this.looked=0;this.pad=IDLE;this.restStick()
     this.mouseFire=this.mouseDash=false;this.inputChanged=true
-    if(document.pointerLockElement===this.canvas)document.exitPointerLock?.()
+    this.mouseCtrl?.clear()
+    releaseMouse(this.canvas)
   }
   restStick(){
     const base=$('joystick'),stick=$('stick');if(base){base.style.transform='';base.classList.remove('held')}if(stick)stick.style.transform=''
@@ -155,27 +156,39 @@ export class BaseBattle{
     addEventListener('blur',()=>this.reset())
     addEventListener('gamepadconnected',()=>{this.padSeen=true;if(this.active)this.onToast?.('手柄接上了')})
     this.glCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(this.active){this.active=false;cancelAnimationFrame(this.raf);this.onCrash?.('lost')}})
-    // Relative movement is delivered to the locked canvas. Never drop the
-    // first real delta or count both the pointer and compatibility mouse event.
+    const el=$('battle')
+    const ignoreMouse=target=>!!target?.closest?.('[data-act],#pLens')
+    this.mouseCtrl=createMouseControl({
+      el,canvas:this.canvas,playing,wantsLock:()=>this.freeLook,ignore:ignoreMouse,
+      onButton:(button,down)=>{
+        if(button===0){
+          this.mouseFire=down
+          if(down)this.tapFire=true
+        }else if(button===2){
+          this.mouseDash=down
+          if(down)this.tapDash=true
+        }
+        this.inputChanged=true
+      },
+      onMove:(e,locked)=>{
+        if(!this.freeLook)return
+        if(locked||(e.buttons&3))this.look(e.movementX,e.movementY,.0028)
+      }
+    })
     document.addEventListener('pointerlockchange',()=>{
       if(!this.active)return
       if(document.pointerLockElement===this.canvas){
-        if(!playing()||!this.freeLook)document.exitPointerLock?.()
+        if(!playing()||!this.freeLook){releaseMouse(this.canvas);return}
+        this.mouseCtrl.onPointerLockChange()
         return
       }
-      this.mouseFire=this.mouseDash=false;this.inputChanged=true
+      this.mouseCtrl.onPointerLockChange()
       if(playing()&&this.freeLook&&!this.scoresOpen)this.onToast?.('点一下画面，继续用鼠标转视角',1500)
     })
-    const el=$('battle')
-    this.canvas.addEventListener('mousemove',e=>{
-      if(this.freeLook&&document.pointerLockElement===this.canvas&&playing())this.look(e.movementX,e.movementY,.0028)
-    })
+    this.canvas.addEventListener('mousemove',e=>this.mouseCtrl.onLockedMouseMove(e))
     el.addEventListener('pointerdown',e=>{
-      if(!playing()||e.target.closest('[data-act]'))return
-      if(e.pointerType==='mouse'){
-        if(this.freeLook&&(e.button===0||e.button===2))captureMouse(this.canvas)
-        return
-      }
+      if(!playing()||e.target.closest('[data-act],#pLens'))return
+      if(e.pointerType==='mouse'){this.mouseCtrl.onPointerDown(e);return}
       e.preventDefault()
       const pad=e.target.closest('[data-pad]'),kind=pad?.dataset.pad||(e.clientX<innerWidth*.45?'move':'look')
       if(kind==='move'&&[...this.holds.values()].some(h=>h.kind==='move'))return
@@ -187,18 +200,9 @@ export class BaseBattle{
       if(kind==='jump')this.jump=this.tapJump=true
       if(kind.startsWith('deploy'))this.deploy=+kind.slice(6)
     })
-    // Without pointer lock, releasing outside the window can lose mouseup.
-    const reconcile=buttons=>{
-      if(this.mouseFire&&!(buttons&1)){this.mouseFire=false;this.inputChanged=true}
-      if(this.mouseDash&&!(buttons&2)){this.mouseDash=false;this.inputChanged=true}
-    }
     el.addEventListener('pointermove',e=>{
       if(!playing())return
-      if(e.pointerType==='mouse'){
-        if(!document.pointerLockElement&&e.buttons!=null)reconcile(e.buttons)
-        if(this.freeLook&&!document.pointerLockElement&&(e.buttons&3))this.look(e.movementX,e.movementY,.0028)
-        return
-      }
+      if(e.pointerType==='mouse'){this.mouseCtrl.onPointerMove(e);return}
       const p=this.holds.get(e.pointerId);if(!p)return
       if(p.kind==='move'){
         this.tow(p,e)
@@ -209,7 +213,11 @@ export class BaseBattle{
       }
     })
     const release=e=>{
-      if(e.pointerType==='mouse'&&e.type==='pointercancel')reconcile(0)
+      if(e.pointerType==='mouse'){
+        if(e.type==='pointerup')this.mouseCtrl.onPointerUp(e)
+        else if(e.type==='pointercancel')this.mouseCtrl.onPointerCancel(e)
+        else if(e.type==='lostpointercapture')this.mouseCtrl.onLostPointerCapture(e)
+      }
       const p=this.holds.get(e.pointerId);if(!p)return
       this.holds.delete(e.pointerId);this.inputChanged=true
       if(p.kind==='move'){this.move={x:0,y:0};this.restStick()}
@@ -218,15 +226,8 @@ export class BaseBattle{
       if(p.kind==='jump')this.jump=false
     }
     for(const t of ['pointerup','pointercancel','lostpointercapture'])addEventListener(t,release)
-    el.addEventListener('mousedown',e=>{
-      if(!playing()||e.target.closest('[data-act]'))return
-      if(e.button===0)this.mouseFire=this.tapFire=true
-      if(e.button===2)this.mouseDash=this.tapDash=true
-    })
-    addEventListener('mouseup',e=>{
-      if(e.button===0&&this.mouseFire){this.mouseFire=false;this.inputChanged=true}
-      if(e.button===2&&this.mouseDash){this.mouseDash=false;this.inputChanged=true}
-    })
+    el.addEventListener('mousedown',e=>this.mouseCtrl.onMouseDown(e))
+    addEventListener('mouseup',e=>this.mouseCtrl.onMouseUp(e))
   }
   // The stick appears under the thumb and is towed along when the thumb slides too far.
   tow(p,e){

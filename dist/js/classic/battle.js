@@ -110,8 +110,10 @@ export class ClassicBattle extends BaseBattle{
       if(!Number.isFinite(e.clientX)||!Number.isFinite(e.clientY))return
       this.pointer??=[0,0];this.pointer[0]=e.clientX;this.pointer[1]=e.clientY
     }
+    // pointerdown covers right-clicks whose compatibility mousedown is suppressed;
     // mousedown also covers the second button of a left/right chord.
-    el.addEventListener('mousedown',e=>{if((e.button===0||e.button===2)&&!e.target.closest('[data-act]'))point(e)})
+    el.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&(e.button===0||e.button===2)&&!e.target.closest('[data-act],#pLens'))point(e)})
+    el.addEventListener('mousedown',e=>{if((e.button===0||e.button===2)&&!e.target.closest('[data-act],#pLens'))point(e)})
     el.addEventListener('pointermove',e=>{
       if(e.pointerType==='mouse')return point(e)
       const h=this.holds.get(e.pointerId);if(h?.kind!=='fire')return
