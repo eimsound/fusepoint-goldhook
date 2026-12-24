@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createGame,step,snapshot} from '../dist/js/sim.js'
-import {available,bidPrice,GOODS} from '../dist/js/mine-shop.js'
+import {available,bidPrice,GOODS,wheelPrize} from '../dist/js/mine-shop.js'
 import {ORE,RAIL} from '../dist/js/mine-field.js'
 
 function match(n=2){
@@ -49,6 +49,33 @@ test('six timed arrivals, five shops, two auctions and persistent perks survive 
     expire(s)
   }
   assert.equal(s.phase,'result')
+})
+
+test('paid wheel can come up empty and is not a guaranteed profit',()=>{
+  const prizes=[]
+  for(let a=0;a<4;a++)for(let b=0;b<4;b++)for(let c=0;c<4;c++)prizes.push(wheelPrize([a,b,c]))
+  assert.equal(prizes.length,64)
+  assert.ok(prizes.includes(0))
+  assert.ok(prizes.includes(6)&&prizes.includes(10)&&prizes.includes(16))
+  assert.ok(prizes.some(prize=>prize<3))
+  assert.equal(wheelPrize([1,1,1]),16)
+  assert.equal(wheelPrize([0,0,0]),10)
+  assert.equal(wheelPrize([1,0,1]),6)
+  assert.equal(wheelPrize([0,2,3]),0)
+  assert.ok(prizes.reduce((sum,prize)=>sum+prize,0)/64<=3)
+  assert.ok(prizes.filter(prize=>prize===0).length>=24)
+  const s=shopAt(2),[p]=s.players
+  p.tickets=9
+  let empty=false
+  for(let i=0;i<80&&!empty;i++){
+    p.roll=null;p.tickets=9
+    send(s,['spin'])
+    assert.ok(p.roll)
+    assert.equal(p.tickets,6+p.roll.prize)
+    if(p.roll.prize===0)empty=true
+  }
+  assert.equal(empty,true)
+  assert.ok(p.tickets<9)
 })
 
 test('ticket income rewards hauls and gives catch-up aid without spending score',()=>{

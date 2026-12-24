@@ -22,6 +22,13 @@ const LOT_IDS=['echo','bounty','seat']
 export const equipped=(p,k)=>p.gear?.includes(k)
 export const bidPrice=shop=>shop.leader==null?7:shop.price+2
 export const available=(shop,p)=>p.tickets-(shop.leader===p.id?shop.price:0)
+// Three drums, four faces. Two stars pay 6, any triple pays 10, three stars
+// pay 16, and every other roll is empty, so a 3-ticket spin is not a lock.
+export function wheelPrize(tiles){
+  if(tiles[0]===tiles[1]&&tiles[1]===tiles[2])return tiles[0]===1?16:10
+  if(tiles.filter(face=>face===1).length===2)return 6
+  return 0
+}
 function pickStock(s){
   const {api}=s._,need=MATCH[s.stage],pool=SHELF.filter(k=>k!==need)
   const stock=[need]
@@ -53,7 +60,7 @@ function spin(p,api){
   if(p.roll||p.tickets<3)return
   p.tickets-=3
   const tiles=Array.from({length:3},()=>Math.floor(api.rng()*4))
-  const prize=[0,6,10,16][new Set(tiles).size]
+  const prize=wheelPrize(tiles)
   p.roll={tiles,prize};p.tickets+=prize
 }
 function order(s,p,cmd){

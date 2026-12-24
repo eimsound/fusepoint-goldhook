@@ -42,6 +42,23 @@ export const EFFECTS={
 const SWING=1.135
 const {hypot,min,max,sin,cos,abs,round}=Math
 const clamp=(x,a,b)=>min(b,max(a,x))
+const zone=x=>clamp(Math.floor((x-65)/214),0,4)
+function richestSeat(ores,taken){
+  const wealth=[0,0,0,0,0]
+  for(const o of ores)wealth[zone(o.x)]+=ORE[o.k].value
+  const rich=wealth.indexOf(Math.max(...wealth))
+  const want=clamp(round(65+(rich+.5)*214),65,1135)
+  const gapAt=x=>taken.length?Math.min(...taken.map(q=>abs(q-x))):999
+  if(gapAt(want)>=48)return want
+  const lo=clamp(65+rich*214,65,1135),hi=clamp(rich===4?1135:65+(rich+1)*214-1,65,1135)
+  let best=want,score=-Infinity
+  for(let x=lo;x<=hi;x++){
+    const gap=gapAt(x)
+    const merit=gap*1000-abs(x-want)
+    if(gap>0&&merit>score){score=merit;best=x}
+  }
+  return best
+}
 const perk=(p,k)=>p.augments?.includes(k)
 const dist=(a,b)=>hypot(a.x-b.x,a.y-b.y)
 const stashes=new WeakMap()
@@ -86,13 +103,12 @@ export function start(s,api){
   const track={crew:new Map(),nextKoi:s.stage===4?1.4:3.2,nextSpawn:2.65,turn:0,holes:[],extra:0}
   stashes.set(s,track)
   buildField(s,api.rng)
-  const wealth=[0,0,0,0,0]
-  for(const o of s.mine.ores)wealth[Math.min(4,Math.floor((o.x-65)/214))]+=ORE[o.k].value
-  const rich=wealth.indexOf(Math.max(...wealth))
+  const homes=s.players.map((_,i)=>parking(s.players.length,s.half===2?s.players.length-i-1:i))
   for(const [i,p] of s.players.entries()){
     const spot=s.half===2?s.players.length-i-1:i
     const seated=p.prize==='seat'
-    p.x=seated?parking(s.players.length,Math.min(s.players.length-1,rich)):parking(s.players.length,spot)
+    p.x=seated?richestSeat(s.mine.ores,homes.filter((_,j)=>j!==i)):homes[i]
+    if(seated)homes[i]=p.x
     if(p.prize==='bounty')p.mark=seam(s).orders[0]
     else delete p.mark
     delete p.prize

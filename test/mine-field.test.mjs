@@ -50,6 +50,34 @@ test('seeded openings have space, reachable depths, clear starts and two open sh
     }
   }
 })
+test('priority seat parks above the richest region without stacking carts',()=>{
+  const players=Array.from({length:2},(_,i)=>({id:'p'+i,score:0,augments:[],prize:i?null:'seat'}))
+  let seed=1
+  const s={t:0,left:45,stage:3,half:1,players}
+  const api={rng:()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296),fx(){},event(){},score(){}}
+  start(s,api)
+  const wealth=[0,0,0,0,0]
+  for(const o of s.mine.ores)wealth[Math.min(4,Math.floor((o.x-65)/214))]+=ORE[o.k].value
+  const rich=wealth.indexOf(Math.max(...wealth))
+  assert.equal(rich,4)
+  assert.equal(Math.min(4,Math.floor((players[0].x-65)/214)),rich)
+  assert.equal(players[0].x,Math.round(65+(rich+.5)*214))
+  assert.notEqual(players[0].x,players[1].x)
+  assert.ok(Math.abs(players[0].x-players[1].x)>=48)
+  assert.equal(trace(s,players[0]).ore?.k,'gold')
+  assert.equal(trace(s,players[1]).ore?.k,'gold')
+  const crowd=Array.from({length:10},(_,i)=>({id:'p'+i,score:0,augments:[],prize:i===4?'seat':null}))
+  seed=1
+  const many={t:0,left:45,stage:3,half:1,players:crowd}
+  start(many,api)
+  const spots=crowd.map(p=>p.x)
+  assert.equal(new Set(spots).size,spots.length)
+  for(let i=0;i<spots.length;i++)for(let j=i+1;j<spots.length;j++)assert.ok(Math.abs(spots[i]-spots[j])>=40)
+  const richMany=[0,0,0,0,0]
+  for(const o of many.mine.ores)richMany[Math.min(4,Math.floor((o.x-65)/214))]+=ORE[o.k].value
+  assert.equal(Math.min(4,Math.floor((crowd[4].x-65)/214)),richMany.indexOf(Math.max(...richMany)))
+})
+
 test('the displayed lead on a moving scout matches the actual catch',()=>{
   const {s,p,m,frame}=field(73,1)
   m.bend=-p.x*.006
