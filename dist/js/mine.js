@@ -1,4 +1,4 @@
-import {ORE,RAIL,REACH,trace,parking,buildField,advanceScout,advanceDrift,refill,seam,castSpeed} from './mine-field.js'
+import {ORE,RAIL,REACH,trace,parking,buildField,advanceScout,advanceDrift,refill,seam,castSpeed,stormMine,rubyRock,mineRounds} from './mine-field.js'
 import {equipped} from './mine-shop.js'
 export {ORE,RAIL} from './mine-field.js'
 // Swinging hook arena. Combat-style abilities use ore value as damage, a
@@ -100,7 +100,7 @@ function sway(p,b,t){
 }
 
 export function start(s,api){
-  const track={crew:new Map(),nextKoi:s.stage===4?1.4:3.2,nextSpawn:2.65,turn:0,holes:[],extra:0}
+  const track={crew:new Map(),nextKoi:s.stage===4&&mineRounds(s)!==3?1.4:3.2,nextSpawn:2.65,turn:0,holes:[],extra:0}
   stashes.set(s,track)
   buildField(s,api.rng)
   const homes=s.players.map((_,i)=>parking(s.players.length,s.half===2?s.players.length-i-1:i))
@@ -127,7 +127,7 @@ export function start(s,api){
     u.before=p.hauled;u.score=p.score
     cooldowns(p,u);sway(p,u,0)
   }
-  if(s.stage===5){
+  if(s.stage===5&&mineRounds(s)!==3){
     // Pair both ends of the leaderboard. With an odd count the final team
     // has three miners and a proportionate goal, never an orphaned seat.
     const line=[...s.players].sort((a,b)=>b.score-a.score)
@@ -149,7 +149,7 @@ function launch(s,api,p,u){
       ratio,d:0,boost:primed})
   }
   shot(p.angle)
-  const echo=equipped(p,'echo')&&p.casts%2===0,storm=s.stage===6&&p.casts%3===0
+  const echo=equipped(p,'echo')&&p.casts%2===0,storm=stormMine(s)&&p.casts%3===0
   if(echo||storm||perk(p,'typhoon')||perk(p,'triple')||perk(p,'twin')){
     const others=[],primary=trace(s,p).ore
     for(const o of m.ores){
@@ -354,7 +354,7 @@ function pull(s,api,p,h){
   }
   const split=h.cargo.k==='rock'
   if(split){
-    const k=s.stage===3?'ruby':'gold'
+    const k=rubyRock(s)?'ruby':'gold'
     h.cargo={...h.cargo,k,r:ORE[k].r}
     h.pull=ORE[k].value-ORE.rock.value+(equipped(p,'tempo')?5:0)
   }else h.pull=bonusFor(s,p,h)
@@ -516,7 +516,7 @@ export function hint(s,p){
     return (o.stolen?'截胡成功':'吊起'+ORE[o.k].name)+' · '+bankPoints(p,o.k,hook.value,hook.ratio)+' 分'
   }
   if(s.left<=1e-6)return '最后一钩 · 等待入库'
-  if(s.stage===6&&p.casts%3===2&&!p.hooks.length)return '下一钩 · 三钩风暴'
+  if(stormMine(s)&&p.casts%3===2&&!p.hooks.length)return '下一钩 · 三钩风暴'
   const job=s.mine.jobs?.find(v=>v.ids.includes(p.id))
   if(job&&job.total<job.goal)return '合伙订单 '+job.total+' / '+job.goal
   if(perk(p,'multi')&&!p.hooks.length)return '副钩 +'+p.missions+' · 任务 '+p.progress+'/'+(4+3*p.missions)

@@ -133,7 +133,7 @@ export class PartyBattle{
       <strong id="voteSecs"></strong><button class="round" data-act="pause" aria-label="暂停">${icon('pause')}</button></header>
       <div class="voteOptions">${options.map((id,i)=>`<button data-act="nextVote:${i}" ${vote?'':'disabled'}>
         <span>${icon(PLAY[id].icon,34)}</span><b>${PLAY[id].name}</b>
-        <small>${PLAY[id].desc}</small><em></em></button>`).join('')}</div>
+        <small>${PLAY[id].tag}　${PLAY[id].desc}</small><em></em></button>`).join('')}</div>
       <p>${vote?'点选即可投票，可改票。平票或无人投票时随机抽取。':'倒计时结束后自动出发'}</p>
       <div class="relayRank">${top.map(p=>`<div class="${p.id===this.me?'here':''}"><i>${top.findIndex(t=>t.points===p.points)+1}</i>${portrait(p.skin)}<b>${esc(p.name)}</b><em>+${gain(p)}</em><strong>${p.points} 分</strong></div>`).join('')}</div></section>`
   }

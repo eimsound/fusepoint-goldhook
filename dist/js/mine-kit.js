@@ -2,6 +2,7 @@ import {icon} from './icons.js'
 import {RUNES,TIERS} from './runes.js'
 import {EFFECTS} from './mine.js'
 import {GOODS,available} from './mine-shop.js'
+import {stormMine} from './mine-field.js'
 
 const $=id=>document.getElementById(id)
 function show(el,text){
@@ -31,7 +32,7 @@ function meter(id,p){
 }
 function mission(s,p){
   if(s.phase!=='play')return ''
-  if(s.stage===6)return '黄金风暴 · 再出钩 '+(3-p.casts%3)+' 次追加两支副钩'
+  if(stormMine(s))return '黄金风暴 · 再出钩 '+(3-p.casts%3)+' 次追加两支副钩'
   const job=s.mine.jobs?.find(j=>j.ids.includes(p.id))
   if(!job)return ''
   const names=s.players.filter(q=>q!==p&&job.ids.includes(q.id)).map(q=>q.name)

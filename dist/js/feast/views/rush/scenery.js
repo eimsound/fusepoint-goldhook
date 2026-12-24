@@ -2,7 +2,7 @@ import {prop} from '../../../kit/lantern.js'
 // Lays the static world over the same solids the server collides with.
 import * as THREE from '../../../../vendor/three.js'
 import {place} from '../../../kit/town.js'
-import {PIT} from '../../acts/rush.js'
+import {PIT,roadSpan} from '../../acts/rush.js'
 import {S,Batch,World,box,soft,tube,orb,ring,tint} from './surface.js'
 import {Signs} from './signs.js'
 import {bowlGeo,cart,frame,gantry,goalBowl,lampPost,lanternString,lathed,locomotive,luggagePile,pine,pivot,platform,railing,signal,slope,snowman,ticketMachine} from './props.js'
@@ -35,7 +35,12 @@ function rails(W,x0,x1,z0,z1,y){
 
 export function buildScenery(root,c,mat,quality){
   const W=new World(),signs=new Signs(),vents=[],crowd=[],low=quality==='low',m=c.m
-  const sign=(key,z,y,w,x=0,o={})=>{y+=2.9;gantry(W,z,o.x0??x-w/2-.7,o.x1??x+w/2+.7,y,w,{mid:x,base:o.base});signs.put(key,w,w/8,{x,y,z:z-.02});signs.put('back',w,w/8,{x,y,z:z-.36,ry:Math.PI})}
+  const sign=(key,z,y,w,x=0,o={})=>{
+    y+=2.9
+    const [lo,hi]=roadSpan(c,-z),pad=1.2
+    gantry(W,z,o.x0??Math.min(x-w/2-.7,lo-pad),o.x1??Math.max(x+w/2+.7,hi+pad),y,w,{mid:x,base:o.base})
+    signs.put(key,w,w/8,{x,y,z:z-.02});signs.put('back',w,w/8,{x,y,z:z-.36,ry:Math.PI})
+  }
   const banner=(i,x,y,z)=>{const f=frame(W,{x,y,z});f(tube(.05,.05,5.2,6),{y:2.6},S.gold);f(soft(1.08,.08,.1,.02),{y:5},S.gold);f(soft(.98,3.7,.04,.01),{y:3.06},S.red);signs.put('col'+i%4,.92,3.6,{x,y:y+3.06,z:z+.03})}
   const people=(x,z,w,d,n,y=0)=>{for(let i=0;i<(low?Math.ceil(n*.6):n);i++)crowd.push({x:x+(hash(i,x+z)-.5)*w,z:z+(hash(i+9,x-z)-.5)*d,y,k:hash(i+4,x*z+1),s:.82+hash(i+2,z)*.35})}
 
@@ -114,9 +119,9 @@ export function buildScenery(root,c,mat,quality){
     for(let j=0;j<spans;j++)place(root,'arcade',x,-.35,-u0-(j+.5)*step,k*Math.PI/2,[step/8.6,1.02,w/5.7]).castShadow=false
   }
   island(18,42,-1);island(20,43,1);island(54,81,1);island(94,113,-1,6,18);island(163,186,-1);island(166,184,1,6.4,18);island(218,243,1,6,21);island(219,242,-1,6,21);island(326,346,1);island(324,348,-1)
-  luggagePile(W,-5.6*m,0,-119,2,.5);luggagePile(W,17.4*m,0,-120.4,5,-.6);luggagePile(W,-5.4*m,0,-154.6,8,.3);luggagePile(W,-5.4,0,2.6,4,.9);luggagePile(W,5.8,0,-8.8,11,-.6)
+  luggagePile(W,-10.6*m,0,-119,2,.5);luggagePile(W,21.4*m,0,-120.4,5,-.6);luggagePile(W,-10.8*m,0,-154.6,8,.3);luggagePile(W,-10.6,0,2.6,4,.9);luggagePile(W,10.8,0,-8.8,11,-.6)
   people(-13,-361,12,6,low?8:16);people(13,-361,12,6,low?8:16);people(0,8.5,12,2,low?5:9)
-  for(const k of [-1,1]){luggagePile(W,k*17,0,-354.6,20+k,k);cart(W,k*12.6,0,-354.4);vents.push({x:k*12.6-.55,y:2.2,z:-354.4,n:6,size:1.3});for(const x of [8,16])lampPost(W,k*x,0,-364.6,-k)}
+  for(const k of [-1,1]){luggagePile(W,k*24.6,0,-354.6,20+k,k);cart(W,k*24.2,0,-354.4);vents.push({x:k*24.2-.55,y:2.2,z:-354.4,n:6,size:1.3});for(const x of [8,16])lampPost(W,k*x,0,-364.6,-k)}
 
   // Parked night trains flank the course on their own tracks.
   for(const [u,k,x] of [[63,-1,17.4],[67,-1,22.4],[104,1,18.6],[140,-1,14.6],[176,1,24.6],[225,-1,26.4],[258,1,15.4],[262,-1,16],[290,-1,15.4],[288,1,19]])parked.push([k*x,u])
@@ -152,7 +157,7 @@ const parked=[]
 // Upturned temple roof over the station entrance, high enough to ride under.
 function gantryArch(W,signs){
   const f=frame(W,{x:0,y:0,z:-13})
-  for(const k of [-1,1]){f(soft(1.1,.8,1.1,.08),{x:k*7.4,y:.4},S.concrete);f(tube(.36,.4,8.4,16),{x:k*7.4,y:4.4},S.lacquer);f(ring(.42,.07,8,20),{x:k*7.4,y:7.6,rx:Math.PI/2},S.gold);f(soft(.7,.6,1.4,.08),{x:k*7.4,y:8.4},S.green)}
+  for(const k of [-1,1]){f(soft(1.1,.8,1.1,.08),{x:k*8.7,y:.4},S.concrete);f(tube(.36,.4,8.4,16),{x:k*8.7,y:4.4},S.lacquer);f(ring(.42,.07,8,20),{x:k*8.7,y:7.6,rx:Math.PI/2},S.gold);f(soft(.7,.6,1.4,.08),{x:k*8.7,y:8.4},S.green)}
   f(soft(17,.7,.8,.08),{y:8.7},S.lacquer);f(soft(17.4,.16,1,.04),{y:9.1},S.gold);f(soft(14,1.7,.5,.08),{y:10},tint(S.red,'#7d1512'));f(lathed(),{y:10.8,sx:10.4,sy:2.9,sz:3.6},S.rooftile)
   for(let i=-3;i<=3;i++)f(soft(.34,.34,1.3,.05),{x:i*2.2,y:8.95},i%2?S.gold:S.green);signs.put('arch',11.4,1.425,{x:0,y:10,z:-12.7});for(const k of [-1,1])W.lamp(k*5,7.6,-12,'#ffb050',1.4,10)
   for(const k of [-1,1]){f(orb(.62,16,12),{x:k*5.4,y:7.5,sy:.84},S.lantern);f(tube(.27,.27,.12,12),{x:k*5.4,y:8.05},S.gold);f(tube(.27,.27,.12,12),{x:k*5.4,y:6.95},S.gold);f(tube(.06,.02,.7,6),{x:k*5.4,y:6.5},S.gold)}

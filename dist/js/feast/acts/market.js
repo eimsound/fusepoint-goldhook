@@ -26,55 +26,77 @@ function homesFor(n){
   const six=[row(-10,-1),row(10,1),row(10,-1),row(-10,1),row(0,-1),row(0,1)]
   return [...six,side(-1,-6.5),side(1,6.5),side(1,-6.5),side(-1,6.5)].slice(0,n)
 }
+// Three village layouts. Each half is mirrored by a half turn, so no table sits closer.
+const PLANS=[
+  {houses:[[-9.6,-7.6]],stalls:[[-4.6,-4.2],[4.6,-4.2],[10,-4.2],[9.6,-9.3]],
+    crates:[[-6.1,-9.6],[7.3,-4.3],[7.1,-9.3]]},
+  {houses:[[-12.2,-6.4]],stalls:[[-3.8,-5.4],[4.8,-3.6],[10.6,-4.8],[12.8,-9.4]],
+    crates:[[-8.7,-8.5],[7.6,-5.4],[9.6,-10.8]]},
+  {houses:[[-8.8,-9.6]],stalls:[[-3.6,-4.8],[5.2,-3.6],[10.4,-4.2],[8.4,-11.2]],
+    crates:[[-5.3,-11.6],[6.8,-8.4],[11.4,-10.2]]}
+]
+const CORNER={4:[[-13.5,-13.1],[13.5,13.1],[-13.5,13.1],[13.5,-13.1]],6:[[-16.4,-13.5],[16.4,13.5],[-16.4,13.5],[16.4,-13.5]],10:[[-17.6,-13.3],[17.6,13.3],[-17.6,13.3],[17.6,-13.3]]}
+const SIDES=[[-13.6,-2.1],[13.6,2.1],[-13.6,2.1],[13.6,-2.1]]
+function addStall(stalls,box,kinds,x,z,corner){
+  const s=z<0?1:-1
+  stalls.push(corner==null?[x,z,s,kinds[stalls.length%kinds.length]]:[x,z,s,'gift',corner])
+  box('stall',x,z,3,.9,1.3);box('awning',x,z,3.5,.2,2.3,AWNING-.2)
+}
 function build(rng,count){
   const homes=homesFor(count),w=count<=4?31:count<=6?36:43,solids=[],stalls=[],houses=[],fires=[[0,-7.6],[0,7.6]]
-  const box=(kind,x,z,w,h,d,y=0)=>solids.push({x,y,z,w,h,d,kind}),kinds=shuffled(KINDS,rng)
+  const box=(kind,x,z,bw,h,d,y=0)=>solids.push({x,y,z,w:bw,h,d,kind}),kinds=shuffled(KINDS,rng)
+  const plan=Math.floor(rng()*PLANS.length),layout=PLANS[plan],corners=CORNER[count<=4?4:count<=6?6:10]
   // The map is identical after half a turn, so no table gets a better deal.
   for(const s of [1,-1]){
-    houses.push([-9.6*s,-7.6*s])
-    box('house',-9.6*s,-7.6*s,5.2,2.5,4.2)
-    for(const [i,d] of [5,3.5,2.1,.8].entries())box('roof',-9.6*s,-7.6*s,6,.3+i*.35,d,2.5)
-    for(const [x,z] of [[-4.6,-4.2],[4.6,-4.2],[10,-4.2],[9.6,-9.3]]){
-      stalls.push([x*s,z*s,s,kinds[stalls.length]])
-      box('stall',x*s,z*s,3,.9,1.3);box('awning',x*s,z*s,3.5,.2,2.3,AWNING-.2)
-    }
-    for(const z of [-3.3,3.3])box('post',-7.2*s,z,.6,4,.6)
+    const [hx,hz]=layout.houses[0],x=hx*s,z=hz*s
+    houses.push([x,z])
+    box('house',x,z,5.2,2.5,4.2)
+    for(const [i,d] of [5,3.5,2.1,.8].entries())box('roof',x,z,6,.3+i*.35,d,2.5)
+    for(const [sx,sz] of layout.stalls)addStall(stalls,box,kinds,sx*s,sz*s)
+    for(const gz of [-3.3,3.3])box('post',-7.2*s,gz,.6,4,.6)
     box('gate',-7.2*s,0,1.3,.5,8.4,4)
-    for(const [x,z] of [[-6.1,-9.6],[7.3,-4.3],[7.1,-9.3]])box('crate',x*s,z*s,CRATE,CRATE,CRATE)
+    for(const [cx,cz] of layout.crates)box('crate',cx*s,cz*s,CRATE,CRATE,CRATE)
     if(count>4){
       box('crate',-15*s,-10.6*s,1.2,1.2,1.2);box('crate',-15*s,-11.8*s,1.2,2.4,1.2)
       if(count>6)fires.push([15.2*s,-11.4*s])
     }
   }
+  if(count>6)for(const [x,z] of SIDES)addStall(stalls,box,kinds,x,z)
+  corners.forEach(([x,z],i)=>addStall(stalls,box,kinds,x,z,i))
   for(const o of homes){const long=Math.abs(o.tz)>15;box('table',o.tx,o.tz,long?2.6:1.2,.8,long?1.2:2.6)}
-  return {w,d:34,floor:0,grip:.8,solids,homes,stalls,houses,fires,gates:[-7.2,7.2],
+  const climbs=houses.map(([hx,hz])=>{
+    const crate=solids.filter(o=>o.kind==='crate'&&o.h<2).sort((a,b)=>Math.hypot(a.x-hx,a.z-hz)-Math.hypot(b.x-hx,b.z-hz))[0]
+    const k=Math.sign(-hx)||1
+    return {k,house:[hx,hz],steps:[{x:crate.x,y:CRATE,z:crate.z+(hz<0?-.2:.2)},{x:hx+(hx<0?2.2:-2.2),y:2.8,z:crate.z+(hz<0?-.2:.2)}]}
+  })
+  return {w,d:34,floor:0,grip:.8,solids,homes,stalls,houses,fires,gates:[-7.2,7.2],plan,corners,climbs,
     spawns:homes.map(({x,z,a},home)=>({x,y:0,z,a,home}))}
 }
-// Up the crate at the corner of a house, where the eaves are lowest.
-const climbs=k=>[{x:k*-6.1,y:CRATE,z:k*-9.8},{x:k*-7.4,y:2.8,z:k*-9.8}]
+const climbOf=(level,k)=>level.climbs.find(o=>o.k===k)||level.climbs[0]
 // Every place goods can appear. `via` is the climb for bots.
 function spotsOf(level){
   const out=[]
-  for(const [x,z,s,kind] of level.stalls){
-    for(const i of [-1,0,1])out.push({x:x+i,y:.9,z:z+s*.42,kind})
-    out.push({x:x+.4*s,y:AWNING,z,kind:'envelope',high:true})
+  for(const [x,z,s,kind,corner] of level.stalls){
+    for(const i of [-1,0,1])out.push({x:x+i,y:.9,z:z+s*.42,kind:corner==null?kind:'envelope',corner})
+    out.push({x:x+.4*s,y:AWNING,z,kind:'envelope',high:true,corner})
   }
   for(const [i,o] of level.solids.entries())if(o.kind==='crate')out.push({x:o.x,y:o.h,z:o.z,high:o.h>2,kind:o.h>2?'envelope':KINDS[i%8]})
-  for(const [x,z] of level.houses)for(const i of [-1.8,1.8])out.push({x:x+i,y:3.85,z,kind:'envelope',high:true,via:climbs(Math.sign(-x))})
+  for(const [x,z] of level.houses)for(const i of [-1.8,1.8])out.push({x:x+i,y:3.85,z,kind:'envelope',high:true,via:climbOf(level,Math.sign(-x)).steps})
   for(const x of [-3.4,3.4])for(const z of [-1.2,1.2])out.push({x,y:0,z,kind:KINDS[(x>0?4:0)+(z>0?2:0)]})
   return out
 }
 
 // ---- walking around buildings -----------------------------------------------
 const solidNow=o=>o.y<1.2&&o.y+o.h>TUNE.step&&o.kind!=='bench'&&o.kind!=='tri'
-function grid(s){
-  const m=s._.act
-  if(m.grid)return m.grid
+const grabSkip=o=>o.kind==='stall'||o.kind==='crate'||o.kind==='awning'
+function grid(s,grab=false){
+  const m=s._.act,key=grab?'grabGrid':'grid'
+  if(m[key])return m[key]
   const {w,d,solids}=s._.level,cols=Math.floor(w),rows=Math.floor(d),wall=new Uint8Array(cols*rows)
-  const g=m.grid={cols,rows,wall,fields:new Map(),at:(x,z)=>clamp(Math.floor(x+cols/2),0,cols-1)+clamp(Math.floor(z+rows/2),0,rows-1)*cols,
+  const g=m[key]={cols,rows,wall,fields:new Map(),at:(x,z)=>clamp(Math.floor(x+cols/2),0,cols-1)+clamp(Math.floor(z+rows/2),0,rows-1)*cols,
     x:i=>i%cols-cols/2+.5,z:i=>Math.floor(i/cols)-rows/2+.5}
   for(let i=0;i<wall.length;i++)for(const o of solids)
-    if(solidNow(o)&&Math.abs(g.x(i)-o.x)<o.w/2+.42&&Math.abs(g.z(i)-o.z)<o.d/2+.42)wall[i]=1
+    if(solidNow(o)&&!(grab&&grabSkip(o))&&Math.abs(g.x(i)-o.x)<o.w/2+.42&&Math.abs(g.z(i)-o.z)<o.d/2+.42)wall[i]=1
   for(let i=0;i<wall.length;i++)if(s._.level.fires.some(([x,z])=>Math.hypot(g.x(i)-x,g.z(i)-z)<1.15))wall[i]=1
   return g
 }
@@ -241,11 +263,49 @@ function benches(s,api,dt){
 }
 function drop(s,p,solid,at){
   const b=s.act.benches.find(o=>o.s===3&&o._.by===p.id)
-  p.bench=0
+  p.bench=0;delete p._.heave;delete p.heave
   if(!b)return null
   Object.assign(b,at,{s:solid?1:0});b._.t=solid?11:0
   if(solid){b._.solid=benchBox(b);s._.level.solids.push(b._.solid)}
   return b
+}
+const facing=(p,q)=>{
+  const d=flat(p,q)
+  return d<.08||((q.x-p.x)*Math.cos(p.a)+(q.z-p.z)*Math.sin(p.a))/d>.35
+}
+export function canShove(s,p){
+  if(!p||p.snatcher||p.stack.length>=3)return false
+  return s.players.some(q=>q!==p&&q.ice>0&&flat(p,q)<2.8&&facing(p,q))||
+    !!s.act.benches?.some(b=>b.s===1&&flat(b,p)<2.4&&facing(p,b))
+}
+function bracing(s,p){return !!p._.input?.dash&&p.dash<=0&&!canShove(s,p)}
+function benchHit(s,api,a,v,x,z){
+  if(!v||v.down||a===v||v.inv>0)return false
+  // Frozen players still become sliding pucks. That hook also keeps their goods.
+  if(s._.def.onHit?.(s,api,a,v,'slam',.85)===false)return false
+  const [nx,nz]=unit(x,z,v.a),mods=v._.mods,power=.85
+  const force=TUNE.slam*power*(a?._.mods.knock||1)/mods.weight
+  v.vx=nx*force;v.vz=nz*force;v.vy=Math.max(v.vy,7.4*Math.min(1.35,power))
+  v.ground=false;v.dash=0
+  v.tumble=TUNE.tumble*Math.min(1.3,power)
+  v.inv=v.tumble+TUNE.grace
+  v._.by=a?.id??null;v._.byT=3
+  api.spill(v,bracing(s,v)?Math.min(2,v.stack.length):Math.ceil(v.stack.length/2)||0)
+  api.fx('slam',{x:v.x,y:v.y+.9,z:v.z},{pid:v.id,by:a?.id})
+  if(a){api.stat(a,'slams');api.stat(v,'bullied')}
+  return true
+}
+function finishHeave(s,api,p,dt){
+  const h=p._.heave
+  if(!h)return
+  if(p.tumble>0||p.ice>0||p.down||!p.bench){drop(s,p,false,{x:p.x,y:0,z:p.z});return}
+  h.t-=dt;p.heave={x:h.x,z:h.z,o:h.o,t:Math.max(0,h.t)}
+  if(h.t>0)return
+  const at={x:h.x,y:0,z:h.z,o:h.o}
+  at.y=Math.max(0,groundAt(s,{x:at.x,y:p.y,z:at.z},.3).top)
+  const b=drop(s,p,true,at);if(!b)return
+  for(const q of s.players)if(q!==p&&flat(q,b)<1.35&&Math.abs(q.y-b.y)<1.2)benchHit(s,api,p,q,h.x-p.x,h.z-p.z)
+  api.fx('thud',b,{pid:p.id});api.stat(p,'benches')
 }
 
 // ---- pig, tricycle, grandma ----------------------------------------------------
@@ -284,7 +344,7 @@ function runPig(s,api,dt){
       continue
     }
     p.stack.push('pig');s.act.pig=null;s._.act.pig=null
-    api.stat(p,'pigs');api.fx('oink',p,{pid:p.id});api.say(p.name+' 扛起了活猪，快撞他',p);return
+    api.stat(p,'pigs');api.fx('oink',p,{pid:p.id});api.say(p.name+' 扛起了活猪，快去偷他',p);return
   }
 }
 function rideTri(s,api,dt){
@@ -324,10 +384,17 @@ function stock(s,api,fast){
   const m=s._.act,want=Math.min(m.spots.length-4,Math.round(15+s.players.length*2.1))
   if(s.items.length>=want||s.t<m.next)return
   m.next=s.t+(fast?0:.28)
-  const free=m.spots.filter(o=>!s.items.some(i=>Math.abs(i.x-o.x)<.3&&Math.abs(i.z-o.z)<.3&&Math.abs(i.y-o.y)<.5))
+  const free=m.spots.filter(o=>(o.corner==null||o.corner===m.corner)&&!s.items.some(i=>Math.abs(i.x-o.x)<.3&&Math.abs(i.z-o.z)<.3&&Math.abs(i.y-o.y)<.5))
   const kinds=s.act.order&&api.rng()<.35?free.filter(o=>o.kind===s.act.order.k):[]
   const o=api.pick(kinds.length?kinds:free.filter(o=>!o.high||api.rng()<.6))
   if(o)api.item(o.kind,o.x,o.y,o.z)
+}
+function openCorner(s,api){
+  const m=s._.act
+  if(s.t<m.cornerAt)return
+  m.corner=(m.corner+1)%4;m.cornerAt=s.t+16;s.act.corner=m.corner
+  const [x,z]=s._.level.corners[m.corner]
+  api.fx('order',{x,z});api.say('村口大摊开了，红包在'+['西南','东北','西北','东南'][m.corner]+'角')
 }
 function deliver(s,api,p){
   const i=p._.home.home,home=s._.level.homes[i]
@@ -362,12 +429,16 @@ function settleTugs(s,api){
       api.stat(q,'guards')
       outcome='block'
     }else if(close&&p.stack.length<RULE.cap+p._.mods.stack){
-      const kind=q.stack.pop()
-      p.stack.push(kind)
-      api.fx('pick',p,{pid:p.id,kind})
-      api.stat(p,'picked');api.stat(p,'snatches')
+      const take=q.stack.length>=5?2:1
+      for(let i=0;i<take&&q.stack.length&&p.stack.length<RULE.cap+p._.mods.stack;i++){
+        const kind=q.stack.pop()
+        p.stack.push(kind)
+        api.fx('pick',p,{pid:p.id,kind})
+        api.stat(p,'picked');api.stat(p,'snatches')
+      }
       outcome='take'
     }
+    if(outcome==='escape'&&p)p.fireCd=Math.min(p.fireCd,1.12*p._.mods.fireCd)
     if(p)api.fx('tug',q,{pid:q.id,by:p.id,outcome})
   }
 }
@@ -416,7 +487,8 @@ function plan(s,api,p){
     if(!n||s.left<far/5+2.5||s.left<9||b.greed>4&&far>9)return {x:tri.x+b.seat[0],z:b.seat[1],y:BED.h,do:'ride'}
     return {...home,do:'home'}
   }
-  if(n>=b.greed||prize||n>1&&flat(p,home)<4)return {...home,do:'home'}
+  const late=s.left<RULE.last+9&&b.salt%3===0
+  if((n>=b.greed||prize||n>1&&flat(p,home)<4)&&!(late&&n<6&&!prize))return {...home,do:'home'}
   if(s.act.pig&&flat(p,s.act.pig)<b.hunt)return {live:s.act.pig,x:s.act.pig.x,z:s.act.pig.z,do:'pig'}
   let best=Infinity,to=null
   for(const o of s.items){
@@ -428,7 +500,8 @@ function plan(s,api,p){
   // A few climbers go for the red envelopes on the roof ridge.
   const gold=b.climb&&!b.route&&s.items.find(o=>o.kind==='gold'&&o.y>3)
   if(gold&&flat(p,gold)<16){
-    const x=gold.x,k=Math.sign(-x);b.route={steps:[...climbs(k),{x,y:3.8,z:k*-7.6},{x,y:2.8,z:k*-5.5},{x,y:4.5,z:k*-3.7},{x,y:4.5,z:0}],until:s.t+6}
+    const x=gold.x,k=Math.sign(-x),climb=climbOf(s._.level,k),hz=climb.house[1]
+    b.route={steps:[...climb.steps,{x,y:3.8,z:hz},{x,y:2.8,z:hz+k*2.1},{x,y:4.5,z:k*-3.7},{x,y:4.5,z:0}],until:s.t+6}
   }
   if(b.climb&&n<4&&!b.route&&api.rng()<.25){
     const roof=s._.act.spots.find(o=>o.via&&s.items.some(i=>i.x===o.x&&i.z===o.z)&&flat(p,o)<13)
@@ -490,12 +563,12 @@ function bot(s,api,p){
 }
 
 export default {
-  id:'market',name:'抢年货',line:'贴近货塔偷一件，按住扶稳弹开贼。上车翻倍',seconds:85,
+  id:'market',name:'抢年货',line:'贴近货塔偷货，长凳砸人前先亮圈。上车翻倍',seconds:85,
   level:build,
   start(s,api){
     const m=s._.act,level=s._.level
-    Object.assign(m,{spots:spotsOf(level),next:0,orders:0,pigs:0,golds:0})
-    s.act={homes:level.homes.map(()=>[null,0]),order:null,pig:null,tri:null,benches:[]}
+    Object.assign(m,{spots:spotsOf(level),next:0,orders:0,pigs:0,golds:0,corner:0,cornerAt:16})
+    s.act={homes:level.homes.map(()=>[null,0]),order:null,pig:null,tri:null,benches:[],corner:0}
     for(const p of s.players){
       Object.assign(p,{cold:0,ice:0,bench:0})
       const h=level.homes[p._.home.home];if(!h)continue
@@ -516,13 +589,16 @@ export default {
     for(const p of s.players){
       chill(s,api,p,dt)
       if(p.stack.includes('pig')&&api.rng()<dt*.45){p.sway=Math.min(1.15,p.sway+.3);api.fx('oink',p,{pid:p.id})}
+      if(p.stack.includes('wine'))p.sway=Math.min(1.15,p.sway+dt*.1*p.stack.filter(k=>k==='wine').length)
+      if(p.stack.includes('gift'))p.sway=Math.max(0,p.sway-dt*.14)
       // Cloth roofs are trampolines.
       if(p.ground&&!p.down&&p.y>AWNING-.05&&p.y<AWNING+.05&&!(p.ice>0)&&groundAt(s,p).base?.kind==='awning'){p.vy=10;p.ground=false;api.fx('boing',p,{pid:p.id})}
       deliver(s,api,p)
       if(p.stack.length>=RULE.cap&&!(m.brag>s.t)&&!p._.bragged){p._.bragged=true;m.brag=s.t+7;api.say(p.name+' 顶了 '+p.stack.length+' 件，快拦他',p)}
       if(!p.stack.length)p._.bragged=false
     }
-    benches(s,api,dt);runPig(s,api,dt);shout(s,api)
+    benches(s,api,dt);runPig(s,api,dt);shout(s,api);openCorner(s,api)
+    for(const p of s.players)if(p._.heave)finishHeave(s,api,p,dt)
     if(s.t>=(PIGS[m.pigs]??Infinity)&&!s.act.pig&&!s.players.some(p=>p.stack.includes('pig'))){
       m.pigs++;pigAt(s,api,api.pick([-1,1])*3,api.pick([-1,1])*5.6);api.say('猪跑了，谁抓到归谁')
     }
@@ -553,16 +629,13 @@ export default {
     if(!v._.puck&&a)shove(s,api,v,a,a._.dx,a._.dz,a._.mods.knock)
     return false
   },
-  // Only ice blocks and planted benches can be shoved. Otherwise hold the stack steady.
-  canDash(s,p){
-    if(p.snatcher)return false
-    return s.players.some(q=>q!==p&&q.ice>0&&flat(p,q)<2.8)||
-      s.act.benches.some(b=>b.s===1&&flat(b,p)<2.4)
-  },
+  // Ice and planted benches can be shoved only with a light stack, facing the target.
+  canDash:canShove,
   prepare(s,api,p,k,dt){
     p.fireMax=(p.bench?.4:1.4)*p._.mods.fireCd
-    const brace=k.dash&&!p.dash
-    p._.slow=(p.stack.includes('gold')?.74:1)*(brace?.63:1)
+    const brace=k.dash&&!p.dash&&!canShove(s,p)
+    p._.slow=(p.stack.includes('gold')?.74:1)*(brace?.63:1)*(p._.heave?.55:1)
+    p._.mass=brace?(aboard(p,s.act.tri)?5.2:1+Math.min(4,p.stack.length)*.45):1
     if(brace)p.sway=Math.max(0,p.sway-dt*3.5)
   },
   onFire(s,api,p,[x,z]){
@@ -572,28 +645,33 @@ export default {
         p._.tug=true;p.fireCd=.25
         return true
       }
-      const nearby=s.items.filter(o=>!o._.wait&&Math.abs(o.y-p.y)<1.3&&flat(p,o)<4.2&&open(grid(s),p,o))
+      const nearby=s.items.filter(o=>!o._.wait&&Math.abs(o.y-p.y)<1.3&&flat(p,o)<4.2&&open(grid(s,true),p,o))
         .sort((a,b)=>flat(a,p)-flat(b,p)).slice(0,Math.min(3,Math.max(0,room)))
       for(const o of nearby){
         o.x=p.x+(o.x-p.x)*.14;o.z=p.z+(o.z-p.z)*.14
         Object.assign(o._,{vx:0,vy:0,vz:0,rest:true})
       }
-      if(!nearby.length)p.fireCd=.18
+      if(!nearby.length){p.fireCd=.18;api.fx('miss',p,{pid:p.id})}
       else api.fx('shine',p,{pid:p.id})
       return true
     }
+    if(p._.heave)return true
     const o=Math.abs(x)>Math.abs(z)?1:0,at={x:p.x+x*1.35,y:0,z:p.z+z*1.35,o}
     at.y=Math.max(0,groundAt(s,{x:at.x,y:p.y,z:at.z},.3).top)
     if(inside(s,benchBox(at)))return false
-    const b=drop(s,p,true,at);if(!b)return false
-    for(const q of s.players)if(q!==p&&flat(q,b)<1.35&&Math.abs(q.y-b.y)<1.2)api.hit(p,q,'slam',x,z,.85)
-    api.fx('thud',b,{pid:p.id});api.stat(p,'benches')
+    p._.heave={t:.35,x:at.x,z:at.z,o};p.heave={x:at.x,z:at.z,o,t:.35}
+    api.fx('lift',at,{pid:p.id})
     return true
   },
   // Ten players leave little room for the level. Events live for .7 s, so the few
   // ticks that carry it can skip them.
   view(state,viewer,s){
-    if(state.level){state.level={...state.level,spawns:[]};if(s.phase==='play')state.events=[]}
+    if(state.level){
+      const {spawns,climbs,plan,corners,solids,...level}=state.level
+      // Cloth roofs are rebuilt on the client from the stall list.
+      state.level={...level,solids:solids.filter(o=>o.kind!=='awning')}
+      if(s.phase==='play')state.events=[]
+    }
     return state
   },
   bot,
@@ -603,11 +681,12 @@ export default {
     if(p.snatcher)return '有人偷货！按住护货弹开他'
     if(s.players.some(q=>q.snatcher===p.id))return '贴紧对方，别让他溜了！'
     if(act.tri){
-      if(aboard(p,act.tri))return n?`站稳！开车得${v*2+RULE.seat}分`:'站稳！别被挤下去'
+      if(aboard(p,act.tri))return n?`按住扶稳，开车得${v*2+RULE.seat}分`:'按住扶稳，别被挤下去'
       return n?`快上三轮车，${v}分变${v*2}分`:`挤上三轮车，加${RULE.seat}分`
     }
     if(p.sway>.6)return '快倒了！按住扶稳，慢慢走'
-    if(p.bench)return '拿着长凳，找好位置摆下拦路'
+    if(p.heave)return '举起长凳，看地上红圈'
+    if(p.bench)return '拿着长凳，找好位置砸人'
     if(p.cold>.68)return '要冻僵了，快去火堆烤火'
     if(act.order&&p.stack.includes(act.order.k))return `有${GOODS[act.order.k]}！快回家领赏`
     if(p.canGrab&&!p.fireCd)return '贴近货塔能偷一件，小心被弹开'

@@ -191,6 +191,15 @@ test('nearSolids matches full solid scan including dynamic dish solids',()=>{
   nearSolids(level,160,1,o=>{moved.push(o)})
   assert.ok(moved.includes(dish))
   assert.ok(!moved.includes(solids[0]))
+  const box={kind:'box',x:1,y:0,z:-96,w:2,h:1,d:1.2}
+  solids.push(box)
+  const boxed=[]
+  nearSolids(level,-96,1,o=>{boxed.push(o)})
+  assert.ok(boxed.includes(box))
+  box.z=140
+  const boxMoved=[]
+  nearSolids(level,140,1,o=>{boxMoved.push(o)})
+  assert.ok(boxMoved.includes(box))
 })
 
 test('all cast costumes share one shader program cache key',()=>{

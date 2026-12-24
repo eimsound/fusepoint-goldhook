@@ -163,7 +163,8 @@ export class Ring{
     this.band.rotation.x=-Math.PI/2;this.band.position.y=.045;this.band.renderOrder=1;this.group.add(this.band)
   }
   at(i,f){const a=(i+f)/POSTS*TAU;return [Math.cos(a)*this.r,1.86-Math.sin(f*Math.PI)*.62,Math.sin(a)*this.r,a]}
-  update(r,to,time,dt,hot,loud){
+  update(r,to,time,dt,hot,loud,cx=0,cz=0){
+    this.group.position.set(cx,0,cz)
     const u=this.band.material.uniforms;u.time.value=time;u.r.value=r;u.to.value=to;u.hot.value=hot
     if(Math.abs(r-this.r)>.004){
       this.r=r;const o=this.o
@@ -175,8 +176,8 @@ export class Ring{
     // Crackers pop all the way round; the crackle gets denser while it closes in.
     this.pop=(this.pop||0)+dt*(9+hot*16)
     while(this.pop>1){
-      this.pop--;const [x,y,z]=this.at(Math.floor(rnd(POSTS)),rnd());this.fx.spark(x,y-.2,z,7,4.5,['#fff1b8','#ffb648'],{life:.28,size:.26,power:3.2});this.fx.fire.emit(x,y-.2,z,0,0,0,'#ffe2a0',2.6,.09,1.5,{})
-      if(Math.random()<.5)this.fx.puff(x,y,z,1,.4,'#7d7f92',{up:.7,life:1.7,size:.75});this.fx.confetti(x,y,z,3,2.6);loud?.(x,z)
+      this.pop--;const [x,y,z]=this.at(Math.floor(rnd(POSTS)),rnd());this.fx.spark(x+cx,y-.2,z+cz,7,4.5,['#fff1b8','#ffb648'],{life:.28,size:.26,power:3.2});this.fx.fire.emit(x+cx,y-.2,z+cz,0,0,0,'#ffe2a0',2.6,.09,1.5,{})
+      if(Math.random()<.5)this.fx.puff(x+cx,y,z+cz,1,.4,'#7d7f92',{up:.7,life:1.7,size:.75});this.fx.confetti(x+cx,y,z+cz,3,2.6);loud?.(x+cx,z+cz)
     }
   }
   dispose(){for(const m of [this.posts,this.crackers]){m.geometry.dispose();m.dispose()}this.band.geometry.dispose();this.band.material.dispose();this.group.removeFromParent()}

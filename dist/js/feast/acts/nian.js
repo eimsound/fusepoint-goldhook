@@ -3,8 +3,9 @@
 //
 // Public state in s.act (sent to every client, so keep it small):
 //   beast id · hp,max · morph 0..1 · move,mt,ml what the beast is doing and for how
-//   long · dir its locked aim · combo · ring,ringTo · load,need,fuse,super · lobs,
-//   burn,waves hazards · lamps fallen villagers · broken scenery ids · lives · over
+//   long · dir its locked aim · combo · ring,ringTo,cx,cz · load,need,fuse,super · lobs,
+//   burn,waves hazards · lamps fallen villagers · broken and worn scenery ids · lives · over
+//   phase, loot, lure, pay
 import {canStuff} from '../actions.js'
 import {TUNE,clamp,flat,unit} from '../core.js'
 
@@ -15,13 +16,17 @@ export const NIAN={
   inhale:.74,roarRange:7.6,roarCd:1.9,spit:.36,lobTime:.95,lobSize:2.3,
   leap:14.6,poundCd:4.2,wave:6.4,waveSpeed:13,core:2.7,
   hearts:4,revive:1.6,rage:20,combo:2.7,outro:4,
+  // Health gates. 66% climbs the gate, 33% steals parts, 25% (or 20s) is rage.
+  gate:.66,steal:.33,fury:.25,perch:7.2,lure:5.4,coverHits:2,
   // By number of villagers, tuned by simulation: damage needed, whole-village
   // rescues, and how much sleepier the beast is so it never farms one lone friend.
   health:[1,100,230,392,590,990,1380,1770,2260,2760],lives:[0,5,4,2,1,1,1,0,0,0],calm:[1,1.8,1.4,1.15,1,.96,.92,.92,.92,.92],
   // Fireworks and dunks take a share of the whole bar, a smaller one from a crowd.
   share:[1,1,1.05,.93,.94,.78,.70,.81,.68,.60],
-  rings:[24.5,19.5,15,11.5],ringAt:[20,44,68],ringMove:7,ringRage:9
+  rings:[24.5,19.5,15,11.5],ringAt:[20,44,68],ringMove:7,ringRage:9,
+  dests:[[0,0],[0,-2],[2,1.4],[-2,1.4]]
 }
+export const COVER=new Set(['drum','lion','pillar','tower','censer','stall','jars','crates','snowman','battery','post'])
 export const PARTS=['fuse','powder','tube']
 const DAIS=3.9
 const SKILL={easy:{see:.35,fire:.05,wit:.6},normal:{see:.55,fire:.085,wit:.8},hard:{see:.75,fire:.13,wit:1}}
@@ -37,6 +42,8 @@ const beastOf=s=>s.players.find(p=>p.id===s.act.beast)
 const villagers=s=>s.players.filter(p=>p.id!==s.act.beast)
 const standing=s=>villagers(s).filter(p=>!p.down)
 const go=(a,h,move,ml=0)=>{delete a.snack;a.move=move;a.mt=0;a.ml=ml;h.threat++}
+const ringAt=a=>({x:a.cx||0,z:a.cz||0})
+const ringDist=(p,a)=>Math.hypot(p.x-(a.cx||0),p.z-(a.cz||0))
 
 function solidLayout(rng){
   const solids=[],add=(kind,x,z,w,h,d,extra)=>solids.push({id:solids.length,kind,x,y:0,z,w,h,d,...extra})
@@ -45,7 +52,11 @@ function solidLayout(rng){
   for(const x of [-1,1]){
     add('tower',x*18.4,-14.6,5,7.4,5)
     add('lion',x*6.4,-15.6,2,2.9,2.4);add('lion',x*8,17.4,2,2.9,2.4)
-    add('drum',x*6.6,-6.2,1.5,1.15,1.5);add('drum',x*6.6,6.2,1.5,1.15,1.5)
+    // Drums sit inside the last ring, so the square is never empty cover.
+    add('drum',x*4.6,-4.6,1.5,1.15,1.5);add('drum',x*4.6,4.6,1.5,1.15,1.5)
+    // Villager-width alleys. The beast cannot follow.
+    add('post',x*4.1,7.6,1.05,2.3,1.05);add('post',x*6.45,7.6,1.05,2.3,1.05)
+    add('post',x*8.3,-3.2,1.05,2.3,1.05);add('post',x*8.3,-5.5,1.05,2.3,1.05)
   }
   add('censer',0,10.6,1.9,1.9,1.9)
   // Everything below breaks when the beast touches it, and hides parts.
@@ -71,6 +82,57 @@ function smash(s,api,o,by){
 }
 function smashNear(s,api,x,z,r,by){
   for(const o of s._.level.solids.filter(o=>o.brk))if(Math.hypot(x-clamp(x,o.x-o.w/2,o.x+o.w/2),z-clamp(z,o.z-o.d/2,o.z+o.d/2))<r)smash(s,api,o,by)
+}
+// First solid along a ground ray. Cover only counts while it still stands.
+function rayBox(ax,az,bx,bz,o){
+  const dx=bx-ax,dz=bz-az
+  let t0=0,t1=1
+  for(const [p,d,min,max] of [[ax,dx,o.x-o.w/2,o.x+o.w/2],[az,dz,o.z-o.d/2,o.z+o.d/2]]){
+    if(Math.abs(d)<1e-8){if(p<min||p>max)return null;continue}
+    const u=(min-p)/d,v=(max-p)/d,lo=Math.min(u,v),hi=Math.max(u,v)
+    t0=Math.max(t0,lo);t1=Math.min(t1,hi);if(t0>t1)return null
+  }
+  return t0>0.02&&t0<0.98?t0:null
+}
+function shelter(s,ax,az,bx,bz){
+  const worn=s.act.worn||[],len=Math.hypot(bx-ax,bz-az)
+  if(len<1.1)return null
+  let hit=null,best=1
+  for(const o of s._.level.solids){
+    if(!COVER.has(o.kind)||o.h<1.05||worn.includes(o.id))continue
+    const t=rayBox(ax,az,bx,bz,o)
+    if(t!=null&&t<best){best=t;hit=o}
+  }
+  return hit
+}
+function chip(s,api,o){
+  if(!o)return
+  const a=s.act,h=s._.act
+  h.chips[o.id]=(h.chips[o.id]||0)+1
+  if(h.chips[o.id]<NIAN.coverHits){api.fx('crack',{x:o.x,y:o.h*.5,z:o.z},{n:o.id});return}
+  if(o.brk)smash(s,api,o,null)
+  else if(!a.worn.includes(o.id)){a.worn.push(o.id);api.fx('crack',{x:o.x,y:o.h*.5,z:o.z},{n:o.id,spent:1})}
+}
+// One attack wears each prop once, after every sheltered villager has been judged.
+function wear(s,api,walls){
+  const seen=new Set()
+  for(const o of walls)if(o&&!seen.has(o.id)){seen.add(o.id);chip(s,api,o)}
+}
+function hideSpot(s,p,b){
+  let best=null,score=Infinity
+  for(const o of s._.level.solids){
+    if(!COVER.has(o.kind)||(s.act.worn||[]).includes(o.id))continue
+    const [dx,dz]=unit(o.x-b.x,o.z-b.z,p.a),x=o.x+dx*(o.w/2+.7),z=o.z+dz*(o.d/2+.7)
+    const k=Math.hypot(p.x-x,p.z-z)+Math.hypot(o.x-b.x,o.z-b.z)*.15
+    if(k<score){score=k;best={x,z}}
+  }
+  return best
+}
+// Same table the feast session awards: win 16, otherwise 6 to 10 from time only.
+export function beastPay(s,now=s.t){
+  if(s.act.over==='beast')return 16
+  const span=s._.def?.seconds||110
+  return 6+Math.round(4*Math.min(1,Math.max(0,now)/span))
 }
 // Scores trickle in fractions; they are shown in readable lumps.
 function points(s,api,p,n,why){
@@ -113,8 +175,8 @@ function fall(s,api,v,b){
 }
 // Nearest point a villager can actually stand at.
 function clear(s,x,z){
-  const max=Math.min(s.act.ring,s.act.ringTo)-1.6,r=Math.hypot(x,z)
-  if(r>max){x*=max/r;z*=max/r}
+  const a=s.act,c=ringAt(a),max=Math.min(a.ring,a.ringTo)-1.6,dx=x-c.x,dz=z-c.z,r=Math.hypot(dx,dz)
+  if(r>max){x=c.x+dx*max/r;z=c.z+dz*max/r}
   for(let i=0;i<4;i++)for(const o of s._.level.solids){
     if(o.h<=TUNE.step||Math.abs(x-o.x)>=o.w/2+.8||Math.abs(z-o.z)>=o.d/2+.8)continue
     const px=o.w/2+.8-Math.abs(x-o.x),pz=o.d/2+.8-Math.abs(z-o.z)
@@ -139,8 +201,52 @@ function wound(s,api,n,who,why){
   a.hp=Math.max(0,a.hp-n)
   const list=[].concat(who||[]),sum=list.reduce((k,w)=>k+(w.n||1),0)
   for(const w of list){const p=w.p||w;points(s,api,p,n/a.max*80*Math.max(1,(s.players.length-1)/3)*(w.n||1)/sum,why)}
+  if(a.loot>0)dropLoot(s,api,beastOf(s),1)
   if(a.hp<=1e-6){a.hp=0;finish(s,api,'village')}
+  else turnPhase(s,api)
   return n
+}
+function dropLoot(s,api,b,n){
+  const a=s.act
+  n=Math.min(n,a.loot||0);if(!n||!b)return
+  a.loot-=n
+  for(let i=0;i<n;i++){const t=api.rng()*TAU;api.item(api.pick(PARTS),b.x,2.2,b.z,{x:Math.cos(t)*5,y:7,z:Math.sin(t)*5})}
+  api.fx('lost',{x:b.x,y:2,z:b.z},{n})
+}
+function pickPerch(s,b){
+  const a=s.act,spots=[{x:0,z:-18.2,y:NIAN.perch},{x:-18.4,z:-14.6,y:7.4},{x:18.4,z:-14.6,y:7.4},{x:0,z:0,y:2.2}]
+  return spots.find(p=>ringDist(p,a)<a.ring-1.2)||spots[3]
+}
+function turnPhase(s,api){
+  const a=s.act,h=s._.act,b=beastOf(s)
+  if(a.over||a.morph<1||['air','dunk','stun','leap','perch'].includes(a.move))return
+  if(a.phase<1&&a.hp<=a.max*NIAN.gate){
+    a.phase=1;h.perch=pickPerch(s,b);h.lure=0
+    go(a,h,'howl',.85);b.inv=Math.max(b.inv,1.1);b.dash=0
+    api.fx('rage',b);api.say('年兽跳上门楼喷火了，去底下把它引下来',b)
+  }else if(a.phase<2&&a.hp<=a.max*NIAN.steal){
+    a.phase=2;a.loot=Math.min(6,Math.max(3,a.load||3));a.load=Math.max(0,a.load-a.loot);a.fuse=0
+    go(a,h,'howl',.7);b.inv=Math.max(b.inv,.9)
+    api.say('年兽抢走了炮台零件，追上它打下来',b)
+    api.fx('lost',{x:0,y:2,z:0},{n:a.loot})
+  }
+}
+function perchTick(s,api,b,dt){
+  const a=s.act,h=s._.act,p=h.perch
+  if(!p)return
+  Object.assign(b,{x:p.x,z:p.z,y:p.y,vx:0,vz:0,vy:0,ground:true,dash:0})
+  a.dir=b.a
+  if(a.mt>.45&&Math.floor(a.mt/.7)!==Math.floor((a.mt-dt)/.7))spit(s,api,b)
+  const near=standing(s).filter(v=>flat(v,p)<NIAN.lure)
+  h.lure=clamp((h.lure||0)+dt*(near.length?1.1:-.35),0,1)
+  a.lure=+h.lure.toFixed(2)
+  if(h.lure>=1||a.mt>=a.ml){
+    h.lure=0;a.lure=0;b.y=0;b.vy=0
+    const c=ringAt(a),drop={x:p.x+(c.x-p.x)*.18,z:p.z+(c.z-p.z)*.18}
+    api.place(b,{x:drop.x,y:0,z:drop.z,a:Math.atan2(c.z-drop.z,c.x-drop.x)})
+    stun(s,api,b,.85,near.length?'年兽被引下来了，快上':'门楼上待不住了')
+    turnPhase(s,api)
+  }
 }
 function stun(s,api,b,time,text){
   const a=s.act;go(a,s._.act,'stun',time);b.dash=0;b.tumble=time;b.vx*=.2;b.vz*=.2
@@ -173,7 +279,7 @@ function spit(s,api,b){
       const lead=.45,q=i===(n-1)/2?mark:null
       if(q){x=q.x+q.vx*lead;z=q.z+q.vz*lead}
     }
-    const r=Math.hypot(x,z),max=a.ring+2;if(r>max){x*=max/r;z*=max/r}
+    const c=ringAt(a),r=Math.hypot(x-c.x,z-c.z),max=a.ring+2;if(r>max){x=c.x+(x-c.x)*max/r;z=c.z+(z-c.z)*max/r}
     a.lobs.push({id:++s._.seq,x,z,fx:b.x+Math.cos(b.a)*2.6,fz:b.z+Math.sin(b.a)*2.6,t:0,T:NIAN.lobTime})
   }
   api.fx('spit',{x:b.x,y:3,z:b.z})
@@ -210,12 +316,16 @@ function roar(s,api,b){
   const a=s.act,range=NIAN.roarRange*(a.rage?1.2:1)
   api.fx('roar',{x:b.x+Math.cos(b.a)*2,y:3,z:b.z+Math.sin(b.a)*2},{a:b.a,r:range})
   const inside=q=>{const d=flat(b,q),dot=((q.x-b.x)*Math.cos(b.a)+(q.z-b.z)*Math.sin(b.a))/(d||1);return d<range&&(dot>.3||d<2.2)}
+  const walls=[]
   for(const q of s.players){
     if(q===b||!inside(q))continue
+    const wall=shelter(s,b.x,b.z,q.x,q.z)
+    if(wall){walls.push(wall);continue}
     const [dx,dz]=unit(q.x-b.x,q.z-b.z,b.a)
     if(q.down){q.vx=dx*24;q.vz=dz*24;q._.blown=.7;continue}
     hurt(s,api,q,1,dx,dz,{force:15,lift:6.5,tumble:.85})
   }
+  wear(s,api,walls)
   for(const k of s.shots)if(inside(k)&&k.owner!==b.id)k._.ttl=0
 }
 function pound(s,api,b){
@@ -254,7 +364,9 @@ function brain(s,api,b,dt){
   a.lit=h.haunt+(h.dazzle>0?2:0)
   let slow=NIAN.speed*(a.rage?1.13:1)*(1-.07*Math.min(4,h.haunt))*(h.dazzle>0?.62:1)
   const heading=()=>Math.hypot(k.x||0,k.y||0)>.1?Math.atan2(k.y,k.x):b.a
-  if(a.move==='charge'){
+  if(a.move==='perch'){
+    perchTick(s,api,b,dt);slow=0
+  }else if(a.move==='charge'){
     if(b.dash<=.001)go(a,h,'skid',.3)
     else{
       const turn=Math.atan2(Math.sin(heading()-a.dir),Math.cos(heading()-a.dir))
@@ -297,7 +409,13 @@ function brain(s,api,b,dt){
     if(a.mt>.2&&(b.ground||h.vy<-2&&b.vy>=0)){b.vy=0;h.lock=rest(s);api.fx('thud',b);stun(s,api,b,.6)}
   }else if(a.move==='dunk')dunk(s,api,b,dt)
   else if(a.move==='stun'){if(b.tumble<=0)go(a,h,'')}
-  else if(a.move==='howl'){slow=.1;if(a.mt>=a.ml)go(a,h,'')}
+  else if(a.move==='howl'){
+    slow=.1
+    if(a.mt>=a.ml){
+      if(a.phase===1&&h.perch&&!h.perched){h.perched=true;go(a,h,'perch',8.5);api.fx('leap',b)}
+      else go(a,h,'')
+    }
+  }
   else{
     if(a.move&&a.mt>=a.ml)go(a,h,'')
     if(h.want.key==='dash'&&b.dashCd<=.045){
@@ -383,7 +501,9 @@ function hazards(s,api,dt){
   a.lobs=a.lobs.filter(l=>{
     l.t+=dt;if(l.t<l.T)return true
     api.fx('blast',{x:l.x,y:.6,z:l.z});smashNear(s,api,l.x,l.z,1.8,b)
-    for(const v of vs){const d=flat(v,l);if(d<NIAN.lobSize&&v.y<2.6){const [dx,dz]=unit(v.x-l.x,v.z-l.z,s.t);hurt(s,api,v,1,dx,dz,{force:9,lift:8})}}
+    const walls=[]
+    for(const v of vs){const d=flat(v,l);if(d<NIAN.lobSize&&v.y<2.6){const wall=shelter(s,l.x,l.z,v.x,v.z);if(wall){walls.push(wall);continue}const [dx,dz]=unit(v.x-l.x,v.z-l.z,s.t);hurt(s,api,v,1,dx,dz,{force:9,lift:8})}}
+    wear(s,api,walls)
     if(a.burn.length<7)a.burn.push({id:l.id,x:l.x,z:l.z,t:2.4})
     return false
   })
@@ -393,31 +513,42 @@ function hazards(s,api,dt){
   })
   a.waves=a.waves.filter(w=>{
     const from=w.r;w.r+=NIAN.waveSpeed*dt
+    const h=s._.act,mem=h.waves[w.id]??={seen:[],walls:[]}
     // The wave hugs the ground, so a well-timed hop clears it.
-    for(const v of vs){const d=flat(v,w);if(d>=from-.3&&d<w.r+.2&&v.ground&&v.y<1){const [dx,dz]=unit(v.x-w.x,v.z-w.z);hurt(s,api,v,1,dx,dz,{force:9,lift:10})}}
-    return w.r<w.R
+    // Judge every villager against the cover as it stood for this wave, then wear it once when the wave ends.
+    for(const v of vs){const d=flat(v,w);if(d>=from-.3&&d<w.r+.2&&v.ground&&v.y<1){
+      if(mem.seen.includes(v.id))continue
+      mem.seen.push(v.id)
+      const wall=shelter(s,w.x,w.z,v.x,v.z)
+      if(wall&&flat(v,wall)<3.2){if(!mem.walls.includes(wall.id))mem.walls.push(wall.id);continue}
+      const [dx,dz]=unit(v.x-w.x,v.z-w.z);hurt(s,api,v,1,dx,dz,{force:9,lift:10})
+    }}
+    if(w.r<w.R)return true
+    wear(s,api,mem.walls.map(id=>s._.level.solids.find(o=>o.id===id)).filter(Boolean))
+    delete h.waves[w.id]
+    return false
   })
 }
 function circle(s,api,dt){
-  const a=s.act,h=s._.act,step=NIAN.ringAt.findLastIndex(t=>s.t>=t-5)
+  const a=s.act,h=s._.act,c=ringAt(a),step=NIAN.ringAt.findLastIndex(t=>s.t>=t-5)
   const to=a.rage?NIAN.ringRage:NIAN.rings[step+1]
-  if(to<a.ringTo){a.ringTo=to;h.from=a.ring;api.fx('tighten',{x:0,z:0});if(!a.rage)api.say('鞭炮圈要缩了，往里跑',{x:0,z:0})}
+  if(to<a.ringTo){a.ringTo=to;h.from=a.ring;api.fx('tighten',{x:c.x,z:c.z});if(!a.rage)api.say('鞭炮圈要缩了，往里跑',{x:c.x,z:c.z})}
   if(a.ring>a.ringTo&&(a.rage||s.t>=NIAN.ringAt[step]))a.ring=Math.max(a.ringTo,a.ring-(h.from-a.ringTo)/NIAN.ringMove*dt)
   for(const v of standing(s)){
-    const r=Math.hypot(v.x,v.z)
+    const r=ringDist(v,a)
     if(r<a.ring||v.inv>0||v.tumble>0)continue
     // Trousers on fire: it hurts, but it also throws you back into the game.
-    if(hurt(s,api,v,1,-v.x/r,-v.z/r,{force:12,lift:11.5,tumble:.45,by:false}))api.fx('singe',v,{who:v.id})
+    if(hurt(s,api,v,1,-(v.x-c.x)/r,-(v.z-c.z)/r,{force:12,lift:11.5,tumble:.45,by:false}))api.fx('singe',v,{who:v.id})
   }
-  const b=beastOf(s),r=Math.hypot(b.x,b.z)
+  const b=beastOf(s),r=ringDist(b,a)
   if(r>a.ring+.6&&(h.scorch-=dt)<=0){h.scorch=.5;wound(s,api,a.max*.008);api.fx('singe',{x:b.x,y:1,z:b.z})}
-  for(const l of a.lamps){const c=Math.hypot(l.x,l.z),max=Math.min(a.ring,a.ringTo)-1.6;if(c>max){l.x*=1-dt*(c-max>3?1.4:.6);l.z*=1-dt*(c-max>3?1.4:.6)}}
+  for(const l of a.lamps){const d=Math.hypot(l.x-c.x,l.z-c.z),max=Math.min(a.ring,a.ringTo)-1.6;if(d>max){l.x=c.x+(l.x-c.x)*(1-dt*(d-max>3?1.4:.6));l.z=c.z+(l.z-c.z)*(1-dt*(d-max>3?1.4:.6))}}
 }
 function supplies(s,api,dt){
   const a=s.act,h=s._.act
   if((h.supply-=dt)>0)return
   h.supply=(a.super?9:17)/(5+villagers(s).length*2)
-  s.items=s.items.filter(o=>Math.hypot(o.x,o.z)<a.ring+2)
+  s.items=s.items.filter(o=>ringDist(o,a)<a.ring+2)
   if(s.items.length>=6+villagers(s).length)return
   for(let i=0;i<8;i++){
     const t=api.rng()*TAU,r=5.4+api.rng()*(Math.min(a.ring,a.ringTo)-7),x=Math.cos(t)*r,z=Math.sin(t)*r
@@ -491,20 +622,26 @@ function escape(s,p,m){
   for(const l of a.lobs)if(l.T-l.t<.8&&flat(p,l)<NIAN.lobSize+.6)return unit(p.x-l.x,p.z-l.z,p.a)
   const cx=Math.cos(a.dir),cz=Math.sin(a.dir),along=(p.x-b.x)*cx+(p.z-b.z)*cz,side=-(p.x-b.x)*cz+(p.z-b.z)*cx
   if((a.move==='brace'||a.move==='charge')&&along>-1.5&&along<14&&Math.abs(side)<3){const k=side<0?-1:1;return [-cz*k,cx*k]}
-  if(a.move==='inhale'&&d<NIAN.roarRange+1.5&&along>0)return unit(p.x-b.x-cx*2,p.z-b.z-cz*2,p.a)
+  if(a.move==='inhale'&&d<NIAN.roarRange+1.5&&along>0){
+    const hide=hideSpot(s,p,b)
+    if(hide)return unit(hide.x-p.x,hide.z-p.z,p.a)
+    return unit(p.x-b.x-cx*2,p.z-b.z-cz*2,p.a)
+  }
   if((a.move==='crouch'||a.move==='leap')&&d<6.5)return unit(p.x-b.x,p.z-b.z,p.a)
   return null
 }
 function villagerBot(s,api,p){
-  const a=s.act,m=p._.brain,b=beastOf(s),rng=api.rng,skill=SKILL[s.difficulty],d=flat(p,b),[bx,bz]=unit(b.x-p.x,b.z-p.z)
+  const a=s.act,m=p._.brain,b=beastOf(s),rng=api.rng,skill=SKILL[s.difficulty==='easy'?'normal':s.difficulty],d=flat(p,b),[bx,bz]=unit(b.x-p.x,b.z-p.z)
   const wave=a.waves.find(w=>{const g=flat(p,w)-w.r;return g>0&&g<1.9}),hop=!!wave&&m.alert&&p.ground
   if(a.over){m.party=(m.party||rng()*9)+.05;return {x:Math.cos(m.party),y:Math.sin(m.party),jump:rng()<.06,fire:rng()<.03}}
-  const r=Math.hypot(p.x,p.z)
-  if(r>Math.min(a.ring-1,a.ringTo+.5))return api.steer(p,{x:0,z:0},{jump:hop})
+  const c=ringAt(a),r=ringDist(p,a)
+  if(r>Math.min(a.ring-1,a.ringTo+.5))return api.steer(p,c,{jump:hop})
   if(a.mt>.2&&!p._.fire&&canStuff(s,p)&&rng()<.05*skill.wit)return {fire:true,ax:bx,ay:bz}
   const run=a.morph>=1&&escape(s,p,m)
-  if(run){const out=r>a.ring-2.5;return {x:run[0]-(out?p.x/r:0),y:run[1]-(out?p.z/r:0),jump:hop}}
-  const fire=!canStuff(s,p)&&(p.stack.length>0&&r<8||a.morph>=1&&d<9&&b.y<9&&rng()<skill.fire)
+  if(run){const out=r>a.ring-2.5;return {x:run[0]-(out?(p.x-c.x)/r:0),y:run[1]-(out?(p.z-c.z)/r:0),jump:hop}}
+  const fire=!canStuff(s,p)&&(p.stack.length>0&&Math.hypot(p.x,p.z)<8||a.morph>=1&&d<9&&b.y<9&&rng()<skill.fire)
+  if(a.move==='perch')return api.steer(p,{x:b.x,z:b.z+(b.z<0?3.2:-3.2)},{fire:d<9,ax:bx,ay:bz})
+  if(a.loot>0)return api.steer(p,b,{fire:d<9,ax:bx,ay:bz,dash:d<6&&p.dashCd<=0})
   if(a.move==='air'&&d<10){
     if(m.air!==s._.act.threat){m.air=s._.act.threat;m.brave=rng()<.3*skill.wit}
     if(m.brave)return {x:bx,y:bz,ax:bx,ay:bz,jump:p.ground&&d<8,dash:!p.ground&&p.vy<5&&d<8&&rng()<.4}
@@ -514,8 +651,8 @@ function villagerBot(s,api,p){
     const role=(p.skin+s.players.indexOf(p))%3,left=a.need-a.load
     const lamp=api.near(p,a.lamps,l=>flat(l,b)>5&&!standing(s).some(q=>q!==p&&flat(q,l)<flat(p,l)-1),role===1?18:10)
     if(lamp)m.goal={...lamp,stay:.8}
-    else if(p.stack.length>=2+role||p.stack.length&&(p.stack.length>=left||r<7))m.goal={x:p.x/r*2.6,z:p.z/r*2.6,stay:0}
-    else{const o=api.near(p,s.items,o=>Math.hypot(o.x,o.z)<a.ring-1&&flat(o,b)>4,role===2&&!a.super?6:15);if(o)m.goal={x:o.x,z:o.z,stay:0}}
+    else if(p.stack.length>=2+role||p.stack.length&&(p.stack.length>=left||Math.hypot(p.x,p.z)<7))m.goal={x:p.x/(Math.hypot(p.x,p.z)||1)*2.6,z:p.z/(Math.hypot(p.x,p.z)||1)*2.6,stay:0}
+    else{const o=api.near(p,s.items,o=>ringDist(o,a)<a.ring-1&&flat(o,b)>4,role===2&&!a.super?6:15);if(o)m.goal={x:o.x,z:o.z,stay:0}}
   }
   const chance=a.move==='stun'?.12:a.combo>0?.05:.007
   if(p.dashCd<=0&&d<6&&b.y<1&&a.morph>=1&&rng()<chance*skill.wit)return {x:bx,y:bz,ax:bx,ay:bz,dash:true}
@@ -531,6 +668,13 @@ function villagerBot(s,api,p){
 function beastBot(s,api,b){
   const a=s.act,m=b._.brain,rng=api.rng,wit=SKILL[s.difficulty].wit,out={x:0,y:0}
   if(a.over||a.morph<1)return out
+  if(a.move==='perch')return {ax:Math.cos(b.a),ay:Math.sin(b.a),fire:true}
+  if(a.loot>0){
+    const prey=standing(s).sort((p,q)=>flat(b,p)-flat(b,q))[0]
+    if(!prey)return out
+    const [x,z]=unit(b.x-prey.x,b.z-prey.z,b.a),k=api.steer(b,{x:b.x+x*6,z:b.z+z*6})
+    k.ax=-x;k.ay=-z;k.fire=rng()<.08*wit;return k
+  }
   if(a.snack&&a.ml-a.mt<.37&&b.dashCd<=.045&&!s._.act.keys.dash&&rng()<.08*wit)return {dash:true}
   if(s.t>=(m.think||0)||!m.prey||m.prey.down){
     m.think=s.t+.5+rng()*.5
@@ -542,7 +686,7 @@ function beastBot(s,api,b){
   if(!to)return out
   const d=flat(b,to),[x,z]=unit(to.x+to.vx*.3-b.x,to.z+to.vz*.3-b.z),facing=x*Math.cos(b.a)+z*Math.sin(b.a)
   const near=standing(s).filter(v=>flat(b,v)<5.5).length,r=Math.hypot(b.x,b.z)
-  const k=r>a.ring-1?api.steer(b,{x:0,z:0}):d<2.6?{x:x*.2,y:z*.2}:api.steer(b,to)
+  const k=ringDist(b,a)>a.ring-1?api.steer(b,ringAt(a)):d<2.6?{x:x*.2,y:z*.2}:api.steer(b,to)
   k.jump=false;k.ax=x;k.ay=z
   if(facing>.8&&d<18&&rng()<(d>7.5?.13:.07)*wit)k.fire=true
   if(facing>.9&&d>3.5&&d<12.5&&rng()<(m.raid?.16:.05)*wit)k.dash=true
@@ -559,16 +703,18 @@ function ghostBot(s,api,p){
 export default {
   id:'nian',name:'年兽来了',line:'投料装炮，三撞抛飞年兽。吸气时用炮料塞嘴，年兽能吐回去',seconds:110,
   level(rng,count){
-    const spawns=Array.from({length:Math.max(10,count)},(_,i)=>{const t=Math.PI*(.06+.88*i/9),r=i%2?10.4:8.4;return {x:Math.cos(t)*r,y:0,z:Math.sin(t)*r,a:-Math.PI/2}})
-    return {w:52,d:52,floor:0,solids:solidLayout(rng),spawns}
+    const dest=NIAN.dests[Math.floor(rng()*NIAN.dests.length)],[cx,cz]=dest
+    const spawns=Array.from({length:Math.max(10,count)},(_,i)=>{const t=Math.PI*(.06+.88*i/9),r=i%2?10.4:8.4;return {x:cx+Math.cos(t)*r,y:0,z:cz+Math.sin(t)*r,a:-Math.PI/2}})
+    return {w:52,d:52,floor:0,solids:solidLayout(rng),spawns,cx,cz}
   },
   start(s,api){
     const b=pickBeast(s.players,api.rng),n=s.players.length-1,a=s.act
+    const cx=s._.level.cx||0,cz=s._.level.cz||0
     Object.assign(a,{beast:b.id,max:NIAN.health[n],hp:NIAN.health[n],morph:0,move:'morph',mt:0,ml:NIAN.morph,dir:Math.PI/2,combo:0,jump:0,lit:0,fall:0,
-      ring:NIAN.rings[0],ringTo:NIAN.rings[0],load:0,need:5+n*2,fuse:0,shots:0,super:false,spent:false,rage:false,
-      lobs:[],burn:[],waves:[],lamps:[],broken:[],lives:NIAN.lives[n],dunker:'',over:''})
-    Object.assign(s._.act,{keys:{},want:{key:'',t:0},threat:1,poundCd:0,lock:0,comboT:0,dazzle:0,haunt:0,downs:0,vy:0,px:0,pz:0,
-      calm:NIAN.calm[n],share:NIAN.share[n],crew:new Map(),loadT:0,supply:0,scorch:0,shell:null,from:NIAN.rings[0]})
+      ring:NIAN.rings[0],ringTo:NIAN.rings[0],cx,cz,load:0,need:5+n*2,fuse:0,shots:0,super:false,spent:false,rage:false,phase:0,loot:0,lure:0,
+      lobs:[],burn:[],waves:[],lamps:[],broken:[],worn:[],pay:6,lives:NIAN.lives[n],dunker:'',over:''})
+    Object.assign(s._.act,{keys:{},want:{key:'',t:0},threat:1,poundCd:0,lock:0,comboT:0,dazzle:0,haunt:0,downs:0,vy:0,px:0,pz:0,lived:0,chips:{},perch:null,perched:false,lure:0,
+      calm:NIAN.calm[n],share:NIAN.share[n],crew:new Map(),loadT:0,supply:0,scorch:0,shell:null,from:NIAN.rings[0],waves:{}})
     for(const p of s.players){p.team=p===b?1:0;p.hp=p===b?0:NIAN.hearts}
     api.place(b,{x:0,y:0,z:-11,a:Math.PI/2});b.inv=NIAN.morph+8
     b._.mass=NIAN.mass
@@ -593,6 +739,7 @@ export default {
     }
     if(a.over){
       a.mt+=dt;b._.slow=0;b.dashCd=.04;b._.coyote=0
+      a.pay=beastPay(s)
       if(a.over==='village'){
         b.tumble=1
         if(a.mt>1.7&&b.size>1){b.size=1;b._.mass=1;b.y+=1;b.vy=19;b.vx=api.rng()*6-3;b.vz=api.rng()*6-3;b.ground=false;api.fx('unmask',b)}
@@ -600,14 +747,16 @@ export default {
       for(const g of s.players)if(g.down)haunt(s,api,g,b,dt)
       return
     }
-    if(!a.rage&&s.left<=NIAN.rage){
+    h.lived=s.t;a.pay=beastPay(s)
+    if(!a.rage&&(s.left<=NIAN.rage||a.hp<=a.max*NIAN.fury)){
       a.rage=true
-      if(!['air','dunk','stun','leap'].includes(a.move)){b.dash=0;go(a,h,'howl',.9)}
+      if(!['air','dunk','stun','leap','perch'].includes(a.move)){b.dash=0;go(a,h,'howl',.9)}
       a.super=true;a.fuse=0;a.need=4+villagers(s).length;a.load=Math.min(a.load,Math.floor(a.need*.35))
       api.fx('rage',b);api.say('年兽暴怒！快装超级烟花',b)
     }
     h.haunt=0
     for(const g of s.players)if(g.down)haunt(s,api,g,b,dt)
+    turnPhase(s,api)
     tryDunk(s,api,b);brain(s,api,b,dt)
     if(!a.over){hazards(s,api,dt);battery(s,api,dt);lamps(s,api,dt)}
     for(const v of standing(s))if(v._.hung&&v.ground&&v.tumble<=.2)v._.hung=false
@@ -665,9 +814,7 @@ export default {
       const near=aimAt(s,b,NIAN.roarRange-.8,.25)
       if(near){
         a.dir=b.a
-        go(a,h,'inhale',NIAN.inhale*(a.rage?.82:1))
-        // Only hold the mouth open longer if a villager has a part in reach.
-        if(!standing(s).some(q=>canStuff(s,q)))a.ml=.45*(a.rage?.85:1)
+        go(a,h,'inhale',Math.max(a.rage?.65:.74,NIAN.inhale*(a.rage?.88:1)))
         api.fx('inhale',b)
       }
       else{go(a,h,'spit',NIAN.spit);p.fireCd*=.85}
@@ -684,14 +831,39 @@ export default {
     p.fireCd=p.fireMax
     api.fx('clang',p,{pid:p.id})
     if(flat(p,b)<9&&b.y<9){
+      const wall=shelter(s,p.x,p.z,b.x,b.z)
+      if(wall)return true
       h.gong={id:p.id,t:s.t}
       wound(s,api,(echo?2.8:1.55)*Math.sqrt(p._.mods.knock),p,echo?'合奏':'敲锣')
+      if(a.move==='perch'&&standing(s).filter(v=>flat(v,s._.act.perch||b)<NIAN.lure+1).length)s._.act.lure=Math.min(1,(s._.act.lure||0)+.34)
       if(echo)api.fx('butt',b,{who:p.id,n:2})
     }
     return true
   },
   bot(s,api,p){return p.id===s.act.beast?beastBot(s,api,p):p.down?ghostBot(s,api,p):villagerBot(s,api,p)},
   end(s,api){for(const p of s.players){const n=Math.round(p._.owed||0);p._.owed=0;if(n)api.score(p,n)}},
+  award(s){
+    const beastId=s.act.beast,village=s.players.filter(p=>p.id!==beastId)
+    const order=[...village].sort((a,b)=>b.score-a.score)
+    const rows=order.map(p=>{
+      const rank=order.findIndex(q=>q.score===p.score)+1
+      const gain=order.length?Math.round(10-7*(rank-1)/Math.max(1,order.length-1)):10
+      return {id:p.id,score:p.score,rank,gain}
+    })
+    let pay=beastPay(s,s._.act.lived||s.t)
+    if(s.act.over==='beast'&&rows.length){
+      const lead=[...rows].sort((a,b)=>{
+        const pa=s.players.find(p=>p.id===a.id),pb=s.players.find(p=>p.id===b.id)
+        return (pb.points+b.gain)-(pa.points+a.gain)||b.score-a.score
+      })[0]
+      const steal=Math.min(3,Math.max(0,s.players.find(p=>p.id===lead.id).points+lead.gain))
+      lead.gain-=steal;pay+=steal
+    }
+    const beast=s.players.find(p=>p.id===beastId)
+    if(beast)rows.push({id:beast.id,score:beast.score,rank:s.act.over==='beast'?1:rows.length+1,gain:pay})
+    rows.sort((a,b)=>b.gain-a.gain||b.score-a.score)
+    return rows
+  },
   hint(s,p){
     const a=s.act
     if(!a.beast)return ''
@@ -700,16 +872,20 @@ export default {
     if(a.snack===p.id)return '塞进去了，快跑开防它吐回来！'
     if(canStuff(s,p))return '它吸气了！点塞嘴喂它一份炮料'
     if(p.id===a.beast&&a.move==='inhale')return '提防塞嘴！留着冲撞能吐回去'
-    if(p.id===a.beast)return a.morph<1?'你垫底了，恭喜变年兽':a.move==='stun'||a.move==='air'?'晕了，等一下':a.fuse>0?'快去踩灭炮台引线':a.rage?'暴怒！拆了超级烟花':a.load>a.need*.6?'炮台快满了，去撞它':'近吼远喷，冲撞碾人'
+    if(p.id===a.beast)return a.morph<1?'你垫底了，恭喜变年兽':a.move==='perch'?'喷火，别让他们靠近':a.loot>0?'带着零件跑，别被追上':a.move==='stun'||a.move==='air'?'晕了，等一下':a.fuse>0?'快去踩灭炮台引线':a.rage?'暴怒！拆了超级烟花':a.load>a.need*.6?'炮台快满了，去撞它':'近吼远喷，冲撞碾人'
     if(p.down)return '你是灯笼鬼，靠近年兽晃眼'
     if(a.morph<1)return '垫底的要变年兽了'
-    if(Math.hypot(p.x,p.z)>a.ring-1||a.ringTo<a.ring&&Math.hypot(p.x,p.z)>a.ringTo)return '快进鞭炮圈'
+    if(ringDist(p,a)>a.ring-1||a.ringTo<a.ring&&ringDist(p,a)>a.ringTo)return '快进鞭炮圈'
+    if(a.move==='perch')return '站到年兽底下，把它引下来'
+    if(a.loot>0)return '追上它，把零件打下来'
+    if(a.move==='inhale')return '躲到鼓或柱子后面'
     if(a.move==='air')return '跳起来，再冲撞下砸'
     if(a.fuse>0)return '点火了，护住炮台'
     if(p.stack.length&&Math.hypot(p.x,p.z)<=8)return '按投料，隔空把零件送进炮台'
     if(p.stack.length>=3||p.stack.length&&p.stack.length>=a.need-a.load)return '送去中间炮台'
     if(a.move==='stun')return '它晕了，用屁股撞'
     if(a.lamps.length&&a.lamps.some(l=>flat(l,p)<9))return '站到灯笼旁边救人'
+    if(!p.down&&p.id!==a.beast&&flat(p,beastOf(s))>=8)return '靠近年兽才能顶撞'
     return a.super?'捡零件，装超级烟花':'捡零件 '+a.load+'/'+a.need+'，近身敲锣合奏'
   }
 }

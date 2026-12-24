@@ -155,7 +155,11 @@ export class Battle{
     if(!this.active||!s)return
     if(s.map&&missing(s.map))return this.fetchMap(s)
     this.state=s
-    const p=this.person;if(!p)return
+    const p=this.person
+    if(!p){
+      if(s.phase==='result'&&(s.phase!==this.phase||s.stage!==this.stage)){this.build(s,p);if(this.port)this.port.stale=true}
+      return
+    }
     if(s.phase!==this.phase||s.stage!==this.stage){this.build(s,p);if(this.port)this.port.stale=true}
     if(s.phase==='result')return
     const sec=Math.ceil(s.left)

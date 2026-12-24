@@ -46,6 +46,7 @@ export default class Bomb extends Arena{
     this.safe.at(this.z.x,this.z.z,this.z.r).v(this.z.x,this.z.z)
     if(s.fuse>this.fuse+.2){this.max=s.fuse;this.zip=0}
     if(this.holder!==s.holder){const from=this.actors.pos(this.holder);if(from&&s.holder){this.fly={x:from.x,z:from.z,t:0}}this.holder=s.holder}
+    this.thrower=s.thrower
     this.fuse=Math.abs(s.fuse-this.fuse)>.25?s.fuse:Math.max(0,mix(this.fuse-dt,s.fuse,.2))
     const h=this.actors.heroes.get(s.holder),on=!!h&&s.holder!=null
     this.bomb.visible=on;if(!on)this.blast.hide()
@@ -65,11 +66,13 @@ export default class Bomb extends Arena{
   }
   event(e){if(e.type==='burst'){const x=mx(e.x),z=mz(e.y);this.cheer=1.4;for(const s of [1.5,2.1])this.fx.burst('boom',x,1.4,z,s);this.over.pop('嘭！！',x,3,z,{size:34,color:'#ffd23f',line:'#a3160c',life:1.2,turn:-.12})}if(e.type==='score'&&e.text==='接棒')this.cheer=Math.max(this.cheer,.6)}
   badge(p,x,y,o,me){
+    const a=this.actors.pos(p.id);if(!a)return
+    if(this.thrower===p.id&&p.id!==this.holder){const q=o.at(a.x,3.55,a.z);o.text('刚甩过',q.x,q.y,{size:14,color:'#ffd0b0',line:'#7a1410'})}
     if(p.id!==this.holder||this.fuse<=0)return
-    const hot=this.fuse<1.6,a=this.actors.pos(p.id),q=o.at(a.x,3.95,a.z);let tx=q.x,ty=q.y-22*o.unit
+    const hot=this.fuse<1.6,q=o.at(a.x,3.95,a.z);let tx=q.x,ty=q.y-22*o.unit
     // Under the clock and hint the number would vanish, so it moves beside the cracker.
     if(ty<o.top){const side=o.at(a.x,2.6,a.z);tx=side.x+(side.x>o.w*.8?-1:1)*58*o.unit;ty=Math.max(o.top,side.y)}
-    o.text(this.fuse.toFixed(1),tx,ty,{size:hot?27:21,color:hot?'#ff5a3a':'#ffe08a',line:'#3a0806',scale:hot?1.1+.12*Math.sin(clock.value*22):1,weight:900})
+    o.text(this.fuse>1.5?'…':this.fuse.toFixed(1),tx,ty,{size:hot?27:21,color:hot?'#ff5a3a':'#ffe08a',line:'#3a0806',scale:hot?1.1+.12*Math.sin(clock.value*22):1,weight:900})
   }
   targets(s,p){
     const out=[],h=this.actors.pos(s.holder);if(h&&s.holder!==p.id)out.push({x:h.x,y:2.2,z:h.z,label:'炮',color:'#ff4a2a',ink:'#fff',big:true,hot:this.fuse<1.5})

@@ -46,7 +46,7 @@ const ART={
 export const art=id=>`<svg class="posterArt" viewBox="0 0 400 560" preserveAspectRatio="xMidYMin slice" aria-hidden="true">${(ART[id]||ART.market)()}</svg>`
 // Shout is the tagline. The credits rotate who gets the blame.
 export const POSTER={
-  market:{shout:'搬得越多，摔得越惨',rule:['捡年货顶头上','送回自家桌'],crew:'导演 你二大爷　武术指导 广场舞队',ink:'#c9231d',paper:'#ffb12e'},
+  market:{shout:'搬得越多，摔得越惨',rule:['捡年货顶头上','长凳能砸人'],crew:'导演 你二大爷　武术指导 广场舞队',ink:'#c9231d',paper:'#ffb12e'},
   dumpling:{shout:'皮薄，馅大，脾气爆',rule:['踩灶台招兵','推翻对面火锅'],crew:'导演 三舅姥爷　擀面杖特效 你妈',ink:'#8f1a1c',paper:'#f29a3c'},
   rush:{shout:'这趟不上，明年再上',rule:['一路往前冲','第一个上车'],crew:'导演 春运小哥　行李由 你姑 赞助',ink:'#16407a',paper:'#7fc2ff'},
   dance:{shout:'鱼呢？我那么大一条鱼呢？',rule:['跟口令跳','关灯偷吃别被抓'],crew:'导演 楼下大妈　灯光 跳闸了',ink:'#4a1f7a',paper:'#ffd45c'},
