@@ -401,12 +401,12 @@ export function updateItems(s,api,dt){
       if(o.y<-10)return false
     }
     if(m.wait)return true
-    let taker=null,best=TUNE.reach
+    let taker=null,best=act.pickupReach??TUNE.reach
     for(const p of s.players){
       if(p.down||p.tumble>0||p._.noPick>0||Math.abs(p.y-o.y)>1.4)continue
-      const limit=best*p._.mods.reach
+      const limit=act.pickupReach?Math.min(taker?best:Infinity,act.pickupReach*p._.mods.reach):best*p._.mods.reach
       if(Math.abs(p.x-o.x)>=limit||Math.abs(p.z-o.z)>=limit)continue
-      const d=flat(p,o);if(d<limit){best=d;taker=p}
+      const d=flat(p,o);if(d<limit&&(!act.canPick||act.canPick(s,p,o))){best=d;taker=p}
     }
     if(!taker)return true
     const verdict=act.onPick?.(s,api,taker,o)

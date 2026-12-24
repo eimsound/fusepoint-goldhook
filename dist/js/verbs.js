@@ -1,6 +1,6 @@
 // Short enough to fit a phone tile and the single-game title plate.
 export const VERBS={
-  market:'贴身顺货，护塔上车',
+  market:'靠近捡货，运回金圈得分',
   dumpling:'飞饺砸脸，颠勺退菜',
   rush:'扒箱超车，起跳甩客',
   dance:'抹油嫁祸，踮脚反抹',

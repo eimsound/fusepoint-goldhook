@@ -4,22 +4,10 @@ import {withinReach} from '../actions.js'
 import {NEUTRAL} from '../cards.js'
 import {TUNE,clamp,flat,groundAt,hidden,moveBody,shuffled,unit} from '../core.js'
 
-export const GOODS={
-  fish:'大鲤鱼',bun:'大馒头',orange:'砂糖橘',duck:'烤鸭',sausage:'腊肠',wine:'老白干',cabbage:'大白菜',gift:'点心匣',
-  envelope:'红包',gold:'金鲤鱼',pig:'活猪'
-}
-export const KINDS=['fish','bun','orange','duck','sausage','wine','cabbage','gift']
-export const EXTRA={envelope:5,gold:25,pig:15}
-export const RULE={cap:8,order:20,seat:5,pad:2.2,fire:3.7,freeze:24,ice:5,last:16,park:12.4,leave:2.3}
-export const BED={w:4.6,d:2.9,h:.88}
+import {GOODS,KINDS,RULE,BED,worth,aboard,takeCount,nearbyBench,shoveAction,activeOrder} from '../market-rules.js'
+export {GOODS,KINDS,EXTRA,RULE,BED,worth,aboard} from '../market-rules.js'
 const CRATE=1.1,AWNING=2.45
 const ORDERS=[9,31,52],PIGS=[21,49],GOLD=[38]
-const CALLS=['姥姥喊：谁给我弄点','姥姥敲锅：锅里就差','姥姥发话了，要']
-
-// What a tower pays at your own table.
-export const worth=stack=>stack.reduce((n,kind,i)=>n+Math.min(i+1,RULE.cap)+(EXTRA[kind]||0),0)
-export const aboard=(p,tri)=>!!tri&&Math.abs(p.x-tri.x)<BED.w/2+.2&&Math.abs(p.z)<BED.d/2+.2&&p.y>BED.h-.2
-
 function homesFor(n){
   const row=(x,s)=>({x,z:s*13.7,tx:x,tz:s*15.9,a:s*-Math.PI/2}),side=(s,z)=>({x:s*18.2,z,tx:s*20.4,tz:z,a:s>0?Math.PI:0})
   if(n<=4)return [row(-7,-1),row(7,1),row(7,-1),row(-7,1)].slice(0,Math.max(2,n))
@@ -70,7 +58,25 @@ function build(rng,count){
     return {k,house:[hx,hz],steps:[{x:crate.x,y:CRATE,z:crate.z+(hz<0?-.2:.2)},{x:hx+(hx<0?2.2:-2.2),y:2.8,z:crate.z+(hz<0?-.2:.2)}]}
   })
   return {w,d:34,floor:0,grip:.8,solids,homes,stalls,houses,fires,gates:[-7.2,7.2],plan,corners,climbs,
-    spawns:homes.map(({x,z,a},home)=>({x,y:0,z,a,home}))}
+    spawns:homes.map((h,i)=>opening(h,i,solids,fires,w))}
+}
+// Face an open aisle. The two starting parcels used to land inside a house
+// or behind a counter on some mirrored layouts.
+function opening(h,home,solids,fires,w){
+  let best=-1,a=h.a
+  for(const turn of [0,.42,-.42,.78,-.78,1.14,-1.14,1.48,-1.48]){
+    const angle=h.a+turn,c=Math.cos(angle),n=Math.sin(angle)
+    let clear=0
+    for(let d=.5;d<=5;d+=.5){
+      const x=h.x+c*d,z=h.z+n*d
+      if(Math.abs(x)>w/2-1||Math.abs(z)>16||fires.some(([u,v])=>Math.hypot(u-x,v-z)<1.1)||
+        solids.some(o=>o.y<1.6&&Math.abs(x-o.x)<o.w/2+.88&&Math.abs(z-o.z)<o.d/2+.88))break
+      clear=d
+    }
+    if(clear>best){best=clear;a=angle}
+    if(clear===5)break
+  }
+  return {x:h.x,z:h.z,y:0,a,home}
 }
 const climbOf=(level,k)=>level.climbs.find(o=>o.k===k)||level.climbs[0]
 // Every place goods can appear. `via` is the climb for bots.
@@ -185,8 +191,9 @@ function walk(s,api,p,to,extra){
 
 // ---- cold, ice and fire -------------------------------------------------------
 function freeze(s,api,p){
+  delete p.guarding
   p.ice=RULE.ice;p.cold=1;p.dash=0;p.sway=0;p.vx*=.6;p.vz*=.6
-  api.stat(p,'frozen');api.fx('freeze',p,{pid:p.id});api.say(p.name+' 冻成冰块了，快去推',p)
+  api.stat(p,'frozen');api.fx('freeze',p,{pid:p.id})
 }
 function thaw(s,api,p,burst){
   p.ice=0;p.cold=burst?.3:.45;p.tumble=burst?.5:0;p.inv=.9;p._.puck=null;p._.noPick=.3
@@ -214,7 +221,7 @@ function chill(s,api,p,dt){
     p.cold=Math.max(0,p.cold-dt/1.3)
     if(Math.hypot(p.x-fire[0],p.z-fire[1])<.75&&p.y<.5&&!(m.roast>s.t)){
       m.roast=s.t+1.5;p.vy=10.5;p.ground=false;p.vx*=1.4;p.vz*=1.4;api.stat(p,'roasted')
-      api.fx('boom',p,{pid:p.id});api.say(p.name+' 屁股着火了',p)
+      api.fx('boom',p,{pid:p.id})
     }
   }else if(!aboard(p,s.act.tri)&&!(home&&flat(p,home)<RULE.pad))p.cold+=dt/RULE.freeze
   if(p.cold>=1&&p.tumble<=0)freeze(s,api,p)
@@ -227,7 +234,7 @@ function puck(s,api,p,dt){
   for(const q of s.players){
     if(q===p||q===by&&m.t>.9||q.down||q.inv>0||Math.abs(p.y-q.y)>1.4||flat(p,q)>TUNE.radius*(p.size+q.size)+.35)continue
     if(q.ice>0){if(!q._.puck)shove(s,api,q,by||p,q.x-p.x,q.z-p.z,.9)}
-    else if(api.hit(by||p,q,'slam',p.vx+(q.x-p.x)*4,p.vz+(q.z-p.z)*4,.9)){api.stat(by||p,'strikes');api.say('冰壶命中 '+q.name,q)}
+    else if(api.hit(by||p,q,'slam',p.vx+(q.x-p.x)*4,p.vz+(q.z-p.z)*4,.9)){api.stat(by||p,'strikes')}
   }
   if(m.t<=0||speed<3||m.t<1.2&&turn>.5&&turn<5.8)thaw(s,api,p,true)
 }
@@ -255,7 +262,7 @@ function benches(s,api,dt){
       if(b.s===1){
         const o=m.solid,gap=Math.hypot(p.x-clamp(p.x,o.x-o.w/2,o.x+o.w/2),p.z-clamp(p.z,o.z-o.d/2,o.z+o.d/2))
         if(p.dash>0&&gap<TUNE.radius*p.size+.3||p._.puck&&gap<.8){lift(s,b);b.s=2;m.t=5;api.fx('smash',b,{pid:p.id});break}
-      }else if(!p.bench&&p.tumble<=0&&flat(p,b)<1){p.bench=1;b.s=3;m.by=p.id;api.fx('lift',b,{pid:p.id});break}
+      }
     }
     if(b.s===1&&m.t<=0)lift(s,b)
     if(b.s===3&&!s.players.some(p=>p.id===m.by&&p.bench)){b.s=2;m.t=1}
@@ -263,21 +270,35 @@ function benches(s,api,dt){
 }
 function drop(s,p,solid,at){
   const b=s.act.benches.find(o=>o.s===3&&o._.by===p.id)
-  p.bench=0;delete p._.heave;delete p.heave
+  p.bench=0;delete p._.heave;delete p.heave;delete p.aim
   if(!b)return null
-  Object.assign(b,at,{s:solid?1:0});b._.t=solid?11:0
+  Object.assign(b,at,{s:solid?1:0});b._.t=solid?RULE.wallTime:0
   if(solid){b._.solid=benchBox(b);s._.level.solids.push(b._.solid)}
   return b
 }
-const facing=(p,q)=>{
-  const d=flat(p,q)
-  return d<.08||((q.x-p.x)*Math.cos(p.a)+(q.z-p.z)*Math.sin(p.a))/d>.35
+// The same explicit tool action picks up a loose bench or puts it down.
+// Walking over one must never take over the player's primary button.
+function handleBench(s,api,p,k){
+  if(k.deploy!==1||p.heave||p.ice||p.snatcher)return
+  if(p.bench){
+    drop(s,p,false,{x:p.x,y:Math.max(0,groundAt(s,p).top),z:p.z})
+    p.fireCd=0
+    return
+  }
+  const b=nearbyBench(s,p)
+  if(!b||!open(grid(s,true),p,b))return
+  p.bench=1;b.s=3;b._.by=p.id;p.fireCd=0
+  p._.waitRelease=!!k.fire
+  api.fx('lift',b,{pid:p.id})
 }
-export function canShove(s,p){
-  if(!p||p.snatcher||p.stack.length>=3)return false
-  return s.players.some(q=>q!==p&&q.ice>0&&flat(p,q)<2.8&&facing(p,q))||
-    !!s.act.benches?.some(b=>b.s===1&&flat(b,p)<2.4&&facing(p,b))
+// Preview and commit the same shape. Only the ground can hold a roadblock.
+function landing(s,p,k){
+  const [x,z]=unit(k.ax||0,k.ay||0,p.a),o=Math.abs(x)>Math.abs(z)?1:0
+  const at={x:p.x+x*1.65,y:0,z:p.z+z*1.65,o}
+  if(p.y>1.2||inside(s,benchBox(at)))return null
+  return at
 }
+export const canShove=(s,p)=>!!shoveAction(s,p)
 function bracing(s,p){return !!p._.input?.dash&&p.dash<=0&&!canShove(s,p)}
 function benchHit(s,api,a,v,x,z){
   if(!v||v.down||a===v||v.inv>0)return false
@@ -290,7 +311,8 @@ function benchHit(s,api,a,v,x,z){
   v.tumble=TUNE.tumble*Math.min(1.3,power)
   v.inv=v.tumble+TUNE.grace
   v._.by=a?.id??null;v._.byT=3
-  api.spill(v,bracing(s,v)?Math.min(2,v.stack.length):Math.ceil(v.stack.length/2)||0)
+  const loss=Math.ceil(v.stack.length/2)
+  api.spill(v,bracing(s,v)?Math.floor(loss/2):loss)
   api.fx('slam',{x:v.x,y:v.y+.9,z:v.z},{pid:v.id,by:a?.id})
   if(a){api.stat(a,'slams');api.stat(v,'bullied')}
   return true
@@ -299,13 +321,21 @@ function finishHeave(s,api,p,dt){
   const h=p._.heave
   if(!h)return
   if(p.tumble>0||p.ice>0||p.down||!p.bench){drop(s,p,false,{x:p.x,y:0,z:p.z});return}
-  h.t-=dt;p.heave={x:h.x,z:h.z,o:h.o,t:Math.max(0,h.t)}
+  h.t-=dt;p.heave.t=Math.max(0,h.t)
   if(h.t>0)return
   const at={x:h.x,y:0,z:h.z,o:h.o}
-  at.y=Math.max(0,groundAt(s,{x:at.x,y:p.y,z:at.z},.3).top)
+  if(inside(s,benchBox(at))){drop(s,p,false,{x:p.x,y:0,z:p.z});return}
   const b=drop(s,p,true,at);if(!b)return
-  for(const q of s.players)if(q!==p&&flat(q,b)<1.35&&Math.abs(q.y-b.y)<1.2)benchHit(s,api,p,q,h.x-p.x,h.z-p.z)
-  api.fx('thud',b,{pid:p.id});api.stat(p,'benches')
+  let hit=0
+  for(const q of s.players){
+    if(q===p||flat(q,b)>=RULE.impact||Math.abs(q.y-b.y)>=1.2)continue
+    if(benchHit(s,api,p,q,h.x-p.x,h.z-p.z)){
+      // Launch over the new roadblock. Starting inside it reflected the
+      // victim on the next tick and spilled their protected goods again.
+      q.y=Math.max(q.y,b.y+b._.solid.h);hit++
+    }
+  }
+  api.fx('thud',b,{pid:p.id,hit});api.stat(p,'benches')
 }
 
 // ---- pig, tricycle, grandma ----------------------------------------------------
@@ -340,11 +370,12 @@ function runPig(s,api,dt){
     // Head on it bowls you over. From behind, or when it is out of breath, it is yours.
     const [nx,nz]=unit(p.x-b.x,p.z-b.z,b.a)
     if(!m.tired&&b.vx*nx+b.vz*nz>2.2){
-      if(api.hit(null,p,'trap',nx,nz,.7)){m.wait=.5;api.fx('oink',s.act.pig);api.say(p.name+' 被猪撞翻了',p)}
+      if(api.hit(null,p,'trap',nx,nz,.7)){m.wait=.5;api.fx('oink',s.act.pig)}
       continue
     }
+    if(p.stack.length>=(p.capacity??RULE.cap)||p.ice>0)continue
     p.stack.push('pig');s.act.pig=null;s._.act.pig=null
-    api.stat(p,'pigs');api.fx('oink',p,{pid:p.id});api.say(p.name+' 扛起了活猪，快去偷他',p);return
+    api.stat(p,'pigs');api.fx('oink',p,{pid:p.id});return
   }
 }
 function rideTri(s,api,dt){
@@ -355,7 +386,7 @@ function rideTri(s,api,dt){
     m.tri=[['tri',0,0,BED.w,BED.h,BED.d],['tri',-2.7,0,.8,BED.h/2,2.3],['tri',3.35,0,2.1,1.5,1.1]].map(([kind,dx,z,w,h,d])=>{
       const o={x:-edge+dx,y:0,z,w,h,d,kind};s._.level.solids.push(o);return {o,dx}
     })
-    api.fx('honk',{x:-edge,z:0});api.say('末班三轮车来了，带货上车翻倍')
+    api.fx('honk',{x:-edge,z:0})
   }
   const tri=s.act.tri,before=tri.x,k=clamp((RULE.last-s.left)/(RULE.last-RULE.park),0,1)
   if(k<1)tri.x=-edge*(1-k)**1.7
@@ -363,50 +394,69 @@ function rideTri(s,api,dt){
   tri.v=(tri.x-before)/dt
   for(const {o,dx} of m.tri){o.x=tri.x+dx;o.vx=tri.v}
   if(k>=1&&!m.parked){m.parked=true;api.fx('honk',{x:tri.x,z:0})}
-  if(s.left<RULE.leave&&!m.left){m.left=true;api.fx('honk',{x:tri.x,z:0});api.say('开车了，最后一跳')}
+  if(s.left<RULE.leave&&!m.left){m.left=true;api.fx('honk',{x:tri.x,z:0})}
   if(Math.abs(tri.v)>4)for(const p of s.players){
     const dx=p.x-tri.x;if(p.y>1.2||Math.abs(p.z)>1.9||dx<2||dx>5.4)continue
-    if(api.hit(null,p,'trap',.7,Math.sign(p.z)||1,1.15))api.say(p.name+' 被三轮车撞飞了',p)
+    api.hit(null,p,'trap',.7,Math.sign(p.z)||1,1.15)
   }
 }
-function shout(s,api){
-  const order=s.act.order
-  if(order){if(s.t>order._.end)s.act.order=null;return}
-  const m=s._.act;if(s.t<(ORDERS[m.orders]??Infinity))return
+function orders(s,api){
+  const a=s.act,m=s._.act
+  if(a.order){
+    if(s.t+1e-6>=a.order.end)a.order=null
+    return
+  }
+  if(s.t<(ORDERS[m.orders]??Infinity))return
   m.orders++
-  const k=api.pick(KINDS.filter(kind=>kind!==m.last&&s.items.some(o=>o.kind===kind)))||'fish'
-  m.last=k;s.act.order=hidden({k},{end:s.t+17})
-  api.fx('order',{x:0,z:-19},{k});api.say(api.pick(CALLS)+GOODS[k])
+  // Prefer an unclaimed ingredient on the ground to a parcel already
+  // in a bot's hands. Everyone sees the same deadline before racing home.
+  const choices=KINDS.filter(k=>k!==m.last&&s.items.some(o=>o.kind===k&&o.y<1.3))
+  const free=choices.filter(k=>!s.players.some(p=>p.stack.includes(k)))
+  const k=api.pick(free.length?free:choices)||'fish'
+  m.last=k;a.order={k,end:s.t+RULE.orderTime,done:[]}
+  api.fx('order',{x:0,z:-19},{k})
 }
-
 // ---- goods -----------------------------------------------------------------------
 function stock(s,api,fast){
   const m=s._.act,want=Math.min(m.spots.length-4,Math.round(15+s.players.length*2.1))
-  if(s.items.length>=want||s.t<m.next)return
+  if(s.t<m.next)return
+  const wanted=s.act.order?.k
+  const urgent=wanted&&!s.items.some(o=>o.kind===wanted&&o.y<1.3)
+  if(s.items.length>=want&&!urgent)return
   m.next=s.t+(fast?0:.28)
   const free=m.spots.filter(o=>(o.corner==null||o.corner===m.corner)&&!s.items.some(i=>Math.abs(i.x-o.x)<.3&&Math.abs(i.z-o.z)<.3&&Math.abs(i.y-o.y)<.5))
-  const kinds=s.act.order&&api.rng()<.35?free.filter(o=>o.kind===s.act.order.k):[]
-  const o=api.pick(kinds.length?kinds:free.filter(o=>!o.high||api.rng()<.6))
+  // Keep the visible counters stocked with real pickups. No dummy goods.
+  // Replenish empty stalls away from players before filling roofs and alleys.
+  const counters=free.filter(o=>o.y===.9&&o.corner==null)
+  const empty=counters.filter(o=>!s.items.some(i=>i.kind===o.kind&&flat(i,o)<2.2)&&
+    !s.players.some(p=>flat(p,o)<2.5))
+  const kinds=wanted&&(urgent||api.rng()<.35)?counters.filter(o=>o.kind===wanted):[]
+  if(s.items.length>=want&&!kinds.length)return
+  const o=api.pick(kinds.length?kinds:empty.length?empty:free.filter(o=>!o.high||api.rng()<.35))
   if(o)api.item(o.kind,o.x,o.y,o.z)
 }
 function openCorner(s,api){
   const m=s._.act
   if(s.t<m.cornerAt)return
-  m.corner=(m.corner+1)%4;m.cornerAt=s.t+16;s.act.corner=m.corner
+  m.corner=(m.corner+1)%4;m.cornerAt=s.t+16;s.act.corner=m.corner;s.act.cornerUntil=s.t+5
   const [x,z]=s._.level.corners[m.corner]
-  api.fx('order',{x,z});api.say('村口大摊开了，红包在'+['西南','东北','西北','东南'][m.corner]+'角')
+  // Guarantee an actual prize at each newly opened stall.
+  if(!s.items.some(o=>o.kind==='envelope'&&o.y<1.3&&Math.hypot(o.x-x,o.z-z)<1.5))
+    api.item('envelope',x,.9,z-Math.sign(z)*.42)
 }
 function deliver(s,api,p){
   const i=p._.home.home,home=s._.level.homes[i]
   if(!home||!p.stack.length||p.y>1.2||flat(p,home)>RULE.pad||p.tumble>0&&!(p.ice>0))return
-  const n=p.stack.length,order=s.act.order,pts=worth(p.stack),kinds=p.stack
+  const n=p.stack.length,order=activeOrder(s,p),pts=worth(p.stack),kinds=p.stack
   p.stack=[];p.sway=0;if(kinds.includes('gold'))api.stat(p,'golds');s.act.homes[i][1]+=n
-  api.fx('deliver',{x:p.x,y:p.y,z:p.z},{pid:p.id,home:i,kinds,v:pts})
+  const bonus=order&&kinds.includes(order.k)?(order.done.length?RULE.repeatOrder:RULE.order):0
+  api.fx('deliver',{x:p.x,y:p.y,z:p.z},{pid:p.id,home:i,kinds,v:pts+bonus,...(bonus?{bonus}:{})})
   api.score(p,pts,n>1?n+' 件连运':GOODS[kinds[0]])
   api.stat(p,'delivered',n);p._.best=Math.max(p._.best||0,n)
-  if(n>=RULE.cap)api.say(p.name+' 一口气运了 '+n+' 件',p)
-  if(order&&kinds.includes(order.k)){
-    s.act.order=null;api.score(p,RULE.order,'姥姥有赏');api.fx('reward',p,{pid:p.id});api.say(p.name+' 抢先送到'+GOODS[order.k]+'，姥姥赏 '+RULE.order+' 分')
+  if(bonus){
+    order.done.push(p.id)
+    api.score(p,bonus,'姥姥有赏');api.fx('reward',p,{pid:p.id})
+    if(order.done.length===s.players.length)s.act.order=null
   }
 }
 
@@ -416,12 +466,12 @@ function settleTugs(s,api){
   for(const q of s.players){
     if(!q.snatcher)continue
     const p=s.players.find(v=>v.id===q.snatcher)
-    const close=p&&!p.ice&&!p.tumble&&!p.bench&&!p.down&&withinReach(p,q,3.85)&&open(grid(s),p,q)
+    const close=p&&!p.ice&&!p.tumble&&!p.bench&&!p.down&&takeCount(p,q)>0&&withinReach(p,q,3.85)&&open(grid(s),p,q)
     const guard=q._.input?.dash&&!q.dash
-    if(close&&!guard&&s.t<q._.tugEnd)continue
-    delete q.snatcher
+    if(close&&!guard&&s.t+1e-6<q.tugEnd)continue
+    delete q.snatcher;delete q.tugEnd
     q._.safeUntil=s.t+2
-    let outcome='escape'
+    let outcome='escape',count=0
     if(close&&guard){
       const [x,z]=unit(p.x-q.x,p.z-q.z,p.a)
       api.launch(p,x*7,4.3,z*7,.26)
@@ -429,47 +479,50 @@ function settleTugs(s,api){
       api.stat(q,'guards')
       outcome='block'
     }else if(close&&p.stack.length<RULE.cap+p._.mods.stack){
-      const take=q.stack.length>=5?2:1
+      const take=takeCount(p,q)
       for(let i=0;i<take&&q.stack.length&&p.stack.length<RULE.cap+p._.mods.stack;i++){
-        const kind=q.stack.pop()
+        const kind=q.stack.pop();count++
         p.stack.push(kind)
         api.fx('pick',p,{pid:p.id,kind})
         api.stat(p,'picked');api.stat(p,'snatches')
       }
       outcome='take'
     }
-    if(outcome==='escape'&&p)p.fireCd=Math.min(p.fireCd,1.12*p._.mods.fireCd)
-    if(p)api.fx('tug',q,{pid:q.id,by:p.id,outcome})
+    if(p){
+      p.fireCd=0;p._.stealAfter=s.t+.7
+      api.fx('tug',q,{pid:q.id,by:p.id,outcome,count})
+    }
   }
 }
 function canGrab(s,p,q){
-  return !p.snatcher&&p.stack.length<RULE.cap+p._.mods.stack&&withinReach(p,q)&&
+  return !(p._.stealAfter>s.t)&&!p.snatcher&&p.stack.length<RULE.cap+p._.mods.stack&&withinReach(p,q)&&
     !q.snatcher&&!(q._.safeUntil>s.t)&&open(grid(s),p,q)
 }
 function startTugs(s,api){
   const pairs=[]
   for(const p of s.players){
     if(!p._.tug)continue
-    delete p._.tug
+    const id=p._.tug;delete p._.tug
     if(p.tumble||p.ice||p.down||p.bench||p.stack.length>=RULE.cap+p._.mods.stack)continue
-    const q=api.near(p,s.players,v=>canGrab(s,p,v))
+    const q=s.players.find(v=>v.id===id&&canGrab(s,p,v))
     if(q)pairs.push({p,q,d:flat(p,q)})
   }
   // Only one tug at a time per person. Simultaneous grabs cancel each other.
   pairs.sort((a,b)=>a.d-b.d||String(a.p.id).localeCompare(String(b.p.id)))
   const busy=new Set()
+  for(const q of s.players)if(q.snatcher){busy.add(q.id);busy.add(q.snatcher)}
   for(const {p,q} of pairs){
     if(busy.has(p)||busy.has(q)||p.snatcher||q.snatcher)continue
     busy.add(p);busy.add(q)
     if(pairs.some(v=>v.p===q&&v.q===p)){
-      p.fireCd=q.fireCd=.75
+      p._.stealAfter=q._.stealAfter=s.t+.75
       api.fx('clash',p,{pid:p.id})
       api.fx('tug',q,{pid:q.id,by:p.id,outcome:'tie'})
       continue
     }
-    q.snatcher=p.id;q._.tugEnd=s.t+.55
+    q.snatcher=p.id;q.tugEnd=s.t+RULE.tug
     q._.brain.braceAt=q.bot&&api.rng()<({easy:.15,normal:.36,hard:.62}[s.difficulty]||.36)?s.t+.38:Infinity
-    p.fireCd=2.25*p._.mods.fireCd
+    p.fireCd=RULE.tug
     api.fx('tug',q,{pid:q.id,by:p.id,outcome:'warn'})
   }
 }
@@ -477,7 +530,8 @@ function startTugs(s,api){
 // ---- relatives run by the computer ------------------------------------------------
 function plan(s,api,p){
   const b=p._.brain,home=s._.level.homes[p._.home.home],tri=s.act.tri,n=p.stack.length
-  const prize=n&&(p.stack.some(k=>k==='gold'||k==='pig'||k===s.act.order?.k))
+  const order=activeOrder(s,p)?.k
+  const prize=n&&p.stack.some(k=>k==='gold'||k==='pig'||k===order)
   if(p.cold>b.chilly&&!tri){
     const f=s._.level.fires.map(([x,z])=>({x,z})).sort((a,c)=>flat(p,a)-flat(p,c))[0]
     const out=unit(p.x-f.x,p.z-f.z,b.angle);return {x:f.x+out[0]*2.2,z:f.z+out[1]*2.2,do:'warm'}
@@ -494,7 +548,7 @@ function plan(s,api,p){
   for(const o of s.items){
     if(o.y>1.3&&o.y>(p.ground?p.y:0)+1.4||b.skip.includes(o.id))continue
     const others=s.players.filter(q=>q!==p&&flat(q,o)<flat(p,o)).length
-    const d=flat(p,o)+others*1.6+(o.kind===s.act.order?.k||o.kind==='gold'?-9:0)+((o.id*7+b.salt)%5)*.6
+    const d=flat(p,o)+others*1.6+(o.kind===order||o.kind==='gold'?-9:0)+((o.id*7+b.salt)%5)*.6
     if(d<best){best=d;to=o}
   }
   // A few climbers go for the red envelopes on the roof ridge.
@@ -513,6 +567,8 @@ function bot(s,api,p){
   const b=p._.brain,{rng}=api,level={easy:.55,normal:1,hard:1.5}[s.difficulty]||1
   if(!b.greed)Object.assign(b,{greed:2+Math.floor(rng()*6),chilly:rng()<.3?2:.55+rng()*.35,salt:Math.floor(rng()*90),angle:rng()*6.28,hunt:4+rng()*8,climb:rng()<.35,mean:.4+rng(),seat:[(rng()-.5)*3.4,(rng()-.5)*2],skip:[],think:0})
   if(p.ice>0||p.tumble>0)return {x:0,y:0}
+  const victim=s.players.find(q=>q.snatcher===p.id)
+  if(victim)return api.steer(p,victim)
   if(p.snatcher&&s.t>=b.braceAt)return {dash:true}
   const tri=s.act.tri,riding=aboard(p,tri)
   if(s.t>=b.think||!b.goal){
@@ -520,7 +576,13 @@ function bot(s,api,p){
     if(old?.id!==b.goal.id)b.since=s.t
     else if(b.goal.id&&s.t-b.since>3){b.skip=[b.goal.id,...b.skip].slice(0,3);b.since=s.t}
   }
-  const foe=api.near(p,s.players,q=>!q.down&&!(q.inv>0)&&Math.abs(q.y-p.y)<1.2,riding?3.4:4.6),k={dash:p.sway>.54,fire:!p.bench&&p.fireCd<=0&&s.items.some(o=>flat(p,o)<3.6)}
+  const foe=api.near(p,s.players,q=>!q.down&&!(q.inv>0)&&Math.abs(q.y-p.y)<1.2,riding?3.4:4.6)
+  const k={dash:p.sway>.54,fire:false}
+  if(!p.bench&&!p.canGrab&&p.fireCd<=0&&!(b.nextSweep>s.t)&&b.goal.do==='grab'&&s.items.some(o=>flat(p,o)<3.6)){
+    k.fire=true;b.nextSweep=s.t+(1.3+rng()*1.1)/level
+  }
+  if(!tri&&!p.bench&&foe&&!p.stack.length&&nearbyBench(s,p)&&rng()<.025*level)return {deploy:1}
+  if(p.bench&&(tri||!foe&&p.stack.length>=3))return {deploy:1}
   if(foe){
     const juicy=riding||foe.ice>0?3:foe.stack.length>=5?2.4:foe.stack.length?1:.25,[x,z]=unit(foe.x+foe.vx*.12-p.x,foe.z+foe.vz*.12-p.z)
     if(withinReach(p,foe)&&!p.bench&&p.fireCd<=0&&rng()<.055*level)return {x,y:z,fire:true}
@@ -557,13 +619,21 @@ function bot(s,api,p){
   if(g.do==='warm'&&p.cold<=.08)b.think=0
   if((g.y||0)>.8&&flat(p,g)<1.8&&g.do==='grab'&&g.y>1)k.jump=p.ground&&!p._.jump
   const out=walk(s,api,p,to,k)
+  // Give a human runner time to catch a thief or beat them to a stall.
+  const pace={easy:.58,normal:.76,hard:1}[s.difficulty]||.76
   // Tall towers make sensible people slow down. Not every relative is sensible.
   const calm=p.sway>.75&&b.salt%3?.55:1
-  return {...out,x:out.x*calm,y:out.y*calm}
+  return {...out,x:out.x*calm*pace,y:out.y*calm*pace}
 }
 
 export default {
-  id:'market',name:'抢年货',line:'贴近货塔偷货，长凳砸人前先亮圈。上车翻倍',seconds:85,
+  id:'market',name:'抢年货',line:'一次运得越多越值钱，普通货三件 6 分，五件 15 分',seconds:85,
+  pickupReach:RULE.reach,
+  canPick(s,p,o){
+    // Do not cash in the first pair before the player even leaves home.
+    if(flat(p,p._.home)<=RULE.pad&&flat(p,o)>TUNE.reach)return false
+    return !p.ice&&p.stack.length<(p.capacity??RULE.cap)&&open(grid(s,true),p,o)
+  },
   level:build,
   start(s,api){
     const m=s._.act,level=s._.level
@@ -571,19 +641,21 @@ export default {
     s.act={homes:level.homes.map(()=>[null,0]),order:null,pig:null,tri:null,benches:[],corner:0}
     for(const p of s.players){
       Object.assign(p,{cold:0,ice:0,bench:0})
+      if(p._.mods.stack)p.capacity=RULE.cap+p._.mods.stack
       const h=level.homes[p._.home.home];if(!h)continue
       s.act.homes[p._.home.home][0]=p.id
       // Two starters on the way in: the first pickup takes about a second.
-      const c=Math.cos(h.a),n=Math.sin(h.a)
-      for(const i of [-1,1])api.item(api.pick(KINDS),h.x+c*3.1-n*i*.8,0,h.z+n*3.1+c*i*.8)
+      const c=Math.cos(p.a),n=Math.sin(p.a)
+      for(const i of [-1,1])api.item(api.pick(KINDS),h.x+c*3.45-n*i*.58,0,h.z+n*3.45+c*i*.58)
     }
     const seats=[[2.6,-7.6,1],[-2.6,7.6,1],[0,-10.2,0],[0,10.2,0],[-11.5,0,1],[11.5,0,1]].slice(0,s.players.length>4?6:4)
     s.act.benches=seats.map(([x,z,o])=>hidden({x,y:0,z,o,s:0},{t:0,at:{x,y:0,z,o}}))
+    // Avoid delayed replenishment while building the first frame.
     for(let i=0;i<40;i++)stock(s,api,true)
   },
   tick(s,api,dt){
     const m=s._.act
-    rideTri(s,api,dt)
+    orders(s,api);rideTri(s,api,dt)
     settleTugs(s,api)
     startTugs(s,api)
     for(const p of s.players){
@@ -594,22 +666,27 @@ export default {
       // Cloth roofs are trampolines.
       if(p.ground&&!p.down&&p.y>AWNING-.05&&p.y<AWNING+.05&&!(p.ice>0)&&groundAt(s,p).base?.kind==='awning'){p.vy=10;p.ground=false;api.fx('boing',p,{pid:p.id})}
       deliver(s,api,p)
-      if(p.stack.length>=RULE.cap&&!(m.brag>s.t)&&!p._.bragged){p._.bragged=true;m.brag=s.t+7;api.say(p.name+' 顶了 '+p.stack.length+' 件，快拦他',p)}
-      if(!p.stack.length)p._.bragged=false
     }
-    benches(s,api,dt);runPig(s,api,dt);shout(s,api);openCorner(s,api)
+    benches(s,api,dt);runPig(s,api,dt);openCorner(s,api)
     for(const p of s.players)if(p._.heave)finishHeave(s,api,p,dt)
     if(s.t>=(PIGS[m.pigs]??Infinity)&&!s.act.pig&&!s.players.some(p=>p.stack.includes('pig'))){
-      m.pigs++;pigAt(s,api,api.pick([-1,1])*3,api.pick([-1,1])*5.6);api.say('猪跑了，谁抓到归谁')
+      m.pigs++;pigAt(s,api,api.pick([-1,1])*3,api.pick([-1,1])*5.6)
     }
     if(s.t>=(GOLD[m.golds]??Infinity)){
-      m.golds++;const x=api.pick(s._.level.gates);api.item('gold',x,4.5,0);api.fx('shine',{x,y:4.5,z:0});api.say('牌坊顶上有条金鲤鱼')
+      m.golds++;const x=api.pick(s._.level.gates);api.item('gold',x,4.5,0);api.fx('shine',{x,y:4.5,z:0})
     }
     for(const o of s.items)if(o.kind==='gold'&&o._.rest&&o.y<3&&api.rng()<dt*1.2){const a=api.rng()*6.28;Object.assign(o._,{rest:false,vx:Math.cos(a)*2,vz:Math.sin(a)*2,vy:4.5})}
     stock(s,api)
+    const busy=new Set(s.players.map(q=>q.snatcher).filter(Boolean))
     for(const p of s.players){
-      if(!p.ice&&!p.tumble&&!p.bench&&s.players.some(q=>canGrab(s,p,q)))p.canGrab=true
-      else delete p.canGrab
+      const old=p.canGrab
+      delete p.canGrab
+      if(p.ice||p.tumble||p.down||p.bench||p.snatcher||busy.has(p.id)||p._.input?.dash)continue
+      const eligible=q=>!busy.has(q.id)&&canGrab(s,p,q)
+      // Keep the chosen target while in reach so crossing players cannot
+      // switch the prompt between a press and its resolution.
+      const q=old&&s.players.find(q=>q.id===old&&eligible(q))||api.near(p,s.players,eligible)
+      if(q)p.canGrab=q.id
     }
   },
   end(s,api){
@@ -623,44 +700,53 @@ export default {
     }
   },
   onHit(s,api,a,v,kind){
+    delete v.guarding
     if(v.bench)drop(s,v,false,{x:v.x,y:0,z:v.z})
     if(!(v.ice>0))return
     if(kind==='shot'){thaw(s,api,v,false);api.stat(a||v,'shots');return false}
     if(!v._.puck&&a)shove(s,api,v,a,a._.dx,a._.dz,a._.mods.knock)
     return false
   },
-  // Ice and planted benches can be shoved only with a light stack, facing the target.
+  // Ice and planted benches can be shoved only when empty-handed, facing the target.
   canDash:canShove,
   prepare(s,api,p,k,dt){
-    p.fireMax=(p.bench?.4:1.4)*p._.mods.fireCd
+    handleBench(s,api,p,k)
+    if(k.fire&&!p._.fire&&!k.dash&&(p.canGrab||p.bench&&!p.heave))p.fireCd=0
+    if(!k.fire)delete p._.waitRelease
+    if(p.bench&&!p.heave)p.aim=landing(s,p,k)
+    p.fireMax=(p.bench?RULE.windup:RULE.sweep)*p._.mods.fireCd
     const brace=k.dash&&!p.dash&&!canShove(s,p)
+    if(brace)p.guarding=true
+    else delete p.guarding
     p._.slow=(p.stack.includes('gold')?.74:1)*(brace?.63:1)*(p._.heave?.55:1)
     p._.mass=brace?(aboard(p,s.act.tri)?5.2:1+Math.min(4,p.stack.length)*.45):1
     if(brace)p.sway=Math.max(0,p.sway-dt*3.5)
   },
-  onFire(s,api,p,[x,z]){
-    if(!p.bench){
-      const room=RULE.cap+p._.mods.stack-p.stack.length
-      if(room>0&&!p._.input?.dash&&!p.snatcher&&s.players.some(q=>canGrab(s,p,q))){
-        p._.tug=true;p.fireCd=.25
-        return true
-      }
-      const nearby=s.items.filter(o=>!o._.wait&&Math.abs(o.y-p.y)<1.3&&flat(p,o)<4.2&&open(grid(s,true),p,o))
-        .sort((a,b)=>flat(a,p)-flat(b,p)).slice(0,Math.min(3,Math.max(0,room)))
-      for(const o of nearby){
-        o.x=p.x+(o.x-p.x)*.14;o.z=p.z+(o.z-p.z)*.14
-        Object.assign(o._,{vx:0,vy:0,vz:0,rest:true})
-      }
-      if(!nearby.length){p.fireCd=.18;api.fx('miss',p,{pid:p.id})}
-      else api.fx('shine',p,{pid:p.id})
+  onFire(s,api,p){
+    if(p.heave||p._.waitRelease||p.snatcher||s.players.some(q=>q.snatcher===p.id)){p.fireCd=0;return true}
+    if(p.bench){
+      if(!p.aim){p.fireCd=.1;return true}
+      p._.heave={...p.aim,t:RULE.windup};p.heave={...p._.heave};delete p.aim
+      p.fireCd=RULE.windup
       return true
     }
-    if(p._.heave)return true
-    const o=Math.abs(x)>Math.abs(z)?1:0,at={x:p.x+x*1.35,y:0,z:p.z+z*1.35,o}
-    at.y=Math.max(0,groundAt(s,{x:at.x,y:p.y,z:at.z},.3).top)
-    if(inside(s,benchBox(at)))return false
-    p._.heave={t:.35,x:at.x,z:at.z,o};p.heave={x:at.x,z:at.z,o,t:.35}
-    api.fx('lift',at,{pid:p.id})
+    const room=(p.capacity??RULE.cap)-p.stack.length
+    if(!room){p.fireCd=0;return true}
+    // A held sweep never starts a theft behind the player's back. A fresh
+    // press takes the highlighted target, even during a sweep cooldown.
+    if(!p._.fire&&!p._.input?.dash&&p.canGrab){
+      p._.tug=p.canGrab;p.fireCd=.18
+      return true
+    }
+    if(p._.noPick>0){p.fireCd=0;return true}
+    const nearby=s.items.filter(o=>!o._.wait&&Math.abs(o.y-p.y)<1.3&&flat(p,o)<4.2&&open(grid(s,true),p,o))
+      .sort((a,b)=>flat(a,p)-flat(b,p)).slice(0,Math.min(3,room))
+    for(const o of nearby){
+      o.x=p.x+(o.x-p.x)*.14;o.z=p.z+(o.z-p.z)*.14
+      Object.assign(o._,{vx:0,vy:0,vz:0,rest:true})
+    }
+    if(!nearby.length){p.fireCd=.12;if(!p._.fire)api.fx('miss',p,{pid:p.id})}
+    else api.fx('shine',p,{pid:p.id})
     return true
   },
   // Ten players leave little room for the level. Events live for .7 s, so the few
@@ -681,18 +767,19 @@ export default {
     if(p.snatcher)return '有人偷货！按住护货弹开他'
     if(s.players.some(q=>q.snatcher===p.id))return '贴紧对方，别让他溜了！'
     if(act.tri){
-      if(aboard(p,act.tri))return n?`按住扶稳，开车得${v*2+RULE.seat}分`:'按住扶稳，别被挤下去'
+      if(aboard(p,act.tri))return n?`按住护货，开车得${v*2+RULE.seat}分`:'按住护货，别被挤下去'
       return n?`快上三轮车，${v}分变${v*2}分`:`挤上三轮车，加${RULE.seat}分`
     }
-    if(p.sway>.6)return '快倒了！按住扶稳，慢慢走'
-    if(p.heave)return '举起长凳，看地上红圈'
-    if(p.bench)return '拿着长凳，找好位置砸人'
+    if(p.sway>.6)return '快倒了！按住护货，慢慢走'
+    if(p.heave)return '红圈内的人会被砸飞'
+    if(p.bench)return '砸飞对手，落地挡路 11 秒'
     if(p.cold>.68)return '要冻僵了，快去火堆烤火'
-    if(act.order&&p.stack.includes(act.order.k))return `有${GOODS[act.order.k]}！快回家领赏`
-    if(p.canGrab&&!p.fireCd)return '贴近货塔能偷一件，小心被弹开'
+    const order=activeOrder(s,p)
+    if(order&&p.stack.includes(order.k))return `有${GOODS[act.order.k]}！快回家领赏`
+    if(p.canGrab)return '可以偷货，出手后跟紧对方'
     if(n>3)return `顶了${n}件值${v}分，快回家`
     if(n)return `${n}件值${v}分，送进自家金圈`
-    if(act.order)return `姥姥要${GOODS[act.order.k]}，先到加${RULE.order}`
-    return '靠近摊位揽货，最多一次拿三件'
+    if(order)return `姥姥要${GOODS[order.k]}，送回加${order.done.length?RULE.repeatOrder:RULE.order}`
+    return '靠近自动捡，按住揽货收得更远'
   }
 }

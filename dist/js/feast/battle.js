@@ -14,7 +14,8 @@ const $=id=>document.getElementById(id)
 const set=(id,s)=>{const e=$(id);if(e&&e.textContent!==String(s))e.textContent=s}
 const TIERS=['','家常','拿手','绝活'],NUM=['','一','二','三','四','五']
 import {steps} from './actions.js'
-export const feastGuide=(touch,mode,s,p)=>s?steps(s,p).map(([,name,key])=>touch?name:key+name).join('　')+'。'+(goalOf(s,p)||actOf(s.actId)?.line||''):touch?'左边走动，拖动右侧看四周，动作随每幕切换':'WASD 移动，鼠标左右键随每幕切换动作，空格跳，数字键喊话'
+import {marketGuide} from './market-rules.js'
+export const feastGuide=(touch,mode,s,p)=>s?.actId==='market'?marketGuide(touch):s?steps(s,p).map(([,name,key])=>touch?name:key+name).join('　')+'。'+(goalOf(s,p)||actOf(s.actId)?.line||''):touch?'左边走动，拖动右侧看四周，动作随每幕切换':'WASD 移动，鼠标左右键随每幕切换动作，空格跳，数字键喊话'
 // Shared body noises. Acts with their own instruments keep those to themselves.
 const NOISE={slam:'slam',poke:'poke',dash:'dash',jump:'jump',land:'land',fire:'fire',pop:'pop',bonk:'bonk',boom:'boom',spill:'spill',clash:'clash',pick:'pick',score:'score',notice:'alert',emote:'pop'}
 const EXTRA={
@@ -60,6 +61,7 @@ export class FeastBattle extends BaseBattle{
   event(e,s,p){
     if(this.view?.levelId===s.levelId&&this.view?.act)this.view.event(e,this.me)
     this.play.event(e,s,p)
+    if(s.actId==='market'&&e.type==='notice')return
     const mine=e.pid===this.me,byMe=e.by===this.me,name=EXTRA[s.actId]?.[e.type]||!OWN[s.actId]?.includes(e.type)&&NOISE[e.type]
     if(name){
       const dx=e.x-p.x,dz=e.z-p.z,d=Math.hypot(dx,dz),near=mine||byMe||e.type==='notice',side=(-Math.sin(this.yaw)*dx+Math.cos(this.yaw)*dz)/(d||1)
@@ -83,8 +85,14 @@ export class FeastBattle extends BaseBattle{
     else if(s.phase==='tally'){ph.innerHTML=this.tally(s);this.count(s);this.sound.play('gong')}
     else if(s.phase==='play')this.queue=true
   }
+  useTool(){
+    if(this.state?.actId!=='market')return false
+    this.deploy=1;this.inputChanged=true
+    return true
+  }
   pads(){
     super.pads()
+    if(this.state.actId==='market')$('mobile').insertAdjacentHTML('beforeend','<button id="benchKey" data-pad="tool" hidden>拿板凳</button>')
     for(const [key,name] of steps(this.state,this.person))if(key!=='move')$(key+'Key').textContent=name
   }
   update(s,p){
@@ -100,7 +108,7 @@ export class FeastBattle extends BaseBattle{
     this.sound.urgent(sec<=15&&s.actId!=='dance')
     if(s.actId==='dance'&&s.act.step!==this.part){this.part=s.act.step;this.sound.part(this.part,s.act.loop);if(this.part==='tally'||this.part==='load')this.sound.play('roll')}
     if(s.act?.beat)this.sound.sync(s.t-s.act.beat.at,s.act.beat.bpm)
-    this.play.update(s,p,hintFor(s,p))
+    this.play.update(s,p,s.actId==='market'?'':hintFor(s,p))
   }
   // ---- recipes
   draft(s,p){

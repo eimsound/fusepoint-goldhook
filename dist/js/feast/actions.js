@@ -1,3 +1,4 @@
+import {RULE,shoveAction,takeCount} from './market-rules.js'
 // Captions are derived from the player's public state and visible role only.
 // Leave the last piece alone. A player with a single item can still make
 // a delivery even when the entire table piles in around the return trip.
@@ -17,13 +18,10 @@ export function labels(s,p){
   const a=s?.act||{}
   switch(s?.actId){
     case 'market':{
-      const heavy=p?.stack?.length>=3,face=q=>{
-        const d=Math.hypot(q.x-p.x,q.z-p.z)
-        return d<.08||((q.x-p.x)*Math.cos(p.a)+(q.z-p.z)*Math.sin(p.a))/d>.35
-      }
-      const shove=!heavy&&p&&s.players.some(q=>q.ice>0&&q!==p&&Math.hypot(p.x-q.x,p.z-q.z)<2.8&&face(q))
-      const bench=!heavy&&p&&a.benches?.some(q=>q.s===1&&Math.hypot(p.x-q.x,p.z-q.z)<2.4&&face(q))
-      return [p?.heave?'砸下':p?.bench?'摆凳':p?.canGrab?'偷一件':'揽货',p?.snatcher?'护货':shove?'推冰':bench?'拆凳':'扶稳',p?.ice>0?'挣脱':'跳']
+      const target=p?.canGrab&&s.players.find(q=>q.id===p.canGrab)
+      const stealing=s.players.some(q=>q.snatcher===p?.id)
+      const left=stealing?'偷货中':p?.heave?'落凳中':p?.bench?'砸板凳':target?takeCount(p,target)>1?'偷两件':'偷一件':'揽货'
+      return [left,p?.guarding?'护货中':p?.snatcher?'护货':shoveAction(s,p)||'护货',p?.ice>0?'挣脱':'跳']
     }
     case 'dumpling':return [a.fl?.[p?.team]<3?'鼓舞':'招兵',p?.hotDish===1&&p.dashCd<.12?'退菜':'颠勺','踩兵']
     case 'rush':return a.done?.includes(p?.id)?['扔行李','挤人','跳']:['滑翔','滑铲',p?.rider?'甩客':'起跳']
@@ -43,6 +41,9 @@ export function labels(s,p){
 export function response(s,p){
   const a=s.act
   switch(s.actId){
+    case 'market':
+      if(p.snatcher)return ['dash',(p.tugEnd-s.t)/RULE.tug]
+      break
     case 'dumpling':
       if(p.hotDish)return [p.hotDish===1&&p.dashCd<.12?'dash':'jump',p.impact/27]
       break

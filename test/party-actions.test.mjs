@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createGame,step,snapshot} from '../dist/js/sim.js'
 import {FESTIVAL,actionsFor} from '../dist/js/classic/rules.js'
-import {steps} from '../dist/js/feast/actions.js'
+import {steps,response} from '../dist/js/feast/actions.js'
+import {RULE} from '../dist/js/feast/market-rules.js'
 import {ORE,RAIL,winch} from '../dist/js/mine.js'
 import {receiveInput,consumeInputs} from '../dist/js/room.js'
 import Race from '../dist/js/classic/race.js'
@@ -169,9 +170,12 @@ test('the top parcel can change hands, escape or be guarded at the last moment',
       assert.equal(q.snatcher,p.id)
       assert.equal(steps(s,q)[2][1],'护货')
       assert.equal(q.stack.length,3)
-      run(s,13)
+      assert.equal(response(s,q)[0],'dash')
+      assert.ok(response(s,q)[1]>.99)
+      run(s,Math.round(RULE.tug*30)-1)
+      assert.ok(q.snatcher&&response(s,q)[1]<.04)
       if(outcome==='escape')feet(q,4,0)
-      run(s,5,{p1:{dash:outcome==='block'}})
+      step(s,{p1:{dash:outcome==='block'}})
     }
     assert.equal(q.snatcher,undefined)
     assert.ok(s.events.some(e=>e.type==='tug'&&e.outcome===outcome),outcome)
