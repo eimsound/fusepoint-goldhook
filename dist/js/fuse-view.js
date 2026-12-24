@@ -39,18 +39,22 @@ function hudLabel(c,str,x,y,color=CHALK,size=15){
   fill(c,x-w/2,y-size*.93,2,size*1.86,color)
   text(c,str,x,y,size,color)
 }
-function mapBase(c,s,w,h,walls){
+// Which storey of the radar a height belongs to. Three maps have a lower one.
+const below=(walls,q)=>walls.split!=null&&(q.elev||0)/20<walls.split-.3
+function mapBase(c,s,w,h,walls,low=false){
   const k=w/(walls.w*20||W)
   if(!walls.solid){
     for(let i=1;i<10;i++)fill(c,i*w/10,0,1,h,'#e9e6de10')
     for(let i=1;i<6;i++)fill(c,0,i*w/10,w,1,'#e9e6de10')
   }
-  if(walls.picture){
+  const chart=low&&walls.cellar||walls.picture
+  if(chart){
     // The radar image of the original map, lifted a little for small screens.
     const [x,y,size]=walls.radar.map(v=>v*20*k)
-    c.save();c.filter='brightness(1.55)';c.drawImage(walls.picture,x,y,size,size);c.restore()
+    c.save();c.filter='brightness(1.55)';c.drawImage(chart,x,y,size,size);c.restore()
   }else if(walls.solid){
     for(const a of walls.areas){
+      if(walls.split!=null&&low!==a.y<walls.split-.3)continue
       c.beginPath();for(const p of a.corners)c.lineTo(p[0]*20*k,p[2]*20*k)
       paint(c,'#6f8b93','#6f8b93',.6)
     }
@@ -61,6 +65,7 @@ function mapBase(c,s,w,h,walls){
   for(const [i,z] of s.raid.sites.entries()){
     const armed=s.raid.planted===i,color=armed?ALERT:SITE[i]
     const size=max(6,k*z.r)
+    if(walls.split!=null&&below(walls,z)!==low){text(c,z.name+(low?' ▲':' ▼'),z.x*k,z.y*k,max(9,size*.8),color,INK);continue}
     oval(c,z.x*k,z.y*k,size,size,color+(armed?'7a':'2b'),color,1)
     text(c,z.name,z.x*k,z.y*k,max(9,size*1.16),CHALK,INK)
   }
@@ -68,6 +73,7 @@ function mapBase(c,s,w,h,walls){
 function minimap(c,s,me,angle,x,y,w,halfFov,hud,dpi){
   const {walls}=mapFor(s.map),big=!!walls.solid,span=big?min(walls.w,walls.h,SPAN):0
   // Big maps show the streets around the player, small ones fit as a whole.
+  const low=big&&below(walls,me)
   const k=big?w/(span*20):w/W,h=big?w:H*k,fw=big?walls.w*20*k:w,fh=big?walls.h*20*k:h
   const ox=big?clamp(me.x*k-w/2,0,max(0,fw-w)):0,oy=big?clamp(me.y*k-h/2,0,max(0,fh-h)):0
   c.save();c.translate(x,y)
@@ -78,14 +84,14 @@ function minimap(c,s,me,angle,x,y,w,halfFov,hud,dpi){
   if(c.canvas?.ownerDocument){
     const base=hud.base??=c.canvas.ownerDocument.createElement('canvas')
     const width=Math.ceil(fw*dpi),height=Math.ceil(fh*dpi)
-    if(hud.map!==walls||hud.planted!==s.raid.planted||hud.picture!==walls.picture||base.width!==width||base.height!==height){
+    if(hud.map!==walls||hud.planted!==s.raid.planted||hud.picture!==walls.picture||hud.low!==low||base.width!==width||base.height!==height){
       base.width=width;base.height=height
       const g=base.getContext('2d');g.scale(width/fw,height/fh);g.lineJoin=g.lineCap='round'
-      mapBase(g,s,fw,fh,walls)
-      hud.map=walls;hud.planted=s.raid.planted;hud.picture=walls.picture
+      mapBase(g,s,fw,fh,walls,low)
+      hud.map=walls;hud.low=low;hud.planted=s.raid.planted;hud.picture=walls.picture
     }
     c.drawImage(base,0,0,fw,fh)
-  }else mapBase(c,s,fw,fh,walls)
+  }else mapBase(c,s,fw,fh,walls,low)
   for(const q of s.players)if(q.team===me.team&&q.pulse){
     const {x,y,dots,until}=q.pulse
     const age=2.6-until+s.t
@@ -104,6 +110,7 @@ function minimap(c,s,me,angle,x,y,w,halfFov,hud,dpi){
   if(cargo){
     const a=cargo.x*k,b=cargo.y*k
     fill(c,a-5,b-5,10,10,INK);fill(c,a-3,b-3,6,6,ALERT)
+    if(big&&abs((cargo.elev||0)-me.elev)>50)text(c,cargo.elev>me.elev?'▲':'▼',a,b-9,8,ALERT,INK)
   }
   const mx=me.x*k,my=me.y*k
   c.beginPath();c.moveTo(mx,my);c.arc(mx,my,w*.44,angle-halfFov,angle+halfFov);c.closePath()
@@ -173,7 +180,7 @@ function bars(c,me,w,h,touch,small,port,dock=0,classic=false){
     c.restore()
   }
   if(touch||small||w<760)return
-  const help=me.guns?(w>1100?'WASD 移动    右键瞄准    1–5 切枪    R 换弹    E 互动'+(classic?'    B 购买    空格跳    Ctrl 蹲':'    F 声呐 / 反侦    K 冲刺')+'    Tab 战况':'1–5 切枪    R 换弹    E 互动'+(classic?'':'    K 冲刺')+'    Tab 战况'):w>1030?'WASD 移动    鼠标转向    左键开火    右键开镜    J 辅助射击    空格冲刺    R 换弹    F 声呐':'WASD 移动    左键开火    右键开镜    空格冲刺    R 换弹    F 声呐'
+  const help=me.guns?(w>1100?'WASD 移动    '+(classic?'右键开镜':'右键瞄准')+'    1–5 切枪    R 换弹    E 互动'+(classic?'    B 购买    空格跳    Ctrl 蹲':'    F 声呐 / 反侦    K 冲刺')+'    Tab 战况':'1–5 切枪    R 换弹    E 互动'+(classic?'':'    K 冲刺')+'    Tab 战况'):w>1030?'WASD 移动    鼠标转向    左键开火    右键开镜    J 辅助射击    空格冲刺    R 换弹    F 声呐':'WASD 移动    左键开火    右键开镜    空格冲刺    R 换弹    F 声呐'
   c.save();c.shadowColor=INK;c.shadowBlur=4
   text(c,help,w/2,h-29,w>1150?13:12,'#e1e4e2',INK)
   c.restore()
@@ -285,7 +292,10 @@ export function renderHUD(c,state,id,w,h,angle,touch=false,dt=1/60,options={}){
     objectives(c,s,me,w,h,angle,top,f,cy,pitch)
     const lock=aimTarget(s,me,angle,pitch)
     const color=lock?ALERT:CHALK
-    const radius=6+kick*4.2+min(1,hypot(me.vx,me.vy)/180)*2
+    // The gap of the crosshair is the cone the next shot is drawn from.
+    const want=s.hex&&me.cone!=null?clamp(3+me.cone*f,4,58):6+min(1,hypot(me.vx,me.vy)/180)*2
+    hud.open=hud.open==null?want:hud.open+(want-hud.open)*(1-Math.exp(-dt*26))
+    const radius=hud.open+(s.hex?0:kick*4.2)
     for(const outline of [true,false]){
       if(!me.ads)for(let i=0;i<4;i++){
         const x=cos(i*PI/2),y=sin(i*PI/2)
@@ -323,7 +333,7 @@ export function renderHUD(c,state,id,w,h,angle,touch=false,dt=1/60,options={}){
       const killer=s.players.find(p=>p.id===e.k),victim=s.players.find(p=>p.id===e.v)
       if(!killer||!victim)continue
       // Falls and the blast of the core have a victim but no rival behind them.
-      const label=killer===victim?victim.name+'  意外出局':killer.name+'  '+(GUNS[e.gun]?.name||GRENADES[e.gun]?.name||'技能')+(e.head?' · 爆头  ':'  ')+victim.name
+      const label=killer===victim?victim.name+'  意外出局':killer.name+'  '+(GUNS[e.gun]?.name||GRENADES[e.gun]?.name||'技能')+(e.wall?' · 穿墙':'')+(e.head?' · 爆头  ':'  ')+victim.name
       const y=top+row++*24
       fill(c,w-267,y,249,22,BG)
       text(c,label,w-25,y+11,11,killer.team===me.team?AQUA:ALERT,null,'right')

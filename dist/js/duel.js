@@ -8,7 +8,8 @@ import {seam} from './mine-field.js'
 import {arrival,kit,shopPage,updateShop} from './mine-stop.js'
 import {closeKit,kitButton,kitBar,refreshKit,toggleKit,previewKit} from './mine-kit.js'
 import {MineView} from './mine-view.js'
-import {shotFx,markFx,Footsteps} from './port-sound.js'
+import {shotFx,markFx,Footsteps,noise} from './port-sound.js'
+import {typed} from './fuse3d/handiwork.js'
 import {PortView} from './fuse-gl.js'
 import {captureMouse} from './play/mouse.js'
 const $=id=>document.getElementById(id)
@@ -228,15 +229,40 @@ export class Battle{
     // The dead listen through the teammate they are watching.
     const ear=this.fps&&p.dead&&s.hex&&s.raid.winner<0&&s.players.find(q=>q.team===p.team&&!q.dead)||p,yaw=ear===p?this.angle:ear.angle
     const audible=this.fps&&this.sound.bank
-    if(audible)this.feet.update(this.sound,s,ear,yaw)
+    if(audible){this.feet.update(this.sound,s,ear,yaw);this.labour(s,ear,yaw)}
     for(const e of s.events){
       if(e.id<=this.lastEvent)continue
       this.lastEvent=e.id
       if(audible&&e.type==='hit'&&e.owner===this.me&&e.pid!==this.me)markFx(this.sound,s.players.find(q=>q.id===e.pid)?.dead?'down':e.head?'dink':'tick')
       if(this.fps&&e.type==='fire'){if(audible)shotFx(this.sound,e,ear,yaw,mapFor(s.map).walls);else if(e.pid===this.me)this.sound.play('fire')}
       else if(e.type==='burst')this.sound.play('boom')
+      else if(e.type==='door'||e.type==='shatter'){if(audible)noise(this.sound,e.type==='door'?'door':e.glass?'glass':'panel',e,ear,yaw,mapFor(s.map).walls)}
+      else if(e.type==='pierce')continue
       else if(e.pid===this.me)this.sound.play(e.type==='winch'?'bell':e.type==='miss'?'back':e.type)
     }
+  }
+  // Every key pressed on the core and every wire cut is worth listening for.
+  labour(s,ear,yaw){
+    const walls=mapFor(s.map).walls,mem=this.hands||=new Map()
+    for(const q of s.players){
+      const now=q.work===1?typed(q.done):q.work===2?100+Math.floor(q.done*(q.kit?5:10)*1.35):-1,was=mem.get(q.id)??-1
+      if(now>was&&now>0&&now!==100)noise(this.sound,q.work===1?'key':'snip',q,ear,yaw,walls,q.id===ear.id)
+      mem.set(q.id,now)
+    }
+    if(s.raid.charge&&!this.armed)noise(this.sound,'armed',s.raid.charge,ear,yaw,walls)
+    this.armed=!!s.raid.charge
+  }
+  // Frames a second, and the slowest one in twenty, for whoever wants to know.
+  meter(dt){
+    const on=this.prefs?.fps&&this.phase==='play'&&this.fps,el=$('fpsMeter')
+    if(!on){if(el)el.hidden=true;return}
+    const list=this.frames||=[];list.push(dt);this.meterAge=(this.meterAge||0)+dt
+    if(this.meterAge<.5)return
+    this.meterAge=0;while(list.length>240)list.shift()
+    const slow=[...list].sort((a,b)=>b-a),worst=slow.slice(0,Math.max(1,Math.ceil(list.length/20))),mean=a=>a.reduce((v,n)=>v+n,0)/a.length
+    let box=el
+    if(!box){box=document.createElement('div');box.id='fpsMeter';box.style.cssText='position:absolute;left:50%;top:max(4px,env(safe-area-inset-top));transform:translateX(-50%);z-index:5;pointer-events:none;font:600 11px system-ui;color:#dff5e6;background:#0b1119b8;padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums';$('battle').append(box)}
+    box.hidden=false;box.textContent=Math.round(1/mean(list.slice(-60)))+' 帧 · 最低 '+Math.round(1/mean(worst))
   }
   leaderboard(open=true){
     if(this.phase!=='play')return
@@ -286,7 +312,7 @@ export class Battle{
   frame(now){
     if(!this.active)return
     this.raf=requestAnimationFrame(t=>this.frame(t))
-    const dt=Math.max(.001,Math.min((now-this.prev)/1000,.18));this.prev=now
+    const dt=Math.max(.001,Math.min((now-this.prev)/1000,.18));this.meter((now-this.prev)/1000);this.prev=now
     if(!this.state||this.paused||this.phase==='result')return
     if(this.phase==='play')this.steer(dt)
     if(this.game){

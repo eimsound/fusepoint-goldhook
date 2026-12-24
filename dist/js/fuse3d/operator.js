@@ -109,6 +109,8 @@ export class Operator{
     this.second=this.gun.clone();this.second.visible=false;this.root.add(this.second)
     this.gun.scale.setScalar(1.24)
     this.root.add(this.gun);scene.add(this.root)
+    this.cargo=ornament('hexCharge',this.gun.material);this.cargo.visible=false;this.cargo.scale.setScalar(.3);this.root.add(this.cargo)
+    this.labor=0
     this.muzzle=new THREE.Vector3()
     this.kick=this.dead=this.hit=this.air=this.lean=0
     this.tint(team)
@@ -151,6 +153,10 @@ export class Operator{
       h.bones.armL.rotation.y=-.37
       h.bones.armR.rotation.y=.28
     }
+    // Down on one knee over the core, eyes on the hands.
+    this.labor+=((q.work&&!down?1:0)-this.labor)*(1-exp(-dt*10));if(this.labor<.01)this.labor=0
+    const labor=this.labor,knead=labor?sin(now*(q.work===2?8.5:13)):0
+    if(labor){h.torso.rotation.z-=.16*labor;h.head.rotation.z-=.2*labor;h.head.rotation.y+=.05*labor*sin(now*1.9)}
     const reload=q.reload>0?1:0
     const model=weaponModel(q.gun)
     if(model!==this.model){
@@ -160,7 +166,8 @@ export class Operator{
     }
     this.mag.layers.mask=this.bolt.layers.mask=this.gun.layers.mask=this.mesh.layers.mask
     this.mag.position.y=reload?-.13:0
-    this.gun.visible=!cheer&&fall<.8
+    this.gun.visible=!cheer&&fall<.8&&labor<.5
+    this.cargo.visible=q.work===1&&labor>.35;this.cargo.layers.mask=this.mesh.layers.mask
     this.gun.position.set(.31-this.kick*.058,.725+sin(h.phase*2)*.017-reload*.095,.213)
     this.gun.rotation.set(reload*.58,-.09,b*.83+this.kick*.138-.15*this.lean+.55*reload)
     if(model&&!cheer){
@@ -169,7 +176,22 @@ export class Operator{
       this.gun.scale.setScalar(compact?1.12:.98)
       this.gun.position.set(.208-this.kick*.025,.561+sin(h.phase*2)*.009+cycle*.025,dual?.175:single?.194:.086)
       this.gun.rotation.set(-cycle*.56,dual?0:single?-.09:.47-.21*this.kick+.26*cycle,b*.53+this.kick*.13-.12*this.lean+.22*cycle,'YXZ')
-      if(h.cast.id==='dou'||h.cast.id==='naiwa')mascotGrip(h,this.gun,dual,single,compact,cycle,this.kick)
+      if(labor>.5){
+        // Both hands meet in front of the knees and never quite rest.
+        const y=.36-.06*(q.done||0)*(q.work===1?1:0)
+        this.cargo.position.set(.43,y-.17,0)
+        h.torso.updateWorldMatrix(true,false)
+        torso.copy(h.torso.matrixWorld).invert().multiply(this.root.matrixWorld)
+        for(const side of ['R','L']){
+          const s=side==='R'?1:-1,joint=h.bones[(h.cast.id==='naiwa'?'hug':'arm')+side]
+          grip.set(.4+s*knead*.02,y+.05*max(0,s*knead),s*.105)
+          if(h.cast.id==='dou'||h.cast.id==='naiwa'){
+            dir.copy(grip).applyMatrix4(torso).sub(joint.position).normalize()
+            if(h.cast.id==='naiwa')axis.set(.446,.178,s*.195);else axis.set(.362,.023,s*.186)
+            joint.scale.setScalar(1);joint.quaternion.setFromUnitVectors(axis.sub(joint.position).normalize(),dir)
+          }else reachGrip(h.bones,side,grip)
+        }
+      }else if(h.cast.id==='dou'||h.cast.id==='naiwa')mascotGrip(h,this.gun,dual,single,compact,cycle,this.kick)
       else{
         this.gun.updateMatrix()
         h.torso.rotation.y-=.18;h.head.rotation.y+=.18

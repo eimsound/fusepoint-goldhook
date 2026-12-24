@@ -153,6 +153,12 @@ export class Effects{
     attr.addUpdateRange(this.at*attr.itemSize,attr.itemSize);attr.needsUpdate=true
     this.at=(this.at+1)%HOLES;this.hole.count=min(HOLES,this.hole.count+1)
   }
+  // A pane goes in bright flakes, sheet metal and boards in dull chunks.
+  shards(x,y,z,glass){
+    const floor=this.ground(x,y,z),n=glass?46:22
+    for(let i=0;i<n;i++){const c=glass?[1.5,1.9,2.1]:[.42,.43,.42],k=.7+random()*.5;this.spark(4,x+(random()-.5)*1.3,y+(random()-.5)*1.3,z+(random()-.5)*1.3,(random()-.5)*2.6,random()*1.6,(random()-.5)*2.6,.8+random()*.6,glass?.02+random()*.03:.04+random()*.06,c.map(v=>v*k),{gravity:9,drag:.8,spin:14,floor})}
+    for(let i=0;i<3;i++)this.spark(0,x+(random()-.5),y+(random()-.5),z+(random()-.5),(random()-.5)*.6,.2,(random()-.5)*.6,.7,.2,[.3,.32,.33],{grow:.5,alpha:.22,drag:1.5})
+  }
   // Hits puff confetti instead of blood; headshots throw gold.
   body(x,y,z,head,strong){
     const n=head?16:8,floor=this.ground(x,y,z);for(let i=0;i<n;i++){const c=PAPER[Math.floor(random()*5)],k=head?1.25:.9;this.spark(4,x,y,z,(random()-.5)*4.5,1+random()*3.4,(random()-.5)*4.5,.6+random()*.5,.026+random()*.02,[c.r*k,c.g*k,c.b*k],{gravity:5,drag:2.2,spin:12,floor})}

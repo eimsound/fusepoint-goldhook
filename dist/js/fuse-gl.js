@@ -12,6 +12,7 @@ import {renderHUD} from './fuse-view.js'
 import {FieldItems} from './fuse3d/armory.js'
 import {GUNS} from './fuse-arms.js'
 import {eyes,smokeBetween} from './fuse-round.js'
+import {arrange} from './fuse-terrain.js'
 
 const {min,max,sin,cos,round,tan,atan,atan2,PI,hypot,exp}=Math
 export const TEAM={ally:'#2fd4cc',enemy:'#ff6424'}
@@ -90,6 +91,11 @@ export class Cast{
         if(self)this.hurt=1;else{const g=q.giant||1,from=by(e.owner),a=from?atan2(from.y-q.y,from.x-q.x):0;fx.body(q.x*U+cos(a)*.3,(q.elev||0)*U+(e.head?1.84:1.25)*g,q.y*U+sin(a)*.3,e.head,e.critical);op?.flinch()}
         if(op&&e.owner!=null){const from=by(e.owner);if(from)op.from=atan2(from.y-q.y,from.x-q.x)}
       }else if(e.type==='burst')fx.burst(x,(e.elev??by(e.pid)?.elev??0)*U+.2,z,2.6)
+      else if(e.type==='pierce'){
+        // In on this side, dust and splinters out on the other.
+        const c=cos(e.angle),k=sin(e.angle),l=hypot(1,e.slope),p=[x,e.elev*U,z],d=[c/l,e.slope/l,k/l],q=p.map((v,i)=>v+d[i]*(e.deep*U*l+.03))
+        fx.impact(p,d);fx.impact(q,d.map(v=>-v))
+      }else if(e.type==='shatter')fx.shards(x,e.elev*U,z,e.glass)
       else if(e.type==='dash'&&op){const q=by(e.pid);if(q&&!self)fx.dash(q.x*U,(q.elev||0)*U,q.y*U,q.vx*U,q.vy*U)}
       else if(e.type==='shield'&&!self&&Number.isFinite(x))fx.spark(3,x,(by(e.pid)?.elev||0)*U+.08,z,0,0,0,.4,.3,[.7,1.6,1.8],{grow:1.3})
     }
@@ -189,6 +195,7 @@ export class PortView{
     if(this.deal!==s.deal||this.lastT>s.t+.25){this.deal=s.deal;this.prev.clear();this.zoom=0;cast?.reset()}
     this.lastT=s.t
     const walls=mapFor(s.map).walls,fresh=this.sample!==s
+    arrange(walls,s.raid)
     this.age=elapsed??(fresh?0:this.age+dt);this.sample=s
     const players=s.players.map(q=>settle(this.prev,q,id,dt,walls,this.age,fresh))
     const self=players.find(q=>q.id===id)
@@ -196,8 +203,9 @@ export class PortView{
     const p=watching||self
     if(watching){a=p.angle;b=p.pitch||0;ads=p.ads}
     const gun=GUNS[p.gun]
-    a+=(p.recoilX||0);b+=(p.recoilY||0)
-    this.zoom+=((ads&&!p.dead&&!p.reload&&!p.draw&&p.slot!==3&&p.slot!==4?1:0)-this.zoom)*(1-exp(-dt*20))
+    // The view climbs with a little under half of the spray, bullets go further.
+    a+=(p.recoilX||0)*.45;b+=(p.recoilY||0)*.45
+    this.zoom+=((ads&&(!s.classic||gun?.zoom)&&!p.dead&&!p.reload&&!p.draw&&p.slot!==3&&p.slot!==4?1:0)-this.zoom)*(1-exp(-dt*20))
     const f=focal(0,w,h)*(1+this.zoom*((gun?.zoom||1.55)-1))
     const scope=this.zoom>.64&&!!gun?.zoom
     if(world){
@@ -209,7 +217,7 @@ export class PortView{
       this.right.setFromMatrixColumn(camera.matrixWorld,0);this.up.setFromMatrixColumn(camera.matrixWorld,1)
       world.mirror?.cam.layers.enable(4);cast.shadows=!!world.look.cast
       cast.update(s,players,p,dt,{zoom:this.zoom,yaw:a,pitch:b,camera,muzzle:this.muzzle,right:this.right,up:this.up,ground:world.ground})
-      world.render(dt,{gun:!p.dead&&!scope,grade:{hurt:s.raid?.winner>=0?0:p.dead?.55:max(cast.hurt*.5,p.hp/p.maxHp<.27?.2:0),flash:min(1,cast.fx.boom)}})
+      world.render(dt,{raid:s.raid,gun:!p.dead&&!scope,grade:{hurt:s.raid?.winner>=0?0:p.dead?.55:max(cast.hurt*.5,p.hp/p.maxHp<.27?.2:0),flash:min(1,cast.fx.boom)}})
     }
     c.clearRect(0,0,w,h);if(quiet)return
     this.tags(players.filter(q=>q.team===p.team||!smokeBetween(s,p,q)),p,w,h,f,basis(a,b),walls)
