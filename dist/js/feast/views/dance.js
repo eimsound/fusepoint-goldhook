@@ -3,6 +3,7 @@
 import * as THREE from '../../../vendor/three.js'
 import {release} from '../../kit/engine.js'
 import {KIT} from '../../kit/materials.js'
+import {goods as makeGoods,halo} from '../../kit/props.js'
 import {CANNON,DIR,TABLE} from '../acts/dance.js'
 import {buildSet,CHAN} from './dance/set.js'
 import {Dishes} from './dance/dishes.js'
@@ -57,9 +58,9 @@ export default class DanceView{
     if(e.type==='bump'){this.fx.burst('star',e.x,e.y,e.z,.7);this.hud.puff('哎哟','#ffe27a',V(e.x,e.y+1,e.z))}
     if(e.type==='crunch'){this.fx.burst('gold',e.x,e.y,e.z,.5);this.hud.puff('吧唧','#ffd9a0',V(e.x,e.y+.4,e.z))}
     if(e.type==='burp'){this.fx.burst('dust',e.x,e.y,e.z,.6);this.hud.puff('嗝','#a8ff7a',V(e.x,e.y+.3,e.z))}
-    if(e.type==='dark'){this.hud.shout('关灯','贴身跳起抹油，踮脚反抹','#b9c6ff',1.25);this.stage.kick(.3)}
+    if(e.type==='dark'){this.hud.shout('关灯','地上有油罐，捡到才能抹','#b9c6ff',1.25);this.stage.kick(.3)}
     if(e.type==='lit'){this.hud.shout('灯亮了','都别动','#ffe27a',1);this.stage.kick(.4)}
-    if(e.type==='vote')this.hud.shout('谁偷吃了',this.hud.touch?'按红键撞飞你怀疑的人':'按 Shift 撞飞你怀疑的人','#ff8a6a',2)
+    if(e.type==='vote')this.hud.shout('谁偷吃了',this.hud.touch?'按红键撞，再撞可改票':'按 Shift 撞，再撞可改票','#ff8a6a',2)
     if(e.type==='cannon'){
       this.boom=1;this.stage.kick(1);for(let i=0;i<3;i++)this.fx.burst('boom',CANNON.x-.4-i*.3,CANNON.y+.2+i*.4,CANNON.z,1.5);this.fx.burst('dust',CANNON.x,CANNON.y,CANNON.z,2.6)
     }
@@ -182,12 +183,13 @@ export default class DanceView{
   }
   project(p){const v=p.isVector3?p.clone():V(p.x,p.y,p.z),c=this.stage.camera;v.project(c);return [(v.x*.5+.5)*this.stage.w,(-v.y*.5+.5)*this.stage.h,v.z]}
   words(s,a,mine,me,now,step,dt){
-    const {hud}=this,name=id=>s.players.find(p=>p.id===id)?.name||'',intro=s.phase==='intro',dancing=(step==='ready'||step==='dance'||step==='lit')&&s.phase==='play'
-    const reading=intro||a.loop===2&&step==='ready'&&this.age<2.4&&now<a.beat.at+3
+    const {hud}=this,name=id=>s.players.find(p=>p.id===id)?.name||'',intro=s.phase==='intro',dancing=(step==='ready'||step==='dance'||step==='lit')&&s.phase==='play',self=s.players.find(p=>p.id===me)
+    const opening=a.loop===2&&step==='ready'&&Math.abs((a.from||0)-(a.beat.at||0))<.05
+    const reading=intro||opening&&this.age<2.4&&now<a.beat.at+3
     if(mine.role)hud.identity(mine.role,mine.mates?.map(name).join('、')||'',reading,intro)
     if(s.phase==='tally'){hud.role.hidden=true;hud.card.hidden=true}
-    if(changedTo(this,'ready')&&a.loop===2)hud.shout('下一首','更快，小偷也换人了','#ffd45c',1.9)
-    const hot=hud.beats(a.moves||[],now,mine.res||'',dancing&&!reading)
+    if(changedTo(this,'ready')&&opening)hud.shout('下一首','更快，小偷也换人了','#ffd45c',1.9)
+    const hot=hud.beats(a.moves||[],now,mine.res||'',dancing&&!reading,mine.fake||'')
     if(!dancing)hud.keys(hot,false,step==='dark'||step==='vote'?step:'',mine)
     hud.countdown(step==='dark'||step==='vote'?1-this.age/this.span:null)
     const out=a.out
@@ -204,9 +206,14 @@ export default class DanceView{
     for(const p of s.players){
       const h=this.heads.get(p.id);if(!h||h.y==null||intro)continue
       if(step==='dark'&&p.id!==me&&!a.seen?.includes(p.id)||step==='fly'&&p.id!==out?.id)continue
-      const [x,y,z]=this.project({x:h.x,y:h.y+1.98*(p.size||1),z:h.z});if(z>1||step==='load'&&p.id!==out?.id||x<-20||x>this.stage.w+20)continue
+      const feet=step==='dance'||step==='ready',lift=feet?.12:1.98*(p.size||1)
+      const [x,y,z]=this.project({x:h.x,y:h.y+lift,z:h.z});if(z>1||step==='load'&&p.id!==out?.id||x<-20||x>this.stage.w+20)continue
       const greasy=(step==='lit'||step==='vote'||step==='tally')&&a.oily?.includes(p.id)
-      hud.tag(p.id,clamp(x,26,this.stage.w-26),y,greasy?'油嘴 · '+p.name:p.name,{me:p.id===me,big:step==='vote'||step==='lit'||step==='tally',votes:tally[p.id]||0,alpha:step==='dance'||step==='ready'?p.id===me?.95:.62:1})
+      const voted=step==='vote'&&p.id===me&&mine.vote?name(mine.vote):''
+      const mark=step==='vote'&&p.id!==me&&self&&Math.hypot(p.x-self.x,p.z-self.z)<2.7
+      const label=(voted?'你投了 '+voted:greasy?'油嘴 · '+p.name:p.name)
+      const stagger=step==='vote'?(s.players.indexOf(p)%2)*14:0
+      hud.tag(p.id,clamp(x,26,this.stage.w-26),y-stagger,label,{me:p.id===me,big:step==='vote'||step==='lit'||step==='tally',votes:tally[p.id]||0,alpha:feet?p.id===me?.95:.62:1,hot:!!mark})
     }
     hud.root.classList.toggle('sky',step==='fly');hud.root.classList.toggle('gun',step==='load'||step==='tally');hud.sweepTags();hud.tick(dt,p=>this.project(p));this.was=step
   }
@@ -218,6 +225,21 @@ export default class DanceView{
     const fov=portrait?46:38,tan=Math.tan(fov*Math.PI/360),small=a==='dance'||a==='ready'||a==='lit',half=portrait?small?Math.min(5.4,this.reach+1.9):5.4:7.6,need=Math.max(portrait?half/(tan*aspect):small?0:half/(tan*aspect),portrait?0:small?Math.min(14.8,10.6+this.reach):14.8),tilt=portrait?.5:.42
     const look=portrait?V(p.x*.12,1.1,-.6):V(p.x*.05,1.05,-1.25),eye=V(sway+look.x,look.y+Math.sin(tilt)*need,look.z+Math.cos(tilt)*need)
     return {eye,look,fov}
+  }
+  goods(kind){
+    const o=makeGoods(kind)
+    // Shared kit shaders go dark with the square. Clone them so the jar still reads as a jar.
+    if(kind==='jar'){
+      o.scale.setScalar(1.55)
+      o.traverse(m=>{
+        if(!m.isMesh)return
+        const mat=m.material.clone()
+        mat.emissive=new THREE.Color('#ffb43a');mat.emissiveIntensity=1.7
+        m.material=mat;m.castShadow=false
+      })
+      o.add(halo('#ffc14a',.92,.62))
+    }
+    return o
   }
   dispose(){
     this.hud.dispose();for(const h of this.view.heroes.values()){h.group.rotation.set(0,0,0);rest(h)}
