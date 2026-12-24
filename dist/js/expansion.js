@@ -56,10 +56,10 @@ export function dealAugments(s,stage){
   const mining=s.mode==='mine'
   if(stage===1&&!mining)s._.plan=long?Array.from({length:s.rounds+6},(_,i)=>i%6===5?3:api.pick([1,1,2,2,3])):schedule(api)
   if(mining&&stage===1){
-    s.rounds=SEAMS.length
+    s.rounds=s._.mineRounds===3?3:SEAMS.length
     // A transformation into a twice-drafted tier needs to have an earlier
     // hand of that tier to draw from when all twelve offers are reserved.
-    s._.plan=[0,...api.pick([[1,3,2,1,3],[2,1,2,1,3],[3,2,1,2,3],[2,1,3,1,2]])]
+    s._.plan=s.rounds===3?[0,2,3]:[0,...api.pick([[1,3,2,1,3],[2,1,2,1,3],[3,2,1,2,3],[2,1,3,1,2]])]
   }
   s.phase='augment';s.stage=stage;s.half=1+roundSide(s,stage);s.t=0;s.left=16
   s.events=[];s.shots=[];s.turrets=[];s.items=[]
@@ -127,7 +127,11 @@ export function selectAugments(s,inputs){
     p.choice=-1;p.offers=[]
     delete p.rerolled;delete p.goldSlot
   }
-  if(s.mode==='mine'){openShop(s);return}
+  if(s.mode==='mine'){
+    // Party gold-hook keeps one shop, then the storm round.
+    if(s.rounds===3&&s.stage===3){mineIntro(s);return}
+    openShop(s);return
+  }
   s.phase='intro';s.t=0;s.left=tactical(s)?15:3.3
   game.start(s,api)
 }

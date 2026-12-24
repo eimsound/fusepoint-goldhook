@@ -9,7 +9,7 @@
 | `feast.html` | 新游戏《开席！》 | `dist/js/feast/` |
 | `party.html` | 年味派对，14 项任选，投票或随机接力 | 排程与计分 `relay.js`，场景切换 `pages/party.js`，经典关卡 `classic/` |
 | `fuse.html` | 海克斯爆破，四轮换边，一人一命 | 规则 `fuse.js`，地图 `fuse-map.js`，画面 `dist/js/fuse3d/` |
-| `mine.html` | 金钩夺宝，规则不变 | 规则 `mine.js`，画面 `dist/js/mine3d/` |
+| `mine.html` | 金钩夺宝，六轮抢矿 | 规则 `mine.js`，画面 `dist/js/mine3d/` |
 
 ## 美术流程
 
@@ -42,7 +42,7 @@
 | 一 抢年货 `market` | 雪夜集市里搜货，顶在头上运回自家桌子，一次运得越多倍率越高。离火盆太久会冻僵。板凳可以放下来当路障。姥姥随机点菜，先送到的有大奖。最后 15 秒末班三轮车进村，带货上车翻倍，没上车的货全丢 | Extraction、Survival、Sandbox、TPS、FPS、MMORPG |
 | 二 饺子大战 `dumpling` | 红蓝两队。每人带一队自动作战的饺子兵，占灶台得面粉，用面粉招肉馅、虾仁、辣椒三种兵，三个同类自动合成大将。推掉对面的火锅获胜 | RTS、MOBA、Auto-Battler、SLG |
 | 三 末班春运 `rush` | 骑着行李箱冲过传送带、旋转筷子和塌陷月台。路上有大汤圆，撞进球门有加分，也能拿来砸人 | RAC、平台跳跃、SPG |
-| 四 谁偷吃了 `dance` | 全员跟节拍跳广场舞，其中有偷吃鬼。偷吃鬼收到的动作提示偶尔不同，还要趁关灯偷菜。最后用屁股撞向嫌疑人投票，得票最多的人被大炮发射出去 | MUG、Social Deduction、Party |
+| 四 谁偷吃了 `dance` | 全员跟节拍跳广场舞，其中有偷吃鬼。偷吃鬼的假口令有记号，老实人也偶尔跳错。关灯偷菜，碎屑和打嗝会露馅。最后撞向嫌疑人投票，可以改票，得票最多的人被大炮发射出去 | MUG、Social Deduction、Party |
 | 五 年兽来了 `nian` | 总分最低的人变成巨型年兽，一打九。鞭炮圈不断缩小，村民合力放烟花，连中三下可以挑飞再空中下砸。倒下的人变成灯笼鬼，继续捣乱，也能被救起 | Asymmetric PvP、BR、Co-op、FTG |
 
 贯穿全局：抽牌与牌组羁绊对应 CCG 和自走棋，五幕对应 Party 和 Minigame。「PTG」没有通行定义，这里按平台跳跃实现。

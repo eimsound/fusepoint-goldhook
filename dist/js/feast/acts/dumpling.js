@@ -1,6 +1,7 @@
 // 饺子大战: two hotpots, five stoves and every dumpling the family could fold.
 // Heroes lead squads. Squads walk, fight and fly on their own.
-import {clamp,flat,shuffled,unit} from '../core.js'
+import {clamp,flat,shuffled,spawn,unit} from '../core.js'
+import {combine} from '../cards.js'
 
 export const TABLE={w:64,d:40},TURN={r:8.6,h:.25,orbit:5.9},LAKE={r:3.7,soup:3,h:.3,z:13.6},POT={r:3.1,h:2.5}
 // Whatever a prop has above this height thins out in front of its own player.
@@ -19,7 +20,10 @@ export const KINDS=[
 ]
 export const WALK=0,FIGHT=1,FLY=2,DIZZY=3,ARRIVE=4
 export const MAX_UNITS=60
-const COST=3,G=24,CELL=3,COLS=24,ROWS=16,CAPTAIN=10,REACH=3.5
+const COST=3,G=24,CELL=3,COLS=24,ROWS=16,CAPTAIN=10,REACH=3.5,FILLER='cook'
+const SHOW_POOL=['gold','chop','spin','rain','steam','packet']
+const onBridge=(x,z)=>LAKES.some(o=>Math.abs(x-o.x)<5.6&&Math.abs(z-o.z)<.85)
+const escort=(A,t,pot)=>A.units.filter(u=>u.t===t&&u.hp>0&&u.st!==ARRIVE&&flat(u,pot)<10).length
 const ROUND=(kind,x,z,r,h,y=0)=>({x,y,z,w:r*2,h,d:r*2,r,kind})
 const BOX=(kind,x,z,w,h,d,y=0)=>({x,y,z,w,h,d,kind})
 // One half of the table. The other half is the same thing turned by 180 degrees.
@@ -166,7 +170,8 @@ function drop(s,api,p,n){
 function bag(api,x,y,z){const t=api.rng()*6.283,f=2.5+api.rng()*3;api.item('flour',x,y,z,{x:Math.cos(t)*f,y:5+api.rng()*3,z:Math.sin(t)*f,ttl:14})}
 function hurtPot(s,api,t,n,o){
   const A=s._.act;if(!playing(s))return
-  const real=Math.min(A.pot[t],n*(A.rush?1.45:1))
+  const boost=A.stoves[2]?.o===1-t?1.18:1
+  const real=Math.min(A.pot[t],n*boost*(A.rush?1.45:1))
   A.pot[t]-=real;A.last[t]=s.t;credit(A,o,real/A.max*64)
   const ratio=A.pot[t]/A.max
   if(A.erupt[t]<2&&ratio<[.62,.28][A.erupt[t]]&&ratio>0)erupt(s,api,t)
@@ -195,11 +200,29 @@ function judge(s){
   return d>0?0:d<0?1:2
 }
 
+function fillOdd(s){
+  if(s.players.length%2===0||s.players.some(p=>p.id===FILLER))return
+  const used=new Set(s.players.map(p=>p.skin)),skin=[...Array(12).keys()].find(n=>!used.has(n))??s.players.length%12
+  const cook=spawn({id:FILLER,name:'炊事班长',skin,bot:true,points:0},{x:0,y:0,z:0,a:0},combine([]))
+  cook.cook=true;s.players.push(cook)
+}
+function seatTeams(s,api){
+  const order=shuffled(s.players,api.rng),first=api.rng()<.5?1:0
+  order.forEach((p,i)=>{p.team=(i%2)^first})
+  const pts=t=>s.players.filter(p=>p.team===t).reduce((n,p)=>n+(p.points||0),0)
+  const gap=Math.abs(pts(0)-pts(1))
+  if(gap>=6){
+    const strong=pts(0)>pts(1)?0:1
+    const a=s.players.filter(p=>p.team===strong).sort((x,y)=>y.points-x.points)[0]
+    const b=s.players.filter(p=>p.team!==strong).sort((x,y)=>x.points-y.points)[0]
+    // Swap only when the stronger side would actually come closer to the other.
+    if(a&&b&&Math.abs(gap-2*((a.points||0)-(b.points||0)))<gap){const t=a.team;a.team=b.team;b.team=t}
+  }
+}
 function start(s,api){
-  // Snake order by points: the strongest relatives never end up on one side.
-  const order=shuffled(s.players,api.rng).sort((a,b)=>a.bot-b.bot||b.points-a.points),count=[0,0]
-  const first=api.rng()<.5?1:0
-  order.forEach((p,i)=>{p.team=((i%4===0||i%4===3)?0:1)^first;count[p.team]++})
+  // Odd tables get a cook who fights like any other relative, then leaves before ranking.
+  fillOdd(s);seatTeams(s,api)
+  const count=[0,0];for(const p of s.players)count[p.team]++
   const spots=[0,1].map(t=>s._.level.spawns.slice(t*5,t*5+5))
   const seat=[0,0]
   for(const p of s.players){const at=spots[p.team][[2,1,3,0,4][seat[p.team]++%5]];api.place(p,at);p._.home={...at}}
@@ -209,9 +232,11 @@ function start(s,api){
   const leadMap=[]
   for(const l of leads)leadMap[l.o]=l
   const size=leads.length/2,scale=Math.max(1.6,size)
+  const lake=LAKES[api.rng()<.5?0:1]
   const A=s._.act={leads,leadMap,units:[],next:1,size:scale,cap:clamp(Math.floor((MAX_UNITS-gap)/leads.length),6,9),gmax:leads.length>=8?1:2,
     grid:Array.from({length:COLS*ROWS},()=>[]),used:[],flour:[scale*2,scale*2],pot:[0,0],max:460+scale*175,erupt:[0,0],last:[-9,-9],spit:[0,0],balls:[],
-    steam:[1.5,1.5],revive:[],spin:0,omega:.13,rush:false,shows:shuffled(['gold','chop','spin'],api.rng),nextShow:0,gold:null,chop:null,spinT:0,
+    steam:[1.5,1.5],revive:[],spin:0,omega:.13,rush:false,shows:shuffled(SHOW_POOL,api.rng).slice(0,3),
+    showAt:[17+api.rng()*3,39+api.rng()*3,61+api.rng()*3],nextShow:0,gold:null,chop:null,spinT:0,treat:lake.z,
     stoves:STOVES.map(()=>({o:-1,p:0})),
     blocks:s._.level.solids.filter(o=>o.y+o.h>.55&&!['table','rim','chopsticks','turn'].includes(o.kind)).map(o=>({o,r:o.r||Math.hypot(o.w,o.d)*.42})),
     dishes:s._.level.solids.filter(o=>o.kind==='dish')}
@@ -221,6 +246,9 @@ function start(s,api){
     // The first three line up ahead of their leader, never on top of him.
     for(let k=0;k<3;k++)add(s,l.o,k,l.x+(l.t?-1:1)*1.7,l.z+(k-1)*.8)
   }
+  const corners=shuffled([[-28.2,-17.2],[-28.2,17.2],[28.2,-17.2],[28.2,17.2]],api.rng)
+  for(let i=0;i<2;i++)api.item('flour',corners[i][0],.25,corners[i][1])
+  for(const x of [-5.8,5.8])api.item('flour',x,LAKE.h+.12,lake.z)
   s.act={win:-1,ev:null,gold:null,help:-1}
   publish(s)
 }
@@ -279,15 +307,17 @@ function turntable(s,api,dt){
     carry(u);if(A.omega>1.5&&api.rng()<dt*3){const [nx,nz]=unit(u.x,u.z,u.id);fling(u,nx*.6-nz*.8,nz*.6+nx*.8,12,9+api.rng()*4,-1,{safe:true})}
   }
 }
-// One shared spectacle every twenty seconds, then a sprint finish.
-const SHOW_AT=[20,40,60]
+// Three spectacles from a larger pool, then a sprint finish.
 function shows(s,api,dt){
   const A=s._.act,i=A.nextShow
-  if(i<3&&s.t>=SHOW_AT[i]){
+  if(i<3&&s.t>=A.showAt[i]){
     A.nextShow++;const k=A.shows[i]
     if(k==='gold'){const n=60+s.players.length*34;A.gold={x:0,z:0,y:16,vx:0,vz:0,vy:0,hp:n,max:n,ttl:16,near:0};s.act.ev={k,t:16};api.fx('show',{x:0,z:0},{k})}
     if(k==='spin'){A.spinT=6;s.act.ev={k,t:6};api.fx('show',{x:0,z:0},{k})}
     if(k==='chop'){A.chop={n:4,t:0};api.fx('show',{x:0,z:0},{k})}
+    if(k==='rain'){for(let n=0;n<8;n++)bag(api,(api.rng()-.5)*34,1.4,(api.rng()-.5)*20);s.act.ev={k,t:8};api.fx('show',{x:0,z:0},{k});api.say('天上掉面粉了')}
+    if(k==='steam'){for(const l of A.leads)recruit(s,api,l,wanted(A,l.o,api),{...STEAMERS[l.t],y:1.9});s.act.ev={k,t:6};api.fx('show',{x:0,z:0},{k});api.say('蒸笼开锅，全员加兵')}
+    if(k==='packet'){for(const [x,z] of [[-28.2,-17.2],[28.2,17.2],[-28.2,17.2],[28.2,-17.2]])api.item('flour',x,.3,z);s.act.ev={k,t:10};api.fx('show',{x:0,z:0},{k});api.say('桌角的红包开了')}
   }
   if(!A.rush&&s.left<=16){
     A.rush=true;api.fx('show',{x:0,z:0},{k:'rush'})
@@ -332,14 +362,19 @@ function kitchens(s,api,dt){
     }
     if(g.o>=0)own[g.o]++
   })
-  const gap=(A.pot[0]-A.pot[1])/A.max,help=Math.abs(gap)<.1?-1:gap>0?1:0
-  if(help>=0&&s.act.help!==help)api.say('姥姥偏心：'+TEAMS[help]+'面粉多六成')
+  for(const i of [0,3])if(A.stoves[i].o>=0){
+    const t=A.stoves[i].o,at=STOVES[i]
+    for(const u of A.units)if(u.t===t&&u.st<FLY&&flat(u,at)<4.2)u.hp=Math.min(KINDS[u.k].hp,u.hp+8*dt)
+  }
+  const gap=(A.pot[0]-A.pot[1])/A.max,help=Math.abs(gap)<.18?-1:gap>0?1:0
+  if(help>=0&&s.act.help!==help)api.say('姥姥偏心：'+TEAMS[help]+'面粉多两成')
   s.act.help=help
   for(const t of [0,1]){
-    const rate=(.5+own[t]*.14)*A.size*(help===t?1.6:1)*(A.rush?2:1)
+    const rate=(.18+own[t]*.28)*A.size*(help===t?1.22:1)*(A.rush?2:1)
     A.flour[t]=Math.min(30,A.flour[t]+rate*dt)
+    // Side stoves by the shrimp plates hurry the steamer along.
+    A.steam[t]-=dt*( [1,4].some(i=>A.stoves[i].o===t)?1.35:1)
     // The steamer only spends what nobody is saving for a recruiting plate.
-    A.steam[t]-=dt
     if(A.steam[t]<=0&&A.flour[t]>=COST+A.size*1.2){
       const team=A.leads.filter(l=>l.t===t).sort((a,b)=>squad(A,a.o).length-squad(A,b.o).length),l=team[0],k=wanted(A,l.o,api)
       if(recruit(s,api,l,k,{...STEAMERS[t],y:1.9})){A.flour[t]-=COST;A.steam[t]=.55}else A.steam[t]=.4
@@ -385,6 +420,14 @@ function people(s,api,dt){
       api.launch(p,nx*7,12,nz*7,.5);p.inv=Math.max(p.inv,.9);api.fx('scald',p,{pid:p.id});api.stat(p,'scalded');drop(s,api,p,1)
     }
     if(s.act.win>=0)continue
+    const foePot=POTS[1-p.team]
+    if(flat(p,foePot)<POT.r+1.6&&p.y<POT.h){
+      m.potStay=(m.potStay||0)+dt
+      if(m.potStay>2.1&&!(p.inv>0)){
+        m.potStay=0;const [nx,nz]=unit(p.x-foePot.x,p.z-foePot.z,p.a)
+        api.launch(p,nx*11,10,nz*11,.7);p.inv=1.2;drop(s,api,p,1);api.fx('scald',p,{pid:p.id});api.stat(p,'scalded')
+      }
+    }else m.potStay=0
     if(m.plate<=0&&p.ground&&p.tumble<=0)for(const c of PLATES)if(p.y<.6&&flat(p,c)<1.75){
       m.plate=.38
       if(A.flour[p.team]>=COST){if(recruit(s,api,l,c.k,{x:c.x,z:c.z,y:.2},true)){A.flour[p.team]-=COST;m.full=false}else m.full=true}
@@ -411,7 +454,9 @@ function people(s,api,dt){
       })
       const foe=POTS[1-p.team]
       if(!m.potHit&&flat(p,foe)<POT.r+2.5&&p.y<POT.h){
-        m.potHit=true;hurtPot(s,api,1-p.team,22,l.o);const [nx,nz]=unit(p.x-foe.x,p.z-foe.z);api.launch(p,nx*8,6,nz*8,.3);api.fx('clang',{x:foe.x+nx*POT.r,y:1.3,z:foe.z+nz*POT.r},{t:1-p.team,pid:p.id})
+        m.potHit=true
+        const n=escort(A,p.team,foe),dmg=n>=3?20:n>=1?11:6
+        hurtPot(s,api,1-p.team,dmg,l.o);const [nx,nz]=unit(p.x-foe.x,p.z-foe.z);api.launch(p,nx*8,6,nz*8,.3);api.fx('clang',{x:foe.x+nx*POT.r,y:1.3,z:foe.z+nz*POT.r},{t:1-p.team,pid:p.id})
       }
     }else m.charging=false
     // Landing on a soldier squashes it and bounces the relative back up.
@@ -466,7 +511,8 @@ function army(s,api,dt){
         const off=ox*dz-oz*dx;if(Math.abs(off)<r+K.r)lean+=(off>0||off===0&&u.id%2?1:-1)*(1-Math.abs(off)/(r+K.r)*.7)*1.5
       }
       for(const b of A.blocks)if(on?.pot==null||b.o.kind!=='pot')dodge(b.o.x,b.o.z,b.r)
-      for(const o of LAKES)dodge(o.x,o.z,LAKE.r)
+      const bridging=onBridge(u.x,u.z)||onBridge(l.x,l.z)||onBridge(tx,tz)
+      for(const o of LAKES)if(!bridging)dodge(o.x,o.z,LAKE.r)
       const [vx,vz]=unit(dx-dz*lean,dz+dx*lean);dx=vx;dz=vz
     }
     const f=Math.min(1,dt*9);u.vx+=((go?dx*speed:0)-u.vx)*f;u.vz+=((go?dz*speed:0)-u.vz)*f
@@ -479,8 +525,8 @@ function army(s,api,dt){
     })
     u.x+=u.vx*dt+px*.5;u.z+=u.vz*dt+pz*.5
     for(const b of A.blocks)out(u,b.o.x,b.o.z,b.r+K.r)
-    for(const o of LAKES)out(u,o.x,o.z,LAKE.soup+.25)
-    u.x=clamp(u.x,-31.2+K.r,31.2-K.r);u.z=clamp(u.z,-19.2+K.r,19.2-K.r);u.y=ground(u.x,u.z)
+    for(const o of LAKES)if(!onBridge(u.x,u.z))out(u,o.x,o.z,LAKE.soup+.25)
+    u.x=clamp(u.x,-31.2+K.r,31.2-K.r);u.z=clamp(u.z,-19.2+K.r,19.2-K.r);u.y=onBridge(u.x,u.z)?LAKE.h:ground(u.x,u.z)
   }
   A.units=A.units.filter(u=>u.hp>0)
 }
@@ -523,6 +569,17 @@ function fly(s,api,u,dt){
   const soup=inSoup(u.x,u.z)&&u.y<LAKE.h,pr=(POT.r-.4)*(POT.r-.4)
   const dx0=u.x-POTS[0].x,dx1=u.x-POTS[1].x,uz2=u.z*u.z
   const pot=dx0*dx0+uz2<pr?POTS[0]:dx1*dx1+uz2<pr?POTS[1]:null
+  if(pot&&u.y<POT.h&&u.bomb&&u.k<3){
+    const team=pot===POTS[0]?0:1
+    if(u.t!==team){
+      const side=l?.t??u.t,dmg=u.k===2?26:u.k===1?15:13
+      hurtPot(s,api,team,dmg,u.by)
+      if(u.k===2){api.fx('boom',{x:u.x,y:POT.h,z:u.z});blast(s,api,u.x,u.z,2.6,22,side,u.by,7,u)}
+      u.hp=0;api.fx('splash',{x:u.x,y:POT.h,z:u.z},{cooked:1})
+      if(l?.p){award(api,l,2,'下锅');api.stat(l.p,'cooked')}
+      return
+    }
+  }
   if(soup||pot&&u.y<POT.h){
     if(u.safe||u.k>3){api.fx('splash',{x:u.x,y:soup?.3:POT.h,z:u.z},{});hurt(s,api,u,u.k>3?50:8,u.by);if(u.hp>0){const c=pot||LAKES[u.z>0?1:0],[nx,nz]=unit(u.x-c.x,u.z-c.z,u.id);fling(u,nx,nz,7,10,-1,{safe:true})}return}
     u.hp=0;api.fx('splash',{x:u.x,y:soup?.3:POT.h,z:u.z},{cooked:1});if(u.k===3)A.revive.push({o:u.o,t:s.t+6})
@@ -532,7 +589,7 @@ function fly(s,api,u,dt){
   for(const b of A.blocks)if(!pot&&u.y<b.o.y+b.o.h&&Math.hypot(u.x-b.o.x,u.z-b.o.z)<b.r){
     const [nx,nz]=unit(u.x-b.o.x,u.z-b.o.z,u.id);u.y=Math.max(u.y,b.o.y+b.o.h);u.vy=7;u.vx=nx*5;u.vz=nz*5;return
   }
-  const top=ground(u.x,u.z);if(u.y>top)return
+  const top=onBridge(u.x,u.z)?LAKE.h:ground(u.x,u.z);if(u.y>top)return
   u.y=top;u.st=DIZZY;u.wait=u.bomb||u.safe?.12:u.k>3?.45:.8;u.vx=u.vz=0
   if(u.bomb){
     const side=l?.t??u.t
@@ -553,6 +610,7 @@ function spits(s,api,dt){
   if(playing(s))for(const t of [0,1]){
     if((A.spit[t]-=dt)>0)continue
     let best=9.5,v=null;for(const u of A.units)if(u.t!==t&&u.st<ARRIVE&&u.y<3){const d=flat(u,POTS[t]);if(d<best){best=d;v=u}}
+    for(const p of s.players)if(p.team!==t&&p.y<3){const d=flat(p,POTS[t]);if(d<best){best=d;v=p}}
     if(!v){A.spit[t]=.3;continue}
     A.spit[t]=2.1-.25*Math.min(3,A.erupt[t]);A.balls.push({x:v.x,z:v.z,t,left:.6});api.fx('spit',{x:v.x,y:ground(v.x,v.z),z:v.z},{t})
   }
@@ -615,7 +673,7 @@ function detour(s,p,to,skip){
     best=ahead;const side=off>0?-1:1;turn={x:x+dz*side*(r+1.3)*1,z:z-dx*side*(r+1.3)}
   }
   for(const b of A.blocks)if(b.o.kind!==skip)look(b.o.x,b.o.z,b.r)
-  for(const o of LAKES)look(o.x,o.z,LAKE.r)
+  for(const o of LAKES)if(!(onBridge(p.x,p.z)||Math.abs(to.z-o.z)<.9&&Math.abs(to.x-o.x)<6))look(o.x,o.z,LAKE.r)
   return turn?{x:clamp(turn.x,-30.5,30.5),z:clamp(turn.z,-18.6,18.6)}:to
 }
 const SKILL={easy:.5,normal:1,hard:1.7}
@@ -631,6 +689,10 @@ function bot(s,api,p){
   if(b.goal.k==='plate'&&A.flour[t]<COST)b.next=0
   const goal=b.goal,ev=s.act.ev
   let to=goal,stop=goal.stop||.5
+  if((A.spinT>0||A.omega>1.2||api.rng()<.34)&&Math.abs(p.x)>6&&Math.abs(goal.x)>6&&p.x*goal.x<0){
+    const lake=LAKES[A.treat>0?1:0],near={x:p.x<0?-5.8:5.8,z:lake.z},far={x:p.x<0?5.8:-5.8,z:lake.z}
+    to=flat(p,near)<2.2?(flat(p,far)<2.2?goal:far):near;stop=1.4
+  }
   if(A.gold&&goal.brave){to=A.gold;stop=1.5}
   const danger=ev?.k==='chop'&&ev.t<1.3&&Math.hypot(p.x-ev.x,p.z-ev.z)<4
   const out={}
@@ -655,7 +717,8 @@ function bot(s,api,p){
 function plan(s,api,p,mine){
   const A=s._.act,t=p.team,brave=api.rng()<.6,home=POTS[t]
   const raid=enemyOf(A,t).filter(u=>flat(u,home)<9).length
-  if(raid>=3&&api.rng()<(flat(p,home)<20?.75:.3))return {k:'home',x:home.x+(t?-1:1)*4.6,z:(api.rng()-.5)*6,stop:1.5,brave:false}
+  const raidHero=heroes(s,1-t).some(q=>flat(q,home)<10)
+  if((raid>=2||raidHero)&&api.rng()<(flat(p,home)<22?.86:.42))return {k:'home',x:home.x+(t?-1:1)*4.6,z:(api.rng()-.5)*6,stop:1.5,brave:false}
   const n=[0,1,2].map(k=>mine.filter(u=>u.k===k).length),want=n.findIndex(v=>v===2),need=want>=0?want:Math.floor(api.rng()*3)
   if(A.flour[t]>=COST&&(mine.length<3||want>=0&&api.rng()<.6)){
     const c=PLATES.filter(q=>q.k===need).sort((a,b)=>flat(a,p)-flat(b,p))[0]
@@ -676,9 +739,9 @@ function plan(s,api,p,mine){
 }
 
 export default {
-  id:'dumpling',name:'饺子大战',line:'占灶招兵，三只合体。颠勺抛饺砸人，来饺再颠勺打回去',seconds:100,
+  id:'dumpling',name:'饺子大战',line:'占灶招兵，三只合体。颠勺把饺子抛进对面锅，来饺再颠勺打回去',seconds:100,
   level,start,tick,bot,onFire,stationaryAlt:true,
-  end(s,api){if(s.act.win<0)win(s,api,judge(s))},
+  end(s,api){if(s.act.win<0)win(s,api,judge(s));s.players=s.players.filter(p=>p.id!==FILLER)},
   // The layout never changes, so clients build it themselves from this file.
   view(state){if(state.level)state.level={...state.level,solids:[],spawns:[]};return state},
   onHit(s,api,a,v,kind){
@@ -705,7 +768,8 @@ export default {
     const g=STOVES.findIndex((c,i)=>a.st[i][0]!==p.team&&flat(c,p)<REACH);if(g>=0)return '站住别动，点火中'
     if(a.fl[p.team]>=COST&&PLATES.some(c=>flat(c,p)<7))return '踩盘子招兵'
     if(mine.length<2)return a.fl[p.team]>=COST?'招兵补队，三只同馅能合体':'抢灶台，攒面粉招兵'
-    if(flat(p,foe)<13)return '靠近锅颠勺，把小兵抛进去'
+    if(flat(p,foe)<13)return '靠近锅颠勺，把小兵抛进锅里'
+    if(a.st[2][0]!==p.team)return '中间灶能让锅更烫'
     return a.st.filter(q=>q[0]===p.team).length<3?'去占灶台得面粉':'带兵推对面火锅'
   }
 }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,step,snapshot,isPrivate} from '../dist/js/sim.js';
 import {trimFloats,settings,receiveInput,consumeInputs,roomPath,editionError} from '../dist/js/room.js';
-import {ACTS} from '../dist/js/feast/index.js';
+import {ACTS,createFeast,stepFeast,tableActs} from '../dist/js/feast/index.js';
 import {CARDS,combine} from '../dist/js/feast/cards.js';
 
 const people=(n,bot=true)=>Array.from({length:n},(_,i)=>({id:'p'+i,name:'亲戚'+i,skin:i,bot}));
@@ -56,4 +56,59 @@ test('rooms keep the feast exclusive and latch a quick jump tap',()=>{
   receiveInput(room,'a',{jump:true});receiveInput(room,'a',{jump:false});
   assert.equal(room.inputs.a.jump,true);
   consumeInputs(room);assert.equal(room.inputs.a.jump,false);
+  assert.equal(settings({modes:['feast']}).length,'full');
+  assert.equal(settings({modes:['feast'],length:'quick'}).length,'quick');
+  assert.equal(settings({bots:2},{modes:['feast'],length:'quick',difficulty:'normal',bots:5}).length,'quick');
+  receiveInput(room,'a',{choice:3});
+  assert.equal(room.inputs.a.choice,3);
+});
+test('a full table shuffles the opening acts and keeps nian last',()=>{
+  const a=tableActs({},()=>0),b=tableActs({},()=>0.99);
+  assert.equal(a.at(-1).id,'nian');assert.equal(b.at(-1).id,'nian');
+  assert.equal(a.length,5);assert.equal(new Set(a.map(x=>x.id)).size,5);
+  const orders=new Set();
+  for(let seed=1;seed<=24;seed++)orders.add(createFeast(people(4),{seed}).acts.join());
+  assert.ok(orders.size>1,'replay changes the opening order');
+  assert.ok([...orders].every(row=>row.endsWith('nian')));
+});
+test('a quick feast plays two opening acts then nian',()=>{
+  const s=createFeast(people(4),{seed:11,length:'quick'});
+  assert.equal(s.total,3);assert.equal(s.acts.at(-1),'nian');
+  assert.equal(new Set(s.acts).size,3);
+});
+test('the last place draws four recipes after the first act',()=>{
+  const s=createFeast(people(4,false),{seed:3,acts:['market','rush']});
+  assert.equal(s.players[0].offers.length,3);
+  while(s.phase!=='tally')stepFeast(s,{},1/30);
+  while(s.phase==='tally')stepFeast(s,{},1/30);
+  assert.equal(s.phase,'draft');
+  const last=Math.min(...s.players.map(p=>p.points));
+  for(const p of s.players)assert.equal(p.offers.length,p.points===last?4:3);
+});
+test('the last act pays double, a lone practice act does not',()=>{
+  const pair=createFeast(people(3,false),{seed:8,acts:['market','rush']});
+  while(pair.phase!=='tally')stepFeast(pair,{},1/30);
+  const first=pair.lastModeResult.map(r=>r.gain);
+  assert.ok(first.every(g=>g>=3&&g<=10));
+  while(pair.phase!=='result')stepFeast(pair,{},1/30);
+  const last=pair.lastModeResult.map(r=>r.gain);
+  assert.ok(last.every(g=>g>=6&&g<=20));
+  assert.ok(last.some(g=>g>10));
+  const one=createFeast(people(3,false),{seed:8,acts:['market']});
+  while(one.phase!=='result')stepFeast(one,{},1/30);
+  assert.ok(one.lastModeResult.every(r=>r.gain>=3&&r.gain<=10));
+});
+test('nian scores the beast apart from the villagers',()=>{
+  const s=createGame(people(4,false),{modes:['feast'],acts:['nian'],seed:4});
+  while(s.phase!=='play')stepFeast(s,{},1/30);
+  while(s.act.morph<1)stepFeast(s,{},1/30);
+  s.act.hp=.5;
+  const folk=s.players.find(p=>p.id!==s.act.beast),beast=s.players.find(p=>p.id===s.act.beast);
+  Object.assign(beast,{x:10,z:0});Object.assign(folk,{x:10,z:6,fireCd:0});
+  stepFeast(s,{[folk.id]:{ax:0,ay:-1,fire:true}},1);
+  while(s.phase==='play')stepFeast(s,{},1/30);
+  const row=s.lastModeResult.find(r=>r.id===s.act.beast);
+  assert.ok(row.gain>=6&&row.gain<=10,'losing beast still gets a catch-up score');
+  const top=s.lastModeResult.filter(r=>r.id!==s.act.beast).map(r=>r.gain);
+  assert.ok(Math.max(...top)>=10);
 });

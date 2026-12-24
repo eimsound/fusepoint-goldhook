@@ -8,16 +8,24 @@ export const ORE={
 }
 export const RAIL=127, REACH=460, EDGE={left:22,right:1178,bottom:691}
 export const SEAMS=[
-  {name:'流金沙谷',tip:'金块密集，练好快收能连抓',orders:['gold','ruby','crown'],rubies:.22,crowns:5,rocks:4,scout:174,interval:7.6},
-  {name:'赤晶洞穴',tip:'红宝石丰富，轻巧好拉',orders:['ruby','gold','crown'],rubies:.38,crowns:5,rocks:4,scout:194,interval:6.8},
-  {name:'铂金断层',tip:'铂金增多，原石能敲出红宝石',orders:['crown','ruby','gold'],rubies:.21,crowns:7,rocks:6,scout:185,interval:7},
-  {name:'飞钻矿道',tip:'勘探器加速穿行，提前拦截拿 44 分',orders:['ruby','crown','gold'],rubies:.32,crowns:6,rocks:4,scout:242,interval:5.3},
-  {name:'合伙金库',tip:'和搭档一起完成订单，每人加 35 分',orders:['gold','crown','ruby'],rubies:.28,crowns:5,rocks:5,scout:210,interval:6.3},
-  {name:'黄金风暴',tip:'每第三次下钩，额外发射两支副钩',orders:['crown','gold','ruby'],rubies:.31,crowns:7,rocks:4,scout:228,interval:5.8}
+  {name:'流金沙谷',tip:'金块成团，挖空一处就要换地方',orders:['gold','ruby','crown'],rubies:.22,crowns:5,rocks:4,scout:174,interval:7.6,shape:'cluster',lamp:'#ffc27a',fog:'#1a120c',sun:'#ffd7a0',ground:'#5a3218',wall:'#e8c49a'},
+  {name:'赤晶洞穴',tip:'红宝石聚在晶簇旁，轻巧好拉',orders:['ruby','gold','crown'],rubies:.38,crowns:5,rocks:4,scout:194,interval:6.8,shape:'cluster',lamp:'#ff8aa0',fog:'#1a0c14',sun:'#ffb0c4',ground:'#4a2030',wall:'#d9a0b4'},
+  {name:'铂金断层',tip:'中间断层空着，两侧才有铂金',orders:['crown','ruby','gold'],rubies:.21,crowns:7,rocks:6,scout:185,interval:7,shape:'fault',lamp:'#cfe4ff',fog:'#0b121c',sun:'#d7e8ff',ground:'#2a3344',wall:'#b7c6d8'},
+  {name:'飞钻矿道',tip:'矿车和勘探器都会移动，要开车去拦',orders:['ruby','crown','gold'],rubies:.32,crowns:6,rocks:4,scout:242,interval:5.3,shape:'drift',lamp:'#7de7d6',fog:'#081614',sun:'#b8fff0',ground:'#1c3a36',wall:'#9fd4cc'},
+  {name:'合伙金库',tip:'浅层金块、深层铂金，和搭档一起完成订单',orders:['gold','crown','ruby'],rubies:.28,crowns:5,rocks:5,scout:210,interval:6.3,shape:'layers',lamp:'#ff6b4a',fog:'#160c10',sun:'#ffd0a8',ground:'#4a2218',wall:'#e0b090'},
+  {name:'黄金风暴',tip:'每第三次下钩，额外发射两支副钩',orders:['crown','gold','ruby'],rubies:.31,crowns:7,rocks:4,scout:228,interval:5.8,shape:'storm',lamp:'#e0b4ff',fog:'#120c1a',sun:'#f0d0ff',ground:'#3a2448',wall:'#d4b8e8'}
 ]
 export const MINE_TIME=45,INTRO_TIME=4
-export const seam=s=>SEAMS[(s.stage||1)-1]
-const {sin,cos,sqrt,min,max,round,floor,abs}=Math
+export const mineRounds=s=>s.rounds||SEAMS.length
+export const lastMine=s=>(s.stage||1)>=mineRounds(s)
+export const stormMine=s=>lastMine(s)
+export const rubyRock=s=>mineRounds(s)===3?(s.stage||1)>=2:s.stage===3
+export const seam=s=>{
+  const stage=s.stage||1,n=mineRounds(s)
+  if(n===3)return SEAMS[stage>=3?5:stage-1]
+  return SEAMS[stage-1]
+}
+const {sin,cos,sqrt,min,max,round,floor,abs,hypot}=Math
 const sq=x=>x*x
 const size=p=>p.augments?.includes('giant')?1.35:1
 export const castSpeed=p=>708*sqrt(p.speed||1)
@@ -25,6 +33,12 @@ export function advanceScout(m,o,speed,dt){
   o.slow=max(0,(o.slow||0)-dt)
   o.x+=(o.dir||1)*speed*dt*(o.slow?.5:1)
   o.y=drift(m,o.x)
+}
+export function advanceDrift(m,o,dt){
+  o.x+=(o.dir||1)*(o.pace||78)*dt
+  if(o.x<70){o.x=70;o.dir=1}
+  if(o.x>1130){o.x=1130;o.dir=-1}
+  if(m&&Math.abs(o.y-drift(m,o.x))<clearance(o.r))o.y=Math.min(o.y,drift(m,o.x)-clearance(o.r)-2)
 }
 
 // First entry of a ray into a grab disc. Also handles point contacts at t=0.
@@ -43,10 +57,11 @@ export function trace(s,p,hook,step=Infinity,angle=p.angle){
   for(const o of s.mine.ores){
     // The scout moves a substantial fraction of the screen during a shot.
     // Lead the sight at the same 30 Hz as the rules, without moving the ore.
-    if(!hook&&o.k==='koi'){
+    if(!hook&&(o.k==='koi'||o.pace)){
       const q={...o},travel=castSpeed(p)/30
       for(let t=0;t<d;t+=travel){
-        advanceScout(s.mine,q,seam(s).scout,1/30)
+        if(o.k==='koi')advanceScout(s.mine,q,seam(s).scout,1/30)
+        else advanceDrift(s.mine,q,1/30)
         if(q.x<0||q.x>1200)break
         const hit=entry(q.x-x-dx*t,q.y-y-dy*t,dx,dy,(o.r+10)*scale)
         if(hit<=travel&&hit+t<=d){ore=o;d=t+hit;lead=q;break}
@@ -97,6 +112,7 @@ function place(m,rng,k,region,opening,holes){
     if(opening?.starts.some(o=>o.y>=y-16&&abs(x-o.x)<(r+10)*1.35+1))continue
     if(abs(y-drift(m,x))<clearance(r))continue
     if(holes?.some(o=>sq(x-o.x)+sq(y-o.y)<sq(r+21)))continue
+    if(!fitsShape(m,k,x,y))continue
     let gap=124
     for(const o of all){
       if(o.k==='koi')continue
@@ -105,7 +121,8 @@ function place(m,rng,k,region,opening,holes){
       gap=min(gap,sqrt(dist)-r-o.r)
     }
     if(!gap)continue
-    const merit=min(70,gap)+rng()*32
+    const nest=m.seeds?.length?min(...m.seeds.map(c=>hypot(x-c.x,y-c.y))):80
+    const merit=m.shape==='cluster'?min(70,gap)+(nest<110?36:0)+rng()*18:min(70,gap)+rng()*32
     if(merit>score){score=merit;best={x,y}}
   }
   if(best)return solid(m,k,best.x,best.y)
@@ -113,22 +130,51 @@ function place(m,rng,k,region,opening,holes){
 function poorest(m,rng){
   const wealth=Array.from({length:5},()=>rng()*12)
   for(const o of [...m.ores,...m.pending])if(o.k!=='koi')wealth[zone(o.x)]+=ORE[o.k].value
+  if(m.shape==='fault')wealth[2]+=80
+  if(m.shape==='sides'){wealth[2]+=50;wealth[1]+=18;wealth[3]+=18}
   return wealth.indexOf(min(...wealth))
+}
+function farRegion(s,rng){
+  const m=s.mine,wealth=Array.from({length:5},()=>rng()*8)
+  for(const o of [...m.ores,...m.pending])if(o.k!=='koi')wealth[zone(o.x)]+=ORE[o.k].value
+  let best=0,score=-Infinity
+  for(let i=0;i<5;i++){
+    const cx=172+i*214
+    const near=min(...s.players.map(p=>abs(p.x-cx)))
+    const vein=m.vein===i?46:0
+    const merit=near*.08+vein-wealth[i]*.35+rng()*10
+    if(merit>score){score=merit;best=i}
+  }
+  return best
+}
+function fitsShape(m,k,x,y){
+  if(m.shape==='fault'&&x>468&&x<732&&k!=='rock')return false
+  if(m.shape==='sides'&&x>400&&x<800&&(k==='crown'||k==='ruby'))return false
+  if(m.shape==='layers'&&k==='crown'&&y<430)return false
+  if(m.shape==='layers'&&k==='gold'&&y>470)return false
+  return true
 }
 function provision(s,rng,opening,holes){
   const m=s.mine,profile=seam(s),all=m.ores.concat(m.pending)
   const count=k=>all.reduce((n,o)=>n+(o.k===k),0)
   const k=count('crown')<profile.crowns?'crown':count('ruby')<round(profile.rubies*m.count)?'ruby':'gold'
-  const region=poorest(m,rng)
-  return place(m,rng,k,region,opening,holes)||
+  const region=opening?poorest(m,rng):farRegion(s,rng)
+  const ore=place(m,rng,k,region,opening,holes)||
     (k!=='gold'&&place(m,rng,'gold',region,opening,holes))||place(m,rng,'ruby',null,opening,holes)
+  if(ore&&profile.shape==='drift'&&ore.k==='gold'&&rng()<.45){
+    const y=round(248+rng()*46)
+    const clear=![...m.ores,...m.pending].some(q=>q!==ore&&Math.hypot(ore.x-q.x,y-q.y)<ore.r+q.r+15)
+    if(clear&&Math.abs(y-drift(m,ore.x))>=clearance(ore.r)){ore.pace=72+rng()*28;ore.dir=rng()<.5?1:-1;ore.y=y}
+  }
+  return ore
 }
 function layout(s,rng){
   const n=s.players.length,slots=openingCount(n),profile=seam(s)
-  const m=s.mine={order:profile.orders[0],ores:[],trails:[],pending:[],seq:1,count:26+round(n*1.3),bend:rng()*Math.PI*2}
+  const m=s.mine={order:profile.orders[0],ores:[],trails:[],pending:[],seq:1,count:22+round(n*1.1),bend:rng()*Math.PI*2,shape:profile.shape,vein:floor(rng()*5),veinAt:15}
   // Guaranteed first shots. Keep two shafts clear down to the rich layer.
   const lanes=[2+floor(rng()*2),slots-2-floor(rng()*2)].map(i=>round(openingX(slots,i-.5)))
   const opening={lanes,starts:[]}
+  if(profile.shape==='cluster')m.seeds=Array.from({length:3},()=>({x:140+rng()*920,y:280+rng()*280}))
   for(let i=0;i<n;i++){
     const center=parking(n,i)
     const jitter=min(17,...lanes.map(v=>abs(center-v)-52))
@@ -162,9 +208,16 @@ export function buildField(s,rng){
     layout(s,rng)
     const {ores,count}=s.mine,wealth=[0,0,0,0,0]
     for(const o of ores)wealth[zone(o.x)]+=ORE[o.k].value
-    if(ores.length===count&&min(...wealth)>=count*2&&
-      ores.filter(o=>o.k==='rock').length===seam(s).rocks&&
-      ores.filter(o=>o.k==='crown').length===seam(s).crowns)return
+    const rocks=ores.filter(o=>o.k==='rock').length===seam(s).rocks
+    const crowns=ores.filter(o=>o.k==='crown').length===seam(s).crowns
+    const even=min(...wealth)>=count*1.4
+    const shape=seam(s).shape
+    const distinct=shape==='fault'?wealth[2]<=min(wealth[0],wealth[4]):
+      shape==='sides'?wealth[0]+wealth[4]>wealth[2]*1.15:
+      shape==='cluster'?max(...wealth)>=min(...wealth)*1.25:
+      shape==='layers'?ores.filter(o=>o.k==='crown').every(o=>o.y>=418):
+      even
+    if(ores.length===count&&rocks&&crowns&&distinct)return
   }
   s.mine.count=s.mine.ores.length
 }
@@ -192,16 +245,17 @@ export function refill(s,rng,track){
     m.pending.splice(i,1);delete o.at;m.ores.push(o)
   }
   if(s.t<track.nextSpawn||s.left<1.6)return
-  // Several extra hooks per cart are possible by round four. Split crowded
-  // games into smaller waves and respond to actual depletion, not just time.
+  if(s.t>=(m.veinAt||0)){m.vein=floor(rng()*5);m.veinAt=s.t+15}
+  // Refill far from parked carts so a mined pocket stays empty until someone drives over.
   const n=s.players.length,available=m.ores.filter(o=>o.k!=='koi').length
-  const scarce=available<m.count*.52
-  track.nextSpawn=s.t+(scarce?.95:max(1.16,2.85-n*.22))
+  const scarce=available<m.count*.48
+  track.nextSpawn=s.t+(scarce?1.15:max(1.35,3.15-n*.18))
   track.holes=track.holes.filter(o=>s.t-o.at<4)
   const vacancies=m.count-m.pending.length-available
-  const batch=min(vacancies,(scarce?4:2)+Math.ceil(n*(s.stage===6?.95:.72)))
+  const batch=min(vacancies,(scarce?3:1)+Math.ceil(n*(stormMine(s)?.7:.5)))
   for(let i=0;i<batch;i++){
-    const o=provision(s,rng,null,track.holes)
+    let o=provision(s,rng,null,track.holes)
+    if(o&&s.players.some(p=>abs(o.x-p.x)<132))o=provision(s,rng,null,track.holes)
     if(o)m.pending.push({...o,at:s.t+1})
   }
 }

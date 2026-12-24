@@ -14,7 +14,7 @@ const $=id=>document.getElementById(id)
 const set=(id,s)=>{const e=$(id);if(e&&e.textContent!==String(s))e.textContent=s}
 const TIERS=['','家常','拿手','绝活'],NUM=['','一','二','三','四','五']
 import {steps} from './actions.js'
-export const feastGuide=(touch,mode,s,p)=>s?steps(s,p).map(([,name,key])=>touch?name:key+name).join('　')+'。'+(actOf(s.actId)?.line||''):touch?'左边走动，拖动右侧看四周，动作随每幕切换':'WASD 移动，鼠标左右键随每幕切换动作，空格跳，数字键喊话'
+export const feastGuide=(touch,mode,s,p)=>s?steps(s,p).map(([,name,key])=>touch?name:key+name).join('　')+'。'+(goalOf(s,p)||actOf(s.actId)?.line||''):touch?'左边走动，拖动右侧看四周，动作随每幕切换':'WASD 移动，鼠标左右键随每幕切换动作，空格跳，数字键喊话'
 // Shared body noises. Acts with their own instruments keep those to themselves.
 const NOISE={slam:'slam',poke:'poke',dash:'dash',jump:'jump',land:'land',fire:'fire',pop:'pop',bonk:'bonk',boom:'boom',spill:'spill',clash:'clash',pick:'pick',score:'score',notice:'alert',emote:'pop'}
 const EXTRA={
@@ -25,6 +25,12 @@ const OWN={market:['pick'],dumpling:['boom'],nian:['boom']},LOOK=new Set(['marke
 // Ten phones share one room, so in the dance nothing may sound louder on the thief's own.
 const HUSH={crunch:.35,burp:.2}
 const actOf=id=>ACTS.find(a=>a.id===id)||ACTS[0]
+const goalOf=(s,p)=>{
+  const poster=POSTER[s?.actId]
+  if(!poster)return ''
+  const beast=s.actId==='nian'&&s.act?.beast===p?.id
+  return (beast&&poster.beast?poster.beast:poster.rule).join('，')
+}
 
 export class FeastBattle extends BaseBattle{
   constructor(svc){super(svc,{create:createFeast,step:stepFeast,snapshot:snapshotLocalFeast});this.play=new PlayHud(this)}
@@ -35,7 +41,7 @@ export class FeastBattle extends BaseBattle{
   // Level ids restart with every match, so the next one must not match the old map.
   teardown(){
     this.facing=null;this.level=null;this.play.close();this.endBanquet();this.view?.clearLevel()
-    this.drawKey='';this.sound.urgent(false);this.play.taught=false;this.play.known.clear()
+    this.drawKey='';this.sound.urgent(false);this.play.taught=false;this.play.coached?.clear();this.play.known.clear()
   }
   endBanquet(){this.feast?.dispose();this.feast=null}
   toggleView(){if(this.view&&this.freeLook){this.view.first=!this.view.first;this.view.snap=true}}
@@ -101,10 +107,10 @@ export class FeastBattle extends BaseBattle{
     const key=s.deal+':'+p.choice
     if(this.drawKey!==key){
       const again=this.drawKey.split(':')[0]===String(s.deal);this.drawKey=key
-      const next=actOf(s.next),locked=p.choice>=0,have=families(p.cards),order=[...s.players].sort((a,b)=>b.points-a.points),last=s.round>0&&order.at(-1)===p
+      const next=actOf(s.next),locked=p.choice>=0,have=families(p.cards),last=s.round>0&&p.points===Math.min(...s.players.map(q=>q.points))
       const pips=(fam,plus)=>`<i class="pips">${[0,1,2].map(i=>`<u class="${i<(have[fam]||0)?'on':i===(have[fam]||0)&&plus?'new':''}"></u>`).join('')}</i>`
-      $('phase').innerHTML=`<section class="kitchen ${again?'still':''} ${locked?'locked':''}"><header><div><small>第${NUM[s.round+1]}幕　${next.name}</small><h1>${locked?'等亲戚们选好':'挑一张祖传秘方'}</h1></div>${last&&!locked?'<em class="lucky">垫底有福<br>好菜先紧着你</em>':''}<div class="egg"><b id="count"></b></div></header>
-        <div class="recipes">${p.offers.map((id,i)=>{const c=CARDS[id],n=have[c.fam]||0,full=n===2
+      $('phase').innerHTML=`<section class="kitchen ${again?'still':''} ${locked?'locked':''}"><header><div><small>${s.relay?`第 ${s.relay.turn} / ${s.relay.total} 局`:`第${NUM[s.round+1]}幕`}　${next.name}</small><h1>${locked?'等亲戚们选好':'挑一张祖传秘方'}</h1></div>${last&&!locked?'<em class="lucky">垫底有福<br>四选一</em>':''}<div class="egg"><b id="count"></b></div></header>
+        <div class="recipes ${p.offers.length>3?'four':''}">${p.offers.map((id,i)=>{const c=CARDS[id],n=have[c.fam]||0,full=n===2
           return `<button class="recipe fam-${c.fam} t${c.tier} ${p.choice===i?'picked':''}" style="--i:${i}" data-act="card:${i}" ${locked?'disabled':''}><span class="tier">${TIERS[c.tier]}</span><span class="pic">${dish(id)}</span><span class="what"><b>${c.name}</b><em>${c.desc}</em></span>
             <span class="trait ${full?'full':''}">${mark(c.fam)}<b>${FAMILIES[c.fam].name}</b>${pips(c.fam,true)}<small>${n>=3?'已经凑齐':full?'凑齐！'+FAMILIES[c.fam].desc.split('：')[1]:''}</small></span>${this.touchMode?'':`<kbd>${i+1}</kbd>`}${p.choice===i?'<span class="stamp">就它了</span>':''}</button>`}).join('')}</div>
         <footer><div class="shelf">${Object.entries(FAMILIES).map(([k,f])=>`<span class="fam-${k} ${have[k]>=3?'full':''}" title="${f.desc}">${mark(k)}<b>${f.name}</b>${pips(k)}</span>`).join('')}</div><div class="folk" id="folk"></div></footer></section>`
@@ -116,18 +122,20 @@ export class FeastBattle extends BaseBattle{
   }
   // ---- film poster
   poster(s){
-    const act=actOf(s.actId),p=POSTER[act.id]||POSTER.market,cast=s.players.filter(q=>q.id!==this.me).slice(0,innerWidth<innerHeight?3:4).map(q=>this.esc(q.name)).join('　')
-    const keys=steps(s,s.players.find(q=>q.id===this.me)).map(([key,name,code])=>[this.touchMode?{move:'摇杆',fire:'主键',dash:'副键',jump:'跳键'}[key]:code,name])
+    const act=actOf(s.actId),p=POSTER[act.id]||POSTER.market,me=s.players.find(q=>q.id===this.me),cast=s.players.filter(q=>q.id!==this.me).slice(0,innerWidth<innerHeight?3:4).map(q=>this.esc(q.name)).join('　')
+    const keys=steps(s,me).map(([key,name,code])=>[this.touchMode?{move:'摇杆',fire:'主键',dash:'副键',jump:'跳键'}[key]:code,name])
+    const goal=(act.id==='nian'&&s.act.beast===this.me&&p.beast?p.beast:p.rule)
+    const twice=s.total>1&&s.round===s.total
     this.beat=9
     return `<section class="premiere" style="--ink:${p.ink};--sheet:${p.paper}"><div class="sheet">${art(act.id)}<div class="tagline">${p.shout}</div><div class="title"><h1>${[...act.name].map((c,i)=>`<i style="--i:${i}">${c}</i>`).join('')}</h1><p>领衔主演　<b>你</b>　${cast}</p><small>${p.crew}</small></div></div>
-      <div class="rules"><small>第${NUM[s.round]}幕</small><p>${act.line.split(/(?<=[，。])/).map(c=>`<span>${c}</span>`).join('')}</p><div class="ways">${keys.map(([k,t])=>`<span><kbd>${k}</kbd>${t}</span>`).join('')}</div></div></section><div class="clap"><b id="count"></b></div>`
+      <div class="rules"><small>${s.relay?`第 ${s.relay.turn} / ${s.relay.total} 局`:`第${NUM[s.round]}幕`}${twice?' · 算两份':''}</small><p>${goal.map(c=>`<span>${c}</span>`).join('，')}</p><em class="tips">${act.line}</em>${twice?'<b class="twice">这一幕算两份</b>':''}<div class="ways">${keys.map(([k,t])=>`<span><kbd>${k}</kbd>${t}</span>`).join('')}</div></div></section><div class="clap"><b id="count"></b></div>`
   }
   // ---- after an act: scores first, then everybody slides to the new standing
   tally(s){
     const act=actOf(s.actId),rows=s.lastModeResult.map(r=>({...r,p:s.players.find(q=>q.id===r.id)})).filter(r=>r.p),was=[...rows].sort((a,b)=>b.p.points-b.gain-(a.p.points-a.gain)),now=[...rows].sort((a,b)=>b.p.points-a.p.points),top=Math.max(10,now[0].p.points)
     const worst=[...rows].sort((a,b)=>a.score-b.score)[0],best=rows[0],joke=best.score===worst.score?'大家旗鼓相当，谁也别笑谁':`${this.esc(best.p.name)} 笑得最大声，${this.esc(worst.p.name)} 说地太滑`
     this.rows=rows.map(r=>({...r,a:was.indexOf(r),b:now.indexOf(r)}))
-    return `<section class="tallyCard"><header><small>第${NUM[s.round]}幕散场</small><h1>${act.name}</h1><p>${joke}</p></header><div class="standings" style="--n:${rows.length}">${this.rows.map((r,i)=>`<div class="stand ${r.p.id===this.me?'self':''} ${r.rank===1?'first':''}" style="--y:${i};--was:${(r.p.points-r.gain)/top};--now:${r.p.points/top}"><strong>${i+1}</strong>${this.portrait(r.p.skin)}<b>${this.esc(r.p.name)}</b><span class="bar"><i></i><i class="more"></i></span><em class="got">${r.score} 分</em><em class="gain">+${r.gain}</em><em class="sum">${r.p.points-r.gain}</em><s class="${r.b<r.a?'up':r.b>r.a?'down':''}">${r.b<r.a?'▲'+(r.a-r.b):r.b>r.a?'▼'+(r.b-r.a):''}</s></div>`).join('')}</div>${s.round<s.total?'':'<footer>最后一幕打完了，准备开席</footer>'}</section>`
+    return `<section class="tallyCard"><header><small>第${NUM[s.round]}幕散场${s.total>1&&s.round===s.total?' · 算两份':''}</small><h1>${act.name}</h1><p>${joke}</p></header><div class="standings" style="--n:${rows.length}">${this.rows.map((r,i)=>`<div class="stand ${r.p.id===this.me?'self':''} ${r.rank===1?'first':''}" style="--y:${i};--was:${(r.p.points-r.gain)/top};--now:${r.p.points/top}"><strong>${i+1}</strong>${this.portrait(r.p.skin)}<b>${this.esc(r.p.name)}</b><span class="bar"><i></i><i class="more"></i></span><em class="got">${r.score} 分</em><em class="gain">+${r.gain}</em><em class="sum">${r.p.points-r.gain}</em><s class="${r.b<r.a?'up':r.b>r.a?'down':''}">${r.b<r.a?'▲'+(r.a-r.b):r.b>r.a?'▼'+(r.b-r.a):''}</s></div>`).join('')}</div>${s.round<s.total?'':'<footer>最后一幕打完了，准备开席</footer>'}</section>`
   }
   count(s){
     const card=$('phase').querySelector('.tallyCard'),rows=[...card.querySelectorAll('.stand')],live=()=>card.isConnected
@@ -137,7 +145,9 @@ export class FeastBattle extends BaseBattle{
   board(open){
     const el=$('liveScores');if(!el)return
     el.hidden=!open;if(!open)return
-    el.innerHTML='<div class="rankLine head"><i></i><b>排名</b><em>本幕</em><em>总分</em></div>'+[...this.state.players].sort((a,b)=>b.score-a.score||b.points-a.points).map((p,i)=>`<div class="rankLine ${p.id===this.me?'mine':''}"><i>${i+1}</i><b>${this.portrait(p.skin)}${this.esc(p.name)}</b><em>${p.score}</em><em>${p.points}</em></div>`).join('')
+    const hide=this.state.actId==='dance'&&this.state.phase==='play'&&this.state.act?.out?.guilty==null
+    const rows=hide?[...this.state.players]:[...this.state.players].sort((a,b)=>b.score-a.score||b.points-a.points)
+    el.innerHTML='<div class="rankLine head"><i></i><b>排名</b><em>本幕</em><em>总分</em></div>'+rows.map((p,i)=>`<div class="rankLine ${p.id===this.me?'mine':''}"><i>${hide?'？':i+1}</i><b>${this.portrait(p.skin)}${this.esc(p.name)}</b><em>${hide&&p.id!==this.me?'？':p.score??'？'}</em><em>${p.points}</em></div>`).join('')
   }
   // ---- the last supper
   banquet(s,actions){this.play.close();this.sound.urgent(false);this.stagehand();this.endBanquet();this.glCanvas.hidden=false;this.feast=new Banquet(this,s,actions)}

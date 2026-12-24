@@ -35,7 +35,7 @@ export class Banquet{
     this.set=new THREE.Group();this.stage.scene.add(this.set);this.fixed=[];this.guests=this.list.map((p,i)=>this.seat(p,i));this.build()
     this.eye=new THREE.Vector3(0,4.2,11);this.look=new THREE.Vector3(0,1,0);this.shift=[0,0]
     $('phase').innerHTML=`<div class="gala"><div class="galaTitle"><small>五幕打完，论功行赏</small><b>开席</b></div><div class="award" hidden></div><button class="skip" data-act="skip">直接看座次 ${icon('forward',18)}</button></div><section class="seating" hidden>${this.board()}</section>`
-    if(s.total<5)$('phase').querySelector('.galaTitle small').textContent='打完收工，论功行赏'
+    if(s.total!==5)$('phase').querySelector('.galaTitle small').textContent=s.total===3?'三幕打完，论功行赏':'打完收工，论功行赏'
     this.b.sound.play('roll')
   }
   rank(p){return this.list.findIndex(q=>q.points===p.points)+1}

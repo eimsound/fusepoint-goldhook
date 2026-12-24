@@ -38,6 +38,7 @@ export class MarketSound{
     else if(name==='shatter'){H(0,.28,{freq:4200,vol:.32});for(let i=0;i<9;i++)T(1900+Math.random()*3600,i*.028,.22,{vol:.06,type:'triangle'})}
     else if(name==='boing')T(150,0,.3,{slide:3.1,vol:.26,type:'triangle'})
     else if(name==='thud'){T(120,0,.2,{slide:.4,vol:.5});H(0,.09,{freq:900,vol:.3})}
+    else if(name==='miss'){T(180,0,.08,{slide:.5,vol:.16,type:'triangle'});H(0,.05,{freq:700,vol:.12})}
     else if(name==='smash'){T(170,0,.14,{slide:.4,vol:.4});for(let i=0;i<4;i++)H(i*.045,.09,{freq:900+i*500,vol:.26,q:1.5})}
     else if(name==='pot')for(const t of [0,.17,.34])for(const f of [410,627,1013,1490])T(f*(1+t*.02),t,.32,{vol:.085,type:'triangle'})
     else if(name==='reward')[0,4,7,12,16].forEach((k,i)=>T(587*2**(k/12),i*.075,.34,{type:'triangle',vol:.19}))

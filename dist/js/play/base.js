@@ -48,7 +48,7 @@ export class BaseBattle{
   accept(s){
     if(!this.active||!s)return
     this.incoming?.(s);this.state=s
-    const p=this.person;if(!p)return
+    const p=this.person
     const key=s.phase+':'+s.round+':'+s.mode
     if(key!==this.key||s.phase!==this.phase){
       this.key=key;const before=this.phase;this.phase=s.phase
@@ -58,10 +58,12 @@ export class BaseBattle{
       this.sound.scene(playing?'play':s.phase==='result'?'result':'lobby')
       this.onPhase(s)
       if(s.phase==='result'){this.results(s);return}
+      if(!p)return
       this.glCanvas.hidden=false
       this.build(s,p)
       if(playing&&this.touchMode)this.pads()
     }
+    if(!p)return
     if(s.phase==='result')return
     for(const e of s.events)if(e.id>this.lastEvent){this.lastEvent=e.id;this.event?.(e,s,p)}
     this.update(s,p)
@@ -137,7 +139,7 @@ export class BaseBattle{
     const playing=()=>enabled()&&this.phase==='play'
     addEventListener('keydown',e=>{
       if(!enabled()||e.target.tagName==='INPUT')return
-      if(this.phase==='draft'&&/^Digit[123]$/.test(e.code)&&!e.repeat)this.choose(+e.code[5]-1)
+      if(this.phase==='draft'&&/^Digit[1234]$/.test(e.code)&&!e.repeat)this.choose(+e.code[5]-1)
       if(!playing())return
       if(e.code==='Tab'){e.preventDefault();if(!e.repeat&&!this.scoresOpen)this.leaderboard(true);return}
       if(!/^(Key[WASDJKVQE]|Digit[1-6]|Arrow(Up|Right|Down|Left)|Space|ShiftLeft|ShiftRight)$/.test(e.code))return

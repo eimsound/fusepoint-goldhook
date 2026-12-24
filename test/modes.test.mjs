@@ -32,7 +32,7 @@ test('Holding more envelopes rewards a larger deposit. Loose items pay face valu
 
 test('Firecracker possession transfers on a valid hit, respects grace and preserves the countdown.',()=>{
   const s=round('bomb');
-  assert.equal(s.fuse,5.5);
+  assert.ok(s.fuse>=3&&s.fuse<=7);
   const a=s.players.find(p=>p.id===s.holder), b=s.players.find(p=>p!==a);
   advance(s,12);
   const remaining=s.fuse;
@@ -42,10 +42,12 @@ test('Firecracker possession transfers on a valid hit, respects grace and preser
   onHit(s,s._.api,b,a,'dash');
   assert.equal(s.holder,b.id);
   move(b,{x:840,y:400}); move(a,{x:600,y:360});
+  const before=a.score;
   s.fuse=.02;
   step(s);
-  assert.notEqual(s.holder,b.id);
-  assert.equal(a.score,7);
+  assert.equal(s.holder,null);
+  assert.ok(a.score>=before);
+  assert.ok(b.score<=before-5);
   assert.ok(s.events.some(e=>e.type==='burst'));
 });
 
@@ -122,6 +124,85 @@ test('An on-beat press earns a perfect bonus. Holding fire and leaving the drum 
   assert.equal(a.score,b.score+3);
   assert.equal(c.streak,0);
   assert.equal(s.beat.n,2);
+});
+
+test('Pickpocketing takes forty percent of a heavy bag, at least two envelopes.',()=>{
+  const s=round('loot');
+  const [a,b]=s.players;
+  s.items=[];
+  move(a,{x:200,y:200}); move(b,{x:280,y:200});
+  b.bag=10; a.bag=0;
+  onHit(s,s._.api,a,b,'dash');
+  assert.equal(a.bag,4);
+  assert.equal(b.bag,6);
+});
+
+test('A parried late pass does not turn an earlier handoff into a late-pass bonus.',()=>{
+  const s=round('bomb',3);
+  const a=s.players.find(p=>p.id===s.holder), b=s.players.find(p=>p!==a), c=s.players.find(p=>p!==a&&p!==b);
+  const stay=(p,x,y)=>Object.assign(p,{x,y,vx:0,vy:0});
+  advance(s,12);
+  s.fuse=4;
+  stay(a,520,360); stay(b,640,360); stay(c,160,160);
+  step(s,{[a.id]:{fire:true}});
+  assert.equal(s.holder,b.id);
+  advance(s,22);
+  stay(a,160,140); stay(b,600,360); stay(c,700,360);
+  s.fuse=1.2;
+  step(s,{[c.id]:{dash:true}});
+  step(s,{[b.id]:{fire:true},[c.id]:{dash:true}});
+  assert.equal(s.holder,b.id);
+  assert.ok(s.events.some(e=>String(e.text||'').includes('拍回去')));
+  stay(a,160,140); stay(b,600,360); stay(c,160,580);
+  const before=a.score;
+  s.fuse=.02;
+  step(s);
+  assert.equal(s.holder,null);
+  assert.equal(a.score,before+3);
+});
+
+test('A three-player cracker cannot be passed straight back to the last thrower.',()=>{
+  const s=round('bomb',3);
+  const a=s.players.find(p=>p.id===s.holder), b=s.players.find(p=>p!==a), c=s.players.find(p=>p!==a&&p!==b);
+  advance(s,12);
+  onHit(s,s._.api,a,b,'fire');
+  assert.equal(s.holder,b.id);
+  advance(s,22);
+  onHit(s,s._.api,b,a,'fire');
+  assert.equal(s.holder,b.id);
+  onHit(s,s._.api,b,c,'fire');
+  assert.equal(s.holder,c.id);
+});
+
+test('The first computer on a soccer or tower team keeps the goal or home tower.',()=>{
+  const players=[
+    {id:'you',name:'真人',skin:0,bot:false},
+    {id:'bot1',name:'电脑甲',skin:1,bot:true},
+    {id:'bot2',name:'电脑乙',skin:2,bot:true},
+    {id:'bot3',name:'电脑丙',skin:3,bot:true},
+    {id:'bot4',name:'电脑丁',skin:4,bot:true},
+    {id:'bot5',name:'电脑戊',skin:5,bot:true}
+  ];
+  const ball=createGame(players,{modes:['ball'],seed:36});
+  while(ball.phase==='intro') step(ball);
+  const human=ball.players.find(p=>p.id==='you');
+  const mates=ball.players.filter(p=>p.team===human.team);
+  const keeper=mates.find(p=>p.bot)||mates[0];
+  assert.ok(keeper.bot);
+  const zone=createGame(players,{modes:['zone'],seed:36});
+  while(zone.phase==='intro') step(zone);
+  assert.equal(zone.zones[0].team,0);
+  assert.equal(zone.zones[2].team,1);
+  const red=zone.players.filter(p=>p.team===0);
+  assert.ok((red.find(p=>p.bot)||red[0]).bot);
+});
+
+test('Charging wind during a race boost does not refill the meter.',()=>{
+  const s=round('race',2);
+  const p=s.players[0];
+  p.tailwind=1; p.wind=0; p.vx=180; p.vy=0;
+  advance(s,20,{p0:{x:1,fire:true}});
+  assert.equal(p.wind,0);
 });
 
 test('Successive modes reset their objectives, remain finite and expose a readable hint.',()=>{

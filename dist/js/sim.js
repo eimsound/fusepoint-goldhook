@@ -218,7 +218,7 @@ export function createGame(roster, settings={}) {
   const rng=randomSequence(settings.seed??Math.random()*4294967296);
   const s={round:0,total:playlist.length,difficulty,lastModeResult:[]};
   stateOf(s,{playlist,map:settings.map||(settings.rounds?'random':undefined),rounds:settings.rules==='classic'?Math.max(12,ruleRounds(settings.rounds)):ruleRounds(settings.rounds),classic:settings.rules==='classic',
-    teams:settings.teams||{},seq:0,course:sanitizeCourse(settings.course)});
+    teams:settings.teams||{},seq:0,course:sanitizeCourse(settings.course),mineRounds:settings.mineRounds===3?3:undefined});
   s._.api=makeApi(s,rng);
   beginRound(s,roster);
   return s;
@@ -280,9 +280,10 @@ function finishRound(s) {
       if(p.id!==s.spy && s.caught && p.vote===s.spy) a.catch++;
     }
   }
-  const sorted=[...s.players].sort((a,b)=>b.score-a.score);
-  s.lastModeResult=sorted.map(p=>{
-    const rank=sorted.findIndex(q=>q.score===p.score)+1;
+  const remain=p=>s.mode==='race'&&s.zones[p.next-1]?Math.hypot(p.x-s.zones[p.next-1].x,p.y-s.zones[p.next-1].y):0;
+  const sorted=[...s.players].sort((a,b)=>b.score-a.score||remain(a)-remain(b));
+  s.lastModeResult=sorted.map((p,i)=>{
+    const rank=s.mode==='race'?i+1:sorted.findIndex(q=>q.score===p.score)+1;
     const gain=Math.round(10-7*(rank-1)/Math.max(sorted.length-1,1));
     p.points+=gain;
     return {id:p.id,score:p.score,rank,gain};

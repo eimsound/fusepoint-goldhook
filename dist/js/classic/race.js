@@ -83,7 +83,7 @@ export default class Race extends Arena{
     const list=s.zones.filter(z=>z.type==='warning'),pool=this.pool('warn',list.length,()=>this.decal(7,WARNING));list.forEach((z,i)=>pool[i].at(mx(z.x),mz(z.y),z.r/40,z.progress))
   }
   paintOver(s,p,o){
-    this.gates(s).forEach((z,i)=>{const v=o.at(mx(z.x),4.15,mz(z.y)),next=z.n===p.next;if(v.out||v.y<70)return;o.text(String(z.n),v.x,v.y,{size:next?25:15,color:next?'#fff':'#f2e6ff',chip:next?'#e2571a':'#2a1c58c8',line:null,weight:900,scale:next?1+.08*Math.sin(clock.value*7):1})})
+    this.gates(s).forEach((z,i)=>{const v=o.at(mx(z.x),4.15,mz(z.y)),next=z.n===p.next;if(v.out)return;o.text(String(z.n),v.x,Math.max(70,v.y),{size:next?25:15,color:next?'#fff':'#f2e6ff',chip:next?'#e2571a':'#2a1c58c8',line:null,weight:900,scale:next?1+.08*Math.sin(clock.value*7):1})})
     for(const z of s.zones)if(z.type==='ribbon'&&z.owner!==p.id&&Math.hypot(p.x-z.x,p.y-z.y)<235){
       const v=o.at(mx(z.x),.8,mz(z.y))
       if(!v.out)o.text(p.hop?'借风！':'跳！',v.x,v.y,{size:15,color:'#fff6b0',line:'#982039'})

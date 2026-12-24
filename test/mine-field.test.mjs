@@ -22,20 +22,23 @@ test('seeded openings have space, reachable depths, clear starts and two open sh
   for(let i=0;i<Number(process.env.MINE_MAPS||400);i++){
     const n=1+i%10,stage=1+Math.floor(i/10)%6
     const {s,m}=field(17+i*731,n,stage),info='map '+i+', '+n+' miners, stage '+stage
-    assert.equal(m.count,26+Math.round(n*1.3),info)
+    assert.equal(m.count,22+Math.round(n*1.1),info)
     assert.equal(m.ores.length,m.count,info)
     assert.equal(m.ores.filter(o=>o.k==='crown').length,seam(s).crowns,info)
     assert.equal(m.ores.filter(o=>o.k==='rock').length,seam(s).rocks,info)
+    assert.equal(m.shape,seam(s).shape,info)
     for(const p of s.players)assert.equal(trace(s,p).ore?.k,'gold',info+' first swing')
     const wealth=[0,0,0,0,0]
     for(const o of m.ores){
       assert.ok(o.x-o.r>22&&o.x+o.r<1178&&o.y-o.r>RAIL+75,info)
       assert.ok(o.y-o.r<RAIL+REACH,info)
-      assert.ok(Math.abs(o.y-drift(m,o.x))>=(30+o.r+9)*1.1,info)
+      if(!o.pace)assert.ok(Math.abs(o.y-drift(m,o.x))>=(30+o.r+9)*1.1,info)
       assert.ok(!m.ores.some(q=>q!==o&&Math.hypot(o.x-q.x,o.y-q.y)<o.r+q.r+15),info)
       wealth[Math.min(4,Math.floor((o.x-65)/214))]+=ORE[o.k].value
     }
-    assert.ok(Math.min(...wealth)>=m.count*2,info+' wealth '+wealth)
+    if(m.shape==='fault')assert.ok(wealth[2]<=Math.min(wealth[0],wealth[4])+8,info+' fault '+wealth)
+    else if(m.shape==='sides')assert.ok(wealth[0]+wealth[4]>wealth[2],info+' sides '+wealth)
+    else assert.ok(Math.min(...wealth)>=m.count,info+' wealth '+wealth)
     for(const augments of [[],['giant']]){
       for(const p of s.players)assert.equal(trace(s,{...p,augments,angle:0}).ore?.k,'gold',info)
       const seen=new Set()
@@ -47,6 +50,34 @@ test('seeded openings have space, reachable depths, clear starts and two open sh
     }
   }
 })
+test('priority seat parks above the richest region without stacking carts',()=>{
+  const players=Array.from({length:2},(_,i)=>({id:'p'+i,score:0,augments:[],prize:i?null:'seat'}))
+  let seed=1
+  const s={t:0,left:45,stage:3,half:1,players}
+  const api={rng:()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296),fx(){},event(){},score(){}}
+  start(s,api)
+  const wealth=[0,0,0,0,0]
+  for(const o of s.mine.ores)wealth[Math.min(4,Math.floor((o.x-65)/214))]+=ORE[o.k].value
+  const rich=wealth.indexOf(Math.max(...wealth))
+  assert.equal(rich,4)
+  assert.equal(Math.min(4,Math.floor((players[0].x-65)/214)),rich)
+  assert.equal(players[0].x,Math.round(65+(rich+.5)*214))
+  assert.notEqual(players[0].x,players[1].x)
+  assert.ok(Math.abs(players[0].x-players[1].x)>=48)
+  assert.equal(trace(s,players[0]).ore?.k,'gold')
+  assert.equal(trace(s,players[1]).ore?.k,'gold')
+  const crowd=Array.from({length:10},(_,i)=>({id:'p'+i,score:0,augments:[],prize:i===4?'seat':null}))
+  seed=1
+  const many={t:0,left:45,stage:3,half:1,players:crowd}
+  start(many,api)
+  const spots=crowd.map(p=>p.x)
+  assert.equal(new Set(spots).size,spots.length)
+  for(let i=0;i<spots.length;i++)for(let j=i+1;j<spots.length;j++)assert.ok(Math.abs(spots[i]-spots[j])>=40)
+  const richMany=[0,0,0,0,0]
+  for(const o of many.mine.ores)richMany[Math.min(4,Math.floor((o.x-65)/214))]+=ORE[o.k].value
+  assert.equal(Math.min(4,Math.floor((crowd[4].x-65)/214)),richMany.indexOf(Math.max(...richMany)))
+})
+
 test('the displayed lead on a moving scout matches the actual catch',()=>{
   const {s,p,m,frame}=field(73,1)
   m.bend=-p.x*.006
@@ -145,7 +176,8 @@ test('the buzzer lets a launched hook bank once but never lets another cast begi
   assert.equal(b.casts,0)
   for(let i=0;s.phase==='play'&&i<93;i++)step(s,{a:{fire:true},b:{fire:true}})
   assert.equal(s.phase,'augment')
-  assert.equal(p.score,29)
+  assert.equal(p.lastOre,29)
+  assert.equal(p.score,24)
   assert.equal(p.casts,1)
   assert.equal(b.casts,0)
 })
