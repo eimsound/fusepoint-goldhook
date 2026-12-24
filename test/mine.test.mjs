@@ -52,7 +52,7 @@ test('Recall speed, cooldown, and delayed seismic path reward are distinct',()=>
   assert.equal(p.score,0);assert.equal(p.hooks.length,0);assert.ok(p.dashCd<1)
   frame(1,{p0:{x:1}});assert.ok(p.vx>490)
   frame(19);assert.equal(p.score,0)
-  frame(3);assert.equal(p.score,18)
+  frame(3);assert.equal(p.score,24)
   frame(70);assert.equal(p.dashCd,0)
   assert.ok(s.events.some(e=>e.type==='boom'))
 })
@@ -103,7 +103,7 @@ test('Chain lightning, inferno and magic missiles have visible hits on separate 
   g.s.mine.ores.push({...ore('koi',690,350,2),base:350,dir:1})
   hit(g)
   assert.ok(g.s.mine.ores[0].slow>1)
-  assert.ok(g.p.score>30)
+  assert.ok(g.p.score>20)
   assert.deepEqual(g.p.perkState,{hex:30,inferno:30})
   hit(g)
   for(const [key,n] of [['lightning',1],['inferno',1],['missiles',2]])assert.equal(g.s.events.filter(e=>e.type===key).length,n)
@@ -145,8 +145,20 @@ test('sight and actual main hook agree on deterministic bonuses before a critica
   assert.ok(p.score>30)
   assert.equal(p.score,estimate.value)
 })
+test('An empty main hook costs extra cooldown, and a near miss is cheaper',()=>{
+  const miss=setup()
+  miss.p.hooks=[out(miss.p.x,RAIL+3,{mode:'reel'})]
+  miss.frame()
+  assert.ok(miss.p.fireCd>=.9)
+  assert.ok(miss.s.events.some(e=>e.text==='空钩'))
+  const close=setup()
+  close.s.mine.ores.push(ore('gold',close.p.x+40,RAIL+80))
+  close.p.hooks=[{...out(close.p.x,RAIL+70),mode:'cast'}]
+  close.frame(40)
+  assert.ok(close.s.events.some(e=>e.text==='差一点'||e.text==='空钩'))
+})
 test('sixth-round bonus and auction echo trigger at distinct intervals and can stack',()=>{
-  for(const [casts,ratios] of [[1,[1]],[2,[1,.7]],[3,[1,.55,.55]],[6,[1,.7,.55,.55]]]){
+  for(const [casts,ratios] of [[1,[1]],[2,[1,.5]],[3,[1,.55,.55]],[6,[1,.5,.55,.55]]]){
     const {p,s,frame}=setup()
     s.stage=6;p.gear=['echo'];p.casts=casts-1
     frame(1,{p0:{fire:true}})
@@ -176,7 +188,7 @@ test('Volley, typhoon, twin, triple and mission progression stack without replac
 test('Rapid attacks and attacks after casting or landing ore boost cadence and movement',()=>{
   const g=setup(['beat','swift','excite','dance'])
   const {p,frame}=g
-  frame();assert.equal(p.speed,1.6)
+  frame();assert.equal(p.speed,1.45)
   p.casts=1;frame(1,{p0:{fire:true}});assert.equal(p.hooks[0].boost,true)
   hit(g);frame(19,{p0:{x:1}})
   assert.ok(p.speed>2);assert.ok(p.vx>420)

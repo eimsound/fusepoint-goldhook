@@ -37,7 +37,7 @@ export function arrival(s,p,esc,touch){
       <strong>${line}</strong>
       <div class="pitRoute"><div class="pitRail">${Array.from({length:s.rounds},(_,i)=>`<i class="${s.stage>i?'past':''}"></i>`).join('')}</div>${trolley}</div>
       <p>${s.stage===1?guide:'海克斯　'+runes(p)+(p.gear.length?'<br>装备　'+kit(p):'')}</p>
-      ${receipt?`<small class="pitReceipt">${esc(receipt.name)} 用 ${receipt.price} 票拍下回声钩和${GOODS[receipt.extra].name}</small>`:''}
+      ${receipt?`<small class="pitReceipt">${esc(receipt.name)} 用 ${receipt.price} 票拍下${receipt.lot==='bounty'?'下轮悬赏':receipt.lot==='seat'?'优先矿位':'回声钩和'+(GOODS[receipt.extra]?.name||'装备')}</small>`:''}
       <b id="count"></b>
     </div>
   </section>`
@@ -58,10 +58,10 @@ export function shopPage(s,p){
     <div class="pitInfo"><span>上轮 +${p.lastIncome} 分　·　累计 ${p.score} 分</span><span>海克斯　${runes(p)}</span>${kitButton()}</div>
     <div class="pitShelf">${cards}</div>
     <div class="pitPerks">
-      <div class="pitSlots"><div><b>幸运转轮</b><span>免费一次 · 必得 2 / 5 / 9 票</span></div>
+      <div class="pitSlots"><div><b>幸运转轮</b><span>花 3 票搏一次 · 两颗星 6 票，三连 10 票，三颗星 16 票，其余空手</span></div>
         <div id="pitDrums"><i>?</i><i>?</i><i>?</i></div>
-        <button id="pitSpin" data-mshop="spin">转一次</button></div>
-      ${shop.auction?`<div class="pitBid"><div><b>竞拍 · 回声钩 + 随机装备</b><span>每两钩加一支 70% 副钩 · 仅赢家付款</span><em id="bidLead"></em></div>
+        <button id="pitSpin" data-mshop="spin">花 3 票转</button></div>
+      ${shop.auction?`<div class="pitBid"><div><b>竞拍 · ${(shop.lot==='bounty'?'下轮指定悬赏':shop.lot==='seat'?'下轮优先矿位':'回声钩 + 随机装备')}</b><span>${shop.lot==='bounty'?'赢家指定下轮悬赏，抓到多 8 分':shop.lot==='seat'?'赢家下轮停在富矿上方':'每两钩加一支 50% 副钩'} · 仅赢家付款</span><em id="bidLead"></em></div>
         <button id="pitBid" data-mshop=""></button></div>`:
       `<div class="pitPreview">${icon('mine',28)}<div><b>${seam(s).name}</b><span>${seam(s).tip}</span></div></div>`}
     </div>
@@ -84,10 +84,10 @@ export function updateShop(view,s,p){
   if(p.roll&&!drums.classList.contains('spun')){
     drums.classList.add('spun')
     drums.innerHTML=p.roll.tiles.map(i=>'<i>'+icon(['mine','star','dash','medal'][i],20)+'</i>').join('')
-    view.sound.play(p.roll.prize===9?'bank':'score')
+    view.sound.play(p.roll.prize===16?'bank':'score')
   }
-  set('pitSpin',p.roll?'+'+p.roll.prize+' 票':'转一次')
-  $('pitSpin').disabled=!!p.roll||p.ready
+  set('pitSpin',p.roll?(p.roll.prize?('+'+p.roll.prize+' 票'):'空手'):'花 3 票转')
+  $('pitSpin').disabled=!!p.roll||p.ready||p.tickets<3
   if(shop.auction){
     const price=bidPrice(shop),btn=$('pitBid')
     const leader=s.players.find(q=>q.id===shop.leader)

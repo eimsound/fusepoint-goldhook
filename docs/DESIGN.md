@@ -9,7 +9,7 @@
 | `feast.html` | 新游戏《开席！》 | `dist/js/feast/` |
 | `party.html` | 年味派对，14 项任选，投票或随机接力 | 排程与计分 `relay.js`，场景切换 `pages/party.js`，经典关卡 `classic/` |
 | `fuse.html` | 海克斯爆破，四轮换边，一人一命 | 规则 `fuse.js`，地图 `fuse-map.js`，画面 `dist/js/fuse3d/` |
-| `mine.html` | 金钩夺宝，规则不变 | 规则 `mine.js`，画面 `dist/js/mine3d/` |
+| `mine.html` | 金钩夺宝，六轮抢矿 | 规则 `mine.js`，画面 `dist/js/mine3d/` |
 
 ## 美术流程
 
