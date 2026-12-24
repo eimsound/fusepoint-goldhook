@@ -53,7 +53,7 @@ body[data-game=fuse]{--paper:#e9eff5;--muted:#a0aeba;--brass:#a5dfe6;--edge:#a5b
 .armLoad{padding-top:12px;border-top:1px solid #46515a;font-size:14px;line-height:1.65}
 .armActions{justify-content:flex-end;border-top:1px solid #42505e;padding-top:14px}
 .armActions>div{margin-right:auto}
-.armActions button{background:#212c37;border:1px solid #3c4c57;padding:0 22px;height:49px;border-radius:3px;touch-action:manipulation}
+.armActions>button{background:#212c37;border:1px solid #3c4c57;padding:0 22px;height:49px;border-radius:3px;touch-action:manipulation}
 .armActions .go{background:#b5e3e9;color:#141f27;min-width:138px}
 #liveScores.armyScores{width:min(570px,96%);font-size:14px;line-height:1.3;background:#101822f2;color:#e6edf5}
 .armyRow{display:grid;grid-template-columns:minmax(0,1fr) 121px 70px 45px;gap:5px;padding:4px 10px;text-align:right}
@@ -73,7 +73,7 @@ body[data-game=fuse]{--paper:#e9eff5;--muted:#a0aeba;--brass:#a5dfe6;--edge:#a5b
   .armList{grid-auto-rows:minmax(78px,1fr);gap:4px}
   .armBody{grid-template-columns:1fr 185px;gap:6px}.armBody aside{padding:9px}
   .armCard{padding:5px 9px}.armCard footer,.armCard span{font-size:12px}.armActions{padding-top:6px;gap:5px}
-  .armActions button,.armActions .go{min-width:0;padding:0 11px;height:35px}
+  .armActions>button,.armActions .go{min-width:0;padding:0 11px;height:35px}
   .armStats{gap:3px;margin-top:6px}.armStats strong,.armLoad{font-size:12px}.armLoad{padding-top:5px}
   .storeHero{height:55px;margin-bottom:2px}#itemInfo>b{font-size:16px}
   .armyRow{font-size:12px;grid-template-columns:1fr 100px 54px 35px;padding:1px 4px}
@@ -84,7 +84,7 @@ body[data-game=fuse]{--paper:#e9eff5;--muted:#a0aeba;--brass:#a5dfe6;--edge:#a5b
   .armBody aside{max-height:17vh;gap:3px}.storeHero,.armStats,.armory h1 i{display:none}
   #itemInfo>b,#itemInfo small{display:inline;margin-right:6px}.armLoad{padding:2px}.armLoad small{display:none}
   .armory header small{font-size:10px}.armory header>div:first-child{max-width:51%}
-  .armActions{flex-wrap:wrap}.armActions>div{width:100%}.armActions button{flex:1}
+  .armActions{flex-wrap:wrap}.armActions>div{width:100%}.armActions>button{flex:1}
   #mobile .armPad{bottom:calc(var(--bottom) + 128px)}
 }
 
@@ -131,7 +131,7 @@ body[data-game=fuse] #mobile #fireKey{background:#374857bf;border-color:#c3dfea}
 #fpsGuard.ok{background:#0c1719cc;border:1px solid #6cc3a677;color:#c7f2e3;padding:3px 10px;font-size:12px;pointer-events:none}
 #fpsGuard span,.fpsInlineGuard span{display:inline-flex;align-items:center;gap:6px}
 #fpsGuard small{color:#a8c7be;font-size:12px}
-#fpsGuard button,.fpsInlineGuard button{padding:4px 10px;min-height:28px;border-radius:3px;background:#bedde4;color:#10191f;font-size:12px;font-weight:720;pointer-events:auto;flex:none}
+#fpsGuard button,.fpsInlineGuard button{padding:4px 10px;height:auto;min-height:28px;border:0;border-radius:3px;background:#bedde4;color:#10191f;font-size:12px;font-weight:720;pointer-events:auto;flex:none}
 .fpsInlineGuard{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:6px;padding:7px 11px;border-radius:3px;font-size:13px;line-height:1.4}
 .fpsInlineGuard.warn{background:#231411cc;border:1px solid #ff947c80;color:#ffe6de}
 .fpsInlineGuard.ok{background:#0c1719cc;border:1px solid #6cc3a666;color:#c7f2e3}

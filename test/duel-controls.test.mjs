@@ -174,3 +174,37 @@ test('FPS canvas pointer capture notifies play gesture hook without interfering 
   b.pause(true)
   assert.equal(syncs,1)
 })
+
+test('R1(7): clicking or tapping #fpsGuard text/padding never fires weapon, aims, captures mouse or starts touch holds',t=>{
+  let gestures=0,captures=0
+  const {b,field,emit,mouse}=controls(t,true)
+  b.onPlayGesture=()=>{gestures++}
+  field.requestPointerLock=()=>{captures++}
+
+  // Simulate event target inside #fpsGuard (e.g. text span or banner padding, NOT a [data-act] button).
+  field.closest=sel=>sel.includes('#fpsGuard')?{id:'fpsGuard'}:null
+  mouse('pointerdown',{button:0})
+  mouse('mousedown',{button:0})
+  mouse('pointerdown',{button:2})
+  mouse('mousedown',{button:2})
+  let k=b.input()
+  assert.equal(captures,0,'clicking #fpsGuard must not capture pointer')
+  assert.equal(gestures,0,'clicking #fpsGuard must not trigger play gesture')
+  assert.equal(k.fire,false,'clicking #fpsGuard must not fire weapon')
+  assert.equal(k.ads,false,'right-clicking #fpsGuard must not ADS')
+
+  // Touch tap on #fpsGuard must not start move/look/fire hold or preventDefault.
+  const touchEv=Object.assign(new Event('pointerdown',{cancelable:true}),{pointerType:'touch',pointerId:9,clientX:10,clientY:10})
+  field.dispatchEvent(touchEv)
+  assert.equal(touchEv.defaultPrevented,false,'touching #fpsGuard must not be captured as gameplay')
+  assert.equal(b.holds.size,0)
+  assert.equal(b.input().fire,false)
+
+  // Clicking outside #fpsGuard on the canvas still works normally.
+  field.closest=()=>null
+  mouse('pointerdown',{button:0})
+  mouse('mousedown',{button:0})
+  assert.equal(captures,1)
+  assert.equal(gestures,1)
+  assert.equal(b.input().fire,true)
+})

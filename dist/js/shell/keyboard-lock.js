@@ -31,7 +31,17 @@ export function protectFpsKeys({current,dialog,enterFull,onChange,toast},win=win
     return input
   }
 
-  let gen=0,lockState='idle',denyReason='',held=false,gestureRetried=false,lastKey='',activeAttempt=null
+  let gen=0,lockSeq=0,enableSeq=0,fsGen=0,sessionGen=0,sessionInput=null
+  let lockState='idle',denyReason='',held=false,unclaimedLock=false,gestureRetried=false,lastKey='',activeAttempt=null,disposed=false
+
+  function trackSession(){
+    const input=fpsController()
+    if(input!==sessionInput){
+      sessionInput=input
+      sessionGen++
+    }
+    return input
+  }
 
   function unlockHardware(){
     if(!hasLockApi())return
@@ -41,14 +51,16 @@ export function protectFpsKeys({current,dialog,enterFull,onChange,toast},win=win
   function release(clearDeny=false){
     gen++
     activeAttempt=null
-    const had=held||lockState==='locked'||lockState==='locking'
+    const had=held||unclaimedLock||lockState==='locked'||lockState==='locking'
     held=false
+    unclaimedLock=false
     if(clearDeny){denyReason='';gestureRetried=false;lockState='idle'}
     else if(lockState!=='denied')lockState='idle'
     if(had)unlockHardware()
   }
 
   function status(){
+    if(disposed)return {state:'off',reason:'',fullscreen:isFull(),supported:false,canEnable:false}
     const input=fpsController()
     if(!input)return {state:'off',reason:'',fullscreen:isFull(),supported:false,canEnable:false}
     if(!win.isSecureContext)return {state:'insecure',reason:'insecure',fullscreen:isFull(),supported:false,canEnable:false}
@@ -64,6 +76,7 @@ export function protectFpsKeys({current,dialog,enterFull,onChange,toast},win=win
 
   function notify(force=false){
     const s=status()
+    if(disposed)return s
     const key=`${s.state}:${s.reason}:${s.fullscreen}:${!!activePlay()}`
     if(!force&&key===lastKey)return s
     lastKey=key
@@ -72,7 +85,10 @@ export function protectFpsKeys({current,dialog,enterFull,onChange,toast},win=win
   }
 
   function acquire(){
-    if(!activePlay()||!isFull()||!win.isSecureContext||!hasLockApi()||!canFull()){
+    if(disposed)return Promise.resolve(false)
+    trackSession()
+    const startInput=activePlay()
+    if(!startInput||!isFull()||!win.isSecureContext||!hasLockApi()||!canFull()){
       release()
       notify()
       return Promise.resolve(false)
@@ -80,43 +96,73 @@ export function protectFpsKeys({current,dialog,enterFull,onChange,toast},win=win
     if(lockState==='locking'&&activeAttempt)return activeAttempt
     if(lockState==='locked')return Promise.resolve(true)
     const token=++gen
+    lockSeq++
     lockState='locking';held=true;denyReason=''
-    notify()
-    const run=(async()=>{
-      let pending
-      try{
-        pending=keyboard().lock([...FPS_LOCK_KEYS])
-      }catch{
-        if(token!==gen)return false
-        held=false;lockState='denied';denyReason='keyboard'
-        notify()
-        return false
+    let pending
+    try{
+      pending=keyboard().lock([...FPS_LOCK_KEYS])
+    }catch{
+      if(disposed||token!==gen)return Promise.resolve(false)
+      held=false
+      if(unclaimedLock){unclaimedLock=false;unlockHardware()}
+      if(activePlay()===startInput&&isFull()){
+        lockState='denied';denyReason='keyboard'
+      }else{
+        lockState='idle';denyReason=''
       }
+      notify()
+      return Promise.resolve(false)
+    }
+    let settled=false
+    const run=(async()=>{
       try{
         await pending
-        if(token!==gen||!activePlay()||!isFull()){
+        if(disposed){
+          unclaimedLock=false
           unlockHardware()
-          if(token===gen){held=false;if(lockState==='locking')lockState='idle';notify()}
           return false
         }
-        lockState='locked';held=true
+        if(token!==gen){
+          if(lockState==='locked')return false
+          if(lockState==='locking'){unclaimedLock=true;return false}
+          unclaimedLock=false
+          unlockHardware()
+          return false
+        }
+        if(activePlay()!==startInput||!isFull()){
+          held=false;unclaimedLock=false
+          if(lockState==='locking')lockState='idle'
+          unlockHardware()
+          notify()
+          return false
+        }
+        lockState='locked';held=true;unclaimedLock=false
         notify()
         return true
       }catch{
-        if(token!==gen)return false
-        held=false;lockState='denied';denyReason='keyboard'
+        if(disposed||token!==gen)return false
+        held=false
+        if(unclaimedLock){unclaimedLock=false;unlockHardware()}
+        if(activePlay()===startInput&&isFull()){
+          lockState='denied';denyReason='keyboard'
+        }else{
+          lockState='idle';denyReason=''
+        }
         notify()
         return false
       }finally{
+        settled=true
         if(activeAttempt===run)activeAttempt=null
       }
     })()
-    activeAttempt=run
+    if(!settled&&token===gen&&!disposed)activeAttempt=run
+    if(!disposed&&token===gen&&lockState==='locking')notify()
     return run
   }
 
   function sync(forceNotify=false){
-    const input=fpsController()
+    if(disposed)return status()
+    const input=trackSession()
     if(!input){
       release(true)
       return notify(forceNotify)
@@ -138,8 +184,9 @@ export function protectFpsKeys({current,dialog,enterFull,onChange,toast},win=win
   }
 
   async function enable(){
-    const input=fpsController()
-    if(!input)return notify(true)
+    if(disposed)return status()
+    const startInput=trackSession()
+    if(!startInput)return notify(true)
     if(!win.isSecureContext){
       toast?.('当前不是 HTTPS 或 localhost，浏览器禁止锁定 Ctrl+W',3200)
       return notify(true)
@@ -148,39 +195,70 @@ export function protectFpsKeys({current,dialog,enterFull,onChange,toast},win=win
       toast?.('当前浏览器不支持键盘锁，全屏下 Ctrl+W 仍可能关闭标签页',3200)
       return notify(true)
     }
+    const myEnable=++enableSeq
+    const mySession=sessionGen
+    const startFsGen=fsGen
+    const stale=()=>disposed||myEnable!==enableSeq||mySession!==sessionGen||trackSession()!==startInput
+
     denyReason='';gestureRetried=false
+    if(lockState==='denied')lockState='idle'
+    let enteredHere=false
+    const lockSeqBefore=lockSeq
     if(!isFull()){
+      enteredHere=true
       try{
         await enterFull()
       }catch{
-        release()
+        if(stale())return status()
+        if(isFull()){
+          if(lockState==='idle'&&activePlay()===startInput)void acquire()
+          return notify(true)
+        }
+        if(fsGen!==startFsGen)return status()
+        release(false)
         lockState='denied';denyReason='fullscreen'
         notify(true)
         toast?.('未能进入全屏，窗口模式下 Ctrl+W 仍可能关闭标签页',3200)
         return status()
       }
+      if(stale())return status()
     }
     if(!isFull()){
-      release()
+      if(fsGen!==startFsGen)return status()
+      release(false)
       lockState='denied';denyReason='fullscreen'
       notify(true)
       return status()
     }
     const play=activePlay()
-    if(!play){
+    if(!play||play!==startInput){
       release(true)
       return notify(true)
     }
-    const ok=await acquire()
-    if(ok&&activePlay()===play&&!doc.pointerLockElement){
+    let ok=false,attemptToken=0
+    if(enteredHere&&lockSeq>lockSeqBefore){
+      attemptToken=gen
+      if(lockState==='locked')ok=true
+      else if(lockState==='locking'&&activeAttempt)ok=await activeAttempt
+      else if(lockState==='denied')ok=false
+      else{const p=acquire();attemptToken=gen;ok=await p}
+    }else{
+      const p=acquire()
+      attemptToken=gen
+      ok=await p
+    }
+    if(stale())return status()
+    if(ok&&attemptToken===gen&&activePlay()===play&&isFull()&&!doc.pointerLockElement){
       captureMouse(play.canvas,doc)
-    }else if(!ok&&lockState==='denied'){
+    }else if(!ok&&attemptToken===gen&&lockState==='denied'&&denyReason==='keyboard'){
       toast?.('按键锁未获授权，Ctrl+W 仍可能关闭标签页',3200)
     }
     return status()
   }
 
   function onGesture(){
+    if(disposed)return
+    trackSession()
     const play=activePlay()
     if(!play||!isFull()||!win.isSecureContext||!hasLockApi()||!canFull())return
     if(lockState==='idle'){
@@ -192,6 +270,9 @@ export function protectFpsKeys({current,dialog,enterFull,onChange,toast},win=win
   }
 
   const onFullscreen=()=>{
+    if(disposed)return
+    fsGen++
+    trackSession()
     if(!isFull()){
       release(true)
       notify(true)
@@ -201,6 +282,8 @@ export function protectFpsKeys({current,dialog,enterFull,onChange,toast},win=win
     sync(true)
   }
   const onVisibility=()=>{
+    if(disposed)return
+    trackSession()
     if(doc.hidden){
       release(false)
       notify(true)
@@ -208,7 +291,12 @@ export function protectFpsKeys({current,dialog,enterFull,onChange,toast},win=win
       sync(true)
     }
   }
-  const onPageHide=()=>{release(true);notify()}
+  const onPageHide=()=>{
+    if(disposed)return
+    sessionGen++;enableSeq++
+    release(true)
+    notify()
+  }
 
   doc.addEventListener('fullscreenchange',onFullscreen)
   doc.addEventListener('webkitfullscreenchange',onFullscreen)
@@ -216,6 +304,9 @@ export function protectFpsKeys({current,dialog,enterFull,onChange,toast},win=win
   win.addEventListener('pagehide',onPageHide)
 
   function dispose(){
+    if(disposed)return
+    disposed=true
+    sessionGen++;enableSeq++
     release(true)
     doc.removeEventListener('fullscreenchange',onFullscreen)
     doc.removeEventListener('webkitfullscreenchange',onFullscreen)
@@ -223,5 +314,14 @@ export function protectFpsKeys({current,dialog,enterFull,onChange,toast},win=win
     win.removeEventListener('pagehide',onPageHide)
   }
 
-  return {sync,enable,onGesture,release:()=>{release(true);notify(true)},status,dispose}
+  return {
+    sync,enable,onGesture,
+    release:()=>{
+      if(disposed)return
+      sessionGen++;enableSeq++
+      release(true)
+      notify(true)
+    },
+    status,dispose
+  }
 }

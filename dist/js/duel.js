@@ -503,8 +503,9 @@ export class Battle{
       if(p.kind==='crouch')this.crouch=false
       if(p.kind==='fire'){this.fire=false;this.manual=false}
     }
+    // Keep #fpsGuard excluded from gameplay mouse/touch input (separate mouse-gesture work should keep this exclusion).
     el.addEventListener('pointerdown',e=>{
-      if(!playing()||e.target.closest('[data-act],[data-store],#kitBar,#kitPage'))return
+      if(!playing()||e.target.closest('[data-act],[data-store],#fpsGuard,#kitBar,#kitPage'))return
       let kind=e.target.closest('[data-pad]')?.dataset.pad
       if(e.pointerType==='mouse'){
         if(e.button!==0&&e.button!==2)return
@@ -533,7 +534,7 @@ export class Battle{
     for(const t of ['pointerup','pointercancel','lostpointercapture'])addEventListener(t,release)
     // A second physical mouse button does not dispatch a second pointerdown.
     el.addEventListener('mousedown',e=>{
-      if(!playing()||e.target.closest('[data-act],[data-pad],[data-store],#kitBar,#kitPage'))return
+      if(!playing()||e.target.closest('[data-act],[data-pad],[data-store],#fpsGuard,#kitBar,#kitPage'))return
       if(e.button===0)this.mouse=this.tap=this.inputChanged=true
       if(e.button===2){
         if(this.fps)this.ads=true
