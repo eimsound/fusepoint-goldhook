@@ -36,6 +36,18 @@ test('teams are even and an odd table gets a cook who leaves before ranking',()=
   assert.equal(s.players.length,3);
   assert.ok(!s.lastModeResult.some(r=>r.id==='cook'));
 });
+test('team balancing never widens the score gap',()=>{
+  const roster=[{id:'a',name:'甲',skin:0,bot:true},{id:'b',name:'乙',skin:1,bot:true},{id:'c',name:'丙',skin:2,bot:true}];
+  for(const seed of [1,2,5,8,9,10]){
+    const s=createFeast(roster,{acts:['dumpling'],seed});
+    s.players[0].points=10;s.players[1].points=7;s.players[2].points=3;
+    while(s.phase!=='play')stepFeast(s,{},DT);
+    const sum=t=>s.players.filter(p=>p.team===t).reduce((n,p)=>n+(p.points||0),0);
+    const gap=Math.abs(sum(0)-sum(1));
+    assert.ok(gap<=6,'seed '+seed+' gap '+gap);
+    assert.notEqual(s.players[0].team,s.players[1].team,'seed '+seed+' put the two strongest together');
+  }
+});
 test('two friends can share a team',()=>{
   const roster=[{id:'a',name:'甲',skin:0,bot:false},{id:'b',name:'乙',skin:1,bot:false},{id:'c',name:'丙',skin:2,bot:true},{id:'d',name:'丁',skin:3,bot:true}];
   let together=0,apart=0;

@@ -210,11 +210,13 @@ function seatTeams(s,api){
   const order=shuffled(s.players,api.rng),first=api.rng()<.5?1:0
   order.forEach((p,i)=>{p.team=(i%2)^first})
   const pts=t=>s.players.filter(p=>p.team===t).reduce((n,p)=>n+(p.points||0),0)
-  if(Math.abs(pts(0)-pts(1))>=6){
+  const gap=Math.abs(pts(0)-pts(1))
+  if(gap>=6){
     const strong=pts(0)>pts(1)?0:1
     const a=s.players.filter(p=>p.team===strong).sort((x,y)=>y.points-x.points)[0]
     const b=s.players.filter(p=>p.team!==strong).sort((x,y)=>x.points-y.points)[0]
-    if(a&&b){const t=a.team;a.team=b.team;b.team=t}
+    // Swap only when the stronger side would actually come closer to the other.
+    if(a&&b&&Math.abs(gap-2*((a.points||0)-(b.points||0)))<gap){const t=a.team;a.team=b.team;b.team=t}
   }
 }
 function start(s,api){
