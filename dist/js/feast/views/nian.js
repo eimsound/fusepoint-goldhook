@@ -42,11 +42,11 @@ export default class NianView{
     this.folk(s,a,b,me,dt);this.warn(s,a,b,own)
     this.actors.borrow(this.view,s,dt);for(const l of a.lobs)this.actors.lob({...l,t:l.t+this.age});this.actors.battery(a,dt,{x:b.x,y:b.y,z:b.z})
     this.actors.end();this.marks.end()
-    const closing=a.ring>a.ringTo+.05;this.ring.update(a.ring,a.ringTo,t,dt,a.rage?1:closing?.8:0,(x,z)=>{if(s.phase==='play')this.sound.crackle(x,z)})
+    const closing=a.ring>a.ringTo+.05;this.ring.update(a.ring,a.ringTo,t,dt,a.rage?1:closing?.8:0,(x,z)=>{if(s.phase==='play')this.sound.crackle(x,z)},a.cx||0,a.cz||0)
     this.atmosphere(s,a,b,dt)
     const h=this.stage.h*this.stage.renderer.getPixelRatio();this.fx.update(slow,h);this.debris.update(slow);this.bolts.update(dt);this.arena.update(t,a.rage?1:.2)
     this.arena.cutaway(this.stage.camera.position.z<-17.6)
-    const p=s.players.find(q=>q.id===me);this.hud.me=mine;this.hud.update(s,me,this.stage.camera,this.stage.w,this.stage.h,b,p&&!own&&!p.down&&!a.over&&Math.hypot(p.x,p.z)>a.ring-.6)
+    const p=s.players.find(q=>q.id===me);this.hud.me=mine;this.hud.update(s,me,this.stage.camera,this.stage.w,this.stage.h,b,p&&!own&&!p.down&&!a.over&&Math.hypot(p.x-(a.cx||0),p.z-(a.cz||0))>a.ring-.6)
   }
   // Late joiners and lost packets: scenery follows the list, not the events.
   catchUp(a){for(const id of a.broken)if(this.arena.props.has(id)){const o=this.arena.break(id);if(o)this.shatter(o)}}
@@ -171,6 +171,7 @@ export default class NianView{
       case 'singe':this.singed.set(e.who,1.1);F.spark(e.x,.8,e.z,12,5,['#ff7a2a','#ffd27a'],{size:.26});break
       case 'boing':S.play('boing',e.x,e.z);F.skirt(e.x,e.z,.4,4,8,'#cfd9ec',.7);break
       case 'slip':F.puff(e.x,.6,e.z,4,2,'#cfd9ec',{size:.6});break
+      case 'crack':S.play('smash',e.x,e.z);F.spark(e.x,e.y,e.z,12,5,['#ffe2a0','#c9b8a0'],{size:.2});break
       case 'tighten':this.stage.kick(.2);S.play('fuse');break
       case 'unmask':this.boom(e.x,1.5,e.z,2,1);S.play('boom',e.x,e.z);S.play('boing',e.x,e.z);F.confetti(e.x,2,e.z,120,16);F.puff(e.x,1,e.z,24,6,'#b9a7c4',{size:2.2,up:3});this.hud.call('炸回原形！',1.6);break
       case 'over':S.play((e.side==='beast')===mine?'win':'lose');if(e.side==='beast'){S.play('howl',e.x,e.z);this.hud.call(mine?'你称王了！':'年兽称王！',2.4)}else{for(let i=0;i<10;i++)F.firework(rnd(-20,20),rnd(-24,6),rnd(13,24),{delay:i*.17,size:1.2});this.hud.call('村民赢了！',1.6)}break

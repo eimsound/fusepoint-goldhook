@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createGame,step,snapshot} from '../dist/js/sim.js';
 import {trimFloats} from '../dist/js/room.js';
 import {TUNE,flat} from '../dist/js/feast/core.js';
-import nian,{NIAN,PARTS,pickBeast} from '../dist/js/feast/acts/nian.js';
+import nian,{NIAN,PARTS,pickBeast,beastPay} from '../dist/js/feast/acts/nian.js';
 import {clearSeat,giantSeat} from '../dist/js/feast/views/nian/sight.js';
 
 const DT=1/30;
@@ -105,13 +105,69 @@ test('the last twenty seconds bring rage and the super firework',()=>{
   for(let i=0;i<150&&!types(seen).includes('strike');i++){put(beast,0,-9);run(s,DT,{},seen)}
   assert.ok(types(seen).includes('finale'));assert.equal(a.spent,true);assert.ok(hp-a.hp>a.max*.2);
 });
-test('both sides can win, and the ranking follows',()=>{
+test('both sides can win, and the beast is scored on its own',()=>{
   const village=start(4);village.a.hp=.5;village.folk[0].fireCd=0;clearArena(village.s);put(village.beast,10,0);put(village.folk[0],10,6);
   run(village.s,1,{[village.folk[0].id]:{ax:0,ay:-1,fire:true}});assert.equal(village.a.over,'village');
-  run(village.s,9);assert.equal(village.s.lastModeResult.at(-1).id,village.a.beast);
+  run(village.s,9);
+  const lost=village.s.lastModeResult.find(r=>r.id===village.a.beast);
+  assert.ok(lost.gain>=6&&lost.gain<=10,'a losing beast still gets a comeback score, got '+lost.gain);
   const wiped=start(4);wiped.a.lives=0;for(const p of wiped.folk){p.hp=1;p.inv=0;put(p,9,9)}wiped.a.lobs=[{id:1,x:9,z:9,fx:0,fz:0,t:.93,T:.95}];
-  run(wiped.s,.2);assert.equal(wiped.a.over,'beast');run(wiped.s,9);assert.equal(wiped.s.lastModeResult[0].id,wiped.a.beast);
+  run(wiped.s,.2);assert.equal(wiped.a.over,'beast');run(wiped.s,9);
+  const won=wiped.s.lastModeResult.find(r=>r.id===wiped.a.beast);
+  assert.ok(won.gain>=16,'a winning beast is paid above the old table, got '+won.gain);
   const late=start(4);late.s.left=.2;run(late.s,.4);assert.equal(late.a.over,'beast','surviving is winning');
+});
+test('the beast can read its running score, and a roar always gives time to dodge',()=>{
+  const {s,a,beast,folk}=start(2);clearArena(s);
+  s.t=60;s._.act.lived=60;assert.equal(beastPay(s)>=7,true);
+  put(beast,0,-12);beast.a=Math.PI/2;beast.fireCd=0;a.move='';put(folk[0],0,-8);
+  run(s,.2,{[beast.id]:{ax:0,ay:1,fire:true}});
+  assert.equal(a.move,'inhale');assert.ok(a.ml>=.74);
+  a.rage=true;a.move='';beast.fireCd=0;run(s,.2,{[beast.id]:{ax:0,ay:1,fire:true}});
+  assert.equal(a.move,'inhale');assert.ok(a.ml>=.65);
+});
+test('a drum between the beast and a villager stops the roar, then wears out',()=>{
+  const {s,a,beast,folk}=start(3);clearArena(s);
+  const drum=s._.level.solids.find(o=>o.kind==='drum');
+  put(beast,drum.x,drum.z-3.2);beast.a=Math.PI/2;put(folk[0],drum.x,drum.z+2.2);
+  const hp=folk[0].hp;a.move='inhale';a.mt=a.ml=0;a.dir=Math.PI/2;folk[0].inv=0;
+  // Drive the roar by finishing a wind-up already in progress.
+  a.move='inhale';a.ml=.01;run(s,.05);
+  assert.equal(folk[0].hp,hp,'cover eats the first roar');
+  folk[0].inv=0;a.move='inhale';a.ml=.01;run(s,.05);
+  folk[0].inv=0;a.move='inhale';a.ml=.01;run(s,.05);
+  assert.ok((a.worn||[]).includes(drum.id)||folk[0].hp<hp,'two hits wear the cover');
+});
+test('health gates change the fight, and rage can start from a low bar',()=>{
+  const {s,a,beast}=start(4);clearArena(s);
+  a.hp=a.max*NIAN.gate-.1;run(s,.2);
+  assert.equal(a.phase,1);assert.ok(['howl','perch'].includes(a.move));
+  a.hp=a.max*NIAN.steal-.1;a.move='';run(s,.2);
+  assert.equal(a.phase,2);assert.ok(a.loot>0);
+  const rage=start(5);rage.a.hp=rage.a.max*NIAN.fury-.1;run(rage.s,.2);
+  assert.equal(rage.a.rage,true);
+  assert.ok(Number.isFinite(beast.x));
+});
+test('the last ring is not always the same square, and inner cover stays inside it',()=>{
+  const spots=new Set();
+  for(const seed of [1,2,3,4,5,6,7,8]){
+    const s=createGame(people(4,true),{modes:['feast'],acts:['nian'],seed});
+    while(s.phase!=='play')step(s,{},DT);
+    spots.add((s.level.cx||0)+','+(s.level.cz||0));
+    const drums=s.level.solids.filter(o=>o.kind==='drum');
+    assert.ok(drums.every(o=>Math.hypot(o.x-(s.level.cx||0),o.z-(s.level.cz||0))<NIAN.ringRage+.4));
+  }
+  assert.ok(spots.size>=2,'ring ends vary: '+[...spots]);
+});
+test('a villager fits the alley, the beast does not',()=>{
+  const {s,beast,folk}=start(3);const posts=s._.level.solids.filter(o=>o.kind==='post').slice(0,2);
+  const gap={x:(posts[0].x+posts[1].x)/2,z:(posts[0].z+posts[1].z)/2};
+  put(folk[0],gap.x,gap.z-2.2);put(beast,12,12);
+  run(s,.7,{[folk[0].id]:{x:0,y:1}});
+  assert.ok(folk[0].z>gap.z+.2,'villager walks the alley');
+  put(beast,gap.x,gap.z-3.2);beast.size=NIAN.size;
+  run(s,.8,{[beast.id]:{x:0,y:1}});
+  assert.ok(beast.z<gap.z+.4,'beast stays out of the alley');
 });
 test('a small village gets up again before the beast can win',()=>{
   const {s,a,folk}=start(2),lives=a.lives;assert.ok(lives>0);folk[0].hp=1;put(folk[0],9,9);a.lobs=[{id:1,x:9,z:9,fx:0,fz:0,t:.93,T:.95}];

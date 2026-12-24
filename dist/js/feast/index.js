@@ -42,13 +42,17 @@ function beginAct(s){
 function finishAct(s){
   const {api,def}=s._
   def.end?.(s,api)
+  // An act may score itself. Nian uses this so the beast is not ranked with the village.
   const order=[...s.players].sort((a,b)=>b.score-a.score)
-  s.lastModeResult=order.map(p=>{
+  const rows=def.award?def.award(s,order):order.map(p=>{
     const rank=order.findIndex(q=>q.score===p.score)+1
-    const gain=Math.round(10-7*(rank-1)/Math.max(1,order.length-1))
-    p.points+=gain
-    if(rank===1)api.stat(p,'crowns')
-    return {id:p.id,score:p.score,rank,gain}
+    return {id:p.id,score:p.score,rank,gain:Math.round(10-7*(rank-1)/Math.max(1,order.length-1))}
+  })
+  s.lastModeResult=rows.map(row=>{
+    const p=s.players.find(q=>q.id===row.id)
+    p.points+=row.gain
+    if(row.rank===1)api.stat(p,'crowns')
+    return {id:row.id,score:row.score,rank:row.rank,gain:row.gain}
   })
   s.finishedMode=def.id;s.private=false;s.shots=[]
   s.phase='tally';s.t=0;s.left=TIMES.tally

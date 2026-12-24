@@ -71,6 +71,7 @@ export class Arena{
     m.add(prop('guardian'),null,{at:[o.x,0,o.z],turn:[0,Math.atan2(-o.x,-o.z),0]})
   }
   drum(o,m,g){g.add(prop('fireDrum'),null,{at:[o.x,0,o.z]})}
+  post(o,m){m.add(box(o.w,o.h,o.d,.08),STONE,{at:[o.x,o.h/2,o.z]}).add(box(o.w+.12,.16,o.d+.12,.04),PALE,{at:[o.x,o.h-.08,o.z]})}
   censer(o,m,g){g.add(prop('censer'),null,{at:[o.x,0,o.z]})}
   gate(ps,m,g,au,light,signs){
     const z=ps[0].z

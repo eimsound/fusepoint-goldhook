@@ -101,7 +101,9 @@ test('ten players finish a full party, scoring once per game with no repeats',()
     until(g,x=>breakTime(x)||x.phase==='result')
     assert.equal(g.lastModeResult.length,10)
     for(const {id,gain} of g.lastModeResult){
-      assert.ok(gain>=3&&gain<=10)
+      // Nian scores the beast on its own table, so a win can pay more than 10.
+      if(g.current==='nian')assert.ok(gain>=0&&gain<=20)
+      else assert.ok(gain>=3&&gain<=10)
       score.set(id,score.get(id)+gain)
     }
     for(const p of g.players){
