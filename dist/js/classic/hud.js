@@ -75,6 +75,8 @@ ${CAST.map(c=>`.pFace[data-cast="${c.id}"]{--portrait:url("data:image/png;base64
 .pKeys [hidden],#mobile button[hidden]{display:none}
 .pKeys.drums #kFire i,#mobile #fireKey.drum{background:#a6211d;color:#ffdfae}
 .pKeys.drums #kDash i,#mobile #dashKey.drum{background:#144c94;color:#c8f6ff}
+#mobile.rhythm #fireKey{right:auto;left:calc(var(--side) + 98px);width:69px;height:69px;bottom:calc(var(--bottom) + 15px)!important}
+#mobile.rhythm #dashKey{right:var(--side);left:auto;width:90px;height:90px;bottom:var(--bottom)!important}
 .pKeys.drums .cue i,#mobile button.drum.cue{outline:3px solid #ffed93;box-shadow:0 0 14px #ffd63396}
 #phase.intro{background:none;place-items:end center;padding-bottom:max(5vh,24px)}
 .pBrief{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 22px;align-items:center;width:min(94vw,760px);padding:17px 26px;border-radius:22px;animation:pUp .42s cubic-bezier(.2,1.500,.4,1) both}
@@ -125,8 +127,9 @@ export class Hud{
     $('phase').innerHTML=`<section class="pBrief lac"><div class="no">${icon(s.mode)}<span>第 ${s.round} / ${s.total} 局</span></div><div><h1 class="kai">${MODES[s.mode].name}</h1><p>${a}<small>${line}</small></p></div><div class="n kai" id="count"></div><div class="role">${this.role(s,p)}</div></section>`
   }
   role(s,p){
-    if(s.mode==='boss'&&s.players.length>=4)return s.spy===p.id?'悄悄告诉你　<b>你是内鬼</b>，贴近亲戚再偷补，让两人都沾上药味':'悄悄告诉你　<b>你是好人</b>，药味可能被蹭上，照妖后留心重复出现的人'
-    if(s.teams){const n=[0,1].map(t=>s.players.filter(q=>q.team===t).length),few=n[p.team]<n[1-p.team]?'　人少，但跑得更快，目标更好守':n[p.team]>n[1-p.team]?'　人多，对面有补偿，别大意':'';return `你是 <b style="color:${p.team?'#8fbcff':'#ff9a86'}">${TEAM_NAME[p.team]}</b>${s.mode==='ball'?`，往${p.team?'左':'右'}边的碗里踢`:''}${few}`}
+    if(s.mode==='boss'&&s.players.length>=4)return s.spy===p.id?'<b>你是内鬼</b>，别让年兽死。贴近亲戚再偷补':'<b>你是好人</b>，找出内鬼。药味可能被蹭上'
+    if(s.mode==='boss')return '<b>这局没有内鬼</b>，满 4 人才开始找人。先集火年兽'
+    if(s.teams){const n=[0,1].map(t=>s.players.filter(q=>q.team===t).length),few=n[p.team]<n[1-p.team]?(s.mode==='zone'?'　人少，但占塔更快':'　人少，但跑得更快'):n[p.team]>n[1-p.team]?'　人多，对面有补偿，别大意':'';const humans=s.players.filter(q=>q.team===p.team).every(q=>!q.bot);return `你是 <b style="color:${p.team?'#8fbcff':'#ff9a86'}">${TEAM_NAME[p.team]}</b>${s.mode==='ball'?`，往${p.team?'左':'右'}边的碗里踢`:''}${few}${s.mode==='ball'&&humans?'　留个人守碗':''}`}
     if(s.mode==='bomb')return s.holder===p.id?'<b>第一个鞭炮就在你手上！</b>':`<b>${esc(by(s,s.holder)?.name||'有人')}</b> 先拿着鞭炮，躲远点`
     return p.cards.length?'你的本事　'+p.cards.map(c=>`<b>${CARDS[c].name}</b>`).join('　'):'金色圆环脚下的就是你'
   }
@@ -144,16 +147,22 @@ export class Hud{
   key(id,art,name,k){return `<div class="pKey" id="${id}"><i class="lac">${art}</i><span><kbd>${k}</kbd> ${name}</span></div>`}
   pads(s,p){
     const [a,b]=actionsFor(s,p),cls=s.mode==='rhythm'?'drum':''
+    $('mobile').classList.toggle('rhythm',s.mode==='rhythm')
     $('mobile').innerHTML=`<div id="joystick" data-pad="move"><span id="stick"></span></div><button data-pad="fire" class="${cls}" id="fireKey">${a}</button><button data-pad="dash" class="${cls}" id="dashKey">${b}</button>`
   }
   tick(s,p){
     const rank=s.players.filter(q=>q.score>p.score).length+1,sec=Math.ceil(s.left),clock=$('pClock');if(!clock)return
-    set($('pScore'),p.score+' 分');set($('pPlace'),`本局第 ${rank} · 总分 ${p.points}`);set($('timer'),sec);clock.classList.toggle('hot',sec<=5)
+    set($('pScore'),Math.round(p.score)+' 分');set($('pPlace'),`本局第 ${rank} · 总分 ${p.points}`);set($('timer'),sec);clock.classList.toggle('hot',sec<=5)
     if(s.teams){html($('pRed'),`<small>红</small>${s.teams[0]}`);html($('pBlue'),`<small>蓝</small>${s.teams[1]}`)}
     const [text,hot]=this.status(s,p),line=$('hint');html(line,text);line.classList.toggle('hot',!!hot)
     const bar=this.meter(s,p),b=$('pBar');b.hidden=!bar;if(bar){b.firstElementChild.style.transform=`scaleX(${Math.max(0,Math.min(1,bar[0])).toFixed(3)})`;b.style.setProperty('--k',bar[1])}
     const cool=(ids,left,max)=>{for(const id of ids){const e=$(id);if(e){const f=Math.max(0,Math.min(1,left/max));e.style.setProperty('--progress',(f*360).toFixed(0)+'deg');e.classList.toggle('off',f>.02)}}}
     cool(['kFire','fireKey'],p.fireCd,p.fireMax);cool(['kDash','dashKey'],p.dashCd,p.dashMax)
+    if(s.mode==='zone'){
+      const names=actionsFor(s,p)
+      if(names[0]!=='抓贼')cool(['kFire','fireKey'],p.deployCd,p.deployMax||7)
+      if(names[1]!=='偷炮')cool(['kDash','dashKey'],p.deployCd,p.deployMax||7)
+    }
     if(s.mode==='bomb'||s.mode==='ball'||s.mode==='zone'){
       const names=actionsFor(s,p)
       if(names[1]==='抢断'&&p.cut>0)cool(['kDash','dashKey'],p.cut,STEAL)
@@ -161,9 +170,11 @@ export class Hud{
         const el=$(id)
         if(!el)continue
         const name=names[i],key=el.querySelector('span')
-        el.classList.toggle('idle',!name)
+        const locked=s.mode==='bomb'&&name==='甩锅'&&s.t<(s.passLock||0)
+        el.classList.toggle('idle',!name||locked)
         const trick=name==='抓贼'||name==='偷炮'
         if(trick){el.classList.remove('off');el.style.setProperty('--progress','0deg')}
+        if(s.mode==='zone'&&p.deployCd>0&&!trick)el.classList.add('off')
         el.classList.toggle('intercept',trick||name==='抢断'&&!p.dashCd&&!p.cut)
         if(key)html(key,'<kbd>'+(i?'右键':'左键')+(s.mode==='zone'?i?'/2':'/1':'')+'</kbd> '+(name||'待机'))
         else set(el,name||'待机')
@@ -183,16 +194,16 @@ export class Hud{
       case 'loot':{if(p.magnet>.48&&p.bag)return [has('正在护包')+'　趁现在进金圈！']
         const n=p.bag||0,v=2*n+Math.floor(n/5)*3;return n?[n>=5?`背着 ${n} 个，快存！能换 ${has(v+' 分')}`:`背着 ${n} 个，存了换 ${has(v+' 分')}，满 5 个有奖`,n>=10]:['捡红包，塞进会跑的金圈']}
       case 'bomb':{if(!s.holder)return ['鞭炮炸啦，留在圈里！']
-        const z=s.zones[0],out=z&&Math.hypot(p.x-z.x,p.y-z.y)>z.r;return s.holder===p.id?[`鞭炮在你手上！靠近别人甩锅 ${s.fuse.toFixed(1)}`,true]:[`${has(esc(by(s,s.holder)?.name||'没人'))} 拿着鞭炮，${out?'你出圈了，没分':p.parry>0?'反拍中！':'圈里 +1，靠近时反拍'}`]}
+        const z=s.zones[0],out=z&&Math.hypot(p.x-z.x,p.y-z.y)>z.r;return s.holder===p.id?[`鞭炮在你手上！靠近别人甩锅${s.fuse<=1.5?' '+s.fuse.toFixed(1):''}`,true]:[`${has(esc(by(s,s.holder)?.name||'没人'))} 拿着鞭炮，${out?'你出圈了，没分':p.parry>0?'反拍中！':'圈里 +1，靠近时反拍'}`]}
       case 'ball':if(s.t<s.ball.trapUntil&&s.ball.last===p.id)return [has('护球中，没人抢得走')+'　马上蓄力反击',true]
         if(s.golden&&s.teams[0]!==s.teams[1])return [has('金球！')+'　'+TEAM_NAME[+(s.teams[1]>s.teams[0])]+'赢了',true]
         if(s.golden&&!p.charge)return [has('金球决胜')+'　先进先赢，往'+(p.team?'左':'右')+'边踢！',true]
         if(!p.charge&&actionsFor(s,p)[1]==='抢断'&&p.dashCd<=0&&!(p.cut>0))return [has('贴球抢断！')+'　抢下后能直接反击',true]
         return [`${p.charge>0?has(Math.round(p.charge*100)+'% ')+' 松手踢！':'靠近元宵蓄力，'}往${p.team?'左':'右'}边的碗里踢`]
       case 'boss':if(s.reveal)return [s.caught?`内鬼是 ${has(esc(by(s,s.spy)?.name))}，被揪出来了`:`内鬼是 ${has(esc(by(s,s.spy)?.name))}，溜了`]
-        if(s.voteTime)return [p.vote?`你投了 ${has(esc(by(s,p.vote)?.name))}，还能改`:'点名字投票，谁给年兽偷补过？']
+        if(s.voteTime)return [p.vote?`你投了 ${has(esc(by(s,p.vote)?.name))}，还能改`:(s.bossWon?'年兽被打败了！':'年兽逃走了！')+'　点名字投票']
         if(!s.boss)return [s.bossWon?'年兽被赶跑了！':'年兽溜了']
-        return [s.spy===p.id?'贴身偷补，让药味沾到别人身上！':s.players.length>=4?'金圈引雷，红圈快躲。谁总有药味？':'金圈引雷，消灾清红圈']
+        return [s.spy===p.id?'贴身偷补，让药味沾到别人身上！':s.players.length>=4?'金圈引雷，红圈快躲。自己记谁沾过药味':'人不够 4 个，这局没有内鬼']
       case 'zone':{
         if(guardTower(s,p))return ['有人偷炮！按抓贼把他弹飞',true]
         if(s.zones.some(z=>z.raider===p.id))return ['稳住！留在圈内偷换炮口',true]
@@ -203,7 +214,7 @@ export class Hud{
         const close=s.zones.some(z=>z.type==='ribbon'&&z.owner!==p.id&&Math.hypot(p.x-z.x,p.y-z.y)<170)
         if(close&&!p.hop&&!p.dashCd)return [has('腾跳越彩带！')+'　借风去 '+p.next+' 号门',true]
         const place=s.players.filter(q=>q.lap*6+q.next>p.lap*6+p.next).length+1;return [`第 ${p.lap} 圈，去 ${has(p.next+' 号花灯')}，${p.snag>0?'被彩带绊住！':p.wind>=.85&&!(p.ribbonReadyAt>s.t)?'松手甩彩带！':p.tailwind>0?'乘风！':p.draft?'借到风了！':p.wind>0?'松手提速':s.players.some(q=>(q.lap-p.lap)*6+q.next-p.next>=2)?'过门借风追上去！':'第 '+place+' 名'}`]}
-      case 'rhythm':return [has(beatName(s.beat.note))+'　'+(p.recover>s.t?'被震开，快跑回鼓面！':p.streak?'连击 '+p.streak:'完美拍能震开对手'),Math.abs(leftFor(s))<=s.beat.perfect]
+      case 'rhythm':return [has(beatName(s.beat.note,!!$('mobile')&&!$('mobile').hidden))+'　'+(p.recover>s.t?'被震开，快跑回鼓面！':p.streak?'连击 '+p.streak:'完美拍能震开对手'),Math.abs(leftFor(s))<=s.beat.perfect]
     }
     return ['']
   }
@@ -231,15 +242,15 @@ export class Hud{
     for(const id of ['kFire','kDash','fireKey','dashKey']){const key=$(id);if(key)key.hidden=true}
     const got=q=>s.players.filter(v=>v.vote===q.id).length,key=[s.reveal,p.vote,...s.players.map(q=>this.clues.get(q.id).n+'/'+got(q))].join();if(key===this.voteKey)return;this.voteKey=key
     el.classList.toggle('done',!!s.reveal)
-    el.innerHTML=s.reveal?this.verdict(s,p,got):`<h3>谁是内鬼？点名字指认</h3><div>${s.players.filter(q=>q.id!==p.id).map(q=>{const n=this.clues.get(q.id).n;return `<button data-act="vote:${esc(q.id)}" class="${q.id===p.vote?'on':''}">${face(q)}<b>${esc(q.name)}</b><small>${n?'药味 '+n+' 次':'挺老实'}</small></button>`}).join('')}</div>`
+    el.innerHTML=s.reveal?this.verdict(s,p,got):`<h3>${s.bossWon?'年兽被打败了！':'年兽逃走了！'}　谁是内鬼？</h3><div>${s.players.filter(q=>q.id!==p.id).map(q=>`<button data-act="vote:${esc(q.id)}" class="${q.id===p.vote?'on':''}">${face(q)}<b>${esc(q.name)}</b><small>点名字指认</small></button>`).join('')}</div>`
   }
   // One slim line, so the cage or the victory dance below stays in full view.
   verdict(s,p,got){const q=by(s,s.spy);return q?`<h3>${s.caught?'抓到内鬼了！':'内鬼溜了！'}</h3><div>${face(q)}<span>${esc(q.name)}</span><small>${got(q)} 票${q.id===p.id?'，就是你':p.vote===q.id?'，你投对了':p.vote?'，你冤枉好人了':''}</small></div>`:''}
-  say(text){const e=$('pSay');if(!e)return;e.innerHTML='';const d=document.createElement('div');d.className='pSay';d.textContent=text;e.append(d)}
+  say(text){const e=$('pSay');if(!e)return;e.innerHTML='';const d=document.createElement('div');d.className='pSay';d.textContent=text;e.append(d);clearTimeout(this.sayWait);this.sayWait=setTimeout(()=>{if(d.parentNode===e)d.remove()},2100)}
   draft(s,p,touch){
     const me=s.lastModeResult.find(r=>r.id===p.id),n=s.lastModeResult.length,praise=me?.rank===1?'全场最佳就是你':me&&me.rank===n&&n>1?'没事，下局翻盘':me?`你拿了第 ${me.rank} 名`:''
     $('phase').innerHTML=`<section class="pDraft"><header><h1 class="kai">${MODES[s.mode].name} 打完啦<small>${praise}${me?`，总分 +${me.gain}`:''}</small></h1><div class="wait lac kai" id="count"></div></header>
-      <div class="pRank">${s.lastModeResult.map(r=>{const q=by(s,r.id);return q?`<div class="${q.id===p.id?'me':''}"><b>${r.rank}</b>${face(q)}<span>${esc(q.name)}</span><em>${r.score} 分</em><u>+${r.gain}</u></div>`:''}).join('')}</div>
+      <div class="pRank">${s.lastModeResult.map(r=>{const q=by(s,r.id);return q?`<div class="${q.id===p.id?'me':''}"><b>${r.rank}</b>${face(q)}<span>${esc(q.name)}</span><em>${Math.round(r.score)} 分</em><u>+${r.gain}</u></div>`:''}).join('')}</div>
       <div class="pPick"><p id="pTip"></p><div class="pDeck" id="pDeck">${p.offers.map((id,i)=>`<button class="pCard" data-act="card:${i}">${touch?'':`<kbd>${i+1}</kbd>`}${cardPicture(id)}<b class="kai">${CARDS[id].name}</b><em>${CARDS[id].desc}</em></button>`).join('')}</div></div></section>`
   }
   picked(i){
@@ -249,6 +260,6 @@ export class Hud{
   board(open,s,p){const b=$('pBoard');if(!b)return;b.hidden=!open;if(open)this.fill(s,p)}
   fill(s,p){
     const rows=[...s.players].sort((a,b)=>b.points-a.points||b.score-a.score)
-    html($('pBoard'),`<h3 class="kai">排行榜 · 第 ${s.round} / ${s.total} 局</h3><div class="pRow head"><span></span><span></span><span>名字</span><span></span><span>本局</span><b>总分</b></div>${rows.map((q,i)=>`<div class="pRow ${q.id===p.id?'me':''}"><b>${i+1}</b>${face(q)}<span class="nm">${s.teams?`<u style="color:${TEAM[q.team]}">● </u>`:''}${esc(q.name)}</span><span class="cs">${q.cards.map(cardPicture).join('')}</span><span>${q.score}</span><b>${q.points}</b></div>`).join('')}`)
+    html($('pBoard'),`<h3 class="kai">排行榜 · 第 ${s.round} / ${s.total} 局</h3><div class="pRow head"><span></span><span></span><span>名字</span><span></span><span>本局</span><b>总分</b></div>${rows.map((q,i)=>`<div class="pRow ${q.id===p.id?'me':''}"><b>${i+1}</b>${face(q)}<span class="nm">${s.teams?`<u style="color:${TEAM[q.team]}">● </u>`:''}${esc(q.name)}</span><span class="cs">${q.cards.map(cardPicture).join('')}</span><span>${Math.round(q.score)}</span><b>${q.points}</b></div>`).join('')}`)
   }
 }

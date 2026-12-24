@@ -26,7 +26,8 @@ test('firecracker captions change sides immediately on a pass',()=>{
   stay(carrier,530,360);stay(other,630,360)
   assert.deepEqual(actionsFor(s,carrier),['甩锅',''])
   assert.deepEqual(actionsFor(s,other),['','反拍'])
-  run(s,14,{[carrier.id]:{fire:true}})
+  run(s,14)
+  step(s,{[carrier.id]:{fire:true}})
   assert.equal(s.holder,other.id)
   assert.deepEqual(actionsFor(s,carrier),['','反拍'])
 })
@@ -206,7 +207,8 @@ test('bomb parry cancels the handoff in either seat order and the fuse keeps bur
     const fuse=s.fuse,score=q.score
     step(s,{[p.id]:{fire:true},[q.id]:{dash:true}})
     assert.equal(s.holder,p.id);assert.equal(q.score,score+2);assert.ok(s.fuse<fuse)
-    run(s,17,{[p.id]:{fire:true}})
+    run(s,16)
+    step(s,{[p.id]:{fire:true}})
     assert.equal(s.holder,q.id)
   }
 })
