@@ -45,9 +45,9 @@ const perAct={
   syrup:['market'],steady:['market'],glue:['market'],basket:['market','nian'],chili:['market','dumpling','rush','nian'],
   sauna:['dumpling','rush','nian'],soda:['rush','nian','dance']
 }
-export function offer(cards,rng,behind,act){
+export function offer(cards,rng,behind,act,count=3){
   const left=Object.keys(CARDS).filter(id=>!cards.includes(id)&&(!act||!perAct[id]||perAct[id].includes(act))),out=[]
-  while(out.length<3&&left.length){
+  while(out.length<count&&left.length){
     const weight=id=>{const t=CARDS[id].tier;return t===1?1:t===2?.6+behind*.9:.14+behind*.6}
     let roll=rng()*left.reduce((n,id)=>n+weight(id),0),i=0
     while(i<left.length-1&&(roll-=weight(left[i]))>0)i++

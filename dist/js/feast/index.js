@@ -8,20 +8,40 @@ import dance from './acts/dance.js'
 import nian from './acts/nian.js'
 
 export const ACTS=[market,dumpling,rush,dance,nian]
-export const FEAST={name:'开席！',desc:'全村就一张主桌。抢年货、带饺子兵、赶春运、抓偷吃鬼、斗年兽，五幕下来按总分入席。'}
+export const FEAST={name:'开席！',desc:'全村就一张主桌。抢年货、带饺子兵、赶春运、抓偷吃鬼、斗年兽，按总分入席。最后一幕算两份。快席三幕，整席五幕，前面几幕会换顺序。'}
 const TIMES={draft:11,intro:5,tally:6.5}
 const DEFAULT={x:0,y:0,z:0,a:0}
+const FINALE='nian'
 
 function behind(s,p){
   const ahead=s.players.filter(q=>q.points>p.points).length
   return s.round===0?.35:ahead/Math.max(1,s.players.length-1)
+}
+function trailing(s,p){
+  return s.round>0&&p.points===Math.min(...s.players.map(q=>q.points))
+}
+function lastAct(s){return s.total>1&&s.round===s.total}
+function placeGain(rank,n){return Math.round(10-7*(rank-1)/Math.max(1,n-1))}
+function beastGain(s){
+  if(s.act.over==='beast')return 16
+  const span=s._.def?.seconds||110
+  return 6+Math.round(4*Math.min(1,Math.max(0,s.t)/span))
+}
+export function tableActs(settings={},rng=Math.random){
+  if(Array.isArray(settings.acts)){
+    const wanted=ACTS.filter(a=>settings.acts.includes(a.id))
+    if(wanted.length)return wanted
+  }
+  const open=ACTS.filter(a=>a.id!==FINALE),finale=ACTS.find(a=>a.id===FINALE)
+  const pool=settings.length==='quick'?shuffled(open,rng).slice(0,2):open
+  return [...shuffled(pool,rng),finale]
 }
 function beginDraft(s){
   s.phase='draft';s.t=0;s.left=TIMES.draft;s.deal++
   s.items=[];s.shots=[];s.events=[];s.act={};s.private=false
   const next=s._.acts[s.round];s.next=next.id
   for(const p of s.players){
-    p.offers=offer(p.cards,s._.api.rng,behind(s,p),s.next);p.choice=-1;p.stack=[];p.score=0
+    p.offers=offer(p.cards,s._.api.rng,behind(s,p),s.next,trailing(s,p)?4:3);p.choice=-1;p.stack=[];p.score=0
     p._.pickAt=.6+s._.api.rng()*2.4
   }
 }
@@ -43,9 +63,18 @@ function finishAct(s){
   const {api,def}=s._
   def.end?.(s,api)
   const order=[...s.players].sort((a,b)=>b.score-a.score)
+  const times=lastAct(s)?2:1
+  const beast=def.id==='nian'?s.players.find(p=>p.id===s.act.beast):null
+  const folk=beast?order.filter(p=>p!==beast):order
   s.lastModeResult=order.map(p=>{
     const rank=order.findIndex(q=>q.score===p.score)+1
-    const gain=Math.round(10-7*(rank-1)/Math.max(1,order.length-1))
+    let gain
+    if(beast&&p===beast)gain=beastGain(s)
+    else{
+      const place=folk.findIndex(q=>q.score===p.score)+1
+      gain=placeGain(place,folk.length)
+    }
+    gain*=times
     p.points+=gain
     if(rank===1)api.stat(p,'crowns')
     return {id:p.id,score:p.score,rank,gain}
@@ -89,9 +118,8 @@ function finish(s){
 export function createFeast(roster,settings={}){
   if(!Array.isArray(roster)||!roster.length||roster.length>10)throw new RangeError('每局支持 1 到 10 位玩家')
   const rng=random(settings.seed??Math.random()*4294967296)
-  const wanted=Array.isArray(settings.acts)?ACTS.filter(a=>settings.acts.includes(a.id)):[]
-  const acts=wanted.length?wanted:ACTS
-  const s={mode:'feast',phase:'draft',round:0,stage:0,total:acts.length,acts:acts.map(a=>a.id),deal:0,levelId:0,
+  const acts=tableActs(settings,rng)
+  const s={mode:'feast',phase:'draft',round:0,stage:0,total:acts.length,acts:acts.map(a=>a.id),length:settings.length==='quick'?'quick':'full',deal:0,levelId:0,
     difficulty:['easy','normal','hard'].includes(settings.difficulty)?settings.difficulty:'normal',
     t:0,left:0,players:[],items:[],shots:[],events:[],act:{},private:false,lastModeResult:[]}
   hidden(s,{acts,seq:0,def:acts[0],level:{w:20,d:20,solids:[],floor:0},act:{}})

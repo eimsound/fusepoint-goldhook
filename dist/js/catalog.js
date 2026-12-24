@@ -2,16 +2,17 @@
 // page lives in pages/<id>.js and calls attach() in launch.js when it has loaded.
 import {MODES,CARDS} from './sim.js'
 import {ACTS,FEAST} from './feast/index.js'
+import {POSTER} from './feast/hud/posters.js'
 import {CARDS as FEAST_CARDS,FAMILIES} from './feast/cards.js'
 import {CAST} from './cast.js'
 import {PROGRAM} from './relay.js'
 
 const family=CAST.map((c,i)=>({code:String(i+1).padStart(2,'0'),name:c.name,coat:c.coat,trim:c.trim}))
 const duel={runes:true,rounds:4,guide:'强化图鉴',guideTitle:'强化图鉴 · 36 种',total:p=>p.score,start:'全员就位，开打'}
-const feastRules=()=>ACTS.map(a=>({name:a.name,desc:a.line}))
+const feastRules=()=>ACTS.map(a=>({name:a.name,desc:(POSTER[a.id]?.rule.join('，')||'')+'。'+a.line}))
 export const PLAY=Object.fromEntries(PROGRAM.map(k=>{
   const act=ACTS.find(a=>a.id===k)
-  return [k,act?{name:act.name,desc:act.line,icon:'star'}:{name:MODES[k].name,desc:MODES[k].desc,icon:k}]
+  return [k,act?{name:act.name,desc:(POSTER[k]?.rule.join('，')||act.line),icon:'star'}:{name:MODES[k].name,desc:MODES[k].desc,icon:k}]
 }))
 const partyRules=()=>Object.values(PLAY)
 export const GAMES={

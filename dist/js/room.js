@@ -28,7 +28,8 @@ export function settings(raw, previous = DEFAULTS) {
     ...(list[0]==='relay'?{pool:poolFor(raw?.pool??previous.pool),order:(raw?.order??previous.order)==='random'?'random':'vote'}:{}),
     course: sanitizeCourse(raw?.course === undefined ? previous.course : raw.course),
     difficulty: ['easy','normal','hard'].includes(raw?.difficulty) ? raw.difficulty : previous.difficulty,
-    bots: Number.isInteger(raw?.bots) ? limit(raw.bots,0,CAP-1) : previous.bots
+    bots: Number.isInteger(raw?.bots) ? limit(raw.bots,0,CAP-1) : previous.bots,
+    ...(list[0]==='feast'?{length:(raw?.length??previous.length)==='quick'?'quick':'full'}:{})
   };
 }
 export function roster(room) {
@@ -65,7 +66,7 @@ export function receiveInput(room,id,v) {
     turn:Number.isInteger(v.turn)?v.turn:0,
     deal:Number.isInteger(v.deal)?v.deal:0,
     reroll:Number.isInteger(v.reroll)&&v.reroll>=0&&v.reroll<=2?v.reroll:latch?prev.reroll:-1,
-    choice:Number.isInteger(v.choice) && v.choice>=0 && v.choice<=2 ? v.choice : latch ? prev.choice : -1,
+    choice:Number.isInteger(v.choice) && v.choice>=0 && v.choice<=3 ? v.choice : latch ? prev.choice : -1,
     pending:true, heldFire:v.fire === true, heldDash:v.dash === true, heldJump:v.jump === true, at:room.tick
   };
 }
