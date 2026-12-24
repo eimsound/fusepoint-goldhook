@@ -122,7 +122,8 @@ export function village(level,quality){
     return [x,e>0?Math.min(1,e*.4)*(.12+noise(x*.35,z*.35)*.55)*(Math.abs(x)>hw?road:1):0,z]
   }),'#fff')
 
-  const paths=[[-60,0,60,0,3.1],[-9.6,-4.6,-9.6,4.6,2],[9.6,-4.6,9.6,4.6,2],[0,-7.6,0,7.6,2.4]]
+  const paths=[[-60,0,60,0,3.1],[0,-7.6,0,7.6,2.4]]
+  for(const [x,z] of level.houses)paths.push([x,z+(z<0?2.8:-2.8),x*.45,0,2])
   for(const [x,z] of level.fires)paths.push([x,z,x,z,3.3])
   for(const o of homes)paths.push([o.tx,o.tz,o.x,o.z,1.9,.62],[o.x,o.z,Math.abs(o.z)>10?o.x*.6:o.x*.72,Math.abs(o.z)>10?o.z*.62:0,1.2,.6])
   for(const [x,z,s] of level.stalls)paths.push([x-1.3,z+s*1.5,x+1.3,z+s*1.5,1.5,.7])
