@@ -8,7 +8,7 @@ import {DISTRICTS,bytes,district,onSite,walkOn,wayPoint,watchPosts,areaOf} from 
 import {Solid} from '../dist/js/solid.js'
 import {stride,floorUnder,fits,drive,fallDamage} from '../dist/js/fuse-motion.js'
 import {readScene,cell} from '../dist/js/fuse3d/district-art.js'
-import {FEEL,kicks,calm,kickOff,rest,cone,afterWall} from '../dist/js/fuse-guns.js'
+import {FEEL,kicks,calm,kickOff,rest,cone,afterWall,WALL_REACH} from '../dist/js/fuse-guns.js'
 import {arrange,crossings,turnDoor,swingDoors,fresh} from '../dist/js/fuse-terrain.js'
 import {typed} from '../dist/js/fuse3d/handiwork.js'
 import {pickMap} from '../dist/js/fuse-ready.js'
@@ -168,6 +168,26 @@ test('a shot passes a thin board, not a thick wall, and counts both faces once',
   slab(2,.05,5);slab(4,.2,1);slab(6,3,1)
   const solid=new Solid(new Float32Array(tri),new Uint8Array(tri.length/9).fill(15),new Uint8Array(mat)),list=crossings({solid},0,0,20,1,0,0,400,2.3)
   assert.equal(list.length,3);assert.ok(Math.abs(list[0].d-40)<.01&&Math.abs(list[0].thick-.05)<.01&&list[0].front===5);assert.ok(Math.abs(list[1].thick-.2)<.01);assert.equal(list[2].thick,null)
+})
+test('a shot that still has damage after five walls still meets later solid walls',()=>{
+  const tri=[],quad=(a,b,c,d)=>tri.push(...a,...b,...c,...a,...c,...d),mat=[]
+  const slab=(x,t,m)=>{const p=(i,j,k)=>[x+i*t,j*3,k*4-2];const n=tri.length/9;quad(p(0,0,0),p(0,0,1),p(0,1,1),p(0,1,0));quad(p(1,0,0),p(1,1,0),p(1,1,1),p(1,0,1));quad(p(0,1,0),p(0,1,1),p(1,1,1),p(1,1,0));quad(p(0,0,0),p(1,0,0),p(1,0,1),p(0,0,1));quad(p(0,0,0),p(0,1,0),p(1,1,0),p(1,0,0));quad(p(0,0,1),p(1,0,1),p(1,1,1),p(0,1,1));for(let i=n;i<tri.length/9;i++)mat.push(m)}
+  for(let i=0;i<5;i++)slab(1+i*.4,.04,5)
+  slab(4,3,1)
+  const solid=new Solid(new Float32Array(tri),new Uint8Array(tri.length/9).fill(15),new Uint8Array(mat)),boards=crossings({solid},0,0,20,1,0,0,400,2.3)
+  assert.equal(boards.length,6);assert.ok(boards.slice(0,5).every(c=>c.thick!==null));assert.equal(boards[5].thick,null)
+
+  const t=district('de_nuke');arrange(t,fresh(t))
+  const angle=.5781704266,list=crossings(t,118.06*20,82.29*20,15.04*20,Math.cos(angle),Math.sin(angle),0,1800,WALL_REACH)
+  assert.ok(list.length>5,'only '+list.length+' walls')
+  const w=GUNS.awp;let left=1,range=1800
+  for(const c of list){
+    const full=w.damage*w.falloff**(c.d/254),rest=c.thick===null?0:afterWall(w,full*left,c.thick,c.front,c.back)
+    if(rest<1){range=c.d;break}
+    left=rest/full
+  }
+  assert.ok(list[5].thick===null||range<1800)
+  assert.ok(range<400&&range>list[4].d,'stopped at '+range)
 })
 test('doors swing, stop shots while shut, never crush anybody and stay with their match',()=>{
   for(const id of ['de_nuke','de_cache','de_inferno','de_vertigo'])for(const [n,d] of district(id).doors.entries()){

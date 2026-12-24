@@ -232,17 +232,26 @@ export function facing(t,x,y,z){
 }
 // Walls along a shot. The first entry is what the bullet meets first, every wall
 // it can enter carries its thickness and both surfaces. smash gets broken pieces.
+// Tracing keeps going past five faces so a later solid wall still stops the shot.
 export function crossings(t,x,y,z,dx,dy,slope,limit,reach,smash){
   const l=hypot(1,slope),S=t.solid,ox=x/UNIT,oy=z/UNIT,oz=y/UNIT,ax=dx/l,ay=slope/l,az=dy/l,far=limit*l/UNIT,out=[]
   let at=0
-  while(at<far&&out.length<5){
-    const d=S.ray(ox+ax*at,oy+ay*at,oz+az*at,ax,ay,az,far-at,BULLET);if(S.face<0)break
+  const see=()=>{
+    const d=S.ray(ox+ax*at,oy+ay*at,oz+az*at,ax,ay,az,far-at,BULLET);if(S.face<0)return null
     const hit=at+d,front=S.stuff,piece=S.piece,nx=S.nx,ny=S.ny,nz=S.nz
     const thick=S.thickness(ox,oy,oz,ax,ay,az,hit,reach)
-    out.push({d:hit*UNIT/l,thick,front,back:thick===null?front:S.far,piece,n:[nx,ny,nz]})
+    const wall={d:hit*UNIT/l,thick,front,back:thick===null?front:S.far,piece,n:[nx,ny,nz]}
+    out.push(wall)
     if(piece)smash?.push([piece,out.length-1])
-    if(thick===null)break
-    at=hit+thick+.002
+    return {hit,thick}
+  }
+  while(at<far&&out.length<32){
+    const wall=see();if(!wall||wall.thick===null)break
+    at=wall.hit+wall.thick+.002
+  }
+  // A safety cap must not drop the next wall and leave the rest of the ray empty.
+  if(out.length===32&&out[31].thick!==null&&at<far){
+    const wall=see();if(wall)out[out.length-1].thick=null
   }
   return out
 }
