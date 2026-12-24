@@ -5,7 +5,7 @@ import market from './acts/market.js'
 import dumpling from './acts/dumpling.js'
 import rush from './acts/rush.js'
 import dance from './acts/dance.js'
-import nian from './acts/nian.js'
+import nian,{beastPay} from './acts/nian.js'
 
 export const ACTS=[market,dumpling,rush,dance,nian]
 export const FEAST={name:'开席！',desc:'全村就一张主桌。抢年货、带饺子兵、赶春运、抓偷吃鬼、斗年兽，按总分入席。最后一幕算两份。快席三幕，整席五幕，前面几幕会换顺序。'}
@@ -22,11 +22,7 @@ function trailing(s,p){
 }
 function lastAct(s){return s.total>1&&s.round===s.total}
 function placeGain(rank,n){return Math.round(10-7*(rank-1)/Math.max(1,n-1))}
-function beastGain(s){
-  if(s.act.over==='beast')return 16
-  const span=s._.def?.seconds||110
-  return 6+Math.round(4*Math.min(1,Math.max(0,s.t)/span))
-}
+function beastGain(s){return beastPay(s)}
 export function tableActs(settings={},rng=Math.random){
   if(Array.isArray(settings.acts)){
     const wanted=ACTS.filter(a=>settings.acts.includes(a.id))

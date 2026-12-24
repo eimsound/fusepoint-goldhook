@@ -128,12 +128,11 @@ function hideSpot(s,p,b){
   }
   return best
 }
-// Live payout the beast can read while the fight is still going.
+// Same table the feast session awards: win 16, otherwise 6 to 10 from time only.
 export function beastPay(s,now=s.t){
-  const a=s.act,h=s._.act||{}
-  if(a.over==='beast')return 16
-  const lived=Math.max(0,Math.min(110,now)),downs=h.downs||0,folk=Math.max(1,(s.players?.length||2)-1)
-  return Math.round(clamp(6+lived/110*2.4+Math.min(1,downs/folk)*1.6,6,10))
+  if(s.act.over==='beast')return 16
+  const span=s._.def?.seconds||110
+  return 6+Math.round(4*Math.min(1,Math.max(0,now)/span))
 }
 // Scores trickle in fractions; they are shown in readable lumps.
 function points(s,api,p,n,why){
@@ -740,6 +739,7 @@ export default {
     }
     if(a.over){
       a.mt+=dt;b._.slow=0;b.dashCd=.04;b._.coyote=0
+      a.pay=beastPay(s)
       if(a.over==='village'){
         b.tumble=1
         if(a.mt>1.7&&b.size>1){b.size=1;b._.mass=1;b.y+=1;b.vy=19;b.vx=api.rng()*6-3;b.vz=api.rng()*6-3;b.ground=false;api.fx('unmask',b)}

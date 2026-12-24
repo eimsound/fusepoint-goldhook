@@ -123,12 +123,36 @@ test('both sides can win, and the beast is scored on its own',()=>{
 });
 test('the beast can read its running score, and a roar always gives time to dodge',()=>{
   const {s,a,beast,folk}=start(2);clearArena(s);
-  s.t=60;s._.act.lived=60;assert.equal(beastPay(s)>=7,true);
+  s.t=60;s._.act.lived=60;s._.act.downs=2;
+  assert.equal(beastPay(s),6+Math.round(4*Math.min(1,60/110)));
   put(beast,0,-12);beast.a=Math.PI/2;beast.fireCd=0;a.move='';put(folk[0],0,-8);
   run(s,.2,{[beast.id]:{ax:0,ay:1,fire:true}});
   assert.equal(a.move,'inhale');assert.ok(a.ml>=.74);
   a.rage=true;a.move='';beast.fireCd=0;run(s,.2,{[beast.id]:{ax:0,ay:1,fire:true}});
   assert.equal(a.move,'inhale');assert.ok(a.ml>=.65);
+});
+test('the live beast pay matches the session award',()=>{
+  const lost=start(4);lost.a.hp=.5;lost.folk[0].fireCd=0;clearArena(lost.s);
+  put(lost.beast,10,0);put(lost.folk[0],10,6);lost.s._.act.downs=lost.folk.length;
+  run(lost.s,1,{[lost.folk[0].id]:{ax:0,ay:-1,fire:true}});
+  assert.equal(lost.a.over,'village');
+  const before=lost.beast.points;
+  let shown=lost.a.pay;
+  while(lost.s.phase==='play'){shown=lost.s.act.pay;step(lost.s,{},DT)}
+  const lostRow=lost.s.lastModeResult.find(r=>r.id===lost.a.beast);
+  assert.equal(lostRow.gain,shown);
+  assert.ok(lostRow.gain>=6&&lostRow.gain<=10);
+  assert.equal(lost.beast.points,before+lostRow.gain);
+  const won=start(4);won.a.lives=0;for(const p of won.folk){p.hp=1;p.inv=0;put(p,9,9)}
+  won.a.lobs=[{id:1,x:9,z:9,fx:0,fz:0,t:.93,T:.95}];
+  run(won.s,.2);assert.equal(won.a.over,'beast');
+  const wonBefore=won.beast.points;
+  let winShown=won.a.pay;
+  while(won.s.phase==='play'){winShown=won.s.act.pay;step(won.s,{},DT)}
+  const wonRow=won.s.lastModeResult.find(r=>r.id===won.a.beast);
+  assert.equal(winShown,16);
+  assert.equal(wonRow.gain,winShown);
+  assert.equal(won.beast.points,wonBefore+16);
 });
 test('a drum between the beast and a villager stops the roar, then wears out',()=>{
   const {s,a,beast,folk}=start(3);clearArena(s);
