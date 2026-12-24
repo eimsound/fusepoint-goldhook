@@ -1,13 +1,13 @@
 // How a body moves. Source engine numbers in metres and seconds: ground friction
-// and acceleration, a 57 inch jump, momentum in the air and a crouch that lifts
-// the feet. Game units are a twentieth of a metre.
+// and acceleration, a jump of 55.83 inches, momentum in the air and a crouch that
+// pulls the feet up by nine more. Game units are a twentieth of a metre.
 import {FLOOR,PLAYER} from './solid.js'
 
 export const UNIT=20
-export const HULL=.4,TALL=1.8,LOW=1.35,STEP=.46
-export const GRAVITY=800*.0254,JUMP=301.993378*.0254
-const FRICTION=5.2,STOP=80*.0254,ACCEL=5.5,AIR_CAP=30*.0254,AIR_ACCEL=12
-const DUCK=7,CLIMB=3.9,FALL_SAFE=580*.0254,FALL_DEAD=1024*.0254
+export const HULL=.4,TALL=72*.0254,LOW=54*.0254,STEP=.46
+export const GRAVITY=800*.0254,JUMP=298.86838*.0254
+const FRICTION=5.2,STOP=80*.0254,ACCEL=5.5,PUSH=250*.34*.0254,AIR_CAP=30*.0254,AIR_ACCEL=12
+const DUCK=6.4,CLIMB=3.9,FALL_SAFE=580*.0254,FALL_DEAD=1024*.0254
 const {abs,min,max,hypot,sin}=Math
 
 // v holds the horizontal velocity, (wx,wz) the wished direction of length 0..1.
@@ -23,7 +23,8 @@ export function drive(v,wx,wz,speed,ground,dt,brake=1){
   }
   const add=(ground?wish:min(wish,AIR_CAP))-(v.x*dx+v.z*dz)
   if(add<=0)return
-  const gain=min(add,(ground?ACCEL:AIR_ACCEL)*dt*wish)
+  // A slow walk still pushes off firmly, or friction would hold a crouched gunner in place.
+  const gain=min(add,ground?ACCEL*dt*max(wish,PUSH):AIR_ACCEL*dt*wish)
   v.x+=dx*gain;v.z+=dz*gain
 }
 // Damage for hitting the ground at this speed, none below a four metre drop.
@@ -89,14 +90,16 @@ function walk(S,b,h,dt){
   if(f<1&&S.ny>=FLOOR&&hypot(b.x-x,b.z-z)>far+1e-5){b.y-=(up+.02)*f;b.vy=0;return}
   b.x=ax;b.y=ay;b.z=az;b.vx=avx;b.vy=avy;b.vz=avz
 }
-// Standing up needs headroom. In the air the legs move instead of the head.
+// Standing up needs headroom. In the air feet and head meet halfway, and under a
+// low ceiling the legs take what the head cannot.
 function duck(S,b,want,dt){
-  const c=b.crouch,to=min(1,max(0,c+(want?1:-1)*dt*DUCK)),change=(to-c)*(TALL-LOW)
-  if(!change)return
-  const h=height(c)
-  if(change>0){b.crouch=to;if(!b.ground)b.y+=change;return}
-  const down=b.ground?0:-change*S.sweep(b.x,b.y+h*.5,b.z,HULL,h*.5,HULL,0,change,0)
-  const rest=-change-down,up=rest>1e-6?rest*S.sweep(b.x,b.y+h*.5,b.z,HULL,h*.5,HULL,0,rest,0):0
+  const c=b.crouch,to=min(1,max(0,c+(want?1:-1)*dt*DUCK)),grow=(c-to)*(TALL-LOW)
+  if(!grow)return
+  if(grow<0){b.crouch=to;if(!b.ground)b.y-=grow*.5;return}
+  const h=height(c),room=d=>abs(d)*S.sweep(b.x,b.y+h*.5,b.z,HULL,h*.5,HULL,0,d,0)
+  let down=b.ground?0:room(-grow*.5)
+  const up=room(grow-down)
+  if(!b.ground&&down+up<grow-1e-6)down=room(up-grow)
   b.y-=down;b.crouch=max(0,c-(down+up)/(TALL-LOW))
 }
 function rung(ladders,b,h){
