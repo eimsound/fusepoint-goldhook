@@ -137,6 +137,30 @@ test('Pickpocketing takes forty percent of a heavy bag, at least two envelopes.'
   assert.equal(b.bag,6);
 });
 
+test('A parried late pass does not turn an earlier handoff into a late-pass bonus.',()=>{
+  const s=round('bomb',3);
+  const a=s.players.find(p=>p.id===s.holder), b=s.players.find(p=>p!==a), c=s.players.find(p=>p!==a&&p!==b);
+  const stay=(p,x,y)=>Object.assign(p,{x,y,vx:0,vy:0});
+  advance(s,12);
+  s.fuse=4;
+  stay(a,520,360); stay(b,640,360); stay(c,160,160);
+  step(s,{[a.id]:{fire:true}});
+  assert.equal(s.holder,b.id);
+  advance(s,22);
+  stay(a,160,140); stay(b,600,360); stay(c,700,360);
+  s.fuse=1.2;
+  step(s,{[c.id]:{dash:true}});
+  step(s,{[b.id]:{fire:true},[c.id]:{dash:true}});
+  assert.equal(s.holder,b.id);
+  assert.ok(s.events.some(e=>String(e.text||'').includes('拍回去')));
+  stay(a,160,140); stay(b,600,360); stay(c,160,580);
+  const before=a.score;
+  s.fuse=.02;
+  step(s);
+  assert.equal(s.holder,null);
+  assert.equal(a.score,before+3);
+});
+
 test('A three-player cracker cannot be passed straight back to the last thrower.',()=>{
   const s=round('bomb',3);
   const a=s.players.find(p=>p.id===s.holder), b=s.players.find(p=>p!==a), c=s.players.find(p=>p!==a&&p!==b);

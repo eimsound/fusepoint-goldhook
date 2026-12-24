@@ -236,6 +236,7 @@ function hitBomb(s,api,a,v,type) {
     return
   }
   m.thrower=a.id; m.passAfter=s.t+.62; s.thrower=a.id; s.passLock=m.passAfter;
+  m.latePass=s.fuse<1.5;
   a.mult=1; v.mult=1.12;
   s.holder=v.id;
   api.fx('score',v.x,v.y,v,'接棒');
@@ -667,7 +668,7 @@ export function modeActions(s,api,commands,dt){
             if(o===p||d>176||(s.players.length>=3&&o.id===m.thrower))return Infinity
             return (k.ax||k.ay)?1-((o.x-p.x)*dx+(o.y-p.y)*dy)/(d||1)+d*.000001:d
           })
-          if(q){p.fireCd=p.fireMax;m.latePass=s.fuse<1.5;hands.push([p,q])}
+          if(q){p.fireCd=p.fireMax;hands.push([p,q])}
           else api.fx('score',p.x,p.y,p,s.players.length>=3&&m.thrower?'刚甩过，换个人！':'够不着！')
         }else if(tap&&p.id===s.holder&&s.t<m.passAfter){
           api.fx('score',p.x,p.y,p,'还烫手，稍等！')
