@@ -27,7 +27,7 @@ const CSS=`
 @media(max-height:480px){.dw{width:min(48vw,430px);gap:3px}.dwPot{height:19px}.dwPot span{font-size:10px;padding:0 7px}.dwStoves b{width:11px;height:14px}.dwMine{font-size:11px;padding:1px 7px}.dwMine u em{width:16px;height:16px;font-size:10px}.dwCall{top:42%}}
 `
 const LOOK=[['猪','#c5525c'],['虾','#ee7a3d'],['椒','#d6201a']]
-const SHOW={gold:['金饺子来了','揍它！爆面粉'],spin:['姥爷转桌了','抓稳别飞'],chop:['姥姥夹菜了','躲开红圈'],rush:['最后十五秒','面粉翻倍，全军推锅']}
+const SHOW={gold:['金饺子来了','揍它！爆面粉'],spin:['姥爷转桌了','抓稳别飞'],chop:['姥姥夹菜了','躲开红圈'],rain:['天上掉面粉了','谁捡到是谁的'],steam:['蒸笼开锅了','全员加一只兵'],packet:['桌角红包开了','快去捡面粉'],rush:['最后十五秒','面粉翻倍，全军推锅']}
 export class Hud{
   constructor(){
     this.el=document.createElement('div');this.el.className='dw';this.style=document.createElement('style');this.style.textContent=CSS
@@ -54,7 +54,7 @@ export class Hud{
     this.stoves.forEach((e,i)=>this.set('st'+i,a.st[i][0]+(Math.abs(a.st[i][1])<20&&a.st[i][1]?'h':''),v=>{e.className=(v[0]==='-'?'':'t'+v[0])+(v.endsWith('h')?' heat':'')}))
     this.set('fl',a.fl[p.team],v=>this.flour.textContent=v)
     const mine=units.filter(u=>u.o===slot);this.kinds.forEach((e,k)=>{this.set('k'+k,mine.filter(u=>u.k===k).length+(mine.some(u=>u.k===k+4)?'*':''),v=>{const n=parseInt(v);e.querySelectorAll('s').forEach((d,i)=>d.classList.toggle('on',i<n));e.classList.toggle('star',String(v).endsWith('*'))})})
-    this.set('help',a.rush?'面粉翻倍':a.help===p.team?'姥姥偏心 +60%':'',v=>this.help.textContent=v)
+    this.set('help',a.rush?'面粉翻倍':a.help===p.team?'姥姥偏心 +20%':'',v=>this.help.textContent=v)
   }
   call(title,sub,{team=-1,low=false,gold=false,time=1.5}={}){
     const host=document.getElementById('hud');if(!host)return
