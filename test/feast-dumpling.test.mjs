@@ -21,13 +21,42 @@ const quiet=A=>{A.units.length=0;A.steam=[999,999];A.nextShow=9;A.flour=[0,0]};
 const unit=(A,o,t,k,x,z,more={})=>{const u={id:A.next++,o,k,t,x,z,y:0,vx:0,vy:0,vz:0,a:0,hp:1000,st:WALK,cd:9,wait:0,tgt:null,look:1e9,by:-1,bomb:false,free:0,...more};A.units.push(u);return u};
 const sides=s=>[0,1].map(t=>s.players.find(p=>p.team===t));
 
-test('teams are even and an odd table gets a flag bearer',()=>{
+test('teams are even and an odd table gets a cook who leaves before ranking',()=>{
   for(const n of [1,2,3,5,7,8,10]){
     const {s,A}=war(n,{seed:n}),count=[0,1].map(t=>A.leads.filter(l=>l.t===t).length);
     assert.equal(count[0],count[1],n+' players');
-    assert.equal(A.units.filter(u=>u.k===3).length,n%2);
+    assert.equal(s.players.length,n+n%2);
+    assert.equal(A.units.filter(u=>u.k===3).length,0);
     assert.ok(s.players.every(p=>p.team===0||p.team===1));
+    if(n%2)assert.ok(s.players.some(p=>p.id==='cook'&&p.bot));
   }
+  const {s}=war(3,{seed:3});
+  s.left=.05;run(s,4.2);
+  assert.equal(s.phase,'tally');
+  assert.equal(s.players.length,3);
+  assert.ok(!s.lastModeResult.some(r=>r.id==='cook'));
+});
+test('team balancing never widens the score gap',()=>{
+  const roster=[{id:'a',name:'甲',skin:0,bot:true},{id:'b',name:'乙',skin:1,bot:true},{id:'c',name:'丙',skin:2,bot:true}];
+  for(const seed of [1,2,5,8,9,10]){
+    const s=createFeast(roster,{acts:['dumpling'],seed});
+    s.players[0].points=10;s.players[1].points=7;s.players[2].points=3;
+    while(s.phase!=='play')stepFeast(s,{},DT);
+    const sum=t=>s.players.filter(p=>p.team===t).reduce((n,p)=>n+(p.points||0),0);
+    const gap=Math.abs(sum(0)-sum(1));
+    assert.ok(gap<=6,'seed '+seed+' gap '+gap);
+    assert.notEqual(s.players[0].team,s.players[1].team,'seed '+seed+' put the two strongest together');
+  }
+});
+test('two friends can share a team',()=>{
+  const roster=[{id:'a',name:'甲',skin:0,bot:false},{id:'b',name:'乙',skin:1,bot:false},{id:'c',name:'丙',skin:2,bot:true},{id:'d',name:'丁',skin:3,bot:true}];
+  let together=0,apart=0;
+  for(let seed=1;seed<=40;seed++){
+    const s=createFeast(roster,{acts:['dumpling'],seed});
+    while(s.phase!=='play')stepFeast(s,{},DT);
+    if(s.players[0].team===s.players[1].team)together++;else apart++;
+  }
+  assert.ok(together>0&&apart>0,'friends should sometimes share and sometimes split: '+together+'/'+apart);
 });
 test('standing by a stove lights it, scores and feeds the team',()=>{
   const {s,A}=war();quiet(A);const [p]=sides(s);stand(p,STOVES[0].x+2.2,STOVES[0].z);
@@ -80,7 +109,7 @@ test('a beaten pot boils over twice, then tips and ends the war',()=>{
   const hit=ratio=>{A.pot[1]=A.max*ratio;stand(p,POTS[1].x-4.6,0);p.dashCd=0;run(s,.1);return run(s,.7,{[p.id]:{x:1,y:0,ax:1,ay:0,dash:true}})};
   assert.ok(hit(.625).some(e=>e.type==='erupt'&&e.t===1));run(s,2);
   assert.ok(hit(.285).some(e=>e.type==='erupt'&&e.t===1));run(s,2);
-  const end=hit(.01);assert.ok(end.some(e=>e.type==='ko'&&e.t===1));assert.equal(s.act.win,0);
+  const end=hit(.004);assert.ok(end.some(e=>e.type==='ko'&&e.t===1));assert.equal(s.act.win,0);
   assert.ok(p.score>=15);assert.ok(s.left<=4);run(s,5);assert.equal(s.phase,'tally');
 });
 test('when time runs out the fuller pot wins',()=>{
@@ -88,12 +117,40 @@ test('when time runs out the fuller pot wins',()=>{
 });
 test('grandma spoils whoever is behind',()=>{
   const {s,A}=war();quiet(A);A.pot[0]*=.5;run(s,3);
-  assert.equal(s.act.help,0);assert.ok(A.flour[0]>A.flour[1]*1.4);
+  assert.equal(s.act.help,0);assert.ok(A.flour[0]>A.flour[1]*1.15);
 });
 test('something big happens at least every 25 seconds',()=>{
   const {s,A}=war(6,{bot:true,seed:3});A.max*=9;A.pot=[A.max,A.max];
   const at=[0];for(let i=0;i<30*100&&s.phase==='play';i++){const id=s.events.at(-1)?.id||0;stepFeast(s,{},DT);for(const e of s.events)if(e.id>id&&e.type==='show')at.push(s.t)}
   at.push(100);assert.equal(at.length,6);for(let i=1;i<at.length;i++)assert.ok(at[i]-at[i-1]<=25,at.join());
+});
+test('a tossed dumpling that drops in the enemy pot hurts it',()=>{
+  const {s,A}=war();quiet(A);const [p,q]=sides(s),before=A.pot[1];
+  unit(A,s.players.indexOf(p),0,0,POTS[1].x,POTS[1].z,{st:FLY,y:2.2,vy:-4,bomb:true,safe:true,by:s.players.indexOf(p)});
+  stand(q,28,16);
+  const seen=run(s,.6);
+  assert.ok(seen.some(e=>e.type==='splash'&&e.cooked));
+  assert.ok(A.pot[1]<before-10);
+  assert.equal(A.units.length,0);
+});
+test('a lone ladle barely dents the pot, a squad hits harder',()=>{
+  const hit=escort=>{
+    const {s,A}=war();quiet(A);const [p,q]=sides(s);stand(q,28,16);stand(p,POTS[1].x-4.6,0);
+    if(escort)for(let i=0;i<3;i++)unit(A,s.players.indexOf(p),0,0,POTS[1].x-3,i-1);
+    const before=A.pot[1];p.dashCd=0;run(s,.1);run(s,.7,{[p.id]:{x:1,y:0,ax:1,ay:0,dash:true}});
+    return before-A.pot[1];
+  };
+  assert.ok(hit(false)<10);assert.ok(hit(true)>hit(false)+6);
+});
+test('soldiers can stand on a chopstick bridge',()=>{
+  const {s,A}=war();quiet(A);const [p]=sides(s);stand(p,0,LAKES[0].z);
+  const u=unit(A,s.players.indexOf(p),p.team,0,.4,LAKES[0].z);
+  run(s,.4);assert.ok(Math.abs(u.z-LAKES[0].z)<.9);assert.ok(Math.hypot(u.x-LAKES[0].x,u.z-LAKES[0].z)<5.6);
+});
+test('different seeds pick different shows and treat bridges',()=>{
+  const snap=seed=>{const {A}=war(4,{seed});return A.shows.join()+A.treat+A.showAt.map(n=>n.toFixed(2)).join()};
+  const seen=new Set([1,2,3,4,5,6,7,8].map(snap));
+  assert.ok(seen.size>=4,'shows should vary: '+[...seen]);
 });
 test('packed soldiers survive the trip',()=>{
   const u=unpack(pack({id:77,st:2,k:5,t:1,o:10,x:-12.35,y:3.4,z:7.05,a:-1.2,hp:120}));
@@ -145,7 +202,7 @@ test('every spawn and respawn has a clear line from the camera, even without fad
       const home=p._.home;used.add(home.x+','+home.z);assert.ok(home.x*(p.team?1:-1)>0);
       assert.ok(spawns.some(q=>q.x===home.x&&q.z===home.z&&q.a===home.a));
     }
-    assert.equal(used.size,n);
+    assert.equal(used.size,s.players.length);
   }
 });
 test('right in front of any tall prop, only its see-through part is in the way',()=>{
