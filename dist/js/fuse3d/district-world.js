@@ -67,8 +67,12 @@ export class DistrictWorld{
   render(dt,{gun=true,raid}={}){
     const r=this.renderer
     dress(this,raid);cull(this,this.camera.position)
+    // Hand the graphics card everything once, while the shop still covers the view.
+    // Block by block it would stutter whenever a new corner comes into sight.
+    const first=this.loaded&&!this.warm;if(first)for(const o of this.blocks){o.visible=true;o.frustumCulled=false}
     r.info.reset();this.shared.uTime.value+=dt;this.watch(dt)
     r.clear();r.render(this.scene,this.camera)
+    if(first){this.warm=true;for(const o of this.blocks)o.frustumCulled=true}
     if(gun){r.clearDepth();r.render(this.gun,this.gunCamera)}
     this.stats={calls:r.info.render.calls,triangles:r.info.render.triangles}
   }
