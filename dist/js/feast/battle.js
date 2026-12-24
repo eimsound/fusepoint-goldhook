@@ -137,7 +137,9 @@ export class FeastBattle extends BaseBattle{
   board(open){
     const el=$('liveScores');if(!el)return
     el.hidden=!open;if(!open)return
-    el.innerHTML='<div class="rankLine head"><i></i><b>排名</b><em>本幕</em><em>总分</em></div>'+[...this.state.players].sort((a,b)=>b.score-a.score||b.points-a.points).map((p,i)=>`<div class="rankLine ${p.id===this.me?'mine':''}"><i>${i+1}</i><b>${this.portrait(p.skin)}${this.esc(p.name)}</b><em>${p.score}</em><em>${p.points}</em></div>`).join('')
+    const hide=this.state.actId==='dance'&&this.state.phase==='play'&&this.state.act?.out?.guilty==null
+    const rows=hide?[...this.state.players]:[...this.state.players].sort((a,b)=>b.score-a.score||b.points-a.points)
+    el.innerHTML='<div class="rankLine head"><i></i><b>排名</b><em>本幕</em><em>总分</em></div>'+rows.map((p,i)=>`<div class="rankLine ${p.id===this.me?'mine':''}"><i>${hide?'？':i+1}</i><b>${this.portrait(p.skin)}${this.esc(p.name)}</b><em>${hide&&p.id!==this.me?'？':p.score??'？'}</em><em>${p.points}</em></div>`).join('')
   }
   // ---- the last supper
   banquet(s,actions){this.play.close();this.sound.urgent(false);this.stagehand();this.endBanquet();this.glCanvas.hidden=false;this.feast=new Banquet(this,s,actions)}

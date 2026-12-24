@@ -122,7 +122,13 @@ export class PlayHud{
     }
     if(!changed)return
     const n=this.nodes
-    if(this.text('personal',p.score))this.bump(n.personal,'hop')
+    if(this.text('personal',p.score??'？'))this.bump(n.personal,'hop')
+    const veiled=s.actId==='dance'&&s.phase==='play'&&s.act?.out?.guilty==null
+    if(veiled){
+      this.text('rank','？');this.rank=0;this.climb([],p);this.lead=null
+      if(this.b.scoresOpen)this.b.board(true)
+      return
+    }
     const list=[...s.players].sort((a,b)=>b.score-a.score||b.points-a.points),rank=list.findIndex(q=>q.score===p.score)+1
     if(rank!==this.rank){
       this.text('rank',rank)

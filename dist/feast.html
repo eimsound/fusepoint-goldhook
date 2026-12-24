@@ -634,7 +634,7 @@ body:has(#overlay:is([data-kind=door],[data-kind=profile]):not([hidden])) .scree
 #keys span{position:relative;display:flex;align-items:center;gap:7px;padding:6px 13px 7px 7px;border-radius:13px;background:#1a0f2abd;color:var(--cream);font-weight:800;font-size:14px;overflow:hidden;transition:opacity .4s}
 #keys span:after{content:"";position:absolute;inset:0;background:#0b0508b0;transform-origin:left;transform:scaleX(var(--cooldown,0));will-change:transform}
 #keys .learn,#mobile .learn{outline:3px solid var(--lamp);outline-offset:2px}#keys .learnt{background:#2f8a4f}
-#hud[data-scene=dance]:not(.sneak) #keys,#hud[data-scene=dance] #ladder,#hud.beast #keys{display:none}
+#hud[data-scene=dance] #ladder,#hud[data-scene=dance]:not(.sneak) #keys,#hud.beast #keys{display:none}
 @media(max-width:520px){
   #keys{gap:4px}#keys span{gap:4px;font-size:11px;padding:5px 7px}#keys kbd{font-size:10px;padding:2px 3px}
 }
