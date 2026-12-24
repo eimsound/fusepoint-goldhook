@@ -68,6 +68,7 @@ if(game==='party'){
   config.pool=single?[single]:poolFor(config.pool)
   config.order=config.order==='random'?'random':'vote'
 }
+if(game==='feast')config.length=config.length==='quick'?'quick':'full'
 let edit,skin,screen='home',dialog='',room=null,net=null,me=null,connecting=false
 let lastSolo,toastTimer,fieldGuide='modes',reconnect=false,seated=new Set(),queueTimer
 let errorText='',joinCode='',lastSound
@@ -265,6 +266,8 @@ function gameOptions(){
       <small class="note">${edit.rounds===4?'每轮换边，进圈自动装拆。':'半场换边，平分加赛 6 轮。'+(classic?'':'换边保留海克斯。')} 队伍满员后自动平衡。</small>${teams}${mapSelector()}`
   }
   const maps=edit.pool?.includes('fuse')?`<div class="poolLine"><b>爆破地图</b>${group('map',[['random','随机'],...Object.entries(MAPS).map(([id,m])=>[id,m.name])],edit.map||'random')}</div>`:''
+  if(game==='feast')return `<div class="setting"><span>席面</span>${group('length',[['quick','快席三幕'],['full','整席五幕']],edit.length||'full')}</div>
+    <small class="note">${edit.length==='quick'?'约五分钟。前面两幕随机抽、随机排，年兽压轴。最后一幕算两份。':'约八分钟。前四幕换顺序，年兽压轴。最后一幕算两份。'}</small>`
   if(game!=='party')return maps
   return `<div class="poolLine"><b>下一局</b>${group('order',[['vote','大家投票'],['random','随机抽取']],edit.order)}</div>
     <div class="poolLine"><b>玩法 · 已选 ${edit.pool.length} / ${PROGRAM.length}</b>${group('preset',[['all','全选'],['classic','经典七关'],['clear','清空']])}</div>
@@ -273,7 +276,7 @@ function gameOptions(){
 function setup(){
   const maxBots=room?10-room.players.filter(p=>!p.bot).length:9
   edit.bots=Math.max(room?0:1,Math.min(maxBots,edit.bots))
-  modal('custom',room?'房间规则':'练习设置',`<div class="soft"><h3>${fps&&edit.rules==='classic'?'经典 CS':info.name} · ${fps?edit.rounds||12:info.rounds||edit.pool?.length||0} ${info.runes?'轮':info.rounds?'幕':'局'}</h3><p class="note">${fps&&edit.rules==='classic'?'九张 CS 地图，五对五攻防。攒钱买枪，进 A 或 B 下包，守方拆除或守到时间耗尽。':info.desc}</p></div>
+  modal('custom',room?'房间规则':'练习设置',`<div class="soft"><h3>${fps&&edit.rules==='classic'?'经典 CS':info.name} · ${fps?edit.rounds||12:game==='feast'?(edit.length==='quick'?3:5):info.rounds||edit.pool?.length||0} ${info.runes?'轮':info.rounds||game==='feast'?'幕':'局'}</h3><p class="note">${fps&&edit.rules==='classic'?'九张 CS 地图，五对五攻防。攒钱买枪，进 A 或 B 下包，守方拆除或守到时间耗尽。':info.desc}</p></div>
     ${gameOptions()}
     <div class="setting"><span>${info.festive?'电脑亲戚':'电脑玩家'}</span><div class="row">${button('bots:-1','','smallbtn','minus')}<b class="amount">${edit.bots} 位</b>${button('bots:1','','smallbtn','add')}</div></div>
     <div class="setting"><span>电脑脾气</span><div class="group">${Object.keys(diff).map(k=>button('difficulty:'+k,diff[k],edit.difficulty===k?'selected':'')).join('')}</div></div>
@@ -383,7 +386,7 @@ const shareable=()=>!!room?.shareUrl&&/^https?:\/\//.test(room.shareUrl)
 function lobby(){
   const r=room,local=host(),people=r.players.filter(p=>!p.bot),bots=r.players.length-people.length,link=shareable()
   const slots=Array.from({length:10},(_,i)=>r.players[i])
-  const playlist=r.settings.pool?r.settings.pool.length+' 局 · '+(r.settings.order==='random'?'随机抽取':'投票选关'):fps?(r.settings.rules==='classic'?'经典 CS · ':'')+(MAPS[r.settings.map]?.name||'随机地图')+' · '+(r.settings.rounds||4)+' 轮':r.settings.modes.map(k=>MODES[k]?.name||info.name).join(' · ')
+  const playlist=r.settings.pool?r.settings.pool.length+' 局 · '+(r.settings.order==='random'?'随机抽取':'投票选关'):fps?(r.settings.rules==='classic'?'经典 CS · ':'')+(MAPS[r.settings.map]?.name||'随机地图')+' · '+(r.settings.rounds||4)+' 轮':game==='feast'?(r.settings.length==='quick'?'快席三幕':'整席五幕'):r.settings.modes.map(k=>MODES[k]?.name||info.name).join(' · ')
   const owner=r.players.find(p=>p.id===r.host)
   show('room')
   $('room').innerHTML=`<section class="lobby">
@@ -393,7 +396,7 @@ function lobby(){
       <div class="row">${link?button('share',navigator.share?'发给群友':'复制邀请','pill','copy')+button('invite','大二维码','pill','qr'):button('copyCode','复制房间号','pill','copy')}</div></div></div>
     <div class="roster">${slots.map(p=>p?`<button class="place ${me===p.id?'me':''} ${p.bot?'bot':''} ${seated.has(p.id)?'':'arrive'}" data-act="${me===p.id?'profile':'player:'+p.skin}">${portrait(p.skin)}<b>${esc(p.name)}</b><small>${p.id===r.host?'房主':me===p.id?'我':p.bot?'电脑':'到了'}</small></button>`:`<button class="place empty" data-act="${link?'invite':'copyCode'}">${icon('add')}<small>空位</small></button>`).join('')}</div>
     <div class="lobbyRules"><div class="games" role="group" aria-label="换游戏">${transport==='server'?Object.entries(GAMES).map(([k,g])=>`<button data-act="${local?'swap:'+k:'swapAsk'}" class="${k===game?'selected':''}" aria-pressed="${k===game}">${g.name}</button>`).join(''):''}</div>
-      <div class="setting"><span class="note">${people.length} 人到场${bots?'，'+bots+' 位电脑凑数':''} · ${diff[r.settings.difficulty]}${game==='party'||fps?'<br>'+playlist:''}</span>${button(local?'custom':'guide',local?'改规则':'怎么玩','pill',local?'sliders':'book')}</div></div>
+      <div class="setting"><span class="note">${people.length} 人到场${bots?'，'+bots+' 位电脑凑数':''} · ${diff[r.settings.difficulty]}${game==='party'||fps||game==='feast'?'<br>'+playlist:''}</span>${button(local?'custom':'guide',local?'改规则':'怎么玩','pill',local?'sliders':'book')}</div></div>
     <footer class="actions">${local?button('start',people.length>1?`${people.length} 人到齐，${info.start.split('，').pop()}`:info.start.split('，').pop(),'btn primary','forward'):`<strong class="wait"><span class="dots" aria-hidden="true"></span>就等 ${esc(owner?.name||'房主')} 一声令下</strong>`}</footer>
     ${transport==='server'?'':`<p class="note center">${transport==='peer'?`${afar?'':LINKS.peer+' · '}房主别切走页面，也别锁屏`:LINKS.tabs}</p>`}</section>`
   if(link)try{drawQR($('miniQr'),r.shareUrl)}catch{document.querySelector('.qrThumb').hidden=true}
@@ -521,6 +524,7 @@ function action(act,arg,el){
     }
     case 'bots':edit.bots+=+arg;setup();break
     case 'rounds':edit.rounds=+arg;setup();break
+    case 'length':edit.length=arg==='quick'?'quick':'full';setup();break
     case 'squad0':case 'squad1':case 'squad2':case 'squad3':case 'squad4':
     case 'squad5':case 'squad6':case 'squad7':case 'squad8':case 'squad9':{
       const id=room?room.players.filter(p=>!p.bot)[Number(act.slice(5))]?.id:'you'

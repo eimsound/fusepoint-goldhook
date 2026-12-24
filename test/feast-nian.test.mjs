@@ -27,11 +27,11 @@ const put=(p,x,z,y=0)=>Object.assign(p,{x,y,z,vx:0,vy:0,vz:0,tumble:0,dash:0,inv
 const clearArena=s=>{s._.level.solids=s._.level.solids.filter(o=>!o.brk);s.items=[]};
 const types=list=>list.map(e=>e.type);
 
-test('the lowest total becomes the beast, and a close human is preferred',()=>{
+test('the lowest total becomes the beast, and a tied human is preferred',()=>{
   const P=(points,bot=false)=>({points,bot}),zero=()=>0;
   const a=[P(20),P(9),P(14)];assert.equal(pickBeast(a,zero),a[1]);
   const tie=[P(9,true),P(9),P(20)];assert.equal(pickBeast(tie,zero),tie[1]);
-  const close=[P(8,true),P(11),P(20)];assert.equal(pickBeast(close,zero),close[1]);
+  const close=[P(8,true),P(11),P(20)];assert.equal(pickBeast(close,zero),close[0]);
   const far=[P(8,true),P(12),P(20)];assert.equal(pickBeast(far,zero),far[0]);
   const bots=[P(8,true),P(5,true)];assert.equal(pickBeast(bots,zero),bots[1]);
 });

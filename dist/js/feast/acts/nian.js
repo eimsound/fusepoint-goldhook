@@ -26,14 +26,12 @@ export const PARTS=['fuse','powder','tube']
 const DAIS=3.9
 const SKILL={easy:{see:.35,fire:.05,wit:.6},normal:{see:.55,fire:.085,wit:.8},hard:{see:.75,fire:.13,wit:1}}
 
-// The comeback role. The lowest total plays the beast. Ties go to a human, and a
-// human within three points of a last-placed bot takes the bot's place, because
-// the biggest toy in the game should be in somebody's hands.
+// The comeback role. Only the lowest total plays the beast. Ties go to a human.
 export function pickBeast(players,rng){
-  const low=Math.min(...players.map(p=>p.points)),people=players.filter(p=>!p.bot)
-  const lowest=people.length?Math.min(...people.map(p=>p.points)):Infinity
-  const pool=lowest<=low+3?people.filter(p=>p.points===lowest):players.filter(p=>p.points===low)
-  return pool[Math.floor(rng()*pool.length)]
+  const low=Math.min(...players.map(p=>p.points)),pool=players.filter(p=>p.points===low)
+  const people=pool.filter(p=>!p.bot)
+  const pick=people.length?people:pool
+  return pick[Math.floor(rng()*pick.length)]
 }
 const beastOf=s=>s.players.find(p=>p.id===s.act.beast)
 const villagers=s=>s.players.filter(p=>p.id!==s.act.beast)

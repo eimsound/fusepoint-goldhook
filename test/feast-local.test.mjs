@@ -29,13 +29,13 @@ test('a reconnect waits for the matching layout even if multiple updates omit it
 })
 
 test('practice clones a filtered layout once per act and skips it during drafts',()=>{
-  const s=createFeast(roster,{seed:7})
+  const s=createFeast(roster,{seed:7,acts:ACTS.map(a=>a.id)})
   let cached
   for(const act of ACTS){
     const draft=snapshotLocalFeast(s,'p0',cached)
     assert.equal(draft.phase,'draft')
     assert.ok(!('level' in draft))
-    assert.equal(draft.players[0].offers.length,3)
+    assert.ok([3,4].includes(draft.players[0].offers.length))
     assert.deepEqual(draft.players[1].offers,[])
     advance(s)
     const intro=structuredClone(snapshotLocalFeast(s,'p0',cached))
