@@ -41,7 +41,8 @@ function rankOf(s,p){
 export function openShop(s){
   const {api}=s._
   delete s.mine
-  const auction=s.stage===3||s.stage===6
+  const short=s.rounds===3
+  const auction=short?s.stage===2:s.stage===3||s.stage===6
   s.phase='mineShop';s.t=0;s.left=auction?18:14
   s.deal=s.round*40+20+s.stage
   const lot=auction?LOT_IDS[Math.floor(api.rng()*LOT_IDS.length)]:null
@@ -98,7 +99,7 @@ function shopBot(s,p){
   if(!p.roll&&p.tickets>=8&&api.rng()<(rankOf(s,p)?.55:.28)){order(s,p,'spin');return}
   if(shop.auction&&s.t<4.2)return
   const options=shop.stock.filter(k=>GOODS[k].price<=available(shop,p)&&!equipped(p,k))
-  if(options.length&&p.gear.length<(s.stage===6?2:1))order(s,p,'buy:'+api.pick(options))
+  if(options.length&&p.gear.length<((s.rounds===3?s.stage===2:s.stage===6)?2:1))order(s,p,'buy:'+api.pick(options))
   order(s,p,'done')
 }
 export function tickShop(s,inputs){

@@ -124,7 +124,8 @@ export class Hud{
   intro(s,p,touch){
     const {title:a,desc}=briefing(s,p),keys=actionsFor(s,p)
     const line=(touch?keys.join(' ／ '):'左键'+keys[0]+'　右键'+keys[1])+'　'+desc;this.clues.clear()
-    $('phase').innerHTML=`<section class="pBrief lac"><div class="no">${icon(s.mode)}<span>第 ${s.round} / ${s.total} 局</span></div><div><h1 class="kai">${MODES[s.mode].name}</h1><p>${a}<small>${line}</small></p></div><div class="n kai" id="count"></div><div class="role">${this.role(s,p)}</div></section>`
+    const turn=s.relay?.turn||s.round,total=s.relay?.total||s.total
+    $('phase').innerHTML=`<section class="pBrief lac"><div class="no">${icon(s.mode)}<span>第 ${turn} / ${total} 局</span></div><div><h1 class="kai">${MODES[s.mode].name}</h1><p>${a}<small>${line}</small></p></div><div class="n kai" id="count"></div><div class="role">${this.role(s,p)}</div></section>`
   }
   role(s,p){
     if(s.mode==='boss'&&s.players.length>=4)return s.spy===p.id?'<b>你是内鬼</b>，别让年兽死。贴近亲戚再偷补':'<b>你是好人</b>，找出内鬼。药味可能被蹭上'
@@ -260,6 +261,6 @@ export class Hud{
   board(open,s,p){const b=$('pBoard');if(!b)return;b.hidden=!open;if(open)this.fill(s,p)}
   fill(s,p){
     const rows=[...s.players].sort((a,b)=>b.points-a.points||b.score-a.score)
-    html($('pBoard'),`<h3 class="kai">排行榜 · 第 ${s.round} / ${s.total} 局</h3><div class="pRow head"><span></span><span></span><span>名字</span><span></span><span>本局</span><b>总分</b></div>${rows.map((q,i)=>`<div class="pRow ${q.id===p.id?'me':''}"><b>${i+1}</b>${face(q)}<span class="nm">${s.teams?`<u style="color:${TEAM[q.team]}">● </u>`:''}${esc(q.name)}</span><span class="cs">${q.cards.map(cardPicture).join('')}</span><span>${Math.round(q.score)}</span><b>${q.points}</b></div>`).join('')}`)
+    html($('pBoard'),`<h3 class="kai">排行榜 · 第 ${s.relay?.turn||s.round} / ${s.relay?.total||s.total} 局</h3><div class="pRow head"><span></span><span></span><span>名字</span><span></span><span>本局</span><b>总分</b></div>${rows.map((q,i)=>`<div class="pRow ${q.id===p.id?'me':''}"><b>${i+1}</b>${face(q)}<span class="nm">${s.teams?`<u style="color:${TEAM[q.team]}">● </u>`:''}${esc(q.name)}</span><span class="cs">${q.cards.map(cardPicture).join('')}</span><span>${Math.round(q.score)}</span><b>${q.points}</b></div>`).join('')}`)
   }
 }
