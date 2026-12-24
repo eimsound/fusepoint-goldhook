@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from '../dist/vendor/three.js';
 import {createGame,step,snapshot} from '../dist/js/sim.js';
 import {trimFloats} from '../dist/js/room.js';
 import {TUNE,flat} from '../dist/js/feast/core.js';
+import {facade} from '../dist/js/kit/town.js';
 import nian,{NIAN,PARTS,pickBeast,beastPay} from '../dist/js/feast/acts/nian.js';
+import {Arena} from '../dist/js/feast/views/nian/arena.js';
+import NianView from '../dist/js/feast/views/nian.js';
 import {clearSeat,giantSeat} from '../dist/js/feast/views/nian/sight.js';
 
 const DT=1/30;
@@ -135,8 +139,56 @@ test('a drum between the beast and a villager stops the roar, then wears out',()
   a.move='inhale';a.ml=.01;run(s,.05);
   assert.equal(folk[0].hp,hp,'cover eats the first roar');
   folk[0].inv=0;a.move='inhale';a.ml=.01;run(s,.05);
+  assert.ok((a.worn||[]).includes(drum.id),'two roars wear the cover');
   folk[0].inv=0;a.move='inhale';a.ml=.01;run(s,.05);
-  assert.ok((a.worn||[]).includes(drum.id)||folk[0].hp<hp,'two hits wear the cover');
+  assert.ok(folk[0].hp<hp,'a spent drum no longer stops the roar');
+});
+test('one roar wears a drum once, even when the whole village hides behind it',()=>{
+  const {s,a,beast,folk}=start(5);clearArena(s);
+  const drum=s._.level.solids.find(o=>o.kind==='drum');
+  put(beast,drum.x,drum.z-2.8);beast.a=Math.PI/2;
+  [[-0.48,1.7],[0.48,1.7],[-0.48,2.55],[0.48,2.55]].forEach(([dx,dz],i)=>{put(folk[i],drum.x+dx,drum.z+dz);folk[i].inv=0});
+  const hp=folk.map(p=>p.hp);
+  a.move='inhale';a.ml=.01;a.dir=Math.PI/2;run(s,.05);
+  assert.deepEqual(folk.map(p=>p.hp),hp,'every villager behind the drum is still covered');
+  assert.equal(s._.act.chips[drum.id],1);
+  assert.equal((a.worn||[]).includes(drum.id),false);
+  folk.forEach(p=>p.inv=0);a.move='inhale';a.ml=.01;run(s,.05);
+  assert.ok((a.worn||[]).includes(drum.id));
+  assert.deepEqual(folk.map(p=>p.hp),hp,'the second roar still covers everyone before the drum wears out');
+});
+test('one shockwave wears a drum once, and keeps covering villagers reached on later ticks',()=>{
+  const {s,a,beast,folk}=start(4);clearArena(s);
+  const drum=s._.level.solids.find(o=>o.kind==='drum');
+  put(beast,12,12);put(folk[0],drum.x,drum.z+1.8);put(folk[1],drum.x+.4,drum.z+2.5);
+  folk.forEach(p=>p.inv=0);
+  const hp=folk.map(p=>p.hp);
+  a.waves=[{id:1,x:drum.x,z:drum.z-3.4,r:.3,R:NIAN.wave}];
+  run(s,.7);
+  assert.deepEqual(folk.map(p=>p.hp),hp,'the wave does not leak through after the first covered tick');
+  assert.equal(s._.act.chips[drum.id],1);
+  assert.equal((a.worn||[]).includes(drum.id),false);
+  folk.forEach(p=>{p.inv=0;put(p,p===folk[0]?drum.x:drum.x+.4,drum.z+(p===folk[0]?1.8:2.5))});
+  a.waves=[{id:2,x:drum.x,z:drum.z-3.4,r:.3,R:NIAN.wave}];
+  run(s,.7);
+  assert.ok((a.worn||[]).includes(drum.id));
+  assert.deepEqual(folk.map(p=>p.hp),hp,'the second wave still covers everyone before the drum wears out');
+});
+test('spent cover stays marked after a crack and after a snapshot restore',t=>{
+  const {s}=start(3);const drum=s.level.solids.find(o=>o.kind==='drum');
+  facade();
+  const ink={fillRect(){},strokeRect(){},fillText(){},save(){},restore(){},translate(){},rotate(){}};
+  globalThis.document={createElement:()=>({getContext:()=>ink})};
+  t.after(()=>{delete globalThis.document});
+  const arena=new Arena({scene:new THREE.Scene()},s.level,'high');
+  const first=arena.wear(drum.id);
+  assert.ok(first&&first.visible!==false&&first.children.length>0);
+  assert.equal(arena.wear(drum.id),first);
+  const worn=[];
+  const view=Object.assign(Object.create(NianView.prototype),{arena:{props:new Map(),wear:id=>worn.push(id),break(){return null}},shatter(){}});
+  view.catchUp({broken:[],worn:[drum.id]});
+  assert.deepEqual(worn,[drum.id]);
+  arena.dispose();
 });
 test('health gates change the fight, and rage can start from a low bar',()=>{
   const {s,a,beast}=start(4);clearArena(s);

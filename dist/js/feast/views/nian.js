@@ -49,7 +49,10 @@ export default class NianView{
     const p=s.players.find(q=>q.id===me);this.hud.me=mine;this.hud.update(s,me,this.stage.camera,this.stage.w,this.stage.h,b,p&&!own&&!p.down&&!a.over&&Math.hypot(p.x-(a.cx||0),p.z-(a.cz||0))>a.ring-.6)
   }
   // Late joiners and lost packets: scenery follows the list, not the events.
-  catchUp(a){for(const id of a.broken)if(this.arena.props.has(id)){const o=this.arena.break(id);if(o)this.shatter(o)}}
+  catchUp(a){
+    for(const id of a.broken||[])if(this.arena.props.has(id)){const o=this.arena.break(id);if(o)this.shatter(o)}
+    for(const id of a.worn||[])this.arena.wear(id)
+  }
   shatter(o){
     this.debris.burst(o.x,o.h*.5,o.z,o.kind==='stall'?16:11,SPLINTER[o.kind],8);this.fx.puff(o.x,.6,o.z,7,3,o.kind==='snowman'?'#dfe9f7':'#8d7a70',{size:1.2,up:1.6});this.fx.spark(o.x,1,o.z,16,6,['#ffd98a','#ff9a4a'],{size:.16})
     this.arena.scar(o.x,o.z,1.5,90);this.sound.play('smash',o.x,o.z)
@@ -171,7 +174,7 @@ export default class NianView{
       case 'singe':this.singed.set(e.who,1.1);F.spark(e.x,.8,e.z,12,5,['#ff7a2a','#ffd27a'],{size:.26});break
       case 'boing':S.play('boing',e.x,e.z);F.skirt(e.x,e.z,.4,4,8,'#cfd9ec',.7);break
       case 'slip':F.puff(e.x,.6,e.z,4,2,'#cfd9ec',{size:.6});break
-      case 'crack':S.play('smash',e.x,e.z);F.spark(e.x,e.y,e.z,12,5,['#ffe2a0','#c9b8a0'],{size:.2});break
+      case 'crack':S.play('smash',e.x,e.z);F.spark(e.x,e.y,e.z,12,5,['#ffe2a0','#c9b8a0'],{size:.2});if(e.spent)this.arena.wear(e.n);break
       case 'tighten':this.stage.kick(.2);S.play('fuse');break
       case 'unmask':this.boom(e.x,1.5,e.z,2,1);S.play('boom',e.x,e.z);S.play('boing',e.x,e.z);F.confetti(e.x,2,e.z,120,16);F.puff(e.x,1,e.z,24,6,'#b9a7c4',{size:2.2,up:3});this.hud.call('炸回原形！',1.6);break
       case 'over':S.play((e.side==='beast')===mine?'win':'lose');if(e.side==='beast'){S.play('howl',e.x,e.z);this.hud.call(mine?'你称王了！':'年兽称王！',2.4)}else{for(let i=0;i<10;i++)F.firework(rnd(-20,20),rnd(-24,6),rnd(13,24),{delay:i*.17,size:1.2});this.hud.call('村民赢了！',1.6)}break

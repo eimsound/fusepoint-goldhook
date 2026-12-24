@@ -115,6 +115,11 @@ function chip(s,api,o){
   if(o.brk)smash(s,api,o,null)
   else if(!a.worn.includes(o.id)){a.worn.push(o.id);api.fx('crack',{x:o.x,y:o.h*.5,z:o.z},{n:o.id,spent:1})}
 }
+// One attack wears each prop once, after every sheltered villager has been judged.
+function wear(s,api,walls){
+  const seen=new Set()
+  for(const o of walls)if(o&&!seen.has(o.id)){seen.add(o.id);chip(s,api,o)}
+}
 function hideSpot(s,p,b){
   let best=null,score=Infinity
   for(const o of s._.level.solids){
@@ -314,14 +319,16 @@ function roar(s,api,b){
   const a=s.act,range=NIAN.roarRange*(a.rage?1.2:1)
   api.fx('roar',{x:b.x+Math.cos(b.a)*2,y:3,z:b.z+Math.sin(b.a)*2},{a:b.a,r:range})
   const inside=q=>{const d=flat(b,q),dot=((q.x-b.x)*Math.cos(b.a)+(q.z-b.z)*Math.sin(b.a))/(d||1);return d<range&&(dot>.3||d<2.2)}
+  const walls=[]
   for(const q of s.players){
     if(q===b||!inside(q))continue
     const wall=shelter(s,b.x,b.z,q.x,q.z)
-    if(wall){chip(s,api,wall);continue}
+    if(wall){walls.push(wall);continue}
     const [dx,dz]=unit(q.x-b.x,q.z-b.z,b.a)
     if(q.down){q.vx=dx*24;q.vz=dz*24;q._.blown=.7;continue}
     hurt(s,api,q,1,dx,dz,{force:15,lift:6.5,tumble:.85})
   }
+  wear(s,api,walls)
   for(const k of s.shots)if(inside(k)&&k.owner!==b.id)k._.ttl=0
 }
 function pound(s,api,b){
@@ -497,7 +504,9 @@ function hazards(s,api,dt){
   a.lobs=a.lobs.filter(l=>{
     l.t+=dt;if(l.t<l.T)return true
     api.fx('blast',{x:l.x,y:.6,z:l.z});smashNear(s,api,l.x,l.z,1.8,b)
-    for(const v of vs){const d=flat(v,l);if(d<NIAN.lobSize&&v.y<2.6){const wall=shelter(s,l.x,l.z,v.x,v.z);if(wall){chip(s,api,wall);continue}const [dx,dz]=unit(v.x-l.x,v.z-l.z,s.t);hurt(s,api,v,1,dx,dz,{force:9,lift:8})}}
+    const walls=[]
+    for(const v of vs){const d=flat(v,l);if(d<NIAN.lobSize&&v.y<2.6){const wall=shelter(s,l.x,l.z,v.x,v.z);if(wall){walls.push(wall);continue}const [dx,dz]=unit(v.x-l.x,v.z-l.z,s.t);hurt(s,api,v,1,dx,dz,{force:9,lift:8})}}
+    wear(s,api,walls)
     if(a.burn.length<7)a.burn.push({id:l.id,x:l.x,z:l.z,t:2.4})
     return false
   })
@@ -507,9 +516,20 @@ function hazards(s,api,dt){
   })
   a.waves=a.waves.filter(w=>{
     const from=w.r;w.r+=NIAN.waveSpeed*dt
+    const h=s._.act,mem=h.waves[w.id]??={seen:[],walls:[]}
     // The wave hugs the ground, so a well-timed hop clears it.
-    for(const v of vs){const d=flat(v,w);if(d>=from-.3&&d<w.r+.2&&v.ground&&v.y<1){const wall=shelter(s,w.x,w.z,v.x,v.z);if(wall&&flat(v,wall)<3.2){chip(s,api,wall);continue}const [dx,dz]=unit(v.x-w.x,v.z-w.z);hurt(s,api,v,1,dx,dz,{force:9,lift:10})}}
-    return w.r<w.R
+    // Judge every villager against the cover as it stood for this wave, then wear it once when the wave ends.
+    for(const v of vs){const d=flat(v,w);if(d>=from-.3&&d<w.r+.2&&v.ground&&v.y<1){
+      if(mem.seen.includes(v.id))continue
+      mem.seen.push(v.id)
+      const wall=shelter(s,w.x,w.z,v.x,v.z)
+      if(wall&&flat(v,wall)<3.2){if(!mem.walls.includes(wall.id))mem.walls.push(wall.id);continue}
+      const [dx,dz]=unit(v.x-w.x,v.z-w.z);hurt(s,api,v,1,dx,dz,{force:9,lift:10})
+    }}
+    if(w.r<w.R)return true
+    wear(s,api,mem.walls.map(id=>s._.level.solids.find(o=>o.id===id)).filter(Boolean))
+    delete h.waves[w.id]
+    return false
   })
 }
 function circle(s,api,dt){
@@ -697,7 +717,7 @@ export default {
       ring:NIAN.rings[0],ringTo:NIAN.rings[0],cx,cz,load:0,need:5+n*2,fuse:0,shots:0,super:false,spent:false,rage:false,phase:0,loot:0,lure:0,
       lobs:[],burn:[],waves:[],lamps:[],broken:[],worn:[],pay:6,lives:NIAN.lives[n],dunker:'',over:''})
     Object.assign(s._.act,{keys:{},want:{key:'',t:0},threat:1,poundCd:0,lock:0,comboT:0,dazzle:0,haunt:0,downs:0,vy:0,px:0,pz:0,lived:0,chips:{},perch:null,perched:false,lure:0,
-      calm:NIAN.calm[n],share:NIAN.share[n],crew:new Map(),loadT:0,supply:0,scorch:0,shell:null,from:NIAN.rings[0]})
+      calm:NIAN.calm[n],share:NIAN.share[n],crew:new Map(),loadT:0,supply:0,scorch:0,shell:null,from:NIAN.rings[0],waves:{}})
     for(const p of s.players){p.team=p===b?1:0;p.hp=p===b?0:NIAN.hearts}
     api.place(b,{x:0,y:0,z:-11,a:Math.PI/2});b.inv=NIAN.morph+8
     b._.mass=NIAN.mass

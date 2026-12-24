@@ -8,6 +8,7 @@ import {Parts} from './sculpt.js'
 
 const TAU=Math.PI*2,box=(w,h,d,r=.05)=>new THREE.RoundedBoxGeometry(w,h,d,1,Math.min(r,w/2.1,h/2.1,d/2.1)),cyl=(a,b,h,n=14)=>new THREE.CylinderGeometry(a,b,h,n),ball=(r,n=14)=>new THREE.SphereGeometry(r,n,Math.ceil(n*.7))
 const RED='#a31b19',WOOD='#5e2c1b',DARK='#33191a',TILE='#2f4853',STONE='#8b8d96',PALE='#cbbfae',GOLD='#f0b340'
+const COVER=new Set(['drum','lion','pillar','tower','censer','battery','post'])
 const rand=seed=>()=>(seed=(seed*16807)%2147483647)/2147483647
 
 
@@ -48,7 +49,7 @@ export class Arena{
     if(light.list.length){const lit=new THREE.MeshBasicMaterial({vertexColors:true});this.own.push(lit);add(light,lit,false)}
     const text=new THREE.MeshStandardMaterial({map:lettering(),roughness:.55,emissive:'#ffffff',emissiveIntensity:.22});text.emissiveMap=text.map;this.own.push(text)
     const sign=new THREE.Mesh(THREE.BufferGeometryUtils.mergeGeometries(signs),text);signs.forEach(g=>g.dispose());this.root.add(sign);this.gated.push([sign.geometry,signed])
-    this.ground();this.breakables();this.lanterns();this.banners()
+    this.ground();this.breakables();this.spent=new Map();this.cover=new Map(level.solids.filter(o=>COVER.has(o.kind)&&!o.brk).map(o=>[o.id,o]));this.lanterns();this.banners()
   }
   // A camera behind the gate looks straight through it.
   cutaway(on){if(on===this.cut)return;this.cut=on;this.arch.visible=!on;for(const [g,n] of this.gated)g.setDrawRange(0,on?n:Infinity)}
@@ -143,6 +144,25 @@ export class Arena{
   }
   // Hides a prop that is gone. Returns it once so the view can throw splinters.
   break(id){const p=this.props.get(id);if(!p)return null;this.props.delete(id);this.o.scale.setScalar(0);this.o.updateMatrix();p.mesh.setMatrixAt(p.i,this.o.matrix);p.mesh.instanceMatrix.needsUpdate=true;return p.o}
+  // A drum, post or other standing cover that has taken its last hit stays up, but looks spent.
+  wear(id){
+    if(this.spent.has(id))return this.spent.get(id)
+    const o=this.cover.get(id);if(!o)return null
+    const g=new THREE.Group(),ink=new THREE.MeshStandardMaterial({color:'#2a1612',roughness:.92}),ash=new THREE.MeshStandardMaterial({color:'#6a5348',roughness:.88}),gold=new THREE.MeshStandardMaterial({color:'#8a6230',roughness:.45,metalness:.35})
+    this.own.push(ink,ash,gold)
+    const add=(geo,mat,x,y,z,rx=0,ry=0,rz=0)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.rotation.set(rx,ry,rz);m.castShadow=m.receiveShadow=true;g.add(m)}
+    const y=o.y||0,span=Math.max(o.w,o.d)
+    for(const [x,z,ry] of [[0,o.d/2+.03,0],[0,-o.d/2-.03,0],[o.w/2+.03,0,Math.PI/2],[-o.w/2-.03,0,Math.PI/2]]){
+      add(box(span*.16,o.h*.7,.05,.01),ink,x,y+o.h*.46,z,0,ry,.2)
+      add(box(span*.1,o.h*.42,.04,.01),ink,x*.7,y+o.h*.34,z*.7,0,ry,-.45)
+    }
+    add(box(span*.78,.05,span*.78,.02),ash,0,y+.04,0)
+    if(o.kind==='drum'){add(cyl(o.w*.42,o.w*.42,.05,16),ink,0,y+o.h-.01,0);add(cyl(o.w*.48,o.w*.52,.06,14),gold,o.w*.62,y+.1,o.d*.18,.25,.5,1.15)}
+    else if(o.kind==='post'){add(box(o.w+.18,.14,o.d+.18,.03),ash,o.w*.42,y+.12,o.d*.15,.55,.2,.35);add(box(o.w*.92,.08,o.d*.92,.02),ink,0,y+o.h-.02,0)}
+    else if(o.kind==='battery'||o.kind==='censer'){add(box(span*.55,.08,span*.2,.02),ash,0,y+o.h*.55,o.d*.2,.4,0,.2)}
+    g.position.set(o.x,0,o.z);this.root.add(g);this.spent.set(id,g);this.scar(o.x,o.z,span*.85,90)
+    return g
+  }
   lanterns(){
     const strings=[[[-15,6.2,-14],[-9.2,6.6,-19.4],5],[[15,6.2,-14],[9.2,6.6,-19.4],5],[[-26.4,5,-8],[-26.4,5,24],9],[[26.4,5,-8],[26.4,5,24],9],[[-24,5,26.4],[24,5,26.4],13]],wires=[]
     for(const [a,b,n] of strings){const p0=new THREE.Vector3(...a),p1=new THREE.Vector3(...b),pts=[];for(let i=0;i<=n;i++){const t=i/n,p=p0.clone().lerp(p1,t);p.y-=Math.sin(t*Math.PI)*.9;pts.push(p);if(i&&i<n)this.lamps.push([p.x,p.y-.55,p.z,.95])}wires.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),n*2,.025,4))}
