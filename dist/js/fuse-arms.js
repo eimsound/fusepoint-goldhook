@@ -1,51 +1,51 @@
 // Fusepoint balance table. Values use game time, virtual credits and game metres.
 const guns={}
-function add(group,id,name,side,cost,damage,rpm,mag,reserve,reload,penetration,move,kick,spread,extra={}){
+function add(group,id,name,side,cost,damage,rpm,mag,reserve,reload,penetration,move,extra={}){
   const slot=group==='pistol'?2:group==='melee'?3:group==='gear'?5:1
   const reward=({smg:600,shotgun:900,melee:1500,gear:0})[group]??300
   guns[id]={id,name,group,slot,side,cost,damage,rpm,mag,reserve,reload,penetration,
-    move:move/250,kick:kick*.001,spread:spread*.001,reward,head:4,pellets:1,
+    move:move/250,reward,head:4,pellets:1,
     falloff:group==='shotgun'?.7:.98,
     mode:group==='pistol'?'semi':'auto',...extra}
 }
 // Side 0 is attack, 1 defence and -1 either. All meshes are originals. Prices,
 // damage, ammunition and reload times follow the CS2 weapon script of 2026-09.
-add('pistol','glock','Glock-18',0,200,30,400,20,60,2.27,.47,240,12,3,{burst:true,falloff:.85})
-add('pistol','usp','USP-S',1,200,35,353,12,24,2.2,.505,240,10,1.8,{quiet:true,falloff:.91})
-add('pistol','p2000','P2000',1,200,35,353,13,52,2.27,.505,240,11,2.4,{falloff:.91})
-add('pistol','p250','P250',-1,300,38,400,13,39,2.27,.64,240,14,3.7,{falloff:.9})
-add('pistol','dual','Dual Berettas',-1,300,38,500,30,60,3.77,.575,240,13,5,{falloff:.79})
-add('pistol','five','Five-SeveN',1,500,32,400,20,40,2.27,.911,240,14,4,{falloff:.81})
-add('pistol','tec','Tec-9',0,500,33,500,18,54,2.57,.906,240,17,3.6,{falloff:.79})
-add('pistol','cz','CZ75-Auto',-1,500,31,600,12,24,2.73,.776,240,20,5,{mode:'auto',reward:100,falloff:.85})
-add('pistol','deagle','Desert Eagle',-1,700,53,267,7,21,2.2,.932,230,31,1.6,{falloff:.85,head:3.9})
-add('pistol','r8','R8 Revolver',-1,600,86,120,8,16,2.27,.932,220,36,1.4,{charge:.18,falloff:.94})
-add('smg','mac','MAC-10',0,1050,29,800,30,90,2.57,.575,240,11,6,{falloff:.8})
-add('smg','mp9','MP9',1,1250,26,857,30,60,2.13,.6,240,9,4.3,{falloff:.87})
-add('smg','mp7','MP7',-1,1400,30,750,30,90,3.17,.625,220,10,4.4,{falloff:.87})
-add('smg','mp5','MP5-SD',-1,1400,28,750,30,90,2.97,.625,235,9,4.5,{quiet:true,falloff:.87})
-add('smg','ump','UMP-45',-1,1200,35,667,25,75,3.47,.65,230,11,4,{falloff:.75})
-add('smg','bizon','PP-Bizon',-1,1300,27,750,64,128,2.43,.63,240,10,5,{falloff:.8})
-add('smg','p90','P90',-1,2350,26,857,50,100,3.37,.69,230,9,4.7,{reward:300,falloff:.86})
-add('rifle','galil','Galil AR',0,1800,30,667,35,140,3.03,.775,215,14,3.4)
-add('rifle','famas','FAMAS',1,1950,30,667,25,100,3.3,.70,220,13,3,{burst:true,falloff:.96})
-add('rifle','ak','AK-47',0,2700,36,600,30,90,2.47,.775,215,18,2.4)
-add('rifle','m4','M4A4',1,2900,33,667,30,120,3.07,.70,225,13,2.3,{falloff:.97})
-add('rifle','m4s','M4A1-S',1,2900,38,600,20,60,3.07,.70,225,10,1.9,{quiet:true,head:3.475,falloff:.94})
-add('rifle','sg','SG 553',0,3000,30,545,30,90,2.77,1,210,16,2.2,{zoom:1.95})
-add('rifle','aug','AUG',1,3300,28,600,30,90,3.77,.90,220,12,1.9,{zoom:1.95})
-add('sniper','scout','SSG 08',-1,1700,88,48,10,20,3.7,.85,230,27,.55,{zoom:3.4,mode:'bolt'})
-add('sniper','awp','AWP',-1,4750,115,41,5,10,3.67,.975,200,40,.24,{zoom:4,mode:'bolt',reward:100,falloff:.99})
-add('sniper','g3','G3SG1',0,5000,80,240,20,40,4.67,.825,215,26,1,{zoom:3})
-add('sniper','scar','SCAR-20',1,5000,80,240,20,40,3.07,.825,215,24,.9,{zoom:3})
-add('shotgun','nova','Nova',-1,1050,26,68,8,32,.47,.50,220,31,44,{pellets:9,tube:true,mode:'pump'})
-add('shotgun','xm','XM1014',-1,2000,20,171,7,32,.6,.80,215,26,50,{pellets:6,tube:true,reward:600})
-add('shotgun','mag7','MAG-7',1,1300,30,71,5,15,2.5,.75,225,32,39,{pellets:8,mode:'pump',falloff:.45})
-add('shotgun','sawed','Sawed-Off',0,1100,32,71,7,32,.47,.75,210,37,65,{pellets:8,tube:true,mode:'pump',falloff:.45})
-add('heavy','m249','M249',-1,5200,32,750,100,200,5.7,.80,195,18,4,{falloff:.97})
-add('heavy','negev','Negev',-1,1700,35,800,150,300,5.7,.71,150,19,8,{falloff:.97})
-add('melee','knife','流星短刃',-1,0,40,150,1,0,0,.9,250,0,0,{range:51,head:1,falloff:1})
-add('gear','zeus','Zeus x27',-1,200,125,2,1,0,0,1,220,0,0,{range:136,reward:100,head:1,falloff:1,mode:'semi'})
+add('pistol','glock','Glock-18',0,200,30,400,20,60,2.27,.47,240,{burst:true,falloff:.85})
+add('pistol','usp','USP-S',1,200,35,353,12,24,2.2,.505,240,{quiet:true,falloff:.91})
+add('pistol','p2000','P2000',1,200,35,353,13,52,2.27,.505,240,{falloff:.91})
+add('pistol','p250','P250',-1,300,38,400,13,39,2.27,.64,240,{falloff:.9})
+add('pistol','dual','Dual Berettas',-1,300,38,500,30,60,3.77,.575,240,{falloff:.79})
+add('pistol','five','Five-SeveN',1,500,32,400,20,40,2.27,.911,240,{falloff:.81})
+add('pistol','tec','Tec-9',0,500,33,500,18,54,2.57,.906,240,{falloff:.79})
+add('pistol','cz','CZ75-Auto',-1,500,31,600,12,24,2.73,.776,240,{mode:'auto',falloff:.85})
+add('pistol','deagle','Desert Eagle',-1,700,53,267,7,21,2.2,.932,230,{falloff:.85,head:3.9})
+add('pistol','r8','R8 Revolver',-1,600,86,120,8,16,2.27,.932,180,{charge:.18,falloff:.94})
+add('smg','mac','MAC-10',0,1050,29,800,30,90,2.57,.575,240,{falloff:.8})
+add('smg','mp9','MP9',1,1250,26,857,30,60,2.13,.6,240,{falloff:.87})
+add('smg','mp7','MP7',-1,1400,30,750,30,90,3.17,.625,220,{falloff:.87})
+add('smg','mp5','MP5-SD',-1,1400,28,750,30,90,2.97,.625,235,{quiet:true,falloff:.87})
+add('smg','ump','UMP-45',-1,1200,35,667,25,75,3.47,.65,230,{falloff:.75})
+add('smg','bizon','PP-Bizon',-1,1300,27,750,64,128,2.43,.63,240,{falloff:.8})
+add('smg','p90','P90',-1,2350,26,857,50,100,3.37,.69,230,{reward:300,falloff:.86})
+add('rifle','galil','Galil AR',0,1800,30,667,35,140,3.03,.775,215)
+add('rifle','famas','FAMAS',1,1950,30,667,25,100,3.3,.70,220,{burst:true,falloff:.96})
+add('rifle','ak','AK-47',0,2700,36,600,30,90,2.47,.775,215)
+add('rifle','m4','M4A4',1,2900,33,667,30,120,3.07,.70,225,{falloff:.97})
+add('rifle','m4s','M4A1-S',1,2900,38,600,20,60,3.07,.70,225,{quiet:true,head:3.475,falloff:.94})
+add('rifle','sg','SG 553',0,3000,30,545,30,90,2.77,1,210,{zoom:1.95})
+add('rifle','aug','AUG',1,3300,28,600,30,90,3.77,.90,220,{zoom:1.95})
+add('sniper','scout','SSG 08',-1,1700,88,48,10,20,3.7,.85,230,{zoom:3.4,mode:'bolt'})
+add('sniper','awp','AWP',-1,4750,115,41,5,10,3.67,.975,200,{zoom:4,mode:'bolt',reward:100,falloff:.99})
+add('sniper','g3','G3SG1',0,5000,80,240,20,40,4.67,.825,215,{zoom:3})
+add('sniper','scar','SCAR-20',1,5000,80,240,20,40,3.07,.825,215,{zoom:3})
+add('shotgun','nova','Nova',-1,1050,26,68,8,32,.47,.50,220,{pellets:9,tube:true,mode:'pump'})
+add('shotgun','xm','XM1014',-1,2000,20,171,7,32,.6,.80,215,{pellets:6,tube:true,reward:600})
+add('shotgun','mag7','MAG-7',1,1300,30,71,5,15,2.5,.75,225,{pellets:8,mode:'pump',falloff:.45})
+add('shotgun','sawed','Sawed-Off',0,1100,32,71,7,32,.47,.75,210,{pellets:8,tube:true,mode:'pump',falloff:.45})
+add('heavy','m249','M249',-1,5200,32,750,100,200,5.7,.80,195,{falloff:.97})
+add('heavy','negev','Negev',-1,1700,35,800,150,300,5.7,.71,150,{falloff:.97})
+add('melee','knife','流星短刃',-1,0,40,150,1,0,0,.9,250,{range:51,head:1,falloff:1})
+add('gear','zeus','Zeus x27',-1,200,125,2,1,0,0,1,220,{range:136,reward:100,head:1,falloff:1,mode:'semi'})
 export const GUNS=Object.freeze(guns)
 export const GRENADES={
   he:{name:'高爆手雷',cost:300},flash:{name:'闪光弹',cost:200},
@@ -82,7 +82,6 @@ export function price(p,id){
   return p.ct&&CATALOG[id]?.ct||CATALOG[id]?.cost
 }
 export const fullGun=id=>({id,ammo:GUNS[id].mag,reserve:GUNS[id].reserve})
-const clamp=(n,l,h)=>Math.max(l,Math.min(h,n))
 export function gearState(p){
   return structuredClone({guns:p.guns,armor:p.armor,helmet:p.helmet,kit:p.kit,bag:p.bag,money:p.money,slot:p.slot,nade:p.nade})
 }
@@ -189,11 +188,4 @@ export function payRound(s,winner,reason){
     p.earned=pay;balance(p,pay)
   }
   a.history.push({team:winner,attack:a.attacker,reason,site:a.planted})
-}// A deterministic rise then lateral drift, with weapon-specific handedness.
-export function kick(p,w){
-  const i=Math.floor(p.recoil),sign=['ak','galil','mac','mp7','g3','m249'].includes(w.id)?1:-1
-  const gain=w.id==='negev'&&i>9?.24:1
-  p.recoil=Math.min(32,p.recoil+1)
-  p.recoilY=clamp(p.recoilY+w.kick*(i<6?1:i<11?.52:.085)*gain,0,.17)
-  p.recoilX=clamp(p.recoilX+sign*w.kick*gain*(i<4?.09*Math.sin(i):Math.sin(i*.54)*.86),-.094,.094)
 }

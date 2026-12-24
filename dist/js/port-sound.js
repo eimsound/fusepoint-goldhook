@@ -65,6 +65,28 @@ export function markFx(sound,name){
   gain.gain.value={tick:.3,dink:.34,down:.46}[name]
   src.connect(gain);gain.connect(sound.fx);src.start(c.currentTime)
 }
+// Things people do with their hands: keys on the core, wire cutters, a door, glass.
+const NOISES={
+  key:[.09,(t,r)=>Math.sin(2*Math.PI*2310*t)*Math.exp(-t*46)*.62+r*Math.exp(-t*520)*.5,.3],
+  armed:[.5,(t,r)=>[0,.13,.26].reduce((v,at,i)=>t<at?v:v+Math.sin(2*Math.PI*(1760+i*440)*(t-at))*Math.exp(-(t-at)*20)*.5,0),.4],
+  snip:[.11,(t,r)=>r*Math.exp(-t*170)*.8+Math.sin(2*Math.PI*3400*t)*Math.exp(-t*90)*.35+r*Math.exp(-Math.abs(t-.055)*300)*.5,.34],
+  door:[.62,(t,r)=>(Math.sin(2*Math.PI*(96*t+7*Math.sin(t*19)))*.4+r*.16)*Math.exp(-t*3.4)*Math.min(1,t*30)+r*Math.exp(-Math.abs(t-.5)*70)*.55,.55],
+  glass:[.8,(t,r)=>r*Math.exp(-t*26)*.8+[2900,3770,4610,5480,6350].reduce((v,f,i)=>v+Math.sin(2*Math.PI*f*t)*Math.exp(-Math.max(0,t-i*.045)*17)*(t>i*.045?.17:0),0),.6],
+  panel:[.45,(t,r)=>r*Math.exp(-t*30)*.6+[173,311,467].reduce((v,f)=>v+Math.sin(2*Math.PI*f*t)*Math.exp(-t*9)*.3,0),.6]
+}
+export function noise(sound,name,q,ear,yaw,walls,own=false){
+  if(!ready(sound,'noise-'+name,.05))return
+  const c=sound.ctx,[length,wave,level]=NOISES[name],x=q.x-ear.x,z=q.y-ear.y,d=own?0:Math.hypot(x,z,(q.elev||0)-(ear.elev||0))
+  if(d>700)return
+  let b=sound.bank['noise-'+name]
+  if(!b){
+    const rate=c.sampleRate,n=Math.floor(rate*length);b=sound.bank['noise-'+name]=c.createBuffer(1,n,rate);const data=b.getChannelData(0)
+    for(let i=0;i<n;i++)data[i]=Math.tanh(wave(i/rate,Math.random()*2-1))*Math.min(1,i/20,(n-i)/300)
+  }
+  const src=c.createBufferSource(),gain=c.createGain(),open=own||!walls||clear(ear,{x:q.x,y:q.y,elev:q.elev},0,walls)
+  src.buffer=b;src.playbackRate.value=.97+Math.random()*.06;gain.gain.value=level*(1-(d/700)**2)*(open?1:.6)
+  src.connect(gain);route(sound,gain,x,z,yaw,d,open?15000:1600);src.start(c.currentTime)
+}
 // Whoever runs can be heard. Walking, crouching and jumping make no footfall,
 // by the same rule the computer players listen with.
 const HEARD=400,STRIDE=46

@@ -203,7 +203,7 @@ const toggle=(id,name)=>`<div class="setting"><span>${name}</span><button class=
 const slider=()=>`<label class="setting"><span>转视角快慢</span><input type="range" id="lookSpeed" min="0.4" max="2.2" step="0.1" value="${prefs.look}" aria-label="转视角快慢"></label>`
 function settings(){
   modal('settings','游戏设置',`${toggle('music',info.festive?'音乐':'环境音')}${toggle('sfx','音效')}${canBuzz?toggle('buzz','手机震动'):''}
-    ${game==='mine'?'':slider()+toggle('invert','上下视角反过来')}${toggle('steady','减少镜头晃动')}
+    ${game==='mine'?'':slider()+toggle('invert','上下视角反过来')}${toggle('steady','减少镜头晃动')}${fps||game==='party'?toggle('fps','显示帧率'):''}
     <div class="setting"><span>画面</span><div class="group">${[['auto','自动'],['low','省电'],['medium','均衡'],['high','清晰']].map(([k,n])=>button('quality:'+k,n,prefs.quality===k?'selected':'')).join('')}</div></div>
     ${toggle('touch','始终显示触屏按键')}
     ${canFull?button('full',isFull()?'退出全屏':'全屏游戏','btn blue','full'):'<p class="note center">苹果手机想全屏，用分享菜单里的「添加到主屏幕」打开。</p>'}${button('close','好了','btn','check')}`)

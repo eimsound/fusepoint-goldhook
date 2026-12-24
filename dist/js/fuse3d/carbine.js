@@ -3,6 +3,7 @@ import * as THREE from '../../vendor/three.js'
 import {ornament} from '../kit/lantern.js'
 import {weaponModel,fitGun,iron} from './armory.js'
 import {GUNS} from '../fuse-arms.js'
+import {Handiwork} from './handiwork.js'
 const {PI,sin,cos,exp,min,max}=Math
 export const SIGHT=.118,MUZZLE=[.6,.04,0]
 const V=(x,y,z)=>new THREE.Vector3(x,y,z),ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t),span=(t,a,b)=>ease((t-a)/(b-a))
@@ -25,6 +26,7 @@ export class Arms{
     this.right=part('mittenR');this.left=part('mittenL')
     this.armR=part('brocadeSleeve');this.armL=part('brocadeSleeve')
     for(const m of [this.armR,this.armL,this.left,this.right])m.material=this.fabric
+    this.craft=new Handiwork(this.material);this.root.add(this.craft.root)
     this.kick=this.rise=this.sway=this.roll=0;this.swing=[0,0];this.muzzle=V(0,0,0);this.old=null;this.blast=0;this.step=0;this.push=V(0,0,0)
   }
   place(mesh,x,y,z,rx,ry,rz){mesh.position.set(x,y,z);mesh.rotation.set(rx,ry,rz,'YXZ')}
@@ -39,6 +41,7 @@ export class Arms{
       if(dual)fitGun(model,...this.offhand.children)
     }
     if(dual||p.slot===3||p.slot===4)zoom=0
+    const craft=this.craft.update(p,dt);if(craft>.05)zoom=0
     const o=this.old||{yaw,pitch},ty=max(-.09,min(.09,(yaw-o.yaw)*.55/max(dt,.004)/60)),tp=max(-.07,min(.07,(pitch-o.pitch)*.5/max(dt,.004)/60));this.old={yaw,pitch}
     const k=1-exp(-dt*13);this.sway+=(ty-this.sway)*k;this.tilt=(this.tilt||0)+(tp-(this.tilt||0))*k
     this.kick*=exp(-dt*17);this.rise*=exp(-dt*7.5);this.blast*=exp(-dt*26);this.roll*=exp(-dt*9)
@@ -49,6 +52,8 @@ export class Arms{
     const z=ease(zoom),hx=narrow?.068:.122,mix=(a,b)=>a+(b-a)*z
     this.root.position.copy(camera.position);this.root.quaternion.copy(camera.quaternion)
     let gx=mix(hx,0),gy=mix(narrow?-.205:-.175,-(model?.sight??SIGHT)),gz=mix(narrow?-.335:-.29,-.19),roll=mix(-.045,0),yw=mix(.035,0),pt=mix(.018,0)
+    // The gun drops out of sight while the hands are busy with the core.
+    gy-=craft*.42;pt-=craft*.7;gz+=craft*.08
     if(model){
       const stow=span(p.draw||0,0,.32)
       gz-=weapon?.slot===2||weapon?.slot===5?.14:.055
@@ -83,6 +88,15 @@ export class Arms{
       this.left.position.set(-.034,-.034,-.022).applyMatrix4(this.offhand.matrix)
       this.left.quaternion.copy(this.offhand.quaternion).multiply(GRIP)
     }
+    if(craft>.02){
+      // Whichever hand was hidden or on the gun now does the work.
+      const {left,right}=this.craft
+      if(!this.left.visible)this.left.position.copy(left.p).y-=.3*(1-craft)
+      this.left.visible=this.armL.visible=true
+      this.left.position.lerp(left.p,craft);this.left.quaternion.slerp(left.q,craft)
+      this.right.position.lerp(right.p,craft);this.right.quaternion.slerp(right.q,craft)
+      this.gun.visible=craft<.9;if(dual)this.offhand.visible=craft<.9
+    }else{this.gun.visible=true;if(dual)this.offhand.visible=true}
     // Elbows stay with the body, so forearms always leave through the bottom of the frame.
     const arm=(m,hand,x,y,z)=>{const a=V(-.004,-.042,0).applyQuaternion(hand.quaternion).add(hand.position),d=a.clone().sub(V(x,y,z)).normalize(),n=V(0,1,0).applyQuaternion(this.gun.quaternion).addScaledVector(d,-d.dot(V(0,1,0).applyQuaternion(this.gun.quaternion))).normalize();m.position.copy(a);m.quaternion.setFromRotationMatrix(M.makeBasis(d,n,V(0,0,0).crossVectors(d,n)))}
     arm(this.armL,this.left,narrow?-.15:-.2,-.56,mix(-.3,-.24));arm(this.armR,this.right,mix(.3,.24),-.4,.1)
@@ -91,7 +105,7 @@ export class Arms{
     this.root.updateMatrixWorld(true);this.muzzle.fromArray(model?.tip||MUZZLE);this.muzzle.x+=.02;this.muzzle.applyMatrix4(dual&&p.ammo%2?this.offhand.matrixWorld:this.gun.matrixWorld)
     this.root.visible=!p.dead
   }
-  dispose(){this.material.dispose();this.fabric.dispose();this.root.removeFromParent()}
+  dispose(){this.craft.dispose();this.material.dispose();this.fabric.dispose();this.root.removeFromParent()}
 }
 const performanceNow=(dt,o)=>o.age=(o.age||0)+dt
 const Q=(x,y,z)=>new THREE.Quaternion().setFromEuler(new THREE.Euler(x,y,z,'YXZ')),TURN=Q(0,PI/2,0),TMP=new THREE.Quaternion(),M=new THREE.Matrix4()

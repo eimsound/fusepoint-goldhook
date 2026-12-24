@@ -3,22 +3,26 @@
 import * as T from '../../vendor/three.js'
 import {bytes,unzip,unfold,readCorners,packet} from '../fuse-terrain.js'
 
+// Eye positions fall into cells of four metres and storeys of three.
+export const cell=(x,y,z)=>Math.floor(x/4)+Math.floor(z/4)*128+Math.floor(y/3)*16384
+// Kinds: 0 solid, 1 wire fence, 2 glass, 3 a thing that breaks, 4 a door.
 export function readScene(raw,id){
   const {head,body}=unfold(raw)
   if(head.id!==id)throw Error('地图标识不符')
   let at=0
   const undo=z=>(z>>>1)^-(z&1)
-  const parts=head.parts.map(({f,n,i,t,k})=>{
+  const parts=head.parts.map(({f,g,n,i,t,k})=>{
     const pos=new Uint16Array(n*3),col=new Uint8Array(n*4),m=n*3
     for(let c=0;c<3;c++)for(let j=0,last=0;j<n;j++){const q=at+c*n+j;last=last+undo(body[q]|body[q+m]<<8)&65535;pos[j*3+c]=last}
     at+=m*2
     for(let c=0;c<4;c++)for(let j=0,last=0;j<n;j++){last=last+undo(body[at+c*n+j])&255;col[j*4+c]=last}
     at+=n*4
     const wide=n>65535,idx=readCorners(body,at,i,wide?3:2);at+=i*(wide?3:2)
-    return {fence:!!f,pos,col,index:wide?idx:Uint16Array.from(idx),t,k}
+    return {kind:f,tag:g,pos,col,index:wide?idx:Uint16Array.from(idx),t,k}
   })
+  const {size,keys}=head.sight,sight=new Map();for(const key of keys){sight.set(key,body.subarray(at,at+size));at+=size}
   if(at!==body.length)throw Error('地图数据不完整')
-  return parts
+  return {parts,sight}
 }
 // Grain on top of the baked colour, projected in map space: plaster on the walls,
 // stone or dirt on the ground. It fades out before it could shimmer.
@@ -32,6 +36,19 @@ function grain(m,tones,meta){
       float up=abs(n.y),near=1.-smoothstep(14.,48.,distance(spot,cameraPosition));
       float tone=up>.6?(texture2D(stone,spot.xz*grain.z).r-.5)*grain.w:(texture2D(plaster,vec2(abs(n.x)>abs(n.z)?spot.z:spot.x,-spot.y)*grain.x).r-.5)*grain.y;
       diffuseColor.rgb*=1.+tone*1.7*near;`)
+  }
+  return m
+}
+function pane(){
+  // Barely there head on, brighter at a slant, with a few long streaks.
+  const m=new T.MeshBasicMaterial({color:0xc4dfe8,side:T.DoubleSide,transparent:true,depthWrite:false,toneMapped:false,fog:false,forceSinglePass:true})
+  m.customProgramCacheKey=()=>'district-pane'
+  m.onBeforeCompile=s=>{
+    s.vertexShader='varying vec3 spot;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nspot=(modelMatrix*vec4(transformed,1.)).xyz;')
+    s.fragmentShader='varying vec3 spot;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      vec3 n=normalize(cross(dFdx(spot),dFdy(spot))),e=normalize(cameraPosition-spot);float slant=1.-abs(dot(n,e));
+      float line=spot.x+spot.z+spot.y*1.4,streak=smoothstep(.82,.95,sin(line*2.1)*.5+.5)*.10;
+      diffuseColor.a=.10+streak+.34*slant*slant*slant;`)
   }
   return m
 }
@@ -52,7 +69,7 @@ function paint(fence,tones,meta){
 }
 // Diamonds of wire need a direction along each panel, worked out once in metres.
 function panels(g,p){
-  const flat=g.toNonIndexed(),pos=flat.attributes.position,grid=new Float32Array(pos.count*2),v=[0,1,2].map(()=>new T.Vector3()),n=new T.Vector3(),k=new T.Vector3().fromArray(p.k),t=new T.Vector3().fromArray(p.t)
+  const flat=g.toNonIndexed(),pos=flat.attributes.position,grid=new Float32Array(pos.count*2),v=[0,1,2].map(()=>new T.Vector3()),n=new T.Vector3(),k=new T.Vector3().setScalar(p.k),t=new T.Vector3().fromArray(p.t)
   for(let i=0;i<pos.count;i+=3){
     for(let c=0;c<3;c++)v[c].fromBufferAttribute(pos,i+c).multiply(k).add(t)
     n.subVectors(v[1],v[0]).cross(new T.Vector3().subVectors(v[2],v[0])).normalize()
@@ -92,24 +109,55 @@ async function grains(packed){
 }
 const picture=(data,type,options)=>createImageBitmap(new Blob([bytes(data)],{type}),options)
 
+const spin=new T.Matrix4(),shift=new T.Matrix4()
+// Doors turn and broken panes vanish with the match.
+export function dress(world,raid){
+  if(!world.loaded)return
+  for(const [n,list] of world.things)for(const o of list)o.gone=!!raid?.broken?.includes(n)
+  for(const [n,list] of world.leaves){
+    const d=world.t.doors[n],f=raid?.doors?.[n]?.f||0;world.swing||=[]
+    // Snapshots come in steps, the eye wants one motion.
+    const at=world.swing[n]??f,to=at+(f-at)*.35;world.swing[n]=Math.abs(f-to)<.004?f:to
+    spin.makeTranslation(d.x,0,d.z).multiply(shift.makeRotationY(world.swing[n]*d.turn)).multiply(shift.makeTranslation(-d.x,0,-d.z))
+    for(const o of list){o.matrix.multiplyMatrices(spin,o.rest);o.matrixWorldNeedsUpdate=true}
+  }
+}
+// Leaves out every block that nobody standing here could see.
+export function cull(world,{x,y,z}){
+  if(!world.loaded)return
+  const key=cell(x,y,z)
+  let row=world.sight.get(key)||world.sight.get(key-16384)||world.sight.get(key+16384)
+  if(world.showAll)row=null
+  for(let i=0;i<world.blocks.length;i++){
+    const o=world.blocks[i]
+    o.visible=!o.gone&&(o.loose||!row||(row[i>>3]&1<<(i&7))!==0||o.box.distanceToPoint(EYE.set(x,y,z))<5)
+  }
+}
+const EYE=new T.Vector3()
+
 export async function decorate(world){
-  const {id}=world.t,[,scene,panorama,radar,packed,meta]=await packet(id,'fuse-district',id)
+  const {id}=world.t,[,scene,panorama,radar,packed,meta,lower]=await packet(id,'fuse-district',id)
   if(world.disposed)return
-  const [raw,tones,sky,chart]=await Promise.all([unzip(bytes(scene)),grains(packed),
-    picture(panorama,'image/webp',{premultiplyAlpha:'none',colorSpaceConversion:'none'}),world.t.picture||picture(radar,'image/png')])
-  world.t.picture=chart
+  const [raw,tones,sky,chart,cellar]=await Promise.all([unzip(bytes(scene)),grains(packed),
+    picture(panorama,'image/webp',{premultiplyAlpha:'none',colorSpaceConversion:'none'}),world.t.picture||picture(radar,'image/png'),world.t.cellar||lower&&picture(lower,'image/png')])
+  world.t.picture=chart;world.t.cellar=cellar||null
   if(world.disposed){sky.close();for(const t of tones)t.dispose();return}
   for(const t of tones)world.keep(t)
-  const mats=[world.keep(paint(false,tones,meta)),world.keep(paint(true))]
-  for(const p of readScene(raw,id)){
+  // Weak devices skip the grain, it costs a texture read on every pixel.
+  const mats=[paint(false,world.tier==='low'?null:tones,meta),paint(true),pane(),paint(false)].map(m=>world.keep(m)),{parts,sight}=readScene(raw,id)
+  world.blocks=[];world.sight=sight;world.things=new Map();world.leaves=new Map()
+  for(const p of parts){
     let g=new T.BufferGeometry()
     g.setAttribute('position',new T.BufferAttribute(p.pos,3,true));g.setAttribute('color',new T.BufferAttribute(p.col,4,true))
     g.setIndex(new T.BufferAttribute(p.index,1))
-    if(p.fence)g=panels(g,p)
-    world.keep(g).boundingSphere=new T.Sphere(new T.Vector3(.5,.5,.5),Math.sqrt(3)/2)
-    const o=new T.Mesh(g,mats[+p.fence])
-    o.position.fromArray(p.t);o.scale.fromArray(p.k);o.updateMatrix();o.matrixAutoUpdate=false;o.name=p.fence?'fence':'tile'
-    world.scene.add(o)
+    if(p.kind===1)g=panels(g,p)
+    world.keep(g).computeBoundingBox();g.computeBoundingSphere()
+    const glass=p.kind===3&&world.t.things[p.tag-1]?.[0],o=new T.Mesh(g,mats[p.kind===1?1:p.kind===2||glass?2:p.kind?3:0])
+    o.position.fromArray(p.t);o.scale.setScalar(p.k);o.updateMatrix();o.matrixAutoUpdate=false;o.name=['tile','fence','glass','thing','door'][p.kind]
+    o.box=g.boundingBox.clone().applyMatrix4(o.matrix)
+    world.blocks.push(o);world.scene.add(o)
+    const list=p.kind===3?world.things:p.kind===4?world.leaves:null
+    if(list){if(!list.has(p.tag))list.set(p.tag,[]);list.get(p.tag).push(o);o.rest=o.matrix.clone();o.loose=true}
   }
   const map=world.keep(new T.Texture(sky))
   map.colorSpace=T.SRGBColorSpace;map.wrapS=T.RepeatWrapping;map.flipY=map.generateMipmaps=false;map.minFilter=map.magFilter=T.LinearFilter;map.needsUpdate=true

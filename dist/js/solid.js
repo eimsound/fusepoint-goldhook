@@ -1,6 +1,6 @@
 // Triangle collision for the imported maps: bullets are rays, bodies are boxes.
 // Everything here is in metres with Y up. No rendering dependencies.
-export const PLAYER=1,BULLET=2,GRENADE=4
+export const PLAYER=1,BULLET=2,GRENADE=4,SIGHT=8
 export const FLOOR=.7
 // A swept box stops this far off a surface, so the next sweep never starts in it.
 const SKIN=.002
@@ -8,9 +8,11 @@ const LEAF=6,{abs,min,max,sqrt}=Math
 const stack=new Int32Array(128)
 
 export class Solid{
-  // tri holds nine floats per face, mask the channels each face stops.
-  constructor(tri,mask){
+  // tri holds nine floats per face, mask the channels each face stops, mat its
+  // surface and part the pane or panel it belongs to. Part 0 cannot break.
+  constructor(tri,mask,mat=null,part=null){
     const n=mask.length
+    this.gone=null;this.extra=null;this.back=false;this.stuff=this.piece=0
     this.count=n;this.t=1;this.nx=this.ny=this.nz=0;this.stuck=false;this.face=-1
     const order=new Uint32Array(n),mid=new Float32Array(n*3)
     for(let i=0;i<n;i++){
@@ -47,10 +49,11 @@ export class Solid{
       return id
     }
     if(n)build(0,n)
+    this.order=order
     this.box=new Float32Array(box);this.link=new Int32Array(link)
-    this.tri=new Float32Array(n*9);this.mask=new Uint8Array(n)
+    this.tri=new Float32Array(n*9);this.mask=new Uint8Array(n);this.mat=new Uint8Array(n);this.part=new Uint8Array(n)
     for(let i=0;i<n;i++){
-      const k=order[i];this.mask[i]=mask[k]
+      const k=order[i];this.mask[i]=mask[k];if(mat)this.mat[i]=mat[k];if(part)this.part[i]=part[k]
       for(let c=0;c<9;c++)this.tri[i*9+c]=tri[k*9+c]
     }
     // Grow the node boxes past float rounding once instead of testing with slack.
@@ -58,7 +61,7 @@ export class Solid{
   }
   // Distance to the first face on a unit ray, or limit when nothing is there.
   ray(ox,oy,oz,dx,dy,dz,limit,channel=BULLET){
-    const {box,link,tri,mask}=this,ix=1/dx,iy=1/dy,iz=1/dz
+    const {box,link,tri,mask,part,gone,extra}=this,ix=1/dx,iy=1/dy,iz=1/dz
     let best=limit,face=-1,top=0
     if(this.count)stack[top++]=0
     while(top){
@@ -77,7 +80,7 @@ export class Solid{
         continue
       }
       for(let i=-l-1,end=i+r;i<end;i++){
-        if(!(mask[i]&channel))continue
+        if(!(mask[i]&channel)||gone!==null&&gone[part[i]])continue
         const k=i*9,ax=tri[k],ay=tri[k+1],az=tri[k+2]
         const ux=tri[k+3]-ax,uy=tri[k+4]-ay,uz=tri[k+5]-az,vx=tri[k+6]-ax,vy=tri[k+7]-ay,vz=tri[k+8]-az
         const px=dy*vz-dz*vy,py=dz*vx-dx*vz,pz=dx*vy-dy*vx,det=ux*px+uy*py+uz*pz
@@ -90,20 +93,26 @@ export class Solid{
         if(d>1e-6&&d<best){best=d;face=i}
       }
     }
-    this.face=face
+    this.face=face;this.piece=0
     if(face>=0){
       const k=face*9,ax=tri[k],ay=tri[k+1],az=tri[k+2]
       const ux=tri[k+3]-ax,uy=tri[k+4]-ay,uz=tri[k+5]-az,vx=tri[k+6]-ax,vy=tri[k+7]-ay,vz=tri[k+8]-az
       let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx
-      const s=(nx*dx+ny*dy+nz*dz>0?-1:1)/(sqrt(nx*nx+ny*ny+nz*nz)||1)
-      this.nx=nx*s;this.ny=ny*s;this.nz=nz*s
+      this.back=nx*dx+ny*dy+nz*dz>0
+      const s=(this.back?-1:1)/(sqrt(nx*nx+ny*ny+nz*nz)||1)
+      this.nx=nx*s;this.ny=ny*s;this.nz=nz*s;this.stuff=this.mat[face];this.piece=part[face]
+    }
+    // Doors are little solids of their own that swing with the match.
+    if(extra!==null)for(const e of extra){
+      const d=e.ray(ox,oy,oz,dx,dy,dz,best,channel)
+      if(e.face>=0){best=d;this.face=this.count;this.nx=e.nx;this.ny=e.ny;this.nz=e.nz;this.back=e.back;this.stuff=e.stuff;this.piece=0}
     }
     return best
   }
   // Moves a box with its centre at c and half size h along m. Returns the safe
   // fraction of the way and leaves the surface normal in nx, ny, nz.
   sweep(cx,cy,cz,hx,hy,hz,mx,my,mz,channel=PLAYER){
-    const {box,link,mask}=this,s=SKIN
+    const {box,link,mask,part,gone,extra}=this,s=SKIN
     const x0=cx-hx+min(0,mx)-s,x1=cx+hx+max(0,mx)+s,y0=cy-hy+min(0,my)-s,y1=cy+hy+max(0,my)+s,z0=cz-hz+min(0,mz)-s,z1=cz+hz+max(0,mz)+s
     let top=0
     this.t=1;this.stuck=false;this.face=-1
@@ -113,11 +122,18 @@ export class Solid{
       if(box[b]>x1||box[b+3]<x0||box[b+1]>y1||box[b+4]<y0||box[b+2]>z1||box[b+5]<z0)continue
       const l=link[id*2],r=link[id*2+1]
       if(l>=0){stack[top++]=l;stack[top++]=r;continue}
-      for(let i=-l-1,end=i+r;i<end;i++)if(mask[i]&channel)this.touch(i,cx,cy,cz,hx,hy,hz,mx,my,mz)
+      for(let i=-l-1,end=i+r;i<end;i++)if(mask[i]&channel&&(gone===null||!gone[part[i]]))this.touch(i,cx,cy,cz,hx,hy,hz,mx,my,mz)
     }
-    if(this.face<0)return 1
-    const into=abs(this.nx*mx+this.ny*my+this.nz*mz)
-    return this.t=max(0,this.t-(into>1e-9?SKIN/into:0))
+    if(this.face>=0){
+      const into=abs(this.nx*mx+this.ny*my+this.nz*mz)
+      this.t=max(0,this.t-(into>1e-9?SKIN/into:0))
+    }
+    if(extra!==null)for(const e of extra){
+      const f=e.sweep(cx,cy,cz,hx,hy,hz,mx,my,mz,channel)
+      if(e.stuck)this.stuck=true
+      if(f<this.t){this.t=f;this.nx=e.nx;this.ny=e.ny;this.nz=e.nz;this.face=this.count}
+    }
+    return this.t
   }
   // Separating axis test of one face against the moving box.
   touch(i,cx,cy,cz,hx,hy,hz,mx,my,mz){
@@ -154,7 +170,7 @@ export class Solid{
   }
   // Smallest push that frees an overlapping box, as [x,y,z], or null when clear.
   push(cx,cy,cz,hx,hy,hz,channel=PLAYER){
-    const {box,link,mask,tri}=this
+    const {box,link,mask,tri,part,gone,extra}=this
     let top=0,out=null,deep=0
     if(this.count)stack[top++]=0
     while(top){
@@ -163,7 +179,7 @@ export class Solid{
       const l=link[id*2],r=link[id*2+1]
       if(l>=0){stack[top++]=l;stack[top++]=r;continue}
       face:for(let i=-l-1,end=i+r;i<end;i++){
-        if(!(mask[i]&channel))continue
+        if(!(mask[i]&channel)||gone!==null&&gone[part[i]])continue
         const k=i*9,v=[];for(let c=0;c<9;c+=3)v.push([tri[k+c]-cx,tri[k+c+1]-cy,tri[k+c+2]-cz])
         const e=[0,1,2].map(j=>v[(j+1)%3].map((q,c)=>q-v[j][c]))
         const axes=[[1,0,0],[0,1,0],[0,0,1],[e[0][1]*e[1][2]-e[0][2]*e[1][1],e[0][2]*e[1][0]-e[0][0]*e[1][2],e[0][0]*e[1][1]-e[0][1]*e[1][0]]]
@@ -179,6 +195,21 @@ export class Solid{
         if(way&&least>deep){deep=least;out=way}
       }
     }
+    if(extra!==null)for(const e of extra){const p=e.push(cx,cy,cz,hx,hy,hz,channel);if(p&&Math.hypot(...p)>deep){deep=Math.hypot(...p);out=p}}
     return out
+  }
+  // How thick the thing is that a ray just entered at distance d, or null when
+  // it has no far side within reach. Leaves the far surface in far.
+  thickness(ox,oy,oz,dx,dy,dz,d,reach){
+    let at=d+.001,depth=1
+    for(let i=0;i<24;i++){
+      const left=d+reach-at;if(left<=0)return null
+      const step=this.ray(ox+dx*at,oy+dy*at,oz+dz*at,dx,dy,dz,left,BULLET)
+      if(this.face<0)return null
+      at+=step;depth+=this.back?-1:1
+      if(depth<=0){this.far=this.stuff;return at-d}
+      at+=.0005
+    }
+    return null
   }
 }
