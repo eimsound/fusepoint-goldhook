@@ -184,6 +184,17 @@ test('a bench slam has a wind-up and no longer empties a braced tower',()=>{
   step(s,{p1:{dash:true}},12);
   assert.ok(b.stack.length>=4,'braced rider keeps most of the tower: '+b.stack.length);
 });
+test('a bench slam turns a frozen player into a puck instead of spilling the tower',()=>{
+  const s=market(2),[a,b]=s.players;s.items=[];s._.act.next=Infinity;
+  put(a,s.act.benches[0].x,s.act.benches[0].z);step(s);
+  put(b,0,0);b.cold=1.01;step(s);assert.ok(b.ice>0);
+  b.stack=Array(6).fill('bun');put(b,1.2,0);put(a,0,0);a.a=0;b.inv=0;
+  step(s,{p0:{ax:1,ay:0,fire:true}});
+  assert.equal(b.stack.length,6);assert.ok(a.heave);
+  step(s,{},12);
+  assert.ok(b.ice>0);assert.ok(b._.puck,'frozen victim becomes a puck');
+  assert.equal(b.stack.length,6);
+});
 test('different seeds can open different village layouts',()=>{
   const plans=new Set(),stalls=new Set();
   for(const seed of [1,2,3,4,5,6,7,8,9,10,11,12]){

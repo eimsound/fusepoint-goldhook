@@ -281,6 +281,8 @@ export function canShove(s,p){
 function bracing(s,p){return !!p._.input?.dash&&p.dash<=0&&!canShove(s,p)}
 function benchHit(s,api,a,v,x,z){
   if(!v||v.down||a===v||v.inv>0)return false
+  // Frozen players still become sliding pucks. That hook also keeps their goods.
+  if(s._.def.onHit?.(s,api,a,v,'slam',.85)===false)return false
   const [nx,nz]=unit(x,z,v.a),mods=v._.mods,power=.85
   const force=TUNE.slam*power*(a?._.mods.knock||1)/mods.weight
   v.vx=nx*force;v.vz=nz*force;v.vy=Math.max(v.vy,7.4*Math.min(1.35,power))
