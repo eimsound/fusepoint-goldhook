@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createGame,step,snapshot} from '../dist/js/sim.js'
-import {available,bidPrice} from '../dist/js/mine-shop.js'
+import {available,bidPrice,GOODS} from '../dist/js/mine-shop.js'
 import {ORE,RAIL} from '../dist/js/mine-field.js'
 
 function match(n=2){
@@ -39,7 +39,7 @@ test('six timed arrivals, five shops, two auctions and persistent perks survive 
       assert.ok(p.augments.length>before.length)
       const tickets=p.tickets
       expire(s)
-      assert.ok([2,5,9].includes(p.tickets-tickets))
+      assert.equal(p.tickets,tickets)
       assert.equal(s.shop,undefined)
     }
     assert.deepEqual([s.stage,s.phase,s.left],[i,'intro',4])
@@ -54,12 +54,15 @@ test('six timed arrivals, five shops, two auctions and persistent perks survive 
 test('ticket income rewards hauls and gives catch-up aid without spending score',()=>{
   const s=match(),[a,b]=s.players
   expire(s)
-  a.hauled=32;a.score=470;b.score=100
-  expire(s);expire(s)
-  assert.deepEqual([a.tickets,b.tickets],[15,13])
-  send(s,['spin','spin','buy:gold'],['buy:guard','sell:guard'])
-  assert.equal(a.tickets,6+a.roll.prize)
-  assert.equal(b.tickets,13)
+  a.hauled=32
+  expire(s)
+  a.score=470;b.score=100
+  expire(s)
+  assert.deepEqual([a.tickets,b.tickets],[15,10])
+  const ware=s.shop.stock[0]
+  send(s,['spin','spin','buy:'+ware],['buy:guard','sell:guard'])
+  assert.equal(a.tickets,12+a.roll.prize-(a.gear.includes(ware)?GOODS[ware].price:0))
+  assert.equal(b.tickets,10)
   assert.deepEqual([a.score,b.score],[470,100])
 })
 
@@ -67,22 +70,23 @@ test('shop accepts only current deals, stocked items and affordable distinct pur
   const s=shopAt(2),[p]=s.players
   step(s,{p0:{deal:s.deal-1,ops:['buy:motor','spin','done']}})
   assert.equal(p.roll,null);assert.equal(p.ready,false)
-  send(s,['buy:hammer','buy:echo','buy:lens','buy:lens','buy:gold','sell:motor','bid:7'])
-  assert.deepEqual(p.gear,['lens'])
-  assert.equal(p.tickets,1)
+  const missing=['hammer','echo','boots','lantern','tempo','motor','gold','guard'].find(id=>!s.shop.stock.includes(id))
+  send(s,['buy:'+missing,'buy:echo','buy:lens','buy:lens','buy:gold','sell:motor','bid:7'])
+  assert.deepEqual(p.gear,s.shop.stock.includes('lens')?['lens']:[])
+  assert.equal(p.tickets,s.shop.stock.includes('lens')?1:9)
   assert.equal(s.shop.leader,null)
   send(s,['sell:lens','sell:lens'])
   assert.equal(p.tickets,9)
   p.tickets=50
-  send(s,['buy:lens','buy:motor','buy:gold','done','sell:lens'])
-  assert.deepEqual(p.gear,['lens','motor'])
-  assert.equal(p.tickets,33+p.roll.prize)
-  send(s,['edit','sell:motor','buy:guard'])
-  assert.deepEqual(p.gear,['lens','guard'])
+  const first=s.shop.stock[0],second=s.shop.stock[1],third=s.shop.stock[2]
+  send(s,['buy:'+first,'buy:'+second,'buy:'+third,'done','sell:'+first])
+  assert.deepEqual(p.gear,[first,second])
+  send(s,['edit','sell:'+second,'buy:'+third])
+  assert.deepEqual(p.gear,[first,third])
   const balance=p.tickets
   s.t=2;send(s,['done'],['done'])
   assert.equal(p.tickets,balance)
-  assert.deepEqual(p.gear,['lens','guard'])
+  assert.deepEqual(p.gear,[first,third])
   expire(s);expire(s)
   assert.deepEqual(p.gear,[])
 })
@@ -95,19 +99,25 @@ test('simultaneous bids reserve once, outbids release funds, only winner pays an
   assert.equal(available(s.shop,a),5);assert.equal(a.gear.length,0)
   assert.equal(bidPrice(s.shop),9)
   s.t=17.6;s.left=.4
-  send(s,[],['bid:9','buy:motor','buy:hammer'])
+  const [one,two]=s.shop.stock
+  send(s,[],['bid:9','buy:'+one,'buy:'+two])
   assert.equal(available(s.shop,a),12)
-  assert.equal(available(s.shop,b),2)
+  assert.equal(available(s.shop,b),26-9-GOODS[one].price-GOODS[two].price)
   assert.equal(s.left,2.5)
   send(s,['spin'],['spin'])
-  const bank=a.tickets,balance=b.tickets
+  const bank=a.tickets,balance=b.tickets,lot=s.shop.lot
   send(s,['done'],['done'])
   assert.equal(a.tickets,bank)
   assert.equal(b.tickets,balance-9)
-  assert.equal(b.gear.length,4)
-  assert.equal(new Set(b.gear).size,4)
-  assert.ok(b.gear.includes('echo'))
-  assert.deepEqual(s.receipt,{name:b.name,price:9,extra:b.gear.at(-1)})
+  if(lot==='echo'){
+    assert.equal(b.gear.length,4)
+    assert.equal(new Set(b.gear).size,4)
+    assert.ok(b.gear.includes('echo'))
+    assert.deepEqual(s.receipt,{name:b.name,price:9,lot:'echo',extra:b.gear.at(-1)})
+  }else{
+    assert.equal(b.prize,lot)
+    assert.deepEqual(s.receipt,{name:b.name,price:9,lot})
+  }
   expire(s);expire(s)
   assert.equal(s.receipt,undefined)
 })

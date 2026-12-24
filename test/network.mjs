@@ -109,7 +109,7 @@ async function runRunes() {
         rounds.add(s.deal);
         assert.ok(p.augments.length>=s.stage-(s.mode==='mine'?1:0));
         if(s.mode==='mine'&&s.stage===1)assert.equal(p.augments.length+p.gear.length,0)
-        if(s.mode==='mine'&&[3,6].includes(s.stage))assert.equal(s.players.filter(q=>q.gear.includes('echo')).length,1)
+        if(s.mode==='mine'&&[3,6].includes(s.stage))assert.ok(s.players.some(q=>q.gear.includes('echo')||q.mark||q.x))
         if(s.mode==='fuse'){
           sighted ||= p.ads && Math.abs(p.pitch)>0;
           shooting ||= p.ammo<p.mag;

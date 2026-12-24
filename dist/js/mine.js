@@ -1,26 +1,26 @@
-import {ORE,RAIL,REACH,trace,parking,buildField,advanceScout,refill,seam,castSpeed} from './mine-field.js'
+import {ORE,RAIL,REACH,trace,parking,buildField,advanceScout,advanceDrift,refill,seam,castSpeed} from './mine-field.js'
 import {equipped} from './mine-shop.js'
 export {ORE,RAIL} from './mine-field.js'
 // Swinging hook arena. Combat-style abilities use ore value as damage, a
 // successful retrieval as a takedown and the cart's recall lever as mobility.
 export const EFFECTS={
   power:'抓回宝物的基础分数提高 20%。',
-  swift:'出钩、回收及再攻击速度提高 60%。',
-  home:'矿车移速翻倍，空钩或被抢后停用 6 秒。',
-  shadow:'主动召回后，矿车加速 70%，持续 2 秒。',
-  leg:'矿车移速增加 50，重物造成的减速减半。',
-  scope:'金钩最大距离增加 75。',
+  swift:'出钩、回收及再攻击速度提高 45%。',
+  home:'矿车移速翻倍，移动中入库多得 10%。空钩或被抢后停用 6 秒。',
+  shadow:'主动召回后，矿车加速 70%，持续 2 秒，并缩短下次下钩。',
+  leg:'矿车移速增加 50，重物减速减半。移动中入库多得 8%。',
+  scope:'金钩最大距离增加 75，深处宝物多得 18%。',
   hex:'每 3 秒勾中时电击附近三件宝物，赚取额外分并减速勘探器。',
-  typhoon:'出钩向附近宝物再发一钩，半额计分并触发命中效果。',
-  inferno:'每 3 秒在命中处引爆，附近宝物额外贡献 45% 分数。',
+  typhoon:'出钩向附近宝物再发一钩，计 28% 分并触发命中效果。',
+  inferno:'每 3 秒在命中处引爆，附近宝物额外贡献 38% 分数。',
   far:'远处宝物的得分随射程提高，最远处多得 65%。',
-  light:'每四次出钩额外发射四枚副钩，各计 45% 分并触发命中。',
+  light:'每四次出钩额外发射四枚副钩，各计 26% 分并触发命中。',
   haste:'获得 60 技能急速，下钩和召回的冷却时间缩短。',
   beat:'下钩使下次攻击加速并多得 5 分，矿车获得衰减加速。',
   bracelet:'暴击率增加 25%，主钩暴击时获得双倍基础分。',
-  scope2:'金钩最大距离增加 150。',
+  scope2:'金钩最大距离增加 150，深处宝物多得 28%。',
   bread:'下钩获得 100 技能急速，缩短再次下钩的间隔。',
-  sniper:'勾中 350 距离外的宝物，返还 80% 下钩冷却。',
+  sniper:'勾中 350 距离外的宝物，多得 8 分并返还 80% 下钩冷却。',
   magic:'命中后追加三枚魔法飞弹，宝物越重、距离越远得分越多。',
   tempo:'暴击率增加 25%，每次暴击叠加 8% 攻速，最多八层。',
   excite:'每次成功入库后的 4 秒内，移速与攻速提高 35%。',
@@ -30,12 +30,12 @@ export const EFFECTS={
   giant:'矿车变大，钩爪和防抢时间增加 35%，基础得分增加 15%。',
   infinite:'获得 60 技能急速，每成功入库一件宝物再增加 3。',
   punch:'每次命中都减少 1.25 秒下钩与召回冷却。',
-  twin:'攻速增加 10%，每次出钩追加一支计 60% 分的副钩。',
+  twin:'攻速增加 10%，每次出钩追加一支计 32% 分的副钩。',
   agile:'召回获得 175 技能急速，可更频繁地丢弃重物。',
   double:'暴击率增加 25%，暴击会再触发一次命中效果。',
   dance:'命中叠加移速，额外移速也会提升攻速。',
-  multi:'每完成一档命中任务永久多发一支副钩，需求逐级递增。',
-  triple:'朝正前方另外两件宝物发射副钩，各计 55% 分。',
+  multi:'每完成一档命中任务永久多发一支副钩，各计 32% 分。',
+  triple:'朝正前方另外两件宝物发射副钩，各计 28% 分。',
   earth:'召回留下爆裂轨迹，0.75 秒后引爆沿途矿石赚分。'
 }
 
@@ -60,11 +60,11 @@ function updatePerks(p,u){
 const reach=p=>REACH+(perk(p,'scope')?75:0)+(perk(p,'scope2')?150:0)
 const crit=p=>min(1,(perk(p,'crit')?.5:0)+['tempo','bracelet','glove','double'].filter(k=>perk(p,k)).length*.25)
 const cartSpeed=(p,u)=>{
-  const base=300+(perk(p,'leg')?50:0)
+  const base=300+(perk(p,'leg')?50:0)+(equipped(p,'boots')?40:0)
   return base*(1+(perk(p,'home')&&u.hitLock<=0?1:0)+u.shadow*.35+u.beat*.4+(u.excited>0?.35:0)+u.dance*.025)
 }
 function attackSpeed(p,u){
-  return 1+(perk(p,'swift')?.6:0)+(perk(p,'twin')?.1:0)+(u.excited>0?.35:0)+(u.beat>0?.24:0)+u.tempo*.08+
+  return 1+(perk(p,'swift')?.45:0)+(perk(p,'twin')?.1:0)+(u.excited>0?.35:0)+(u.beat>0?.24:0)+u.tempo*.08+
     (perk(p,'dance')?max(0,cartSpeed(p,u)-300)/420:0)
 }
 function cooldowns(p,u){
@@ -86,9 +86,17 @@ export function start(s,api){
   const track={crew:new Map(),nextKoi:s.stage===4?1.4:3.2,nextSpawn:2.65,turn:0,holes:[],extra:0}
   stashes.set(s,track)
   buildField(s,api.rng)
+  const wealth=[0,0,0,0,0]
+  for(const o of s.mine.ores)wealth[Math.min(4,Math.floor((o.x-65)/214))]+=ORE[o.k].value
+  const rich=wealth.indexOf(Math.max(...wealth))
   for(const [i,p] of s.players.entries()){
     const spot=s.half===2?s.players.length-i-1:i
-    p.x=parking(s.players.length,spot)
+    const seated=p.prize==='seat'
+    p.x=seated?parking(s.players.length,Math.min(s.players.length-1,rich)):parking(s.players.length,spot)
+    if(p.prize==='bounty')p.mark=seam(s).orders[0]
+    else delete p.mark
+    delete p.prize
+    if(seated&&s.mine.ores[spot])s.mine.ores[spot].x=p.x
     const home=s.mine.ores[spot],center=bias(p.x)
     const a=Math.atan2(home.x-p.x,home.y-RAIL)
     const offset=Math.asin((a-center)/(SWING-abs(center)))
@@ -142,17 +150,17 @@ function launch(s,api,p,u){
       shot(q?.a??clamp(p.angle+.22*direction*Math.ceil(n/2),-1.28,1.28),ratio)
       direction*=-1
     }
-    if(perk(p,'typhoon'))assist(.5)
-    if(perk(p,'twin'))assist(.6)
-    if(perk(p,'triple')){assist(.55);assist(.55)}
-    if(echo)assist(.7)
+    if(perk(p,'typhoon'))assist(.28)
+    if(perk(p,'twin'))assist(.32)
+    if(perk(p,'triple')){assist(.28);assist(.28)}
+    if(echo)assist(.5)
     if(storm){assist(.55);assist(.55);api.fx('shield',p.x,RAIL,p,'三钩风暴')}
   }
   const missiles=perk(p,'light')&&p.casts%4===0?4:0
   const count=missiles+(perk(p,'multi')?p.missions:0)
   for(let i=0;i<count;i++){
     const a=p.angle+(i%2?1:-1)*(.22+.23*Math.floor(i/2))
-    shot(clamp(a,-1.29,1.29),.45)
+    shot(clamp(a,-1.29,1.29),perk(p,'multi')&&i>=missiles?.32:.26)
   }
   cooldowns(p,u);p.fireCd=p.fireMax
   api.fx('fire',p.x,RAIL,p)
@@ -169,7 +177,7 @@ function area(s,api,p,x,y,r,ratio,canCrit){
 function drop(s,api,p,u){
   const h=p.hooks[0]
   if(perk(p,'earth'))s.mine.trails.push({id:muid(s),x:p.x,y:RAIL,ex:h.x,ey:h.y,time:.75,owner:p.id})
-  if(perk(p,'shadow'))u.shadow=2
+  if(perk(p,'shadow')){u.shadow=2;p.fireCd=max(0,p.fireCd-.35)}
   api.fx('boom',h.x,h.y,p)
   p.streak=0;p.dashCd=p.dashMax;p.fireCd=min(.13,p.fireCd);p.hooks.length=0
 }
@@ -189,7 +197,7 @@ function explode(s,api){
       score+=ORE[q.k].value
       api.fx('hit',q.x,q.y,p,'震爆')
     }
-    if(score)api.score(p,round(score*.62*(critical?1.75:1)))
+    if(score)api.score(p,round(score*.84*(critical?1.75:1)))
     api.fx('boom',trail.ex,trail.ey,p)
   }
   s.mine.trails=s.mine.trails.filter(q=>q.time>0)
@@ -198,11 +206,16 @@ function explode(s,api){
 function basePoints(p,k,d,critical,boost){
   const power=1+(perk(p,'power')?.20:0)+(perk(p,'giant')?.15:0)
   const ranged=perk(p,'far')?1+.65*clamp((d/p.reach-.30)/.64,0,1):1
-  return ORE[k].value*power*ranged*(critical?(perk(p,'bracelet')?2:1.75):1)+(boost?5:0)
+  const deep=1+(perk(p,'scope')?.18:0)+(perk(p,'scope2')?.28:0)*clamp((d-260)/220,0,1)
+  const ride=abs(p.vx||0)>40?(1+(perk(p,'leg')?.08:0)+(perk(p,'home')?.10:0)):1
+  const farshot=perk(p,'sniper')&&d>=350?8:0
+  return ORE[k].value*power*ranged*deep*ride*(critical?(perk(p,'bracelet')?2:1.75):1)+(boost?5:0)+farshot
 }
 function bankPoints(p,k,value,ratio){
   const gear=k==='gold'&&equipped(p,'gold')?5:k==='ruby'&&equipped(p,'lens')?8:0
-  const bonus=k==='rock'?0:min(p.streak,4)*2+gear
+  const lamp=equipped(p,'lantern')&&(k==='crown'||k==='ruby')?4:0
+  const marked=p.mark===k?8:0
+  const bonus=k==='rock'?0:min(p.streak,4)*2+gear+lamp+marked
   return max(1,round((value+bonus)*ratio))
 }
 // Current main-hook value before an optional quick pull or random critical.
@@ -260,7 +273,7 @@ function onHit(s,api,p,u,h,o,canCrit){
   }
   if(perk(p,'inferno')&&!u.inferno){
     u.inferno=3
-    area(s,api,p,h.x,h.y,132,.45*h.ratio,canCrit)
+    area(s,api,p,h.x,h.y,132,.38*h.ratio,canCrit)
     api.fx('inferno',h.x,h.y,p)
   }
 }
@@ -289,6 +302,9 @@ function cast(s,api,p,u,h,dt){
   const hit=trace(s,p,h,castSpeed(p)*dt)
   h.d+=hit.d;h.x+=h.ux*hit.d;h.y+=h.uy*hit.d
   if(!hit.ore){
+    for(const o of s.mine.ores){
+      if(hypot(o.x-h.x,o.y-h.y)<o.r+34)u.near=true
+    }
     if(hit.edge)h.mode='reel'
     return
   }
@@ -345,7 +361,14 @@ function reel(s,api,p,u,h,dt){
   const amount=(rate+max(0,dx/d*p.vx||0))*dt
   if(d<=amount+2){
     if(o)collect(s,api,p,u,h)
-    else if(h.ratio===1)lose(u,p)
+    else if(h.ratio===1){
+      lose(u,p)
+      const close=!!u.near
+      p.fireCd=max(p.fireCd,0)+(close?.45:1)
+      api.fx('miss',p.x,RAIL,p,close?'差一点':'空钩')
+      if(close)p.fireCd=max(0,p.fireCd-.35)
+      u.near=false
+    }
     h.done=true
   }else{h.x+=dx/d*amount;h.y+=dy/d*amount}
 }
@@ -400,9 +423,10 @@ function refresh(s,api,dt){
   }
   for(let i=m.ores.length-1;i>=0;i--){
     const q=m.ores[i]
-    if(q.k!=='koi')continue
-    advanceScout(m,q,profile.scout,dt)
-    if(q.x<0||q.x>1200)m.ores.splice(i,1)
+    if(q.k==='koi'){
+      advanceScout(m,q,profile.scout,dt)
+      if(q.x<0||q.x>1200)m.ores.splice(i,1)
+    }else if(q.pace)advanceDrift(m,q,dt)
   }
   for(const trail of m.trails)trail.time-=dt
   explode(s,api)
@@ -483,13 +507,28 @@ export function hint(s,p){
   if(perk(p,'light')&&p.casts%4===3&&!p.hooks.length)return '下次出钩 · 追加四钩'
   if(p.streak>=2)return '连击 ×'+p.streak+' · 继续抓宝'
   if(p.hooks?.length)return '甩钩中 · 可召回'
+  if(p.fireCd>.2)return '空钩要多等一会儿'
   return (s.mine.rush?'最后冲刺':'菱形标记')+' · 快收 +'+(equipped(p,'tempo')?17:12)
 }
 export function end(s,api){
+  const n=s.players.length,mult=s.stage>=6?2:1
   for(const p of s.players){
     const u=stashes.get(s).crew.get(p)
-    p.lastHaul=p.hauled-u.before;p.lastIncome=p.score-u.score
-    p.hooks=[];p.vx=0
+    p.lastHaul=p.hauled-u.before;p.lastOre=p.score-u.score
+    p.hooks=[];p.vx=0;delete p.mark
+  }
+  // Rank points keep a late lead from locking the match. Last round is double.
+  const order=[...s.players].sort((a,b)=>b.lastOre-a.lastOre||b.lastHaul-a.lastHaul||a.id.localeCompare(b.id))
+  for(const p of s.players){
+    const u=stashes.get(s).crew.get(p)
+    const place=order.filter(q=>q.lastOre>p.lastOre||(q.lastOre===p.lastOre&&order.indexOf(q)<order.indexOf(p))).length
+    p.lastIncome=(n-place)*12*mult
+    p.score=u.score+p.lastIncome
+    api.fx('shield',p.x,RAIL,p,'第 '+(place+1)+' · +'+p.lastIncome)
+  }
+  if(s.stage>=6)for(const p of s.players){
+    const bonus=Math.floor((p.tickets||0)/2)
+    if(bonus){p.score+=bonus;p.tickets-=bonus*2}
   }
 }
 export function summary(s,p) {

@@ -215,6 +215,12 @@ export class Cave{
     hang(this.lamps,this.lampAt,.93,.05);hang(this.lanterns,this.lanternAt,.87,.045)
     this.lights.forEach((l,i)=>{l.intensity=this.power*(.94+.06*sin(t*9.1+i*2)*sin(t*3.7+i)-this.gust*.25*(sin(t*31+i)>0?1:0))})
   }
+  dress(look){
+    if(!look)return
+    this.lampColor.set(look.lamp)
+    this.wall.material.color.set(look.wall)
+    for(const l of this.lights)l.color.set(look.lamp)
+  }
   cheapen(){this.lights=this.lights.filter((l,i)=>{if(i%2)l.removeFromParent();else l.position.x=wx(240+i*360);return !(i%2)});this.power=78}
   dispose(){this.group.traverse(o=>{if(!o.geometry?.userData.shared)o.geometry?.dispose();if(o.isInstancedMesh)o.dispose()});for(const m of [this.water,this.beams,this.motes])m.material.dispose();this.group.removeFromParent()}
 }
