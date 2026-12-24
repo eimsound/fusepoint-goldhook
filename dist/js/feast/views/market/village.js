@@ -51,7 +51,7 @@ function sheet(nx,nz,at,slope){
 }
 // Ridge runs along x. `deep` is the half depth, y0 the eaves, y1 the ridge.
 export function village(level,quality){
-  const b=new Builder(),{at,map}=atlas(),hw=level.w/2,hd=level.d/2,lights=[],lanterns=[],halos=[],smokes=[],steam=[],decor=[],strings=[]
+  const b=new Builder(),{at,map}=atlas(),hw=level.w/2,hd=level.d/2,lights=[],lanterns=[],halos=[],smokes=[],steam=[],strings=[]
   const lamp=(x,y,z,s=.62)=>{lanterns.push([x,y,z,s]);lights.push([x,z,3.1,.34*Math.max(.35,1-(y-2)*.13)])}
   const string=(p,q,n,sag=.7)=>{
     const pts=[];for(let i=0;i<=n*2;i++){const t=i/(n*2);pts.push(new THREE.Vector3(p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t-sag*4*t*(1-t),p[2]+(q[2]-p[2])*t))}
@@ -71,7 +71,6 @@ export function village(level,quality){
     })
     lights.push([x,z+s*.6,2.9,.75]);lamp(x-1.45*s,1.95,z+s*1.12,.42);lamp(x+1.45*s,1.95,z+s*1.12,.42)
     if(kind==='bun'||kind==='duck')steam.push([x,1.3,z,.8])
-    for(let k=0;k<3;k++)for(let r=0;r<(quality==='low'?1:2);r++)decor.push([kind,x+(k-1)+(r-.5)*.42*(quality==='low'?0:1),1.06,z-s*.3,k*1.7+r+(s>0?0:3.14),.86])
   }
   for(const x of level.gates){b.add('festival',model('gate'),null,x,0,0,{ry:HALF})
     for(const s of [-1,1])sign(b,at,'gate',3.3,.82,x+s*.301,3.62,0,{ry:s*HALF})
@@ -158,6 +157,6 @@ export function village(level,quality){
   for(const key of b.map.keys()){
     const m=new THREE.Mesh(b.merge(key),look[key]);m.name=key;m.castShadow=cast.has(key);m.receiveShadow=!['hill','outer','window','ember'].includes(key);root.add(m)
   }
-  return {root,surf,lit,map,signAt:at,lanterns,smokes,steam,decor,owned:[look.ember,buildings,signs,map]}
+  return {root,surf,lit,map,signAt:at,lanterns,smokes,steam,owned:[look.ember,buildings,signs,map]}
 }
 export {SPAN}

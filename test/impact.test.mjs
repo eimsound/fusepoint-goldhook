@@ -4,6 +4,7 @@ import * as THREE from '../dist/vendor/three.js'
 import {Hero} from '../dist/js/kit/character.js'
 import {FeastView} from '../dist/js/feast/view.js'
 import Market from '../dist/js/feast/views/market.js'
+import {RULE} from '../dist/js/feast/market-rules.js'
 import Rush from '../dist/js/feast/views/rush.js'
 import {createGame,step} from '../dist/js/sim.js'
 import {CARDS} from '../dist/js/feast/cards.js'
@@ -51,7 +52,7 @@ test('a parcel under theft stretches towards the thief and flies over when taken
   const m=Object.assign(Object.create(Market.prototype),{view:{heroes:new Map(people.map(p=>[p.id,p.h]))},time,tugs:new Map(),grabs:new Map(),cords,marks:{put:(...a)=>marks.push(a)},sound:{play(){}},stage:{kick(){}},fx:{burst(){}}})
   m.tug({pid:'owner',by:'thief',outcome:'warn'},'owner')
   const top=owner.h.pile[0],pull=t=>{time.value=t;top.position.set(0,1.72,0);cords.count=0;m.loot(owner,owner.h,thief.h,1/60,0);return top.position.x}
-  const early=pull(.05),late=pull(.5)
+  const early=pull(.05),late=pull(RULE.tug-.05)
   assert.ok(early>.1&&late>early*2&&late<2.4,early+' '+late)
   assert.equal(cords.count,1);assert.ok(marks[1][5-1]<marks[0][5-1],'the ring closes in')
   m.tug({pid:'owner',by:'thief',outcome:'take'},'owner')

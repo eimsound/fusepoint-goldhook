@@ -132,7 +132,10 @@ export class BaseBattle{
   poll(dt){
     const g=this.padSeen&&[...navigator.getGamepads?.()||[]].find(p=>p?.mapping==='standard');if(!g){this.pad=IDLE;return}
     const dead=v=>Math.abs(v)<.18?0:v,on=(...n)=>n.some(i=>g.buttons[i]?.pressed)
+    const tool=this.state?.actId==='market'&&on(3)
+    if(tool&&!this.pad.tool)this.useTool?.()
     this.pad={x:dead(g.axes[0]),y:dead(g.axes[1]),fire:on(2,7),dash:on(1,5),jump:on(0)}
+    if(tool)this.pad.tool=true
     const x=dead(g.axes[2]),y=dead(g.axes[3]);if(this.freeLook&&(x||y))this.look(x*dt*900,y*dt*700,.0034)
   }
   bind(){
@@ -142,6 +145,7 @@ export class BaseBattle{
       if(!enabled()||e.target.tagName==='INPUT')return
       if(this.phase==='draft'&&/^Digit[1234]$/.test(e.code)&&!e.repeat)this.choose(+e.code[5]-1)
       if(!playing())return
+      if(e.code==='KeyF'&&!e.repeat&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&this.useTool?.()){e.preventDefault();return}
       if(e.code==='Tab'){e.preventDefault();if(!e.repeat&&!this.scoresOpen)this.leaderboard(true);return}
       if(!/^(Key[WASDJKVQE]|Digit[1-6]|Arrow(Up|Right|Down|Left)|Space|ShiftLeft|ShiftRight)$/.test(e.code))return
       e.preventDefault();if(e.repeat)return
@@ -157,7 +161,8 @@ export class BaseBattle{
     addEventListener('gamepadconnected',()=>{this.padSeen=true;if(this.active)this.onToast?.('手柄接上了')})
     this.glCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(this.active){this.active=false;cancelAnimationFrame(this.raf);this.onCrash?.('lost')}})
     const el=$('battle')
-    const ignoreMouse=target=>!!target?.closest?.('[data-act],#pLens')
+    const marketPad=target=>this.state?.actId==='market'&&this.touchMode&&target?.closest?.('[data-pad]')
+    const ignoreMouse=target=>!!target?.closest?.('[data-act],#pLens')||!!marketPad(target)
     this.mouseCtrl=createMouseControl({
       el,canvas:this.canvas,playing,wantsLock:()=>this.freeLook,ignore:ignoreMouse,
       onButton:(button,down)=>{
@@ -188,9 +193,15 @@ export class BaseBattle{
     this.canvas.addEventListener('mousemove',e=>this.mouseCtrl.onLockedMouseMove(e))
     el.addEventListener('pointerdown',e=>{
       if(!playing()||e.target.closest('[data-act],#pLens'))return
-      if(e.pointerType==='mouse'){this.mouseCtrl.onPointerDown(e);return}
+      if(e.pointerType==='mouse'&&!marketPad(e.target)){
+        // Drag suppression may cancel the compatibility mousedown. Latch a
+        // middle click here too, using the same one-tick deploy input.
+        if(e.button===1&&this.useTool?.()){e.preventDefault();return}
+        this.mouseCtrl.onPointerDown(e);return
+      }
       e.preventDefault()
       const pad=e.target.closest('[data-pad]'),kind=pad?.dataset.pad||(e.clientX<innerWidth*.45?'move':'look')
+      if(kind==='tool'&&this.useTool?.())return
       if(kind==='move'&&[...this.holds.values()].some(h=>h.kind==='move'))return
       const p={kind,x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY};this.holds.set(e.pointerId,p);this.inputChanged=true
       try{el.setPointerCapture(e.pointerId)}catch{}
@@ -202,7 +213,7 @@ export class BaseBattle{
     })
     el.addEventListener('pointermove',e=>{
       if(!playing())return
-      if(e.pointerType==='mouse'){this.mouseCtrl.onPointerMove(e);return}
+      if(e.pointerType==='mouse'&&!(this.state?.actId==='market'&&this.holds.has(e.pointerId))){this.mouseCtrl.onPointerMove(e);return}
       const p=this.holds.get(e.pointerId);if(!p)return
       if(p.kind==='move'){
         this.tow(p,e)
@@ -237,7 +248,10 @@ export class BaseBattle{
       el.addEventListener(t,release)
       addEventListener(t,release)
     }
-    el.addEventListener('mousedown',e=>this.mouseCtrl.onMouseDown(e))
+    el.addEventListener('mousedown',e=>{
+      if(e.button===1&&playing()&&!ignoreMouse(e.target)&&this.useTool?.())return
+      this.mouseCtrl.onMouseDown(e)
+    })
     el.addEventListener('mouseup',mouseUp)
     addEventListener('mouseup',mouseUp)
     onSuppressedEvent(document,e=>{

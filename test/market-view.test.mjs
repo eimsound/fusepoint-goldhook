@@ -60,27 +60,27 @@ test('Market tables stay cached until a delivery lands or the stock changes',()=
   const s={players:[self],items:[],act:{homes:[home],benches:[]}}
   let uploads=0
   const market=Object.assign(Object.create(MarketView.prototype),{
-    level:{homes:[{x:0,z:0,tx:2,tz:3}]},land:{decor:[['bun',0,1,0,0,1]]},
+    level:{homes:[{x:0,z:0,tx:2,tz:3}]},land:{},
     view:{stage:{camera:new THREE.Camera()}},piles:[[]],flights:[],pilesDirty:true,flying:new Uint16Array(1),
     pileSet:{begin(){table.length=0},put(kind){table.push(kind)},end(){uploads++}},
     goodsSet:{put(){}},marks:{put(){}},benches:{instanceMatrix:{}},fx:{burst(){}},sound:{play(){}}
   })
   const frame=(dt=1/60)=>market.trade(s,self,dt,0)
   frame();frame()
-  assert.deepEqual(table,['bun'])
+  assert.deepEqual(table,[])
   assert.equal(uploads,1)
   home[1]=1
   market.flights.push({kind:'fish',home:0,x:0,y:1,z:0,i:0,t:0})
   frame();assert.equal(uploads,1)
   frame(.5);frame()
-  assert.deepEqual(table,['bun','fish'])
+  assert.deepEqual(table,['fish'])
   assert.equal(uploads,2)
   home[1]=26
   frame();frame()
-  assert.equal(table.length,25) // one stall item plus the newest 24 deliveries
+  assert.equal(table.length,24) // only the newest 24 real deliveries
   home[1]=0
   frame();frame()
-  assert.deepEqual(table,['bun'])
+  assert.deepEqual(table,[])
   assert.equal(uploads,4)
 })
 

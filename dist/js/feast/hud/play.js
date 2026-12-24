@@ -12,6 +12,8 @@ export const PHRASES=[['过年好！','laugh'],['红包拿来','smug'],['吃了�
 const SHOVE=['撞飞','拱翻','坐飞','顶翻','一屁股送走'],OUCH=['哎哟','谁啊！','我的腰','有没有王法','新衣服！','飞喽'],GLOAT=['让让','没看见','不好意思啊','借过']
 const COMBO=['','撞飞！','双响炮！','三连撞！','四喜丸子！','五福临门！','全村最强！']
 import {steps,response} from '../actions.js'
+import {MarketHud} from './market.js'
+import {destination} from '../market-rules.js'
 const CROWN='<svg class="crown" viewBox="0 0 24 24"><path d="M3 19 1.500 7l6 4.500L12 4l4.500 7.500 6-4.500L21 19z" fill="#ffd34d" stroke="#6b2c0c" stroke-width="1.800" stroke-linejoin="round"/></svg>'
 const WHERE={home:'home',order:'star',fire:'fire'}
 
@@ -34,9 +36,10 @@ export class PlayHud{
     this.answer='';this.answerBar=$('answerBar')
     this.nodes={timer:$('timer'),hint:$('hint'),rank:$('rank'),personal:$('personal'),ladder:$('ladder'),feed:$('feed')};this.rows=new Map()
     this.keys=Object.fromEntries([...document.querySelectorAll('#keys [data-key],#mobile [data-pad]')].map(e=>[e.dataset.key||e.dataset.pad,e]))
-    if(s.t<3&&!this.coached?.has(s.actId)){this.coached??=new Set;this.coached.add(s.actId);this.coach={done:new Set(),x:p.x,z:p.z,until:8}}
+    if(this.act==='market')this.market=new MarketHud(this)
+    if(!this.market&&s.t<3&&!this.coached?.has(s.actId)){this.coached??=new Set;this.coached.add(s.actId);this.coach={done:new Set(),x:p.x,z:p.z,until:8}}
     this.resize()
-    this.here=s.t<2?4:0
+    this.here=this.market?0:s.t<2?4:0
   }
   resize(){
     this.w=innerWidth;this.h=innerHeight
@@ -55,6 +58,7 @@ export class PlayHud{
     this.coach?.tip?.remove()
     this.pops=[];this.coach=null;this.layer?.remove();this.layer=null
     this.keyGlow?.classList.remove('answerNow');this.keyGlow=null
+    this.market=null
     delete $('hud').dataset.scene
     $('hud').classList.remove('sneak')
   }
@@ -71,7 +75,9 @@ export class PlayHud{
     const sec=Math.ceil(s.left),n=this.nodes
     if(sec!==this.sec){
       this.sec=sec;this.text('timer',sec);n.timer.classList.toggle('urgent',sec<=15)
-      if(sec<=5&&sec>0){this.b.sound.play('count',{pitch:sec===1?1.4:1});this.b.buzz(12);const big=el('div','last',String(sec));this.layer.append(big);setTimeout(()=>big.remove(),900)}
+      if(sec<=5&&sec>0){this.b.sound.play('count',{pitch:sec===1?1.4:1});this.b.buzz(12)
+        if(!this.market){const big=el('div','last',String(sec));this.layer.append(big);setTimeout(()=>big.remove(),900)}
+      }
     }
     const next=steps(s,p),sig=next.map(row=>row[1]).join()
     const [answer,remaining]=response(s,p)
@@ -81,11 +87,11 @@ export class PlayHud{
       this.keyGlow?.classList.remove('answerNow')
       this.keyGlow=this.keys[answer]
       this.keyGlow?.classList.add('answerNow')
-      this.answerBar.hidden=!answer
+      this.answerBar.hidden=!answer||!!this.market
       if(answer){this.b.sound.play('alert');this.b.buzz(16)}
     }
-    if(answer)this.answerBar.style.transform='scaleX('+clamp(remaining,0,1)+')'
-    this.text('hint',answer&&!this.b.touchMode?next.find(row=>row[0]===answer)[2]+' · '+hint:hint)
+    if(answer&&!this.market)this.answerBar.style.transform='scaleX('+clamp(remaining,0,1)+')'
+    if(!this.market)this.text('hint',answer&&!this.b.touchMode?next.find(row=>row[0]===answer)[2]+' · '+hint:hint)
     if(sig!==this.keyNames){
       this.keyNames=sig;this.steps=next
       for(const [k,name] of next){
@@ -107,8 +113,9 @@ export class PlayHud{
         else this.keys[k]?.style.setProperty('--cooldown',value/360)
       }
     }
+    this.market?.update(s,p)
     this.beacons(s,p)
-    this.teach(s,p)
+    if(!this.market)this.teach(s,p)
   }
   standings(s,p){
     // Snapshots may share mutable player objects. Remember the primitive scores.
@@ -132,7 +139,7 @@ export class PlayHud{
     const list=[...s.players].sort((a,b)=>b.score-a.score||b.points-a.points),rank=list.findIndex(q=>q.score===p.score)+1
     if(rank!==this.rank){
       this.text('rank',rank)
-      if(this.rank&&s.t>4){
+      if(!this.market&&this.rank&&s.t>4){
         const up=rank<this.rank;this.bump(n.rank.parentNode,up?'up':'down')
         if(s.t>this.passed){
           const other=up?list[rank]:list[rank-2];this.passed=s.t+2.5
@@ -142,7 +149,8 @@ export class PlayHud{
       }
       this.rank=rank
     }
-    this.climb(list,p);this.lead=list[0].score>0?list[0].id:null
+    if(!this.market)this.climb(list,p)
+    this.lead=!this.market&&list[0].score>0?list[0].id:null
     if(this.b.scoresOpen)this.b.board(true)
   }
   // Top three and the player. Rows glide to their new place.
@@ -172,6 +180,10 @@ export class PlayHud{
   event(e,s,p){
     if(!this.layer)return
     const me=this.b.me,find=id=>s.players.find(q=>q.id===id),victim=find(e.pid),by=find(e.by)
+    if(this.market&&e.type!=='emote'){
+      this.market.event(e,s,p)
+      return
+    }
     if(e.type==='notice')this.subtitle(e.text)
     if(e.type==='trick'&&victim&&by){
       const cue={
@@ -184,18 +196,6 @@ export class PlayHud{
         this.line(this.who(by)+' <u>'+verb+'</u> '+this.who(victim)+end,by.id===me?'good':victim.id===me?'bad':'')
         this.say(['serve','pass','shake'].includes(e.move)?by.id:victim.id,bubble,e.move==='hitch'?.85:1.12,true)
         if(victim.id===me||by.id===me)this.b.sound.play(['serve','pass','shake','pull'].includes(e.move)?'bell':'bonk')
-      }
-    }
-    if(e.type==='tug'&&victim&&by){
-      if(e.outcome==='warn'){
-        this.say(victim.id,'有人偷货！',.58,true)
-        if(victim.id===me)this.hurt()
-      }else{
-        const line={take:'偷了',block:'护货弹开',escape:'带货甩开'}[e.outcome]
-        const [a,b]=e.outcome==='take'?[by,victim]:[victim,by]
-        if(e.outcome==='tie')this.say(a.id,'都没抢到！',1.1,true)
-        else this.line(this.who(a)+' <u>'+line+'</u> '+this.who(b)+(e.outcome==='take'?' 一件货':''),a.id===me?'good':b.id===me?'bad':'')
-        if(e.outcome==='block'||e.outcome==='take')this.say(a.id,e.outcome==='block'?'护住了！':'借我一件！',1.15,true)
       }
     }
     if(e.type==='slam'&&victim){
@@ -240,18 +240,25 @@ export class PlayHud{
     const cam=view.stage.camera,me=this.b.me;cam.updateMatrixWorld()
     if(this.w!==innerWidth||this.h!==innerHeight)this.resize()
     this.here=Math.max(0,this.here-dt)
+    const self=this.market&&s.players.find(p=>p.id===me)
+    const focus=self&&(self.snatcher||s.players.find(q=>q.snatcher===me)?.id||self.canGrab)
     const quiet=this.act==='dance'||this.act==='nian'&&s.act.morph<1
     for(const p of s.players){
       const hero=view.heroes.get(p.id),at=hero?.at||p,t=this.tag(p.id),size=p.size||1
       const [x,y,z]=this.spot(at.x,(at.y||0)+(p.down?1:1.95*size+(p.stack?.length||0)*.3),at.z,cam),d=cam.position.distanceTo(this.v.set(at.x,at.y||0,at.z))
       const talking=!t.bubble.hidden,mine=p.id===me,on=z<1&&x>-60&&x<this.w+60&&y>-20&&y<this.h+40&&!(mine&&view.first)
       const shelf=x<this.edge&&y<this.shelf||y<64,named=on&&!shelf&&!quiet&&d<34&&!(this.act==='nian'&&p.id===s.act.beast)&&(!mine||this.here>0)
-      const visible=on&&(named||talking)
+      const target=!!this.market&&p.id===focus,showName=target||named&&(!this.market||d<12&&!focus)
+      const visible=on&&(showName||talking)&&!(this.market&&y<Math.max(122,this.h*.16+78)&&Math.abs(x-this.w/2)<190)
       if(t.shown!==visible){t.shown=visible;t.style.visibility=visible?'visible':'hidden'}
       if(!visible)continue
       const label=mine?'here':p.name+(p.id===this.lead?'*':'')
       if(t.label!==label){t.label=label;t.name.className=mine?'here':'';t.name.innerHTML=mine?'你在这儿':(p.id===this.lead?CROWN:'')+this.b.esc(p.name);if(p.team!=null)t.dataset.team=p.team}
-      const opacity=named?clamp((34-d)/9,0,1):0
+      if(this.market){
+        t.name.classList.toggle('prey',target&&!self.snatcher)
+        t.name.classList.toggle('thief',target&&!!self.snatcher)
+      }
+      const opacity=target?1:showName?clamp((34-d)/9,0,1):0
       if(t.alpha!==opacity){t.alpha=opacity;t.name.style.opacity=opacity}
       t.style.transform=`translate(${x.toFixed(1)}px,${clamp(y,talking?70:24,this.h-20).toFixed(1)}px) scale(${clamp(1.22-d*.022,.66,1).toFixed(3)})`
     }
@@ -266,18 +273,21 @@ export class PlayHud{
   // Acts can list beacons. The market home is worth pointing at whenever goods are carried.
   beacons(s,p){
     let list=s.act?.beacons
-    if(this.act==='market'&&p?.stack?.length){
-      const i=s.act.homes?.findIndex(h=>h[0]===p.id),h=this.b.level?.homes?.[i]
-      if(h){
-        const metres=Math.ceil(Math.hypot(h.x-p.x,h.z-p.z))
-        list=[...list||[],{key:'home',x:h.x,y:2.2,z:h.z,icon:'home',label:Number.isFinite(metres)?'你家 '+metres+' 米':'你家'}]
+    if(this.act==='market'&&p){
+      const m=destination(s,p,this.b.level)
+      if(m){
+        const metres=Math.ceil(Math.hypot(m.x-p.x,m.z-p.z))
+        if(Number.isFinite(metres))m.label+=' '+metres+' 米'
+        list=[m]
       }
     }
     if(!list?.length&&!this.marks.size)return
     const seen=new Set()
     list?.forEach((m,i)=>{
       const key=m.key||m.icon+i;seen.add(key);let e=this.marks.get(key)
-      if(!e){e=el('div','marker',`<i></i><span>${icon(WHERE[m.icon]||m.icon||'star',20)}</span><b></b>`);this.marks.set(key,e);this.layer.append(e)}
+      if(!e){e=el('div','marker',`<i></i><span>${icon(WHERE[m.icon]||m.icon||'star',20)}</span><b></b>`);this.marks.set(key,e);this.layer.append(e)
+        if(this.market&&m.color){e.dataset.goal=key;e.style.setProperty('--goal',m.color)}
+      }
       e.targetPoint=m
       if(e.lastChild.textContent!==(m.label||''))e.lastChild.textContent=m.label||''
     })
@@ -285,7 +295,7 @@ export class PlayHud{
   }
   // Only project positions at display rate. Text changes belong to the snapshot.
   point(cam){
-    const pad=46,top=108,foot=this.b.touchMode?Math.min(190,this.h*.32):96
+    const pad=this.market?56:46,top=this.market?Math.min(172,this.h*.32):108,foot=this.b.touchMode?Math.min(190,this.h*.32):96
     for(const e of this.marks.values()){
       const m=e.targetPoint
       let [x,y,z]=this.spot(m.x,m.y??1,m.z,cam);const cx=this.w/2,cy=this.h/2,out=z>1||x<pad||x>this.w-pad||y<top||y>this.h-foot

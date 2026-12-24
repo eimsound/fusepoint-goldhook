@@ -245,3 +245,32 @@ test('BaseBattle handles pointer-only right-drag capture, both chord orders, loc
   key('KeyK',false)
   assert.equal(game.input().dash,false)
 })
+
+test('market: a first click without compatibility mouse events latches while W is held',t=>{
+  const {game,key,press,up}=setup(t)
+  game.state.actId='market'
+  key('KeyW',true)
+  press(0);up(0)
+  const move=game.input()
+  assert.equal(move.fire,true)
+  assert.ok(Math.abs(move.y)>0)
+  game.spent();assert.equal(game.input().fire,false)
+  press(2);assert.equal(game.input().dash,true)
+  game.spent();up(2);assert.equal(game.input().dash,false)
+})
+test('middle click and F operate the bench once and only during a market round',async t=>{
+  const {FeastBattle}=await import('../dist/js/feast/battle.js')
+  const {game,press,down,up,key}=setup(t)
+  game.useTool=FeastBattle.prototype.useTool
+  const middle=()=>{down(1);up(1)},f=()=>{key('KeyF',true);key('KeyF',false)}
+  for(const action of [middle,()=>{press(1);up(1)},f]){
+    game.state.actId='market'
+    action()
+    assert.equal(game.input().deploy,1)
+    assert.ok(!game.input().fire&&!game.input().dash)
+    game.spent()
+    assert.equal(game.input().deploy,0)
+    game.state.actId='rush'
+    action();assert.equal(game.input().deploy,0)
+  }
+})

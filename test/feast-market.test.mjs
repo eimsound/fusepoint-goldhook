@@ -37,14 +37,15 @@ test('goods only pay at your own table',()=>{
   assert.equal(a.stack.length,0);assert.equal(a.score-before,6);
   assert.equal(s.act.homes[a._.home.home][1],3);
 });
-test('grandma pays only the first delivery she asked for',()=>{
+test('grandma rewards each runner once per order and the first delivery earns double',()=>{
   const s=market(2),[a,b]=s.players;quiet(s);
-  s.act.order=Object.defineProperty({k:'fish'},'_',{value:{end:s.t+10}});
+  s.act.order={k:'fish',end:s.t+10,done:[]};
   for(const p of [a,b]){p.stack=['fish'];p.score=0}
   put(a,homeOf(s,a).x,homeOf(s,a).z);put(b,0,3);step(s);
-  assert.equal(a.score,1+RULE.order);assert.equal(s.act.order,null);
+  assert.equal(a.score,1+RULE.order);assert.deepEqual(s.act.order.done,[a.id]);
+  a.stack=['fish'];step(s);assert.equal(a.score,2+RULE.order);
   put(b,homeOf(s,b).x,homeOf(s,b).z);step(s);
-  assert.equal(b.score,1);
+  assert.equal(b.score,1+RULE.repeatOrder);assert.equal(s.act.order,null);
 });
 test('cold people freeze, a fire thaws them',()=>{
   const s=market(2),[a]=s.players;quiet(s);
@@ -70,11 +71,11 @@ test('a slammed ice block slides away and shatters free',()=>{
 });
 test('a bench becomes a wall for a while',()=>{
   const s=market(2),[a]=s.players,b=s.act.benches[0];s.items=[];s._.act.next=Infinity;
-  put(a,b.x,b.z);step(s);assert.equal(a.bench,1);assert.equal(b.s,3);
+  put(a,b.x,b.z);step(s);assert.equal(a.bench,0);step(s,{p0:{deploy:1}});assert.equal(a.bench,1);assert.equal(b.s,3);
   put(a,0,0);a.a=0;const solids=s._.level.solids.length;
   step(s,{p0:{ax:1,ay:0,fire:true}});
   assert.equal(a.bench,1);assert.ok(a.heave);assert.equal(b.s,3);
-  step(s,{p0:{ax:1,ay:0,fire:false}},12);
+  step(s,{p0:{ax:1,ay:0,fire:false}},Math.ceil(RULE.windup/DT));
   assert.equal(a.bench,0);assert.equal(b.s,1);assert.equal(s._.level.solids.length,solids+1);
   put(a,0,8);for(let i=0;i<30*12&&b.s===1;i++){a.cold=0;step(s)}
   assert.notEqual(b.s,1);assert.equal(s._.level.solids.length,solids);
@@ -147,8 +148,8 @@ test('pressing grab at a stall pulls the goods on that counter',()=>{
 test('a tall stack braces instead of dashing when a bench is nearby',()=>{
   const s=market(2),[a]=s.players;s.items=[];s._.act.next=Infinity;
   const b=s.act.benches[0];
-  put(a,b.x,b.z);step(s);assert.equal(a.bench,1);
-  put(a,0,0);a.a=0;step(s,{p0:{ax:1,ay:0,fire:true}});step(s,{},12);
+  put(a,b.x,b.z);step(s);assert.equal(a.bench,0);step(s,{p0:{deploy:1}});assert.equal(a.bench,1);
+  put(a,0,0);a.a=0;step(s,{p0:{ax:1,ay:0,fire:true}});step(s,{},Math.ceil(RULE.windup/DT));
   a.stack=Array(7).fill('bun');a.sway=.8;put(a,b.x-1.9,b.z);a.a=0;
   const x=a.x;step(s,{p0:{dash:true}});
   assert.equal(a.dash,0);assert.ok(a.sway<.75);assert.equal(a.stack.length,7);assert.ok(Math.abs(a.x-x)<.2);
@@ -168,30 +169,31 @@ test('a tall tower loses two parcels to a steal, and a bench carrier can be robb
   const s=market(2),[p,q]=s.players;quiet(s);
   put(p,-1,0);put(q,1,0);p.stack=['bun'];q.stack=Array(5).fill('fish');
   step(s,{});step(s,{p0:{fire:true}});
-  for(let i=0;i<20&&q.snatcher;i++)step(s);
+  for(let i=0;i<=RULE.tug/DT&&q.snatcher;i++)step(s);
   assert.equal(q.stack.length,3);assert.equal(p.stack.length,3);
-  q.bench=1;q.stack=['gift','duck'];q._.safeUntil=0;p.stack=[];p.fireCd=0;put(p,-1,0);put(q,1,0);
+  step(s,{},61);
+  q.bench=1;q.stack=['gift','duck'];p.stack=[];p.fireCd=0;put(p,-1,0);put(q,1,0);
   step(s,{});step(s,{p0:{fire:true}});
-  for(let i=0;i<20&&q.snatcher;i++)step(s);
+  for(let i=0;i<=RULE.tug/DT&&q.snatcher;i++)step(s);
   assert.equal(q.stack.length,1);assert.equal(p.stack.length,1);
 });
 test('a bench slam has a wind-up and no longer empties a braced tower',()=>{
   const s=market(2),[a,b]=s.players;s.items=[];s._.act.next=Infinity;
-  put(a,s.act.benches[0].x,s.act.benches[0].z);step(s);
+  put(a,s.act.benches[0].x,s.act.benches[0].z);step(s,{p0:{deploy:1}});
   b.stack=Array(6).fill('bun');put(b,1.2,0);put(a,0,0);a.a=0;
   step(s,{p0:{ax:1,ay:0,fire:true}});
   assert.equal(b.stack.length,6);assert.ok(a.heave);
-  step(s,{p1:{dash:true}},12);
+  step(s,{p1:{dash:true}},Math.ceil(RULE.windup/DT));
   assert.ok(b.stack.length>=4,'braced rider keeps most of the tower: '+b.stack.length);
 });
 test('a bench slam turns a frozen player into a puck instead of spilling the tower',()=>{
   const s=market(2),[a,b]=s.players;s.items=[];s._.act.next=Infinity;
-  put(a,s.act.benches[0].x,s.act.benches[0].z);step(s);
+  put(a,s.act.benches[0].x,s.act.benches[0].z);step(s,{p0:{deploy:1}});
   put(b,0,0);b.cold=1.01;step(s);assert.ok(b.ice>0);
   b.stack=Array(6).fill('bun');put(b,1.2,0);put(a,0,0);a.a=0;b.inv=0;
   step(s,{p0:{ax:1,ay:0,fire:true}});
   assert.equal(b.stack.length,6);assert.ok(a.heave);
-  step(s,{},12);
+  step(s,{},Math.ceil(RULE.windup/DT));
   assert.ok(b.ice>0);assert.ok(b._.puck,'frozen victim becomes a puck');
   assert.equal(b.stack.length,6);
 });

@@ -62,11 +62,17 @@ export class Beacons{
 export class Marks{
   constructor(time,max=420){
     const g=new THREE.PlaneGeometry(1,1);g.rotateX(-Math.PI/2);this.kind=new THREE.InstancedBufferAttribute(new Float32Array(max*2),2);g.setAttribute('kind',this.kind)
-    this.mesh=new THREE.InstancedMesh(g,shader({uTime:time},'uniform float uTime;attribute vec2 kind;varying vec2 u,k;varying vec3 c;void main(){u=uv-.5;k=kind;c=instanceColor;if(k.x>2.5){k.y=1.-(uTime-kind.y)/14.;if(k.y<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}}gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
+    this.mesh=new THREE.InstancedMesh(g,shader({uTime:time},'uniform float uTime;attribute vec2 kind;varying vec2 u,k;varying vec3 c;void main(){u=uv-.5;k=kind;c=instanceColor;if(k.x>2.5&&k.x<3.5){k.y=1.-(uTime-kind.y)/14.;if(k.y<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}}gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
       `uniform float uTime;varying vec2 u,k;varying vec3 c;void main(){float r=length(u)*2.,a=0.;vec3 o=c;
         if(k.x<.5){a=(smoothstep(1.,.96,r)*smoothstep(.86,.9,r)+smoothstep(1.,.0,r)*.22+step(abs(r-.74),.018)*.6)*(.62+.38*k.y*sin(uTime*6.));o*=1.+k.y*.8;}
         else if(k.x<1.5){a=pow(max(0.,1.-r),1.6)*.75+smoothstep(.12,.0,abs(r-.62-.1*sin(uTime*3.)))*.35;a*=k.y;}
         else if(k.x<2.5){vec2 p=u*2.;float w=0.;for(int i=0;i<3;i++){float x=p.x+.62-float(i)*.52;float d=abs(x+abs(p.y)*.62-.3);w=max(w,smoothstep(.13,.07,d)*step(abs(p.y),.62)*(.45+.55*sin(uTime*7.-float(i)*1.3)));}a=w*k.y;}
+        else if(k.x>3.5){
+          float rim=1.-smoothstep(.045,.09,abs(r-.91));
+          float sight=step(min(abs(u.x),abs(u.y)),.018)*step(.26,r)*step(r,.71);
+          a=(.29+.68*max(rim,sight))*step(r,1.);
+          o=mix(o,vec3(1.),sight*.85);
+        }
         else{vec2 p=u*2.;float d=min(length((p-vec2(.22,0.))/vec2(.5,.42)),length((p+vec2(.42,0.))/vec2(.32,.36)));a=smoothstep(1.,.7,d)*k.y*.5;}
         if(a<.004)discard;gl_FragColor=vec4(o,min(1.,a));${OUT}}`,{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),max)
     this.mesh.setColorAt(0,new THREE.Color());this.mesh.frustumCulled=false;this.mesh.renderOrder=1
@@ -88,7 +94,7 @@ export class Marks{
     this.tracks=Math.max(this.tracks,i+1);this.n=this.tracks
     this.dirty=Math.min(this.dirty,i)
   }
-  // kind: 0 rug, 1 glow, 2 arrow, 3 footprint
+  // kind: 0 rug, 1 glow, 2 arrow, 3 footprint, 4 bench impact
   put(kind,x,y,z,size,turn,color,power=1){
     if(this.n<this.max)this.write(this.n++,kind,x,y,z,size,turn,color,power)
   }

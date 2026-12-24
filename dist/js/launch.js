@@ -8,6 +8,7 @@ import {MODES} from './sim.js'
 import {roomPath} from './room.js'
 import {doorOf,served} from './doors.js'
 import {GAMES,PLAY} from './catalog.js'
+import {marketGuide} from './feast/market-rules.js'
 import {poolFor,PROGRAM,CLASSICS,turnsFor} from './relay.js'
 import {MAPS,mapChoice,mapPool,W,H} from './fuse-map.js'
 import {readyMap} from './fuse-ready.js'
@@ -236,6 +237,12 @@ function settings(){
 }
 const entry=c=>`<div class="guide"><span class="badge t${c.tier||1}">${icon(c.icon||'star')}</span><div><h3>${c.name}</h3><p>${c.desc}</p></div></div>`
 function guide(){
+  if(single==='market')return modal('guide','抢年货怎么玩',`<div class="stack soft">
+    <div><b>先跑一趟</b>　普通年货一次交三件得 6 分，五件得 15 分。货越多越怕急转弯，按住护货能扶稳。</div>
+    <div><b>操作</b>　${marketGuide(prefs.touch||matchMedia('(pointer:coarse)').matches)}</div>
+    <div><b>限时订单</b>　姥姥点菜后 17 秒内把指定年货送回家。首位额外得 20 分，其他人额外得 10 分，每人限一次。</div>
+    <div><b>特殊事件</b>　红包、活猪、金鲤鱼分别多值 5、15、25 分。最后 16 秒跳上三轮车，结束时在车上得 5 分，随身货物再算双倍。留在场上的货不计分。</div>
+  </div>`)
   if(!info.runes)return modal('guide',info.guideTitle,`<div class="group">${button('guideTab:modes','玩法',fieldGuide==='modes'?'selected':'')}${button('guideTab:1',game==='feast'?'祖传秘方':'强化卡',fieldGuide==='modes'?'':'selected')}</div>
     ${fieldGuide==='modes'?`<div class="stack soft"><div>${info.desc}</div><div><b>电脑　</b>${controls(false)}</div><div><b>手机　</b>${controls(true)}</div></div>`:''}
     <div class="modeGrid">${(fieldGuide==='modes'?info.rules():info.cards()).map(entry).join('')}</div>`,true)
