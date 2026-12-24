@@ -8,3 +8,5 @@ Thumbs.db
 !.env.example
 __pycache__/
 *.blend[0-9]*
+dist/__cursor/assets/
+dist/fuse-maps/*.js

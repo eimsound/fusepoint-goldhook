@@ -5,9 +5,11 @@
   "version": "1.0.0",
   "scripts": {
     "start": "node server.mjs",
+    "pretest": "node scripts/restore-fuse-maps.cjs",
     "test": "node --test",
     "build": "node duo.cjs",
-    "vendor": "node scripts/vendor.cjs"
+    "vendor": "node scripts/vendor.cjs",
+    "pack-maps": "node scripts/pack-map-assets.cjs"
   },
   "dependencies": {
     "ws": "8.23.4"

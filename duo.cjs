@@ -6,6 +6,16 @@ const outDir=path.resolve(process.argv[2]||'standalone')
 fs.mkdirSync(outDir,{recursive:true})
 // Load just the selected district. Classic script packets work on file://.
 const districtDir=path.join(root,'fuse-maps')
+const keptMaps=path.join(__dirname,'standalone','fuse-maps')
+// The hosted upload leaves the heavy scripts out of dist. Offline copies stay
+// in standalone, and a fresh checkout puts them back before the next build.
+if(fs.existsSync(keptMaps)){
+  fs.mkdirSync(districtDir,{recursive:true})
+  for(const name of fs.readdirSync(keptMaps)){
+    const dest=path.join(districtDir,name)
+    if(!fs.existsSync(dest))fs.copyFileSync(path.join(keptMaps,name),dest)
+  }
+}
 if(fs.existsSync(districtDir)&&outDir!==root){
   fs.cpSync(districtDir,path.join(outDir,'fuse-maps'),{recursive:true})
 }
@@ -81,7 +91,8 @@ ${scripts}
   const {outputFiles:[{text:js}]}=esbuild.buildSync({define,stdin:{contents:`import './js/pages/${id}.js'\n${extra}`,resolveDir:root},bundle:true,platform:'browser',format:'iife',write:false,target:'es2020',minify:true,legalComments:'inline',charset:'utf8'})
   const joined=html.replace('body data-game','body data-standalone="1" data-game')
     .replace(scripts,()=>'<script>'+js.replace(/<\/script/gi,'<\\/script')+'</script>')
-  if(joined.includes('assets/'))throw Error('External assets remain')
+  // Published maps live under /__cursor/assets/. Offline pages skip that fetch.
+  if(joined.split('/__cursor/assets/').join('').includes('assets/'))throw Error('External assets remain')
   fs.writeFileSync(path.join(outDir,base+'.html'),joined)
   console.log(base+'.html',Buffer.byteLength(joined))
 }
