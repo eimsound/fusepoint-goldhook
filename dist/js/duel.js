@@ -265,7 +265,7 @@ export class Battle{
     this.meterAge=0;while(list.length>240)list.shift()
     const slow=[...list].sort((a,b)=>b-a),worst=slow.slice(0,Math.max(1,Math.ceil(list.length/20))),mean=a=>a.reduce((v,n)=>v+n,0)/a.length
     let box=el
-    if(!box){box=document.createElement('div');box.id='fpsMeter';box.style.cssText='position:absolute;left:50%;top:max(4px,env(safe-area-inset-top));transform:translateX(-50%);z-index:5;pointer-events:none;font:600 11px system-ui;color:#dff5e6;background:#0b1119b8;padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums';$('battle').append(box)}
+    if(!box){box=document.createElement('div');box.id='fpsMeter';box.style.cssText='position:absolute;right:max(16px,env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + 48px);z-index:5;pointer-events:none;font:600 11px system-ui;color:#dff5e6;background:#0b1119b8;padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums';$('battle').append(box)}
     box.hidden=false;box.textContent=Math.round(1/mean(list.slice(-60)))+' 帧 · 最低 '+Math.round(1/mean(worst))
   }
   leaderboard(open=true){
