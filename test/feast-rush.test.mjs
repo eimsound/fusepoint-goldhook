@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createFeast,stepFeast,snapshotFeast} from '../dist/js/feast/index.js'
 import {groundAt} from '../dist/js/feast/core.js'
-import {BAR,DOORS,FINISH,LAST,PIT,barAngle,buildCourse,bunAt,doorHalf,gateOpen,pose,rolling,trainAt} from '../dist/js/feast/acts/rush.js'
+import {BAR,DOORS,FINISH,LAST,PIT,barAngle,buildCourse,bunAt,doorHalf,gateOpen,middle,paceCourse,pose,roadSpan,rolling,trainAt} from '../dist/js/feast/acts/rush.js'
+import {nearSolids} from '../dist/js/feast/core.js'
 
 const DT=1/30
 const people=(n,bots=n)=>Array.from({length:n},(_,i)=>({id:'p'+i,name:'P'+i,skin:i,bot:i>=n-bots}))
@@ -30,10 +31,11 @@ test('the course has ground under every checkpoint, and both directions exist',(
 })
 
 test('a fall puts the rider back at the last checkpoint within a second',()=>{
-  const s=open(2);put(s,0,64);run(s,.2);assert.ok(s.players[0]._.cp>=2)
+  const s=open(2),cp=s._.act.course.cps[2]
+  put(s,0,cp.u,{x:cp.x});run(s,.2);assert.ok(s.players[0]._.cp>=2)
   put(s,0,105,{x:-7.6*s._.act.course.m,y:-.4});let took=0
   run(s,1,{},()=>{if(s.players[0].y<-.2)took+=DT})
-  assert.ok(took<1);assert.ok(s.players[0].y>-.2&&-s.players[0].z<70&&-s.players[0].z>55)
+  assert.ok(took<1);assert.ok(s.players[0].y>-.2&&-s.players[0].z<cp.u+8&&-s.players[0].z>cp.u-10)
   assert.equal(s.players[0]._.stats.falls,1)
 })
 
@@ -51,7 +53,7 @@ test('belts carry riders, the wrong lane carries them back',()=>{
 
 test('chopsticks knock over anyone who stays down and miss anyone who jumps',()=>{
   const s=open(2),c=s._.act.course,q=c.sweeps[0];let hit=false
-  put(s,0,-q.z-3,{x:q.x});run(s,4,{},()=>{hit||=s.players[0].tumble>0});assert.ok(hit)
+  put(s,0,-q.z-1.6,{x:q.x});run(s,4,{},()=>{hit||=s.players[0].tumble>0});assert.ok(hit)
   // The arm passes under a rider who is above the bar.
   const angle=barAngle(q,s.t+DT);put(s,1,0,{x:q.x+Math.cos(angle)*3,z:q.z+Math.sin(angle)*3,y:BAR.y+BAR.r+.4});stepFeast(s,{},DT)
   assert.equal(s.players[1].tumble,0)
@@ -83,7 +85,8 @@ test('slamming a tangyuan into a bowl pays the rider and boosts them',()=>{
 
 test('a rolling tangyuan flattens whoever it reaches',()=>{
   const s=open(2);let flat=false
-  put(s,0,258,{x:s._.act.course.rollers[1].x,y:1.3});run(s,4,{},()=>{flat||=s.events.some(e=>e.type==='flat'&&e.pid==='p0')})
+  const ball=rolling(s._.act.course,s.t).find(q=>-q.z>250&&-q.z<270)||{x:s._.act.course.rollers[1].x}
+  put(s,0,258,{x:ball.x,y:1.3});run(s,4,{},()=>{flat||=s.events.some(e=>e.type==='flat'&&e.pid==='p0')})
   assert.ok(flat)
 })
 
@@ -160,7 +163,75 @@ test('the same seed and inputs always give the same race',()=>{
 })
 
 test('solid ground reaches from the hall to the finish except for the gaps',()=>{
-  const s=open(2);let gap=0,widest=0
-  for(let u=0;u<FINISH-1;u+=.25){const x=u>122&&u<152?15*s._.act.course.m:0;if(groundAt(s,{x,y:4,z:-u}).top<PIT+.1)widest=Math.max(widest,gap+=.25);else gap=0}
+  const s=open(2),c=s._.act.course;let gap=0,widest=0
+  for(let u=0;u<FINISH-1;u+=.25){const x=u>122&&u<152?15*c.m:middle(c,u);if(groundAt(s,{x,y:4,z:-u}).top<PIT+.1)widest=Math.max(widest,gap+=.25);else gap=0}
   assert.ok(widest<6,'widest hole '+widest)
+})
+
+test('luggage still blocks and still holds a rider after it has moved',()=>{
+  const s=open(1,3),c=s._.act.course
+  let miss=0,n=0,topMiss=0
+  for(let t=0;t<18;t+=DT){
+    pose(c,s.t+DT)
+    for(const q of c.boxes){
+      n++
+      let hit=false
+      nearSolids(s._.level,q.z,.45,o=>{if(o===q)hit=true})
+      if(!hit)miss++
+      if(q.y>-.05&&groundAt(s,{x:q.x,y:q.y+q.h+.05,z:q.z}).base!==q)topMiss++
+    }
+    stepFeast(s,{},DT)
+  }
+  assert.equal(miss,0,'ghost boxes '+miss+'/'+n)
+  assert.equal(topMiss,0,'boxes dropped riders '+topMiss+'/'+n)
+  let box=null
+  for(let i=0;i<240&&!box;i++){
+    pose(c,s.t+DT)
+    box=c.boxes.find(q=>q.y>-.05)
+    if(!box)stepFeast(s,{},DT)
+  }
+  assert.ok(box)
+  put(s,0,-box.z,{x:box.x,z:box.z,inv:9})
+  stepFeast(s,{},DT)
+  const p=s.players[0]
+  assert.ok(Math.abs(p.x-box.x)>box.w/2-.05||Math.abs(p.z-box.z)>box.d/2-.05,'stood inside a suitcase')
+})
+
+test('seeds change the racing line, not only the mirror',()=>{
+  const keys=new Set()
+  for(let seed=1;seed<=80;seed++){
+    const c=buildCourse(seed*97)
+    keys.add([c.weave,c.mood,c.sweeps.map(q=>q.x.toFixed(2)+':'+(-q.z).toFixed(1)).join(','),c.tiles[0].x.toFixed(2),c.gates[0].doors[0].period.toFixed(2)].join('|'))
+  }
+  assert.ok(keys.size>=12,'only '+keys.size+' layouts')
+})
+
+test('a blind dash on empty floor is slower than a dash that ducks a chopstick',()=>{
+  const empty=open(1,5),taught=open(1,5),q=taught._.act.course.sweeps[0]
+  put(empty,0,8);put(taught,0,-q.z,{x:q.x})
+  run(empty,.28,{p0:{x:0,y:-1,dash:true}})
+  run(taught,.28,{p0:{x:0,y:-1,dash:true}})
+  assert.ok(-empty.players[0].z<8+3.4,'empty dash still rockets '+(-empty.players[0].z-8))
+  assert.ok(-taught.players[0].z>-q.z+2.6,'useful dash lost its burst')
+  assert.ok(-taught.players[0].z-(-q.z)>-empty.players[0].z-8)
+})
+
+test('holding the centre line is no longer a free ride through the hotpot',()=>{
+  const s=open(1,11);let fell=false
+  put(s,0,50,{x:0,inv:9})
+  run(s,3.2,{p0:{x:0,y:-1}},()=>{fell||=s.players[0].y<PIT+.6||(s.players[0]._.stats.falls||0)>0})
+  assert.ok(fell)
+})
+
+test('the last chopsticks cover the roadside and easy difficulty slows them',()=>{
+  const c=buildCourse(21),last=c.sweeps.at(-1),[lo,hi]=roadSpan(c,-last.z)
+  assert.ok(last.len>=(hi-lo)/2-.15,'last chopstick leaves an edge')
+  const easy=paceCourse(buildCourse(21),'easy'),normal=paceCourse(buildCourse(21),'normal')
+  assert.ok(Math.abs(easy.sweeps[0].v)<Math.abs(normal.sweeps[0].v)*.85)
+})
+
+test('old hill safe lines are no longer always safe',()=>{
+  const c=buildCourse(9);let hits=0
+  for(let t=0;t<8;t+=.05)for(const q of rolling(c,t))if(Math.abs(Math.abs(q.x)-2)<.55&&q.y>0)hits++
+  assert.ok(hits>8,'safe line still empty '+hits)
 })

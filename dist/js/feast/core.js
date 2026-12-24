@@ -68,7 +68,7 @@ function solidIndex(level){
   const buckets=Array.from({length:cols},()=>[]),dyn=[]
   for(let i=0;i<n;i++){
     const o=solids[i]
-    if(o.kind==='dish'){dyn.push(i);continue}
+    if(o.kind==='dish'||o.kind==='box'){dyn.push(i);continue}
     const hz=o.r||o.d/2
     const b0=clamp(Math.floor((o.z-hz-minZ)/ZCELL),0,cols-1)
     const b1=clamp(Math.floor((o.z+hz-minZ)/ZCELL),0,cols-1)

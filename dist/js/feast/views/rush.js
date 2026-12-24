@@ -6,7 +6,7 @@ import {MOODS,release} from '../../kit/engine.js'
 import {CAST} from '../../cast.js'
 import {POSES} from '../../kit/character.js'
 import {nearSolids} from '../core.js'
-import {BALL,BAR,PIT,ROLL,barAngle,buildCourse,bunAt,gateOpen,middle,pose,rolling} from '../acts/rush.js'
+import {BALL,BAR,PIT,ROLL,barAngle,buildCourse,bunAt,gateOpen,middle,paceCourse,pose,rolling} from '../acts/rush.js'
 import {S,Many,orb,place,ring,soft,surface,tickSurface,tint,tube} from './rush/surface.js'
 import {batch,coach,locomotive,suitcase} from './rush/props.js'
 import {buildScenery,lastTrain} from './rush/scenery.js'
@@ -83,7 +83,7 @@ export default class RushView{
     else if(e.type==='kick')this.fx.burst('star',x,y+1,z,1)
   }
   update(s,me,dt){
-    const play=s.phase==='play',c=this.course;c.doors=s.act?.doors||this.doors
+    const play=s.phase==='play',c=this.course;c.doors=s.act?.doors||this.doors;paceCourse(c,s.difficulty||'normal')
     const live=play?s.t:s.phase==='intro'?s.t-6:s.phase==='tally'?c.doors[1]+.6:0,closing=play&&s.t>c.doors[0]
     this.s=s;this.me=me
     // Run a local clock and pull it towards the server so motion stays smooth.
