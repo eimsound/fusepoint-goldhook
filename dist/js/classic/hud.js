@@ -194,7 +194,7 @@ export class Hud{
       case 'loot':{if(p.magnet>.48&&p.bag)return [has('正在护包')+'　趁现在进金圈！']
         const n=p.bag||0,v=2*n+Math.floor(n/5)*3;return n?[n>=5?`背着 ${n} 个，快存！能换 ${has(v+' 分')}`:`背着 ${n} 个，存了换 ${has(v+' 分')}，满 5 个有奖`,n>=10]:['捡红包，塞进会跑的金圈']}
       case 'bomb':{if(!s.holder)return ['鞭炮炸啦，留在圈里！']
-        const z=s.zones[0],out=z&&Math.hypot(p.x-z.x,p.y-z.y)>z.r;return s.holder===p.id?[`鞭炮在你手上！靠近别人甩锅 ${s.fuse.toFixed(1)}`,true]:[`${has(esc(by(s,s.holder)?.name||'没人'))} 拿着鞭炮，${out?'你出圈了，没分':p.parry>0?'反拍中！':'圈里 +1，靠近时反拍'}`]}
+        const z=s.zones[0],out=z&&Math.hypot(p.x-z.x,p.y-z.y)>z.r;return s.holder===p.id?[`鞭炮在你手上！靠近别人甩锅${s.fuse<=1.5?' '+s.fuse.toFixed(1):''}`,true]:[`${has(esc(by(s,s.holder)?.name||'没人'))} 拿着鞭炮，${out?'你出圈了，没分':p.parry>0?'反拍中！':'圈里 +1，靠近时反拍'}`]}
       case 'ball':if(s.t<s.ball.trapUntil&&s.ball.last===p.id)return [has('护球中，没人抢得走')+'　马上蓄力反击',true]
         if(s.golden&&s.teams[0]!==s.teams[1])return [has('金球！')+'　'+TEAM_NAME[+(s.teams[1]>s.teams[0])]+'赢了',true]
         if(s.golden&&!p.charge)return [has('金球决胜')+'　先进先赢，往'+(p.team?'左':'右')+'边踢！',true]
@@ -250,7 +250,7 @@ export class Hud{
   draft(s,p,touch){
     const me=s.lastModeResult.find(r=>r.id===p.id),n=s.lastModeResult.length,praise=me?.rank===1?'全场最佳就是你':me&&me.rank===n&&n>1?'没事，下局翻盘':me?`你拿了第 ${me.rank} 名`:''
     $('phase').innerHTML=`<section class="pDraft"><header><h1 class="kai">${MODES[s.mode].name} 打完啦<small>${praise}${me?`，总分 +${me.gain}`:''}</small></h1><div class="wait lac kai" id="count"></div></header>
-      <div class="pRank">${s.lastModeResult.map(r=>{const q=by(s,r.id);return q?`<div class="${q.id===p.id?'me':''}"><b>${r.rank}</b>${face(q)}<span>${esc(q.name)}</span><em>${r.score} 分</em><u>+${r.gain}</u></div>`:''}).join('')}</div>
+      <div class="pRank">${s.lastModeResult.map(r=>{const q=by(s,r.id);return q?`<div class="${q.id===p.id?'me':''}"><b>${r.rank}</b>${face(q)}<span>${esc(q.name)}</span><em>${Math.round(r.score)} 分</em><u>+${r.gain}</u></div>`:''}).join('')}</div>
       <div class="pPick"><p id="pTip"></p><div class="pDeck" id="pDeck">${p.offers.map((id,i)=>`<button class="pCard" data-act="card:${i}">${touch?'':`<kbd>${i+1}</kbd>`}${cardPicture(id)}<b class="kai">${CARDS[id].name}</b><em>${CARDS[id].desc}</em></button>`).join('')}</div></div></section>`
   }
   picked(i){
@@ -260,6 +260,6 @@ export class Hud{
   board(open,s,p){const b=$('pBoard');if(!b)return;b.hidden=!open;if(open)this.fill(s,p)}
   fill(s,p){
     const rows=[...s.players].sort((a,b)=>b.points-a.points||b.score-a.score)
-    html($('pBoard'),`<h3 class="kai">排行榜 · 第 ${s.round} / ${s.total} 局</h3><div class="pRow head"><span></span><span></span><span>名字</span><span></span><span>本局</span><b>总分</b></div>${rows.map((q,i)=>`<div class="pRow ${q.id===p.id?'me':''}"><b>${i+1}</b>${face(q)}<span class="nm">${s.teams?`<u style="color:${TEAM[q.team]}">● </u>`:''}${esc(q.name)}</span><span class="cs">${q.cards.map(cardPicture).join('')}</span><span>${q.score}</span><b>${q.points}</b></div>`).join('')}`)
+    html($('pBoard'),`<h3 class="kai">排行榜 · 第 ${s.round} / ${s.total} 局</h3><div class="pRow head"><span></span><span></span><span>名字</span><span></span><span>本局</span><b>总分</b></div>${rows.map((q,i)=>`<div class="pRow ${q.id===p.id?'me':''}"><b>${i+1}</b>${face(q)}<span class="nm">${s.teams?`<u style="color:${TEAM[q.team]}">● </u>`:''}${esc(q.name)}</span><span class="cs">${q.cards.map(cardPicture).join('')}</span><span>${Math.round(q.score)}</span><b>${q.points}</b></div>`).join('')}`)
   }
 }
