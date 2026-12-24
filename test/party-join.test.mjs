@@ -5,6 +5,7 @@ import WebSocket from 'ws'
 import {createPartyServer} from '../server.mjs'
 import {createGame,step} from '../dist/js/sim.js'
 import {roster} from '../dist/js/room.js'
+import {LocalNet} from '../dist/js/localnet.js'
 
 test('a finished party lists the latecomer in the room roster',()=>{
   const game=createGame([{id:'p0',name:'甲',skin:0,bot:false},{id:'b0',name:'乙',skin:1,bot:true}],{modes:['relay'],pool:['loot'],seed:3})
@@ -58,9 +59,45 @@ test('friends can join a party on the result screen, but not mid-round',async()=
     late.send({type:'join',code:room.code,name:'迟到',skin:4,settings:{modes:['relay']}})
     const joined=await late.until(m=>m.type==='room')
     assert.ok(joined.room.players.some(p=>p.name==='迟到'&&!p.bot))
+    const shown=await late.until(m=>m.type==='state'&&m.state.phase==='result')
+    assert.equal(shown.state.phase,'result')
     late.ws.close()
     host.ws.close()
   }finally{
     stop()
+  }
+})
+
+test('a latecomer in a finished local room receives the result snapshot',async()=>{
+  const clients=[]
+  function add(){
+    const c={got:[]}
+    c.net=new LocalNet(evt=>c.got.push(evt))
+    clients.push(c)
+    return c
+  }
+  async function until(c,test,ms=8000){
+    const start=Date.now()
+    while(Date.now()-start<ms){
+      const hit=c.got.find(test)
+      if(hit)return hit
+      await new Promise(r=>setTimeout(r,20))
+    }
+    throw Error('timeout')
+  }
+  try{
+    const host=add()
+    host.net.send({type:'create',name:'房主',skin:0,settings:{modes:['relay'],pool:['loot'],bots:1,turns:3}})
+    const {room}=await until(host,m=>m.type==='room')
+    host.net.send({type:'start'})
+    await until(host,m=>m.type==='state'&&m.state.phase==='result',70000)
+    const late=add()
+    late.net.send({type:'join',code:room.code,name:'迟到',skin:4,settings:{modes:['relay']}})
+    const joined=await until(late,m=>m.type==='room')
+    assert.ok(joined.room.players.some(p=>p.name==='迟到'&&!p.bot))
+    const shown=await until(late,m=>m.type==='state'&&m.state.phase==='result')
+    assert.equal(shown.state.phase,'result')
+  }finally{
+    for(const c of clients)c.net.close()
   }
 })

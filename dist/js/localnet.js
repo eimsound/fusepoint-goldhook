@@ -206,7 +206,9 @@ export class LocalNet {
       if(this.game&&this.game.phase!=='result')return reject('这桌正在对战，等这局打完或房主返回房间后再加入');
       if(!p&&this.people.size>=CAP)return reject('房间已满，最多 10 人');
       this.people.set(id,{id,wire:id,key:p?.key??secret(),...profile(m),ws:true,last:Date.now()});
-      return this.announce();
+      this.announce();
+      if(this.game)this.deliver(id,{type:'state',state:snapshot(this.game,isPrivate(this.game)?id:undefined)});
+      return;
     }
     if(!p)return;
     p.last=Date.now();
