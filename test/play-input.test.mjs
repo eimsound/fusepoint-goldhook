@@ -246,18 +246,24 @@ test('BaseBattle handles pointer-only right-drag capture, both chord orders, loc
   assert.equal(game.input().dash,false)
 })
 
-test('market: a first click without compatibility mouse events latches while W is held',t=>{
-  const {game,key,press,up}=setup(t)
-  game.state.actId='market'
-  key('KeyW',true)
-  press(0);up(0)
-  const move=game.input()
-  assert.equal(move.fire,true)
-  assert.ok(Math.abs(move.y)>0)
-  game.spent();assert.equal(game.input().fire,false)
-  press(2);assert.equal(game.input().dash,true)
-  game.spent();up(2);assert.equal(game.input().dash,false)
-})
+for(const act of ['default','market']){
+  test(`${act}: first click while holding W works without a compatibility mousedown`,t=>{
+    const {game,key,press,up,win}=setup(t)
+    if(act==='market')game.state.actId=act
+    const pointerUp=button=>win.dispatchEvent(Object.assign(new Event('pointerup'),{pointerType:'mouse',button,buttons:0}))
+    key('KeyW',true)
+    for(const release of [up,pointerUp]){
+      press(0);release(0)
+      const move=game.input()
+      assert.equal(move.fire,true)
+      assert.ok(Math.abs(move.y)>0)
+      game.spent();assert.equal(game.input().fire,false)
+      press(2);assert.equal(game.input().dash,true)
+      game.spent();release(2);assert.equal(game.input().dash,false)
+    }
+  })
+}
+
 test('middle click and F operate the bench once and only during a market round',async t=>{
   const {FeastBattle}=await import('../dist/js/feast/battle.js')
   const {game,press,down,up,key}=setup(t)
