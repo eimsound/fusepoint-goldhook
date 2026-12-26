@@ -184,10 +184,11 @@ export class Arms{
       }
       const tube=load.kind==='tube',drum=load.kind==='drum'
       const tilt=tube?-.651:top?-.56:rear?-.25:drum?.12:handgun?-.23:-.51
-      x-=a*(dual?.045:tube?.06:.043)
-      y+=a*(tube?.059:rear?.067:handgun?.057:.048)
+      // Keep the magazine in view without sweeping the muzzle over the sight.
+      x+=a*(dual?-.045:handgun?.018:tube?-.025:.006)*(narrow?.55:1)
+      y+=a*(dual?.057:tube?.022:rear?.011:handgun?.005:-.004)
       roll+=a*tilt;turn+=a*(tube?.355:top?-.18:rear?.32:.191)
-      angle+=a*(tube?.211:handgun?.239:.198)
+      angle+=a*(dual?.239:tube?.11:handgun?.138:.076)
       depth-=a*(rear?.148:handgun?.031:.071)
       y+=load.slap;roll+=load.slap*3.6
       turn+=m.boltOpen*.156;roll-=m.boltOpen*.196

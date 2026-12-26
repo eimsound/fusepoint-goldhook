@@ -213,3 +213,34 @@ test('jump input just before landing queues one hop, holding it down never repea
     assert.equal(starts,held?1:2)
   }
 })
+
+for(const rules of ['hex','classic']){
+  test(rules+' recovers the chosen weapon after a throw, without losing a late swap',()=>{
+    for(const desired of [0,1,2,3,4]){
+      const {p,s,tick,run}=lane('ak',{rules,map:'deck'})
+      p.bag={he:1,smoke:1}
+      tick({ops:['slot:2']});run(30)
+      tick({ops:['slot:4']});run(25,{fire:true})
+      tick()
+      assert.ok(p.throwing>0)
+      tick({ops:desired?['slot:1','slot:'+desired,'slot:5']:[]})
+      assert.equal(p.slot,4)
+      run(11)
+      assert.equal(p.slot,desired||2)
+      if(desired===4)assert.equal(p.nade,'smoke')
+      assert.equal(s.raid.grenades.length,1)
+      assert.equal(p.bag.he,0)
+    }
+  })
+  test(rules+' keeps the first shot when a reload or an empty interaction overlaps the trigger',()=>{
+    const {p,tick,run}=lane('ak',{rules,map:'deck'})
+    p.ammo=9
+    tick({deploy:1,fire:true})
+    assert.equal(p.ammo,8)
+    run(8)
+    tick({use:true,fire:true})
+    assert.equal(p.ammo,7)
+    tick({deploy:1})
+    assert.ok(p.reload>0)
+  })
+}

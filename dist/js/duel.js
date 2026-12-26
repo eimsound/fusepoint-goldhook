@@ -238,7 +238,7 @@ export class Battle{
     }
     let hint=SPECIAL[s.mode].hint(s,p)
     if(s.hex&&p.slot===4&&!p.dead&&r.winner<0&&!p.pin&&!p.throwing&&!p.work){
-      hint=POWER[this.throwMode].label+(this.touchMode?' · 点投距切换 · 按住拉环，松手投出':this.throwMode==='long'?' · 左键远投  右键近抛  双键中投':' · 左键按住拉环，松手投出 · V 换距离')
+      hint=p.weapon+' · '+POWER[this.throwMode].label+(this.touchMode?' · 点投距切换 · 按住拉环，松手投出':this.throwMode==='long'?' · 右键近抛  双键中投':' · 左键按住拉环，松手投出 · V 换距离')
     }
     set('hint',this.fps&&this.touchMode?hint.replace('按 F 反侦','点反侦').replace('按住 E ','长按互动').replace(/^E /,'点互动').replace('X 丢给队友','点丢包交接'):hint)
     if(s.range)updateRange(this,s,p)
@@ -354,7 +354,9 @@ export class Battle{
     if(el.hidden){this.route=null;return}
     if(this.planAt<=s.t||this.route?.forced!==forced){
       this.route=siteRoute(s,p,this.lane)
-      this.planAt=s.t+.10
+      // Refresh before crossing a nearby corner at running speed.
+      const turn=this.route?.points[0]
+      this.planAt=s.t+(turn&&Math.hypot(turn.x-p.x,turn.y-p.y)<24?0:.09)
     }
     const line=this.route
     if(!line){el.hidden=true;return}

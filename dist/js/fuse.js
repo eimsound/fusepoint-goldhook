@@ -83,7 +83,7 @@ function travel(s,p,u,key,wx,wy,dt,api){
   if(busy)wx=wy=u.leap=0
   // Arming and disarming both happen on one knee.
   const duck=!!key.crouch||busy
-  const jump=jumpIntent(u,key.jump,!p.air||u.rail,busy,dt),brake=p.bot||busy?3:1
+  const jump=jumpIntent(u,key.jump,!p.air||u.rail,busy,dt),brake=p.bot||busy?3:1.23
   // A hard landing briefly opens the cone. Stairs and small steps do not.
   u.landing=u.vel?Math.max(0,(u.landing||0)-dt*4):0
   if(t){
@@ -922,7 +922,7 @@ function control(s,p,api,u,key,dt){
       else key={...key,fire:false,ads:false}
     }
     updateGun(p,u,s,key,dt)
-    if(p.slot===4)prime(p,u,key,dt,api)
+    if(p.slot===4)prime(p,u,key,dt,api,s)
   }
   u.overshoot=p.fireCd>0?Math.max(0,dt-p.fireCd):0
   for(const k of ['fireCd','dashCd','inv','slow'])p[k]=Math.max(0,p[k]-dt)
@@ -985,7 +985,7 @@ function control(s,p,api,u,key,dt){
     if(!p.dashing)u.trail=null
   }
   if(!s.hex)u.pull=key.fire&&p.ammo>0&&p.fireCd<=1e-6&&p.reload===0
-  else if(tactical(s)&&p.use)u.pull=false
+  else if(tactical(s)&&p.use&&coreAction(s,p))u.pull=false
 }
 
 // Light both sites independently, but only the first complete channel arms.
@@ -1197,7 +1197,7 @@ export function hint(s,p){
     return '按住 E 拆除 · '+(p.kit?5:10)+' 秒'
   }
   if(!p.dead&&p.slot===4){
-    if(p.throwing)return '已投出 · 自动切回武器'
+    if(p.throwing)return p.afterThrow?'已投出 · 接着切到 '+(p.afterThrow===4?'投掷物':GUNS[p.guns[p.afterThrow]?.id]?.name||'武器'):'已投出 · 可按数字切枪'
     if(p.pin)return (p.throwPower==='short'?'近抛':p.throwPower==='medium'?'中投':'远投')+' · '+(p.pin===1?'松手投出':'正在拉环')+' · 切枪取消'
     return '左键远投 · 右键近抛 · 双键中投'
   }

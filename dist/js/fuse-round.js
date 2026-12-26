@@ -25,7 +25,7 @@ export function coreAction(s,p){
 export const eyes=p=>(p.elev||0)+(p.air||0)-(p.crouch||0)*10
 export function beginKit(s,p,u){
   newRound(s,p)
-  u.release=u.disarm=u.netPin=false
+  u.release=u.disarm=u.netPin=false;u.returnGun=0;p.afterThrow=0
   u.held=false;u.purchases=[];u.shotTime=-2;u.vz=0;u.burst=0;u.usedNade=false;u.tap=0
   if(p.bot)autoBuy(s,p,u.index+1)
 }
@@ -86,7 +86,12 @@ export function order(s,p,u,key,api){
   const freeze=s.phase==='intro'
   for(const command of key.ops||[]){
     const [action,id]=command.split(':')
-    if(p.throwing>0)continue
+    if(p.throwing>0){
+      // Finish the throwing motion, then honour the last usable slot.
+      if(action==='slot'&&/^[1-5]$/.test(id)&&(+id===4?Object.values(p.bag).some(Boolean):p.guns[id]))p.afterThrow=+id
+      if(action==='safe')p.afterThrow=0
+      continue
+    }
     if(action==='safe'){p.pin=0;u.release=false;u.disarm=true;continue}
     if(p.pin&&['slot','take','buy','auto'].includes(action)){
       p.pin=0;u.release=false;u.disarm=true
@@ -105,6 +110,7 @@ export function order(s,p,u,key,api){
       if(slot===4){
         const list=Object.keys(p.bag).filter(k=>p.bag[k])
         if(!list.length)continue
+        if(p.slot!==4)u.returnGun=p.slot
         p.nade=list[p.slot!==4?0:(list.indexOf(p.nade)+1)%list.length]
       }else if(slot===p.slot)continue
       // The bolt on a holstered rifle cannot delay the sidearm. Its own
@@ -178,7 +184,7 @@ export function updateGun(p,u,s,key,dt){
       }
     }
   }
-  if(key.deploy===1&&!(w?.tube&&want&&p.ammo>0))reloadGun(p)
+  if(key.deploy===1&&!(p.ammo>0&&(tap||w?.tube&&want)))reloadGun(p)
   if(w?.charge)p.charge=key.fire&&!p.draw&&!p.reload?min(w.charge,p.charge+dt):0
   const fire=want&&(!w?.charge||p.charge>=w.charge)||p.burstLeft>0
   u.pull=fire&&p.ammo>0&&p.fireCd<=dt+1e-6&&p.draw<1e-6&&!p.reload
@@ -188,11 +194,18 @@ export function updateGun(p,u,s,key,dt){
 // tap still finishes the pull, and the fuse starts only on leaving the hand.
 export const THROW={pin:.34,follow:.36}
 export const POWER={short:{label:'近抛',scale:.32,height:17},medium:{label:'中投',scale:.66,height:23},long:{label:'远投',scale:1,height:28}}
-export function prime(p,u,key,dt,api){
+export function prime(p,u,key,dt,api,s){
   u.pull=false
   if(p.throwing>0){
     p.throwing=max(0,p.throwing-dt)
-    if(!p.throwing){nextGun(p);u.disarm=!!(key.fire||key.ads)}
+    if(!p.throwing){
+      const slot=p.afterThrow||u.returnGun
+      p.afterThrow=0
+      if(slot===4)p.nade=Object.keys(p.bag).find(k=>p.bag[k])
+      if(!slot||!equip(p,slot))nextGun(p)
+      p.fireCd=max(p.draw,(u.readyAt?.get(p.guns[p.slot])||0)-s.t)
+      u.disarm=!!(key.fire||key.ads)
+    }
     return
   }
   const both=key.fire&&key.ads,press=key.fire||key.ads
