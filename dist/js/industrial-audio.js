@@ -1,3 +1,6 @@
+import {Recordings,trackFor} from './recordings.js'
+const common={click:'click',back:'back',card:'paper',ready:'toggle',join:'clack',win:'cheer',lose:'zither',count:'stick',start:'bronze'}
+const mining={...common,fire:'chain',pickup:'clack',bank:'change',steal:'coin',pluck:'qin',bell:'bell',score:'glass',miss:'block'}
 // Industrial ambience and foley. The two independent stereo beds loop at
 // different periods. All synthesis runs once per sample, outside the audio
 // graph. Gameplay only schedules cached buffers on the audio context clock.
@@ -215,7 +218,7 @@ export class Sound {
     this.ctx=null
     this.mode='menu'
     this.mine=globalThis.document?.body?.dataset?.game==='mine'
-    this.music=this.sfx=true
+    this.music=this.sfx=true;this.musicVolume=this.fxVolume=1
     this.bank=Object.create(null)
     this.last=Object.create(null)
     this.voices=new Set()
@@ -244,8 +247,9 @@ export class Sound {
       this.song=c.createGain()
       this.song.gain.value=0
       this.fx=c.createGain()
-      this.fx.gain.value=Number(this.sfx)
+      this.fx.gain.value=this.sfx?this.fxVolume:0
       this.fx.connect(master);this.song.connect(master)
+      this.recordings=new Recordings(c,master,this.fx)
       // iOS expects the first source to start during the activating gesture.
       const init=c.createBufferSource()
       init.buffer=c.createBuffer(1,1,c.sampleRate)
@@ -259,7 +263,11 @@ export class Sound {
     const c=this.ctx
     if(!c||c.state==='closed')return
     // The yard goes quieter during a round, because footsteps carry information.
-    const level=this.music?(this.mode==='play'&&!this.mine?.6:volume[this.mode]??.62):0
+    const page=this.mine?'mine':'fuse',id=this.mode==='menu'&&this.preview||trackFor(page,this.mode,page)
+    const on=this.music&&this.musicVolume>0
+    const weight=this.mode==='play'?.34:this.mode==='lobby'?.33:.5
+    this.recordings?.mix(on?id:null,weight*this.musicVolume,this.section)
+    const level=on?this.musicVolume*(this.mode==='play'&&!this.mine?.6:(volume[this.mode]??.62)*.53):0
     if(level&&!this.beds){
       this.beds=[false,true].map(detail=>{
         const src=c.createBufferSource()
@@ -271,14 +279,16 @@ export class Sound {
     }
     this.song.gain.setTargetAtTime(level,c.currentTime,level?.21:.032)
   }
-  setMusic(on){this.music=!!on;this._ambient()}
-  setSfx(on){
-    this.sfx=!!on
-    if(this.ctx)this.fx.gain.setTargetAtTime(Number(this.sfx),this.ctx.currentTime,.008)
+  setMusic(on,volume=this.musicVolume){this.music=!!on;this.musicVolume=volume;this._ambient()}
+  setSfx(on,volume=this.fxVolume){
+    this.sfx=!!on;this.fxVolume=volume
+    if(!on||!volume)this.recordings?.silence()
+    if(this.ctx)this.fx.gain.setTargetAtTime(on?volume:0,this.ctx.currentTime,.008)
   }
-  scene(name){
+  scene(name,section=''){
     if(this.mode===name)return
-    this.mode=name;this._ambient()
+    if(name==='silent')this.recordings?.silence()
+    this.mode=name;this.section=section;this._ambient()
   }
   play(name){
     const c=this.ctx
@@ -292,6 +302,8 @@ export class Sound {
     const now=c.currentTime
     if(now-(this.last[name]??-Infinity)<cooldown[name])return
     this.last[name]=now
+    const cue=(this.mine?mining:common)[name]
+    if(cue&&this.recordings?.cue(cue))return
     const src=c.createBufferSource(),gain=c.createGain()
     src.buffer=this.bank[name]??=foley(c,name,this.mine)
     src.playbackRate.value=.965+Math.random()*.07
@@ -302,6 +314,7 @@ export class Sound {
     src.start(now)
   }
   destroy(){
+    this.recordings?.destroy();this.recordings=null
     globalThis.document?.removeEventListener?.('visibilitychange',this._visibility)
     if(this.ctx&&this.ctx.state!=='closed')this.ctx.close().catch(()=>{})
     this.ctx=null;this.fx=null;this.song=null;this.beds=null

@@ -78,6 +78,12 @@ h2{font-size:1.23rem;letter-spacing:.065em}h3{font-size:1.05rem}
 .content,.stack{display:grid;gap:17px;grid-template-columns:minmax(0,1fr)}
 .content{padding:22px 26px 25px}
 .setting{justify-content:space-between;min-height:36px}
+.audioLevel input[type=range]{flex:1;min-width:0;max-width:230px;touch-action:pan-y}
+.audioLevel output{width:4ch;text-align:right;font-size:.88em;font-variant-numeric:tabular-nums}
+.audioLevel :is(label,.switch){flex:none}
+#previewMusic{background:var(--panel);color:inherit;font:inherit;max-width:63%;min-height:34px;padding:3px 10px;border:1px solid currentColor;border-radius:var(--cut);cursor:pointer}
+#previewMusic:disabled{opacity:.55;cursor:default}
+#previewMusic:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
 .group{gap:0;padding:3px;background:#0003;border:1px solid var(--edge);border-radius:var(--cut)}
 .group button{flex:1;font-size:.94rem;padding:.64em 1em;color:var(--muted)}
 .group .selected{background:#ffffff14;color:var(--brass);box-shadow:inset 0 -2px var(--brass)}

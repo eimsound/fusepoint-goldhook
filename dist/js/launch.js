@@ -1,5 +1,6 @@
 import {Sound} from './industrial-audio.js'
 import {Sound as Festive} from './kit/sound.js'
+import {playlistFor,TRACKS} from './recordings.js'
 import {Net} from './net.js'
 import {LocalNet} from './localnet.js'
 import {peerChannel} from './peer.js'
@@ -42,6 +43,10 @@ const firstVisit=!read('profile',null,'club')&&!read('profile',null)
 const user=read('profile',null,'club')||read('profile',{name:funnyName(),skin:Math.random()*SKINS.length|0})
 if(!SKINS[user.skin])user.skin=0
 const prefs={music:true,sfx:true,announcer:true,followRecoil:true,toggleScope:false,touch:false,buzz:true,look:1,invert:false,steady:true,quality:'auto',...read('prefs',{}),...read('prefs',{},'club')}
+const levels={music:'musicVolume',sfx:'fxVolume'}
+for(const [id,fallback] of [['musicVolume',.8],['fxVolume',1]]){
+  if(!Number.isFinite(prefs[id])||prefs[id]<.01||prefs[id]>1)prefs[id]=fallback
+}
 const saveUser=()=>write('profile',user,'club')
 if(firstVisit)saveUser()
 const stats=read('stats',{games:0,wins:0,rounds:0,best:0,xp:0,recents:[]})
@@ -185,7 +190,11 @@ function show(which){
   $('stage').hidden=which==='battle'
   stage(which!=='battle');poseStage()
   keepAwake(which!=='home')
-  if(which!=='battle'){battle?.stop();syncMatch();fpsKeys.sync();sound.scene(which==='room'?'lobby':'menu')}
+  if(which!=='battle'){
+    battle?.stop();syncMatch();fpsKeys.sync()
+    sound.scene(which==='room'?'lobby':'menu')
+    sound.theme?.(game)
+  }
 }
 function panel(title,body,wide=false,close='close'){
   return `<section class="panel ${wide?'wide':''}"><header><h2>${title}</h2>${close?`<button class="close" aria-label="关闭" data-act="${close}">${icon('x')}</button>`:''}</header><div class="content">${body}</div></section>`
@@ -210,6 +219,7 @@ function modal(key,title,body,wide=false,close='close'){
 }
 function hide(){
   if(connecting){connecting=false;disconnect()}
+  if(sound.preview){sound.preview=null;sound.setMusic(prefs.music,prefs.musicVolume)}
   clearInterval(queueTimer);waiting=null
   $('overlay').hidden=true;$('overlay').replaceChildren()
   for(const id of ['home','room','battle'])$(id).inert=false
@@ -223,10 +233,21 @@ function hide(){
   poseStage()
 }
 function updateAudio(){
-  sound.setMusic(prefs.music);sound.setSfx(prefs.sfx);write('prefs',prefs,'club')
-  // Act scenes with their own instruments read the mute switch from the page's own key.
+  sound.setMusic(prefs.music,prefs.musicVolume);sound.setSfx(prefs.sfx,prefs.fxVolume);write('prefs',prefs,'club')
   write('prefs',prefs)
+  if(dialog==='settings'&&$('previewMusic'))$('previewMusic').disabled=!prefs.music
+  if(dialog==='settings'||dialog==='pause')for(const id of Object.keys(levels)){
+    const slider=$(levels[id])
+    if(!slider)continue
+    const value=prefs[id]?Math.round(prefs[levels[id]]*100):0
+    slider.value=value;slider.setAttribute('aria-valuetext',value+'%')
+    $(id+'Level').textContent=value+'%'
+    const sw=$(id+'Switch')
+    sw.classList.toggle('on',!!prefs[id]);sw.setAttribute('aria-checked',!!prefs[id])
+  }
   const on=prefs.music||prefs.sfx
+  if($('tools').dataset.audio===String(on))return
+  $('tools').dataset.audio=on
   $('tools').innerHTML=`<a class="round" href="${hosted?'./':'index.html'}" title="所有游戏" aria-label="所有游戏">${icon('home')}</a>`+circ('mute',on?'sound':'mute',on?'静音':'打开声音')+(canFull?circ('full','full','全屏'):'')+circ('settings','gear','游戏设置')
 }
 function identity(){
@@ -259,9 +280,22 @@ function profile(door=false){
     ${button(door?'enter':'saveProfile',door?'进门坐下':'就是我了','btn',door?'join':'check')}`)
 }
 const toggle=(id,name)=>`<div class="setting"><span>${name}</span><button class="switch ${prefs[id]?'on':''}" role="switch" aria-checked="${prefs[id]}" aria-label="${name}" data-act="toggle:${id}"></button></div>`
+function volumeRow(id,name){
+  const value=prefs[id]?Math.round(prefs[levels[id]]*100):0
+  return `<div class="setting audioLevel"><label for="${levels[id]}">${name}</label>
+    <input type="range" id="${levels[id]}" data-volume="${id}" min="0" max="100" value="${value}" aria-label="${name}音量" aria-valuetext="${value}%">
+    <output id="${id}Level" for="${levels[id]}">${value}%</output>
+    <button id="${id}Switch" class="switch ${prefs[id]?'on':''}" role="switch" aria-checked="${prefs[id]}" aria-label="${name}" data-act="toggle:${id}"></button></div>`
+}
+const audioControls=()=>volumeRow('music','音乐')+volumeRow('sfx','音效')
+function previewMusic(){
+  if(screen!=='home')return ''
+  const choices=playlistFor(game).map(id=>`<option value="${id}" ${id===sound.preview?'selected':''}>${TRACKS[id]}</option>`).join('')
+  return `<label class="setting"><span>试听配乐</span><select id="previewMusic" ${prefs.music?'':'disabled'}>${choices}</select></label>`
+}
 const slider=()=>`<label class="setting"><span>转视角快慢</span><input type="range" id="lookSpeed" min="0.4" max="2.2" step="0.1" value="${prefs.look}" aria-label="转视角快慢"></label>`
 function settings(){
-  modal('settings','游戏设置',`${toggle('music',info.festive?'音乐':'环境音')}${toggle('sfx','音效')}${canBuzz?toggle('buzz','手机震动'):''}
+  modal('settings','游戏设置',`${audioControls()}${previewMusic()}${canBuzz?toggle('buzz','手机震动'):''}
     ${game==='mine'?'':slider()+toggle('invert','上下视角反过来')}${toggle('steady','减少镜头晃动')}${fps||game==='party'?toggle('announcer','击杀播报')+toggle('followRecoil','准星跟随后坐')+toggle('toggleScope','点按开镜与退镜'):''}${toggle('fps','显示帧率')}
     <div class="setting"><span>画面</span><div class="group">${[['auto','自动'],['low','省电'],['medium','均衡'],['high','清晰']].map(([k,n])=>button('quality:'+k,n,prefs.quality===k?'selected':'')).join('')}</div></div>
     ${toggle('touch','始终显示触屏按键')}
@@ -559,7 +593,7 @@ function pause(){
     controls(battle.touchMode,s.mode,s,battle.person)
   modal('pause',room?'歇口气':'已暂停',`<div class="soft"><b>${s.range?'试枪场':s.classic?'经典 CS':now.name}</b><p class="note">${s.range?(battle.touchMode?'点工具栏切换移动靶和护甲，点 B 试装备。':'T 横移靶　Y 靶护甲　N 换阵营　U 补满　H 回位　C 清零　B 试装备')+'<br>':''}${hint}${room?'<br>大家还在打，歇完赶紧回来。':''}</p></div>
     <div id="fpsPauseGuard" class="fpsInlineGuard" hidden></div>
-    ${toggle('music','音乐')}${toggle('sfx','音效')}${s.mode==='fuse'?toggle('announcer','击杀播报')+toggle('followRecoil','准星跟随后坐')+toggle('toggleScope','点按开镜与退镜'):''}${s.mode==='fuse'||s.actId==='market'?slider()+toggle('invert','上下视角反过来'):''}${toggle('steady','减少镜头晃动')}
+    ${audioControls()}${s.mode==='fuse'?toggle('announcer','击杀播报')+toggle('followRecoil','准星跟随后坐')+toggle('toggleScope','点按开镜与退镜'):''}${s.mode==='fuse'||s.actId==='market'?slider()+toggle('invert','上下视角反过来'):''}${toggle('steady','减少镜头晃动')}
     ${button('close','接着玩','btn','forward')}
     <div class="actions">${wrap?button('wrap',between?'现在结算，刚才一局双倍':'打完这局就结算','pill'):''}${button('quit',s.range?'返回主页':'不玩了','pill')}${!room?button('again','重新开始','pill'):''}</div>`)
   fpsKeys.sync(true)
@@ -573,6 +607,7 @@ function finish(s){
   const self=sorted.find(p=>p.id===me)
   const place=p=>sorted.findIndex(q=>info.total(q)===info.total(p))+1
   if(!self){
+    sound.scene('result','retry')
     const actions=`<div class="actions">${room&&host()?button('lobby','返回房间','btn blue'):button('quit',room?'离开房间':'返回主页','btn blue')}${room&&!host()?'<b class="wait"><span class="dots" aria-hidden="true"></span>等房主再开，下一局就能入席</b>':button('again','再来一局','btn','forward')}</div>`
     $('phase').innerHTML=panel('本场战绩',`<div class="setting"><h3>这桌刚打完</h3><b>下一局就能入席</b></div>
       <div class="scoreList">${sorted.map(p=>`<div class="scoreRow"><strong>${place(p)}</strong>${portrait(p.skin)}<b>${esc(p.name)}</b><small>${esc(p.title||'')}</small><strong>${info.total(p)}</strong></div>`).join('')}</div>${actions}`,true,null)
@@ -584,6 +619,7 @@ function finish(s){
   const verdict=self.verdict
   const joint=s.joint===s.total&&s.joint>1
   const win=verdict!=null?verdict>0:joint?s.cleared===s.total:fps?tally[self.team]>tally[1-self.team]:rank(self)===1
+  sound.scene('result',win||battle.banquet?'':'retry')
   const headline=verdict!=null?(verdict===0?'平局':verdict>0?'挑战成功':'未达标，再试一局'):joint?'一起通过 '+s.cleared+' / '+s.total+' 关':fps?(tied?'平局':win?'我方胜利':'我方失利')+'　一队 '+tally[0]+' 比 '+tally[1]+' 二队':win?'今天你最大！':'你拿了第 '+rank(self)+' 名'
   const before=level()
   stats.games++;stats.wins+=+win;stats.rounds+=info.runes?s.stage:s.total;stats.xp+=self.points;stats.best=Math.max(stats.best,self.points)
@@ -592,7 +628,7 @@ function finish(s){
   write('stats',stats)
   const actions=`<div class="actions">${room&&host()?button('lobby','返回房间','btn blue'):button('quit',room?'离开房间':'返回主页','btn blue')}${room&&!host()?'<b class="wait"><span class="dots" aria-hidden="true"></span>等房主再开</b>':button('again','再来一局','btn','forward')}</div>`
   if(battle.banquet)return battle.banquet(s,actions)
-  sound.play(win?'win':'lose')
+  sound.play(win?'win':tied||verdict===0?'card':'lose')
   const recap=s.danceRecap?.map((text,i)=>'第 '+(i+1)+' 轮 · '+esc(text)).join('<br>')
   const body=`<div class="setting"><h3>${headline}</h3><b>${verdict!=null||joint?'':'个人第 '+rank(self)+' 名 · '}${info.total(self)} 分</b></div>
     ${recap?`<div class="soft">${recap}</div>`:''}
@@ -754,8 +790,20 @@ document.addEventListener('keydown',e=>{
   }
 })
 document.addEventListener('input',e=>{
+  if(e.target.id==='previewMusic'){
+    sound.preview=e.target.value
+    sound.setMusic(prefs.music,prefs.musicVolume)
+  }
   if(e.target.id==='code'){e.target.value=e.target.value.replace(/\D/g,'').slice(0,6);digits();if(e.target.value.length===6&&(transport==='server'||afar)){e.target.blur();action('connect')}}
   if(e.target.id==='lookSpeed'){prefs.look=+e.target.value;write('prefs',prefs,'club')}
+  const id=e.target.dataset.volume
+  if(Object.hasOwn(levels,id)){
+    const value=Number(e.target.value)
+    // A zero drag mutes, and the switch restores the last nonzero setting.
+    prefs[id]=value>0
+    if(value>0)prefs[levels[id]]=value/100
+    updateAudio()
+  }
 })
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&screen==='battle'&&solo()&&!dialog)pause()})
 addEventListener('pagehide',()=>{if(room)rememberSeat()})

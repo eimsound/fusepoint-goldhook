@@ -1,16 +1,11 @@
-// Festive sound world for 《开席！》 and 《年味派对》. Every instrument is rendered
-// once into a small buffer, then a step sequencer and the game only schedule those
-// buffers, so phones never synthesise inside the audio graph. Same outer interface
-// as Sound in industrial-audio.js, plus theme, urgent, sync and options on play.
+// Party music uses pre-recorded audio files. Short action effects retain
+// lightweight local fallbacks if the effects reel has not decoded yet.
+import {Recordings,trackFor} from '../recordings.js'
+import {CUES} from '../recording-cues.js'
 import {LaughTrack} from './laugh.js'
 const RATE=24000,TAU=Math.PI*2
 const {sin,exp,min,max,pow,floor,random,abs}=Math
 const noise=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)|0)/2147483648)
-const SEMI=new Float32Array(129)
-for(let i=0;i<129;i++)SEMI[i]=pow(2,(i-64)/12)
-const semi=n=>n>=-64&&n<=64&&n===(n|0)?SEMI[n+64]:pow(2,n/12)
-
-// --- Offline instruments. Each receives a pad to paint into. ---
 function pad(seconds,seed=7){
   const d=new Float32Array(Math.ceil(seconds*RATE)),rng=noise(seed)
   const o={d,rng,
@@ -70,16 +65,6 @@ function pad(seconds,seed=7){
       }
       return o
     },
-    // Karplus-Strong string, the plucked zither and the pipa.
-    string(at,len,hz,level,{bright=.5,damp=.996}={}){
-      const s=floor(at*RATE),n=min(d.length-s,floor(len*RATE)),size=max(2,RATE/hz-.5),N=floor(size),frac=size-N,line=new Float32Array(N+1);let lp=0
-      for(let i=0;i<=N;i++){lp+=(rng()-lp)*(.25+bright*.7);line[i]=lp}
-      for(let i=0,p=0;i<n;i++){
-        const q=(p+1)%(N+1),r=(p+2)%(N+1),v=line[q]*(1-frac)+line[p]*frac
-        d[s+i]+=v*level*min(1,(n-i)/400);line[p]=(v*.52+(line[q]*(1-frac)+line[r]*frac)*.48)*damp;p=q
-      }
-      return o
-    },
     echo(...list){const src=d.slice();for(const [at,g] of list){const s=floor(at*RATE);for(let i=0;i+s<d.length;i++)d[i+s]+=src[i]*g}return o}
   }
   return o
@@ -103,11 +88,6 @@ const RECIPE={
   // The big gong falls, the small one rises: the two jokes of the opera pit.
   gong:()=>pad(2.3,13).metal(0,2.2,196,GONG,.5,{glide:.82,decay:4}).hiss(0,.35,1500,600,.3,{decay:5}).metal(.004,.6,640,CYM,.07),
   bell:()=>pad(.8,14).metal(0,.75,690,GONG,.42,{glide:1.17,decay:5}).hiss(0,.03,3200,2600,.35),
-  // Pitched samples, played at other notes by rate.
-  pluck:()=>pad(1.5,21).string(0,1.5,440,.95,{bright:.72,damp:.995}).tone(0,.05,880,870,.12).echo([.043,.13],[.089,.08]),
-  bass:()=>pad(.9,22).string(0,.9,110,.9,{bright:.2,damp:.993}).tone(0,.7,110,110,.6,{decay:4,shape:.5}),
-  suona:()=>pad(1.5,23).sing(0,1.5,440,440,2.3,[[980,2100],[1150,2500],[1080,2350]],{vib:.011,rate:6.2,decay:.35,attack:.018,air:.03,scoop:.07}).tone(0,1.45,440,440,.14,{shape:1,vib:.011,rate:6.2,decay:.4}),
-  sheng:()=>{const p=pad(2.6,24);for(const r of [1,1.5,2,3])p.tone(0,2.6,220*r,220*r,.2/r,{shape:.5,vib:.003,rate:4.6,decay:.5,attack:.35});return p},
   // Slapstick
   slam:()=>pad(.75,41).tone(0,.22,190,48,1,{curve:.4,decay:4}).hiss(0,.06,1500,700,1.1).hiss(.004,.13,500,260,.8).tone(.05,.6,150,330,.42,{vib:.3,rate:15,decay:4.4,shape:.3}),
   poke:()=>pad(.34,42).hiss(0,.05,2600,900,1).tone(0,.07,420,160,.6).tone(.05,.22,760,1240,.24,{vib:.05,rate:24}),
@@ -131,57 +111,30 @@ const RECIPE={
   // Interface
   click:()=>pad(.09,61).tone(0,.07,1180,1000,.5,{decay:7}).hiss(0,.01,3300,2800,.4),
   back:()=>pad(.12,62).tone(0,.1,760,540,.5,{decay:6}),
-  card:()=>pad(.6,63).hiss(0,.09,2600,4200,.5,{attack:.03}).string(.05,.55,587,.55,{bright:.8}).string(.11,.48,880,.5,{bright:.8}),
-  join:()=>pad(.75,64).tone(0,.1,620,560,.5,{decay:6}).string(.06,.6,587,.55).string(.15,.6,740,.55).string(.24,.5,880,.6),
+  card:()=>pad(.17,63).hiss(0,.13,2600,4200,.5,{attack:.03}).hiss(.06,.1,1100,1600,.34),
+  join:()=>pad(.22,64).metal(.002,.21,900,GONG,.36,{decay:6}),
   count:()=>pad(.16,65).tone(0,.13,880,860,.6,{decay:6}).tone(0,.05,1760,1700,.25),
   alert:()=>pad(.8,66).metal(0,.75,740,GONG,.4,{glide:1.12}).metal(.13,.6,830,GONG,.34,{glide:1.12}),
   score:()=>pad(.55,67).metal(0,.5,1568,[1,2.01,3.9],.34,{decay:5}).metal(.06,.45,2093,[1,2.01,3.9],.3,{decay:5}),
   bank:()=>{const p=pad(1.05,68).metal(.02,.9,2093,[1,2.4,3.9],.34,{decay:5});for(let i=0;i<7;i++)p.tone(.05+i*.045,.12,1700+i*180,1650+i*180,.22,{decay:6});return p.tone(0,.09,170,80,.8)},
-  win:()=>fanfare([[0,0,.16],[.16,0,.16],[.32,5,.3],[.64,4,.16],[.8,5,.16],[.96,9,.85]],1.9,71),
-  lose:()=>fanfare([[0,5,.3],[.32,4,.3],[.64,3,.3],[.96,1.6,.95]],2,72,true),
   start:()=>pad(1.7,73).metal(0,1.6,220,GONG,.5,{glide:.88}).tone(0,.4,168,58,.9,{curve:.35}).hiss(0,.6,5200,4300,.4,{q:.7,decay:6}),
   roll:()=>{const p=pad(1.7,74);for(let i=0;i<26;i++)p.tone(i*.055,.13,250+p.rng()*14,180,.12+i*.017,{decay:5}).hiss(i*.055,.03,1900,1300,.1+i*.014);return p.metal(1.45,.25,900,CYM,.2)}
 }
-// Comedy suona: a proud entrance, or the sad slide after everything fell over.
-function fanfare(notes,len,seed,sad){
-  const p=pad(len,seed)
-  for(const [at,n,l] of notes){
-    const f=587*semi(n),end=sad&&l>.5?f*.72:f
-    p.sing(at,l,f,end,1.9,[[980,2100],[1150,2500],[1080,2350]],{vib:sad?.03:.012,rate:6.4,decay:.4,attack:.015,air:.03,scoop:.07}).tone(at,l,f*.95,end,.13,{shape:1,curve:.15,decay:.5})
-    if(!sad)p.tone(at,.2,190,70,.5,{curve:.4}).hiss(at,.1,5000,4200,.22,{q:.7})
-  }
-  return p.echo([.052,.16],[.11,.09])
+const MINE_FX={fire:'chain',pickup:'clack',bank:'change',steal:'coin',pluck:'qin',bell:'bell',score:'glass',miss:'block'}
+const FALLBACK={pick:'tap',pluck:'tap',win:'cheer',lose:'aww',camera:'click',parade:'start'}
+const TRACK_FX={
+  click:'click',back:'back',card:'paper',join:'toggle',pick:'coin',bank:'change',score:'bell',
+  win:'cheer',lose:'zither',cheer:'cheer',gong:'gong',bell:'bell',roll:'roll',count:'stick',
+  tap:'block',drum:'drum',rim:'stick',clap:'stamp',temple:'block',horn:'train',start:'bronze',
+  freeze:'glass',pluck:'qin',steal:'change'
 }
 const ALIAS={go:'start',hit:'slam',pickup:'pick',steal:'spill',shoot:'fire',rocket:'fire',inferno:'boom',burst:'boom',goal:'cheer',critical:'slam',shield:'bell',lightning:'boom',missiles:'fire',reload:'rim',ready:'card',clash:'cymbal',explode:'boom',firework:'boom',train:'horn',bus:'horn',ghost:'aww',drumroll:'roll',vote:'gong',serve:'bank',merge:'card'}
 const COOL={pick:.03,slam:.09,poke:.05,pop:.05,fire:.06,boom:.12,jump:.07,land:.09,dash:.08,spill:.2,score:.07,bank:.2,bonk:.12,cheer:.9,aww:.9,gasp:.8,laugh:1.1,roar:.9,horn:1,freeze:.3,count:.3,alert:.3,win:1,lose:1,start:.6,gong:.4,roll:1.2,cannon:.5}
 const LEVEL={slam:.62,poke:.4,bonk:.5,dash:.34,jump:.2,land:.26,fire:.24,pop:.22,boom:.6,cannon:.8,spill:.5,freeze:.42,roar:.8,horn:.42,cheer:.5,aww:.46,gasp:.4,laugh:.5,click:.3,back:.3,card:.42,join:.42,count:.36,alert:.42,score:.26,bank:.4,win:.62,lose:.58,start:.6,roll:.46,gong:.6,cymbal:.3,bell:.36,rim:.35,clap:.4,pick:.42,drum:.6,temple:.4,tap:.4}
 const DUCK={slam:.72,boom:.6,cannon:.35,roar:.4,win:.25,lose:.3,start:.5,horn:.55,roll:.5,laugh:.65,cheer:.7,gong:.6}
 
-// --- Score. Keyboard rows are octaves of the pentatonic 1 2 3 5 6:
-// zxcvb low, 12356 middle, qwety high. - holds, . rests. One character is an eighth.
-const NOTE={}
-;['zxcvb','12356','qwety'].forEach((row,o)=>[...row].forEach((ch,i)=>NOTE[ch]=[i,o-1]))
-const MAJOR=[0,2,4,7,9],MINOR=[0,3,5,7,10]
-const HOOK='5-653-5-6-q-653-2-35231-2---2.355-653-5-6-q-w-q65-6535231---1...'
-const ANSWER='..q-..w-..q-6-5-..5-..3-2-5-2---..q-..w-..e-w-q-..6-q-6-1---....'
-// Drum lines are sixteenths over one or two bars. D drum, t tap, r rim, m temple block,
-// c clap, h choked cymbal, C open cymbal, G gong, g small gong.
-const THEMES={
-  menu:{bpm:86,key:-3,scale:MAJOR,tune:HOOK,lead:'',bass:'z---v---b---v---x---v---x-v-x---',beat:['r...m...r..m....','r...m...r.r.m...'],heavy:['................'],mix:{pluck:.8,bass:.5,beat:.4,heavy:0,lead:0,pad:.6}},
-  lobby:{bpm:104,key:0,scale:MAJOR,tune:'5.6.5.3.2.3.2...5.6.q.6.5.3.5...',lead:'',bass:'z.v.z.v.b.v.b.v.x.v.x.v.z.v.z...',beat:['m..rm..rm..rm.rr'],heavy:['D.......t.t.....'],mix:{pluck:.65,bass:.5,beat:.55,heavy:.3,lead:0,pad:0}},
-  market:{bpm:112,key:0,scale:MAJOR,swing:.14,tune:HOOK,lead:ANSWER,bass:'z.v.z.v.b.v.b.v.x.v.x.v.x.v.v.x.z.v.z.v.b.v.x.v.z.v.x.v.z.v.z...',beat:['r.m.r.mmr.m.r.m.','r.m.r.mmr.mrm.rr'],heavy:['D...t..tD.D.t...','D...t..tD.D.t.hh'],mix:{pluck:.85,bass:.65,beat:.55,heavy:.6,lead:.34,pad:0}},
-  dumpling:{bpm:120,key:-2,scale:MAJOR,tune:'5.556.5.3.335...6.66q.6.5---....5.556.5.3.23q...6.5.3.2.1---1...',lead:'5---6---5-3-5---6---q---5-------5---6---q---w---q-6-5-3-1-------',bass:'z.z.v.v.z.z.v.v.b.b.v.v.z.z.v.v.',beat:['t.ttt.ttt.ttt.t.','t.ttt.ttttttt.tt'],heavy:['D...D...D.D.D..h','D...D...D.D.D.CC','G...D...D.D.D..h'],mix:{pluck:.7,bass:.7,beat:.5,heavy:.85,lead:.32,pad:0}},
-  rush:{bpm:152,key:2,scale:MAJOR,tune:'556535356q.653.5223523121.2.2.355565353566qwq6.565352312q.1.1...',lead:'',bass:'zvzvzvzvbvbvbvbvxvxvxvxvzvzvzvzv',beat:['rtttrtttrtttrttt','rtttrtttrtttrrtt'],heavy:['D..D..D.D..D..h.','D..D..D.D.D.D.hC'],mix:{pluck:.75,bass:.7,beat:.55,heavy:.75,lead:0,pad:0}},
-  dance:{bpm:118,key:0,scale:MAJOR,tune:'q.q.6.5.6.6.5.3.5.5.3.2.3...5...q.q.6.5.6.6.q.w.e.w.q.6.q...q...',lead:'q-q-6-5-6---5-3-5-5-3-2-3---5---q-q-6-5-6---q-w-e-w-q-6-q-------',bass:'.z.z.z.z.b.b.b.b.x.x.x.x.v.v.v.v',beat:['..h...h...h...h.','..h...h...h.h.hh'],heavy:['D...D.c.D...D.c.','D...c...D...c.t.'],mix:{pluck:.55,bass:.85,beat:.5,heavy:.95,lead:.42,pad:0}},
-  nian:{bpm:132,key:-5,scale:MINOR,tune:'z.z.3.z.2.z.1...z.z.3.5.3.2.1...z.z.6.z.5.z.3.5.2.3.2.1.z...z...',lead:'1-------3---2---1-------------..5-------6---5---3---2---1-------',bass:'z.zzz.zzz.zzz.zzx.xxx.xxz.zzz.zz',beat:['t..tt..tt..tt.t.'],heavy:['D..D..D.D..D..D.','G..D..D.D..D.DDD'],mix:{pluck:.6,bass:.9,beat:.55,heavy:1,lead:.36,pad:.3}},
-  party:{bpm:126,key:2,scale:MAJOR,tune:HOOK,lead:ANSWER,bass:'z.v.z.v.b.v.b.v.x.v.x.v.x.v.v.x.',beat:['r.hmr.hmr.hmr.hm'],heavy:['D...c..tD.D.c...'],mix:{pluck:.8,bass:.7,beat:.5,heavy:.7,lead:.3,pad:0}},
-  result:{bpm:108,key:0,scale:MAJOR,tune:HOOK,lead:HOOK,bass:'z.v.z.v.b.v.b.v.x.v.x.v.x.v.v.x.',beat:['r.m.r.m.r.m.r.mm'],heavy:['D...t.t.D.D.t.h.','G...t.t.D.D.t.CC'],mix:{pluck:.8,bass:.6,beat:.5,heavy:.62,lead:.3,pad:.35}}
-}
-const KIT={D:['drum',.8,'heavy'],t:['tap',.36,'beat'],r:['rim',.26,'beat'],m:['temple',.34,'beat'],c:['clap',.5,'heavy'],h:['choke',.26,'heavy'],C:['cymbal',.36,'heavy'],G:['gong',.5,'heavy'],g:['bell',.4,'heavy']}
-// How loud each layer is in the sections of the dance. The dark tiptoes, the lights kill the band.
-const PARTS={ready:{pluck:0,lead:0,heavy:.8},dance:{},dark:{pluck:.4,bass:.75,beat:.35,heavy:0,lead:0},lit:{pluck:0,bass:0,beat:0,heavy:0,lead:0},vote:{pluck:.25,lead:0,beat:1.5,heavy:1.15},tally:{pluck:0,bass:0,beat:0,heavy:0,lead:0},load:{pluck:0,bass:0,beat:0,heavy:0,lead:0},fly:{pluck:0,lead:0,heavy:0,beat:0},cheer:{lead:1.4,heavy:1.1}}
-const SCENE={menu:.5,lobby:.5,play:.46,result:.52,silent:0}
-const WARM=['click','back','pluck','drum','rim','temple','tap','bass','card','join','dash','jump','fire','slam','poke','pop','spill','score','land','count','choke','cymbal','clap','suona','gong','boom','bonk','alert','bank','start','cheer','laugh','win','lose','sheng','aww','gasp','roll','freeze','horn','roar','cannon','bell']
+const SCENE={menu:.54,lobby:.36,play:.38,result:.48,silent:0}
+const WARM=Object.keys(RECIPE).filter(k=>!TRACK_FX[k])
 
 // Workers send normalized PCM, leaving the main thread only the short copy
 // into an AudioBuffer. A sound requested before it is ready uses the same mix.
@@ -197,10 +150,10 @@ export class Sound{
   constructor(){
     this.laugh=new LaughTrack()
     this.ctx=null;this.mode='menu';this.act='';this.music=this.sfx=true;this.hot=false;this.section='';this.verse=1
-    this.bank=Object.create(null);this.last=Object.create(null);this.voices=new Set();this.notes=0
+    this.bank=Object.create(null);this.last=Object.create(null);this.voices=new Set();this.musicVolume=this.fxVolume=1
     this._visibility=()=>{
       const c=this.ctx;if(!c||c.state==='closed')return
-      if(document.hidden)c.suspend().catch(()=>{});else{c.resume().catch(()=>{});this.step=null}
+      if(document.hidden)c.suspend().catch(()=>{});else c.resume().catch(()=>{})
     }
   }
   unlock(){
@@ -214,11 +167,11 @@ export class Sound{
       for(const [k,v] of Object.entries({threshold:-13,ratio:5,knee:10,attack:.004,release:.16}))master[k].value=v
       master.connect(c.destination)
       const gain=(to,v=0)=>{const g=c.createGain();g.gain.value=v;g.connect(to);return g}
-      this.duck=gain(master,1);this.song=gain(this.duck);this.fx=gain(master,Number(this.sfx))
-      this.layers=Object.fromEntries(['pluck','bass','beat','heavy','lead','pad'].map(k=>[k,gain(this.song)]))
+      this.duck=gain(master,1);this.song=gain(this.duck);this.fx=gain(master,this.sfx?this.fxVolume:0)
+      this.recordings=new Recordings(c,this.song,this.fx)
       const first=c.createBufferSource();first.buffer=c.createBuffer(1,1,c.sampleRate);first.connect(master);first.start()
       globalThis.document?.addEventListener?.('visibilitychange',this._visibility)
-      this._mix();this.clock=setInterval(()=>this._run(),70);this._warm([...WARM])
+      this._mix();this._warm([...WARM])
     }catch{this.destroy()}
   }
   _warm(list){
@@ -258,109 +211,79 @@ export class Sound{
     b.getChannelData(0).set(d)
     return this.bank[name]=b
   }
-  get tune(){return THEMES[this.mode==='play'?this.act||'market':this.mode]||THEMES.menu}
   _mix(){
-    const c=this.ctx;if(!c)return
-    const {mix}=this.tune,on=this.music?SCENE[this.mode]??.5:0,t=c.currentTime
-    this.songTarget=on;this.layerTarget=this.layerTarget||Object.create(null)
-    this.song.gain.setTargetAtTime(on,t,on?.25:.04)
-    for(const [k,g] of Object.entries(this.layers)){
-      const v=(mix[k]||0)*(this.hot&&(k==='heavy'||k==='beat')?1.25:1)*(PARTS[this.section]?.[k]??1)
-      this.layerTarget[k]=v;g.gain.setTargetAtTime(v,t,this.section==='lit'?.03:.15)
-    }
+    if(!this.ctx)return
+    const id=this.mode==='menu'&&this.preview||trackFor('party',this.mode,this.act)
+    const on=this.music&&this.musicVolume>0
+    this.song.gain.setTargetAtTime(on?this.musicVolume:0,this.ctx.currentTime,.022)
+    this.recordings.mix(on?id:null,SCENE[this.mode]??.38,this.section,this.hot)
   }
-  setMusic(on){this.music=!!on;this._mix()}
-  setSfx(on){this.sfx=!!on;if(!this.sfx)this.laugh.stop();if(this.ctx)this.fx.gain.setTargetAtTime(Number(this.sfx),this.ctx.currentTime,.01)}
-  scene(name){if(this.mode===name)return;this.laugh.stop();this.mode=name;this.hot=false;if(name!=='play'){this.section='';this.verse=1}this.origin=null;this.step=null;this._mix()}
+  setMusic(on,volume=this.musicVolume){this.music=!!on;this.musicVolume=volume;this._mix()}
+  setSfx(on,volume=this.fxVolume){
+    this.sfx=!!on;this.fxVolume=volume
+    if(!on||!volume){this.laugh.stop();this.recordings?.silence()}
+    if(this.ctx)this.fx.gain.setTargetAtTime(on?volume:0,this.ctx.currentTime,.01)
+  }
+  scene(name,section=''){
+    if(this.mode===name)return
+    this.laugh.stop();this.mode=name;this.hot=false
+    if(name==='silent')this.recordings?.silence()
+    if(name!=='silent'&&name!=='play'){this.section=section;this.verse=1}
+    this._mix()
+  }
   // One voice for the local actor. Other guests and spectators stay silent.
   idleVoice(hero){
     if(!this.sfx||this.mode==='silent'||hero?.cast?.id!=='naiwa'||hero.idleMix<.9)return this.laugh.stop()
     hero.idleClock=this.laugh.play(this.ctx,this.fx,hero.idleTime,.54)
   }
-  // Each act has its own arrangement. Unknown names keep the current one.
-  theme(id){if(!THEMES[id]||this.act===id)return;this.act=id;this.origin=null;this.section='';this.verse=1;if(this.mode==='play')this.step=null;this._mix()}
-  // The last fifteen seconds: up a tone, faster, with a rolling drum.
-  urgent(on){if(this.hot===!!on)return;this.hot=!!on;this._mix()}
-  // Sections of a danced act. The second verse is played a tone higher.
-  part(name,verse=1){if(this.section===name&&this.verse===verse)return;this.section=name;this.verse=verse;this._mix()}
-  // Lock the beat to the act clock. Late packets only ever make the estimate too
-  // large, so trust a smaller one at once and drift upwards slowly.
-  sync(t,bpm=0){
-    const c=this.ctx;if(!c||!Number.isFinite(t))return
-    if(this.bpm!==bpm){this.bpm=bpm;this.origin=null}
-    const seen=c.currentTime-t-(c.outputLatency||0)
-    if(this.origin==null||abs(seen-this.origin)>.35){this.origin=seen;this.step=null}
-    else this.origin+=(seen-this.origin)*(seen<this.origin?.5:.01)
+  theme(id){
+    if(this.act===id)return
+    this.act=id;this.section='';this.verse=1;this.hot=false
+    this._mix()
   }
-  _run(){
-    const c=this.ctx;if(!c||c.state!=='running'||!this.music||this.mode==='silent'||globalThis.document?.hidden||(this.songTarget!=null&&this.songTarget<=.001))return
-    const s=this.tune,locked=this.origin!=null&&this.mode==='play',len=60/(locked&&this.bpm||s.bpm*(this.hot&&!locked?1.14:1))/4,now=c.currentTime
-    if(this.step==null){this.step=locked?max(0,Math.ceil((now+.03-this.origin)/len)):0;this.when=now+.06}
-    for(let guard=0;guard<32;guard++){
-      const at=locked?this.origin+this.step*len:this.when
-      if(at>now+.24)break
-      if(at>now-.02)this._note(s,this.step,at+(s.swing&&this.step%2?len*s.swing:0),len)
-      this.step++;this.when=at+len
-    }
+  prepareMusic(){
+    if(this.music&&this.musicVolume)this.recordings?.prime(trackFor('party','play',this.act))
   }
-  _note(s,i,at,len){
-    const bar=floor(i/16),sub=i%16,lift=this.hot||this.verse>1?2:0,lt=this.layerTarget
-    const b1=KIT[s.beat[bar%s.beat.length][sub]];if(b1)this._hit(b1[0],at,b1[1]*(sub%4?.8:1),1,b1[2])
-    const b2=KIT[s.heavy[bar%s.heavy.length][sub]];if(b2)this._hit(b2[0],at,b2[1]*(sub%4?.8:1),1,b2[2])
-    if(this.hot&&sub%2===0)this._hit('tap',at,.16+.02*sub,1.15,'heavy')
-    if(sub%2)return
-    const e=i/2,acc=sub%8?.86:1
-    const playLine=(line,name,layer,base,level,oct)=>{
-      if(lt&&lt[layer]<=.001)return
-      const k=e%line.length,n=NOTE[line[k]];if(!n)return
-      let hold=1;while(line[(k+hold)%line.length]==='-'&&hold<8)hold++
-      this._hit(name,at,level*acc,semi(s.key+lift+s.scale[n[0]]+12*(n[1]+oct)-base),layer,name==='pluck'||name==='bass'?0:hold*len*2*.94)
-    }
-    playLine(s.tune,'pluck','pluck',7,.62,0)
-    if(s.lead&&this.layers.lead.gain.value>.01)playLine(s.lead,'suona','lead',7,.5,0)
-    playLine(s.bass,'bass','bass',7,.6,1)
-    if(s.mix.pad&&i%32===0)this._hit('sheng',at,.3,semi(s.key-7+(bar%4===2?5:0)),'pad')
+  urgent(on){if(this.hot!==!!on){this.hot=!!on;this._mix()}}
+  part(name,verse=1){
+    if(this.section===name&&this.verse===verse)return
+    this.section=name;this.verse=verse;this._mix()
   }
-  _hit(name,at,level,rate,layer,length=0){
-    if(this.notes>30||level<=.001||(this.layerTarget&&this.layerTarget[layer]<=.001))return
-    const b=this._sample(name);if(!b)return
-    const c=this.ctx,src=c.createBufferSource(),g=c.createGain();src.buffer=b;src.playbackRate.value=rate
-    g.gain.setValueAtTime(level,at)
-    if(length&&length<b.duration/rate){g.gain.setValueAtTime(level,max(at,at+length-.05));g.gain.linearRampToValueAtTime(0,at+length)}
-    src.connect(g);g.connect(this.layers[layer]);this.notes++
-    src.onended=()=>{this.notes--;src.disconnect();g.disconnect()};src.start(at);if(length&&length<b.duration/rate)src.stop(at+length+.02)
-  }
-  // options: pan -1..1, far 0..1, step (pick only, climbs the scale), pitch, gain
-  play(name,{pan=0,far=0,step=0,pitch=1,gain=1}={}){
-    const c=this.ctx;name=ALIAS[name]||name
+  sync(t,bpm=DANCE_BPM){this.recordings?.sync(t,bpm)}
+  play(name,{pan=0,far=0,pitch=1,gain=1}={}){
+    const c=this.ctx,local=this.act==='mine'&&MINE_FX[name]
+    name=ALIAS[name]||name
     if(!this.sfx||!c||c.state==='closed'||this.voices.size>=14||far>=1)return
-    const sample=name==='pick'?'pluck':name
-    if(!RECIPE[sample])return
     const now=c.currentTime,quiet=now-(this.last[name]??-9)
     if(quiet<(COOL[name]??.05))return
+    const cue=local||TRACK_FX[name]||name,level=gain*(1-far)*(1-far*.4)
+    const played=this.recordings?.cue(cue,level,pan,pitch)
+    const sample=FALLBACK[name]||name
+    if(!played&&!RECIPE[sample])return
     this.last[name]=now
-    const b=this._sample(sample);if(!b)return
-    const src=c.createBufferSource(),g=c.createGain();src.buffer=b
-    src.playbackRate.value=name==='pick'?semi(MAJOR[step%5]+12*floor(step/5)-2):pitch*(['win','lose','click','count'].includes(name)?1:.94+random()*.12)
-    g.gain.value=(LEVEL[name]??.4)*gain*(1-far)*(1-far*.4);src.connect(g)
+    const dip=DUCK[name]
+    const duration=played?CUES[cue][1]:this._sample(sample).duration
+    if(dip&&far<.5){const d=this.duck.gain;d.cancelScheduledValues(now);d.setTargetAtTime(dip,now,.015);d.setTargetAtTime(1,now+min(1.3,duration*.55),.22)}
+    if(played)return
+    const src=c.createBufferSource(),g=c.createGain();src.buffer=this._sample(sample)
+    src.playbackRate.value=pitch*(['click','count'].includes(name)?1:.94+random()*.12)
+    g.gain.value=(LEVEL[name]??.4)*level;src.connect(g)
     let out=g
     if(pan&&c.createStereoPanner){out=c.createStereoPanner();out.pan.value=max(-.85,min(.85,pan));g.connect(out)}
     out.connect(this.fx);this.voices.add(src)
-    src.onended=()=>{this.voices.delete(src);src.disconnect();g.disconnect();out.disconnect()}
+    src.onended=()=>{this.voices.delete(src);src.disconnect();g.disconnect();if(out!==g)out.disconnect()}
     src.start(now)
-    const dip=DUCK[name]
-    if(dip&&far<.5){const d=this.duck.gain;d.cancelScheduledValues(now);d.setTargetAtTime(dip,now,.015);d.setTargetAtTime(1,now+min(1.3,b.duration*.55),.22)}
   }
   destroy(){
     this.laugh.stop()
     this._stopWarm()
     globalThis.document?.removeEventListener?.('visibilitychange',this._visibility)
-    clearInterval(this.clock)
+    this.recordings?.destroy();this.recordings=null
     if(this.ctx&&this.ctx.state!=='closed')this.ctx.close().catch(()=>{})
-    this.ctx=this.fx=this.song=this.duck=this.layers=null;this.voices.clear();this.notes=0
+    this.ctx=this.fx=this.song=this.duck=null;this.voices.clear()
     this.bank=Object.create(null);this.last=Object.create(null)
   }
 }
-export const SOUNDS=new Set([...Object.keys(RECIPE),...Object.keys(ALIAS),'pick'])
-export const DANCE_BPM=THEMES.dance.bpm
-export const SCORE={THEMES,NOTE,KIT,RECIPE}
+export const SOUNDS=new Set([...Object.keys(RECIPE),...Object.keys(ALIAS),...Object.keys(TRACK_FX),...Object.keys(CUES)])
+export const DANCE_BPM=118
+export {RECIPE}

@@ -52,7 +52,6 @@ export class PartyBattle{
   theme(kind){
     document.body.dataset.game=kind
     $('feastStyle').media=kind==='feast'?'all':'not all'
-    if(kind!=='feast')this.svc.sound.theme('party')
   }
   retire(){
     this.child?.stop()
@@ -117,8 +116,9 @@ export class PartyBattle{
       if(before!==s.phase){
         this.retire();this.svc.onPhase(s)
         $('phase').className=s.phase;$('phase').hidden=false
-        this.svc.sound.scene(s.phase==='result'?'result':'lobby')
         if(s.phase==='result'){this.svc.results(s);this.photos.mount($('phase'));return}
+        this.svc.sound.scene('lobby')
+        this.svc.sound.theme('party')
         this.ballot(s)
       }
       if(s.phase==='intermission')this.tally(s)

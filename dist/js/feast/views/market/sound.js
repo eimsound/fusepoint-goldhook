@@ -1,16 +1,13 @@
-// Market noises, synthesised on the spot. Uses the game's own audio bus when the
-// shell offers one, so mute and volume keep working.
+// Route close-up props through the same mix as the rest of the village.
+const props={coin:'coin',reward:'change',shine:'qin',sad:'zither',pot:'pot',bell:'bell',pick:'drop',crack:'crack',snatch:'cloth'}
 export class MarketSound{
   constructor(view){this.view=view;this.ear={x:0,z:0};this.last={}}
   get ctx(){
-    const c=this.view.sound?.ctx;if(c)return c.state==='running'?c:null
-    if(!this.own){const AC=globalThis.AudioContext||globalThis.webkitAudioContext;if(!AC)return null;try{this.own=new AC()}catch{return null}}
-    if(this.own.state==='suspended')this.own.resume().catch(()=>{})
-    return this.own.state==='running'?this.own:null
+    const c=this.view.sound?.ctx;return c?.state==='running'?c:null
   }
   out(c,at){
     const g=c.createGain(),d=at?Math.hypot(at.x-this.ear.x,at.z-this.ear.z):0;g.gain.value=.9/(1+(d/9)**2)
-    g.connect(this.view.sound?.ctx===c&&this.view.sound.fx||c.destination);setTimeout(()=>g.disconnect(),4000);return g
+    g.connect(this.view.sound.fx);setTimeout(()=>g.disconnect(),4000);return g
   }
   tone(c,to,f,t,dur,{type='sine',vol=.2,slide=1,attack=.006,filter}={}){
     const o=c.createOscillator(),g=c.createGain(),at=c.currentTime+t;o.type=type;o.frequency.setValueAtTime(f,at);if(slide!==1)o.frequency.exponentialRampToValueAtTime(Math.max(20,f*slide),at+dur)
@@ -25,8 +22,11 @@ export class MarketSound{
   }
   play(name,at,n=0){
     const now=performance.now();if(now-(this.last[name]||0)<(name==='coin'?28:70)||this.view.sound?.sfx===false)return
-    const c=this.ctx;if(!c)return;this.last[name]=now;const o=this.out(c,at),T=(...a)=>this.tone(c,o,...a),H=(...a)=>this.hiss(c,o,...a)
-    if(name==='coin'){const f=523*2**([0,2,4,7,9,12,14,16,19,21,24][Math.min(10,n)]/12);T(f,0,.22,{type:'triangle',vol:.22});T(f*2.01,0,.12,{vol:.08})}
+    this.last[name]=now
+    const d=at?Math.hypot(at.x-this.ear.x,at.z-this.ear.z):0
+    if(props[name]&&this.view.sound?.recordings?.cue(props[name],1/(1+(d/9)**2)))return
+    const c=this.ctx;if(!c)return;const o=this.out(c,at),T=(...a)=>this.tone(c,o,...a),H=(...a)=>this.hiss(c,o,...a)
+    if(name==='coin'||name==='pick')H(0,.085,{freq:2350,vol:.2})
     // Rope under strain, one notch tighter each time, then the parcel pops free.
     else if(name==='tug')for(let i=0;i<4;i++){T(150*1.28**i,i*.13,.12,{type:'sawtooth',vol:.2+i*.04,slide:1.5,filter:700+i*260});H(i*.13,.05,{freq:1100+i*350,vol:.12,q:3})}
     else if(name==='snatch'){T(260,0,.13,{slide:3.4,vol:.34,type:'triangle'});H(0,.06,{freq:2400,vol:.24});T(1040,.09,.16,{vol:.14,type:'triangle'})}
@@ -41,12 +41,8 @@ export class MarketSound{
     else if(name==='miss'){T(180,0,.08,{slide:.5,vol:.16,type:'triangle'});H(0,.05,{freq:700,vol:.12})}
     else if(name==='smash'){T(170,0,.14,{slide:.4,vol:.4});for(let i=0;i<4;i++)H(i*.045,.09,{freq:900+i*500,vol:.26,q:1.5})}
     else if(name==='pot')for(const t of [0,.17,.34])for(const f of [410,627,1013,1490])T(f*(1+t*.02),t,.32,{vol:.085,type:'triangle'})
-    else if(name==='reward')[0,4,7,12,16].forEach((k,i)=>T(587*2**(k/12),i*.075,.34,{type:'triangle',vol:.19}))
-    else if(name==='shine')for(let i=0;i<9;i++)T(1300*2**([0,4,7,12,7,12,16,19,24][i]/12),i*.06,.5,{vol:.07})
-    else if(name==='sad')[0,-1,-2,-4].forEach((k,i)=>T(294*2**(k/12),i*.24,i===3?.8:.24,{type:'sawtooth',vol:.16,filter:620}))
-    else if(name==='pick')T(660*2**(Math.min(12,n)*2/12),0,.13,{type:'triangle',vol:.2,slide:1.25})
     else if(name==='crackle')H(0,.018+Math.random()*.03,{freq:1200+Math.random()*2600,vol:.09,q:3})
     else if(name==='engine'){T(64+n*9,0,.17,{type:'sawtooth',vol:.17,slide:.8,filter:190});H(0,.05,{freq:320,vol:.06})}
   }
-  dispose(){this.own?.close().catch(()=>{});this.own=null}
+  dispose(){this.last={}}
 }

@@ -1,18 +1,19 @@
 // Synthesised voices for this act only: the beast, the battery and the crackers.
 // Shared buttons, hits and music stay with the game's own sound system.
+const props={revive:'qin',bless:'bell',win:'cheer',lose:'zither',load:'clack',drum:'drum',bloom:'crack'}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 export class NianSound{
   constructor(view){this.view=view;this.next={};this.ear={x:0,z:0}}
   // Browsers only allow sound after a tap, which every player has made by now.
   get on(){
     if(this.view.sound?.sfx===false)return null
-    if(!this.ctx){
-      const C=globalThis.AudioContext||globalThis.webkitAudioContext;if(!C)return null
-      const c=this.ctx=new C(),n=c.sampleRate*2;this.buf=c.createBuffer(1,n,c.sampleRate);const d=this.buf.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1
-      this.out=c.createDynamicsCompressor();this.out.threshold.value=-16;const g=c.createGain();g.gain.value=.55;this.out.connect(g).connect(c.destination)
+    const shared=this.view.sound;if(!shared?.ctx||shared.ctx.state!=='running')return null
+    if(this.ctx!==shared.ctx){
+      this.master?.disconnect()
+      const c=this.ctx=shared.ctx,n=c.sampleRate*2;this.buf=c.createBuffer(1,n,c.sampleRate);const d=this.buf.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1
+      this.out=c.createDynamicsCompressor();this.out.threshold.value=-16;const g=this.master=c.createGain();g.gain.value=.55;this.out.connect(g).connect(shared.fx)
       const wet=c.createConvolver(),len=c.sampleRate*1.5,ir=c.createBuffer(2,len,c.sampleRate);for(let k=0;k<2;k++){const a=ir.getChannelData(k);for(let i=0;i<len;i++)a[i]=(Math.random()*2-1)*Math.pow(1-i/len,3.2)}wet.buffer=ir;this.wet=c.createGain();this.wet.gain.value=.3;this.wet.connect(wet).connect(this.out)
     }
-    if(this.ctx.state==='suspended')this.ctx.resume().catch(()=>{})
     return this.ctx.state==='running'?this.ctx:null
   }
   gain(at,vol,x,z,far=34){
@@ -25,6 +26,10 @@ export class NianSound{
   every(key,gap){const n=performance.now();if(n<(this.next[key]||0))return false;this.next[key]=n+gap;return true}
   play(kind,x,z){
     const c=this.on;if(!c)return
+    if(props[kind]){
+      const d=x==null?0:Math.hypot(x-this.ear.x,z-this.ear.z)
+      if(this.view.sound.recordings?.cue(props[kind],.8*clamp(1-d/45,0,1),x==null?0:(x-this.ear.x)/19))return
+    }
     const t=c.currentTime+.005,G=(v,far)=>this.gain(t,v,x,z,far)
     if(kind==='roar'||kind==='howl'){
       const L=kind==='howl'?1.5:.95,g=G(1.1,60);this.env(g,t,.06,L*.55,L*.5)
@@ -50,14 +55,12 @@ export class NianSound{
     else if(kind==='yelp'){const g=G(.4);this.env(g,t,.01,.05,.16);const f=c.createBiquadFilter();f.type='bandpass';f.frequency.value=1200;f.Q.value=2;f.connect(g);this.tone(t,.24,'sawtooth',520+Math.random()*260,240,f)}
     else if(kind==='ghost'){const g=G(.3);this.env(g,t,.12,.3,.5);const o=this.tone(t,.95,'sine',620,300,g),l=c.createOscillator(),d=c.createGain();l.frequency.value=6;d.gain.value=34;l.connect(d).connect(o.frequency);l.start(t);l.stop(t+1)}
     else if(kind==='flash'){const g=G(.24);this.env(g,t,.004,.02,.28);this.tone(t,.3,'sine',1700,2600,g)}
-    else if(kind==='revive'||kind==='bless'){[523,659,784,1047].forEach((f,i)=>{const g=G(.26,60);this.env(g,t+i*.075,.008,.05,.45);this.tone(t+i*.075,.5,'triangle',f,f,g)})}
     else if(kind==='load'){if(!this.every('load',50))return;const g=G(.4);this.env(g,t,.002,.01,.1);this.tone(t,.12,'triangle',420+(this.step=((this.step||0)+1)%8)*62,700,g)}
     else if(kind==='stun'){for(let i=0;i<5;i++){const g=G(.14);this.env(g,t+i*.13,.01,.03,.1);this.tone(t+i*.13,.12,'sine',1500+i%2*420,1300,g)}}
     else if(kind==='drum'){const g=G(.5);this.env(g,t,.003,.02,.22);this.tone(t,.24,'sine',118,54,g);this.noise(t,.05,'lowpass',900,300,1,g)}
-    else if(kind==='win'||kind==='lose')(kind==='win'?[392,523,659,784,1047]:[330,311,262,196]).forEach((f,i)=>{const g=G(.3);this.env(g,t+i*.14,.01,.1,.4);this.tone(t+i*.14,.5,'sawtooth',f,f,g)})
   }
   gong(t,x,z){for(const [f,v] of [[98,.5],[147,.32],[233,.24],[311,.18],[467,.12]]){const g=this.gain(t,v,x,z,60);this.env(g,t,.006,.05,2.2);this.tone(t,2.3,'sine',f*1.015,f,g)}}
   pop(t,x,z,v){const g=this.gain(t,v,x,z,30);this.env(g,t,.001,.004,.045);this.noise(t,.05,'highpass',1500,900,.6,g)}
   crackle(x,z){const c=this.on;if(c&&this.every('crackle',34))this.pop(c.currentTime+Math.random()*.02,x,z,.5)}
-  dispose(){this.ctx?.close().catch(()=>{});this.ctx=null}
+  dispose(){this.master?.disconnect();this.ctx=null}
 }

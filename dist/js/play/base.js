@@ -57,9 +57,11 @@ export class BaseBattle{
       if(before!=='play'||s.phase!=='play')this.reset()
       const playing=s.phase==='play'
       $('phase').className=s.phase;$('phase').hidden=playing;$('hud').hidden=!playing;$('mobile').hidden=!playing||!this.touchMode
-      this.sound.scene(playing?'play':s.phase==='result'?'result':'lobby')
       this.onPhase(s)
       if(s.phase==='result'){this.results(s);return}
+      this.sound.theme?.(s.actId||s.mode)
+      this.sound.scene(playing?'play':'lobby')
+      if(s.phase==='intro')this.sound.prepareMusic?.()
       if(!p)return
       this.glCanvas.hidden=false
       this.build(s,p)

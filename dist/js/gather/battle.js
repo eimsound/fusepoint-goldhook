@@ -16,6 +16,20 @@ const soundFor={call:'join',join:'pick',hold:'tap',mismatch:'bonk',step:'tap',sw
   stamp:'gong',flip:'card',safe:'pick',build:'land',paint:'tap',splat:'bonk',
   slide:'dash',measure:'bell',smoke:'spill',miss:'back',wave:'pop',wind:'dash',dash:'dash'}
 
+const props={
+  album:{slide:'cloth',step:'stamp'},thread:{join:'qin'},seats:{swap:'cloth',turn:'stick'},
+  carry:{spill:'splash',gate:'block'},lion:{hold:'stick',step:'drum'},kite:{join:'paper',gate:'qin'},
+  boat:{splash:'splash',wave:'water'},snowball:{pick:'cloth',grow:'block'},
+  fog:{flag:'stamp'},couplet:{pick:'paper',write:'stamp'},shadow:{turn:'paper'},
+  weigh:{pick:'cloth',weigh:'bronze'},print:{ink:'stamp',join:'paper'},
+  kitchen:{pick:'block',serve:'bell',splash:'water',throw:'cloth'},leaks:{soak:'water',splash:'splash',pick:'pot'},
+  tracks:{switch:'latch',hold:'clack'},lids:{bounce:'pot',serve:'bell',splat:'splash'},
+  lamps:{join:'glass',gate:'qin'},ink:{paint:'paper',splash:'splash',stamp:'stamp'},
+  volley:{bounce:'tom',smash:'drum',save:'block'},
+  curling:{clink:'clack'},bridge:{build:'block'},dragon:{point:'gong'},
+  auction:{stamp:'change'},harvest:{flip:'paper',serve:'bell'},gifts:{swap:'cloth'},
+  stalls:{stamp:'stamp',turn:'paper'},windows:{light:'glass'}
+}
 export class GatheringBattle extends BaseBattle{
   constructor(svc){
     super(svc,{create:createGame,step,snapshot});this.freeLook=false
@@ -86,9 +100,10 @@ export class GatheringBattle extends BaseBattle{
     else if(q!==this.quality)this.view.stage.configure(q)
     this.quality=q
     if(s.phase==='intro')this.photos=[]
+    this.booth=null
     if(s.phase==='play'||s.phase==='intro')this.captured=false
     this.hud.phase(s,p)
-    if(s.phase==='play')this.sound.play('start')
+    if(s.phase==='play')this.sound.play(['lion','dragon'].includes(s.mode)?'parade':'start')
     if(s.phase==='recap'){
       this.sound.play(p.verdict>0?'cheer':p.verdict===0?'gong':'aww')
       if(s.mode==='album')this.album(s)
@@ -96,12 +111,24 @@ export class GatheringBattle extends BaseBattle{
   }
   pads(){this.hud.touch()}
   board(open){this.hud.board(open)}
-  update(s,p){this.hud.update(s,p)}
+  update(s,p){
+    this.hud.update(s,p)
+    if(s.phase!=='play'||(s.mode!=='minds'&&s.mode!=='mime'))return
+    // These games deliberately send no public vote events. Compare only
+    // this player's private choice and the public reveal, never totals,
+    // actor identities, correct answers or the position of another booth.
+    const f=s.field,vote=s.mode==='minds'?f.mine:f.vote,reveal=!!(f.counts||f.clue)
+    const prev=this.booth
+    this.booth={part:s.part,vote,reveal}
+    if(!prev||prev.part!==s.part)return
+    if(reveal&&!prev.reveal)this.sound.play('qin')
+    else if(Number.isInteger(vote)&&prev.vote!==vote)this.sound.play(vote<0?'back':'stamp')
+  }
   event(e,s,p){
     if(s.phase!=='play'||e.t<s.t-.42||s.players[e.who]?.hidden)return
     const own=e.who===p.i
     this.view.event(e,s,p)
-    const cue=soundFor[e.type]
+    const cue=props[s.mode]?.[e.type]||soundFor[e.type]
     const team=e.who<0,close=Math.hypot(p.x-e.x,p.z-e.z)<5
     if(cue&&(own||team||close&&s.t>=(this.nextAmbient||0))){
       if(!own&&!team)this.nextAmbient=s.t+.28
@@ -119,7 +146,7 @@ export class GatheringBattle extends BaseBattle{
     if(!cv)return
     this.photos[s.part-1]=cv
     this.keepsakes?.remember('album',s.part,cv)
-    this.sound.play('card')
+    this.sound.play('camera')
   }
   album(s){
     const root=$('gAlbum')

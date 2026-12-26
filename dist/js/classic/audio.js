@@ -1,4 +1,5 @@
-// Party percussion, synthesised on the shared audio context. Buffers are cached.
+// Recorded percussion uses the shared effects mix. Keep the short local
+// fallbacks for the first interaction and for game-specific effects.
 const TAU=Math.PI*2
 const gap={fire:.07,bonk:.07,don:.12,tok:.09,ding:.05,dong:.2,whoosh:.12,boom:.2,cheer:.6,roar:.8,kick:.06}
 const level={fire:.2,bonk:.5,don:.8,tok:.34,ding:.22,dong:.5,whoosh:.26,boom:.6,cheer:.34,roar:.55,kick:.7}
@@ -18,12 +19,14 @@ const RECIPES={
   cheer:[1.1,(t,n,m)=>m*(1.1+.5*Math.sin(TAU*6*t))*Math.sin(Math.PI*Math.min(1,t/1.1))*1.5+Math.sin(TAU*(420+60*Math.sin(TAU*5*t))*t)*Math.sin(Math.PI*Math.min(1,t/1.1))*.09],
   roar:[1.1,(t,n,m)=>Math.tanh((Math.sin(TAU*(74+20*Math.sin(TAU*1.1*t))*t)+.7*Math.sin(TAU*111*t+3*m)+m*1.4)*2)*Math.sin(Math.PI*Math.min(1,t/1.1))*.7]
 }
+const live={don:'drum',tok:'stick',dong:'bronze',cheer:'cheer',ding:'glass',kick:'tom'}
 export class PartyAudio{
   constructor(sound){this.sound=sound;this.bank={};this.last={}}
   play(name,rate=1,gain=1){
     const {sound}=this,c=sound.ctx;if(!sound.sfx||!c||c.state!=='running'||!sound.fx||!RECIPES[name])return
     if(this.ctx!==c){this.ctx=c;this.bank={};this.last={}}
     const now=c.currentTime;if(now-(this.last[name]??-9)<gap[name])return;this.last[name]=now
+    if(live[name]&&sound.recordings?.cue(live[name],gain,0,rate))return
     const s=c.createBufferSource(),g=c.createGain();s.buffer=this.bank[name]??=this.make(c,name);s.playbackRate.value=rate*(.97+Math.random()*.06);g.gain.value=level[name]*gain
     s.connect(g);g.connect(sound.fx);s.onended=()=>{s.disconnect();g.disconnect()};s.start()
   }

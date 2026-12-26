@@ -38,12 +38,21 @@ const games=[
   ['party','NewYearParty-3D','年味派对','44 个小游戏，投票选出今晚','默认五局 · 投票选关','#1b1030'],
   ['feast','Feast-3D','开席！','全村就一张主桌','抢完年货抢座位，十人争主桌','#1b1030']
 ]
+// Offline pages cannot fetch sibling audio over file://. Keep only the
+// recordings reachable from each page, including its lobby and results.
+function packAudio(playlist){
+  const names=['cues',...playlist]
+  return Object.fromEntries(names.map(name=>{
+    const file=path.join(root,'audio','recordings',name+'.mp3')
+    return [name,fs.readFileSync(file).toString('base64')]
+  }))
+}
 // The first script paints the menu, the second brings the 3D half. Fuse and mine
 // put their own live scene behind the menu with js/<game>3d/backdrop.js.
 const scenery=id=>has(`js/${id}3d/backdrop.js`)?`import {attach} from './js/launch.js'
 import * as backdrop from './js/${id}3d/backdrop.js'
 attach({backdrop})`:''
-for(const [id,base,title,sub,tag,tint] of games){
+function buildGame([id,base,title,sub,tag,tint],playlist){
   const extra=scenery(id)
   const scripts=`<script type="module" src="js/launch.js"></script>
 <script type="module" src="js/pages/${id}.js"></script>${extra?`
@@ -90,6 +99,7 @@ ${scripts}
   fs.writeFileSync(path.join(root,id+'.html'),html)
   const cover=fs.readFileSync(path.join(root,'covers',id+'.webp')).toString('base64')
   const define={'import.meta.url':'""',GAME_COVER:JSON.stringify('data:image/webp;base64,'+cover),SOUND_BANK_WORKER:JSON.stringify(soundWorker)}
+  define.GAME_AUDIO=JSON.stringify(packAudio(playlist))
   if(id==='feast'||id==='party')define.NAIWA_LAUGH=laugh
   if(id==='fuse'||id==='party')define.PORT_CALLS=JSON.stringify(fs.readFileSync(path.join(root,'audio/port-calls.mp3')).toString('base64'))
   const {outputFiles:[{text:js}]}=esbuild.buildSync({define,stdin:{contents:`import './js/pages/${id}.js'\n${extra}`,resolveDir:root},bundle:true,platform:'browser',format:'iife',write:false,target:'es2020',minify:true,legalComments:'inline',charset:'utf8'})
@@ -130,3 +140,7 @@ hub=hub.replace('<script type="module" src="js/pages/hub.js"></script>',
   ()=>'<script>'+hubScript.replace(/<\/script/gi,'<\\/script')+'</script>')
 fs.writeFileSync(path.join(outDir,'index.html'),hub)
 console.log('index.html',Buffer.byteLength(hub))
+
+import('./dist/js/recordings.js').then(({playlistFor})=>{
+  for(const game of games)buildGame(game,playlistFor(game[0]))
+}).catch(error=>{console.error(error);process.exitCode=1})

@@ -2,7 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {GUNS,equip,fullGun} from '../dist/js/fuse-arms.js'
 import {createGame,step} from '../dist/js/sim.js'
-import {blastFx,markFx,noise,shotFx,WeaponActions} from '../dist/js/port-sound.js'
+import {CUES} from '../dist/js/recording-cues.js'
+import {Recordings} from '../dist/js/recordings.js'
+import {Footsteps,roundClock,blastFx,markFx,noise,shotFx,WeaponActions} from '../dist/js/port-sound.js'
 
 function mixer(rate=24000){
   const played=[],bank=Object.create(null),fx={bus:true}
@@ -19,14 +21,14 @@ function mixer(rate=24000){
     createGain:()=>node({gain:{value:0}}),
     createBiquadFilter:()=>node({frequency:{value:0}}),
     createStereoPanner:()=>node({pan:{value:0}}),
-    createBufferSource(){return node({playbackRate:{value:1},start(t){
+    createBufferSource(){return node({playbackRate:{value:1},start(t,...slice){
       const parts=[]
       for(let o=this;o!==fx;o=o.next){
         assert.ok(o&&parts.length<5,'the source must end on the SFX bus')
         parts.push(o)
       }
       const name=Object.keys(bank).find(k=>bank[k]===this.buffer)
-      played.push({name,t,parts,buffer:this.buffer,level:this.next.gain.value,speed:this.playbackRate.value,
+      played.push({name,t,parts,slice,buffer:this.buffer,level:this.next.gain.value,speed:this.playbackRate.value,
         pan:parts.find(p=>p.pan)?.pan.value,cut:parts.find(p=>p.frequency)?.frequency.value})
     }})}
   }
@@ -260,4 +262,89 @@ test('the live simulation initiates the pin, launches once and returns without a
   }
   assert.equal(p.slot,1)
   assert.deepEqual(names(),['hands-pin','hands-throw'])
+})
+
+async function withReel(mix){
+  const reel={duration:40.13428}
+  mix.sound.recordings=new Recordings(mix.ctx,{},mix.sound.fx,async()=>reel)
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(mix.sound.recordings.reel,reel)
+  return reel
+}
+
+test('recorded shots use a single spatial source per shooter with the same wall, distance and panning rules',async()=>{
+  const m=mixer(),reel=await withReel(m)
+  const {sound,played,advance}=m
+  for(const [gun,id] of Object.entries({glock:'nine',deagle:'bigShot',mp9:'shortAuto',m4:'rifleShot',
+    ak:'woodShot',awp:'scopeShot',nova:'buckshot',m249:'heavyShot'})){
+    advance()
+    shotFx(sound,event(gun),me,0)
+    assert.equal(played.at(-1).buffer,reel)
+    assert.deepEqual(played.at(-1).slice,CUES[id])
+  }
+  advance()
+  for(const [pid,y] of [['left',-80],['right',80]])shotFx(sound,event('ak',{pid,x:120,y}),me,0,[])
+  const [left,right]=played.slice(-2)
+  assert.ok(left.pan<0&&right.pan>0)
+  assert.deepEqual(left.slice,right.slice)
+  shotFx(sound,event('ak',{pid:'right',x:120,y:80}),me,0,[])
+  assert.equal(played.length,10,'reject a duplicate from the same shooter only')
+  advance()
+  shotFx(sound,event('ak',{pid:'right',x:120,y:80}),me,0,[{x:46,y:0,w:24,h:84}])
+  assert.ok(played.at(-1).cut<right.cut*.25&&played.at(-1).level<right.level*.5)
+  advance()
+  shotFx(sound,event('m4s'),me,0)
+  assert.notEqual(played.at(-1).buffer,reel,'suppressor retains its quiet envelope')
+  blastFx(sound,{kind:'he',x:120,y:-80},me,0,[])
+  assert.deepEqual(played.at(-1).slice,CUES.burstFar)
+  noise(sound,'glass',{x:60,y:10},me,0,[])
+  assert.deepEqual(played.at(-1).slice,CUES.pane)
+  assert.equal(sound.recordings.voices.size,0,'do not also play a centered cue')
+  advance()
+  assert.equal(sound.voices.size,0)
+})
+
+test('recorded shoes alternate on ground and the magazine and bolt follow separate contacts',async()=>{
+  const m=actor('m4')
+  await withReel(m)
+  const {sound,played,tick,p,advance}=m
+  for(let i=0;i<20;i++)tick({reload:1-i/20})
+  assert.deepEqual(played.map(q=>q.slice),[CUES.magOut,CUES.magIn,CUES.bolt])
+  const feet=new Footsteps()
+  const s={t:0,players:[p]}
+  Object.assign(p,{x:0,y:0,vx:170,vy:0})
+  for(let j=0;j<6;j++){
+    p.x+=48;p.walk=j>=3
+    s.t+=.27;advance(.27)
+    feet.update(sound,s,p,0)
+  }
+  assert.deepEqual(played.slice(3).map(q=>q.slice),[CUES.leftSole,CUES.rightSole])
+  tick({air:12});tick({air:0})
+  assert.deepEqual(played.at(-1).slice,CUES.landing)
+})
+
+test('the planted core owns the countdown in classic and hex, without double cues or ticks after defusing',()=>{
+  for(const classic of [true,false]){
+    const heard=[]
+    const sound={sfx:true,play:id=>heard.push(id),recordings:{cue(id){heard.push(id);return true}}}
+    const s={mode:'fuse',phase:'play',classic,hex:true,raid:{planted:-1,winner:-1}}
+    let last
+    const tick=t=>{
+      s.left=s.raid.fuse=t
+      last=roundClock(sound,s,last)
+    }
+    tick(3);tick(2.95)
+    assert.deepEqual(heard,['count'])
+    s.raid.planted=0
+    for(let i=41;i>=0;i--)tick(i/10)
+    assert.deepEqual(heard,['count','coreTick','coreTick','coreAlert','coreAlert','coreAlert'])
+    s.raid.winner=1
+    tick(2.5);tick(1.8);tick(.9)
+    assert.equal(heard.length,6)
+    s.raid.winner=-1;sound.sfx=false;tick(20)
+    assert.equal(heard.length,6)
+    sound.sfx=true;sound.recordings=null
+    tick(10);tick(2.6)
+    assert.deepEqual(heard.slice(-2),['count','alert'])
+  }
 })

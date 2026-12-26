@@ -43,7 +43,7 @@ function ready(sound,key,gap,limit=13){
 }
 function play(sound,buffer,level,speed=1,x=0,z=0,yaw=0,d=0,cut=Infinity){
   const c=sound.ctx,src=c.createBufferSource(),gain=c.createGain()
-  src.buffer=buffer;src.playbackRate.value=speed;gain.gain.value=level
+  src.buffer=buffer.reel||buffer;src.playbackRate.value=speed;gain.gain.value=level
   src.connect(gain)
   let node=gain,filter,pan
   if(cut<12000&&c.createBiquadFilter){
@@ -61,12 +61,27 @@ function play(sound,buffer,level,speed=1,x=0,z=0,yaw=0,d=0,cut=Infinity){
     sound.voices?.delete(src)
     src.disconnect?.();gain.disconnect?.();filter?.disconnect?.();pan?.disconnect?.()
   }
-  src.start(c.currentTime)
+  if(buffer.reel)src.start(c.currentTime,buffer.offset,buffer.length)
+  else src.start(c.currentTime)
 }
 export function markFx(sound,name){
   if(!ready(sound,name==='down'?'down':'mark',.045,16))return
   const buffer=sound.bank['mark-'+name]??=markBuffer(sound.ctx,name)
   play(sound,buffer,{tick:.3,dink:.34,down:.46}[name])
+}
+// Once the core is armed, the round clock can mirror the fuse. Use just
+// one clock so the last three seconds never stack two different warnings.
+export function roundClock(sound,s,previous){
+  const raid=s.phase==='play'&&s.mode==='fuse'?s.raid:null
+  if(raid?.winner>=0)return null
+  const armed=raid?.planted>=0,sec=Math.ceil(armed?raid.fuse:s.left)
+  const key=armed?'core-'+sec:sec
+  if(sec<=0||key===previous||sound.mode==='silent'||sound.sfx===false)return key
+  if(armed){
+    const urgent=sec<=3
+    if(!sound.recordings?.cue(urgent?'coreAlert':'coreTick'))sound.play(urgent?'alert':'count')
+  }else if(sec<=3)sound.play('count')
+  return key
 }
 // Things people do with their hands: keys on the core, wire cutters, a door, glass.
 const NOISES={
@@ -81,7 +96,7 @@ export function noise(sound,name,q,ear,yaw,walls,own=false){
   const x=q.x-ear.x,z=q.y-ear.y,d=own?0:Math.hypot(x,z,(q.elev||0)-(ear.elev||0))
   if(d>700||!ready(sound,'noise-'+name,.05))return
   const c=sound.ctx,[length,wave,level]=NOISES[name]
-  let b=sound.bank['noise-'+name]
+  let b=(name==='glass'&&sound.recordings?.segment('pane'))||sound.bank['noise-'+name]
   if(!b){
     const rate=c.sampleRate,n=Math.floor(rate*length);b=sound.bank['noise-'+name]=c.createBuffer(1,n,rate);const data=b.getChannelData(0)
     for(let i=0;i<n;i++)data[i]=Math.tanh(wave(i/rate,Math.random()*2-1))*Math.min(1,i/20,(n-i)/300)
@@ -104,14 +119,14 @@ export class Footsteps{
       const moved=Math.hypot(q.x-k.x,q.y-k.y);k.x=q.x;k.y=q.y;k.t=s.t
       if(moved>90||q.walk||q.crouch>.5||q.air||q.dashing>0||Math.hypot(q.vx,q.vy)<LOUD){k.n=Math.min(k.n,STRIDE*.6);continue}
       if((k.n+=moved)<STRIDE)continue
-      k.n-=STRIDE;this.play(sound,s,q,ear,yaw)
+      k.n-=STRIDE;k.left=!k.left;this.play(sound,s,q,ear,yaw,k.left)
     }
   }
-  play(sound,s,q,ear,yaw){
+  play(sound,s,q,ear,yaw,left){
     const own=q.id===ear.id,x=q.x-ear.x,z=q.y-ear.y,rise=(q.elev||0)-(ear.elev||0),d=Math.hypot(x,z,rise)
     if(d>HEARD||!ready(sound,own?'step':'step-'+q.id,.16))return
     const open=own||clear(ear,q,0,mapFor(s.map).walls)
-    const b=sound.bank.step??=stepBuffer(sound.ctx)
+    const b=sound.recordings?.segment(left?'leftSole':'rightSole')||(sound.bank.step??=stepBuffer(sound.ctx))
     const speed=(own?1:.9)*(.93+Math.random()*.14)/Math.sqrt(q.giant||1)
     const gain=own?.1:(q.team===ear.team?.17:.48)*(1-(d/HEARD)**2)*(open?1:.8)
     play(sound,b,gain,speed,x,z,yaw,own?0:d,open?5200:1150)
@@ -121,6 +136,8 @@ export class Footsteps{
 // A decoy stays at its world position, including for the owner. Ignore
 // secondary pellets and skill traces so one trigger yields one report.
 const CARRY=2600
+const reports={pistol:'nine',large:'bigShot',smg:'shortAuto',rifle:'rifleShot',
+  stamped:'woodShot',sniper:'scopeShot',shotgun:'buckshot',heavy:'heavyShot'}
 export function shotFx(sound,e,p,yaw,walls){
   if(['arc','magic','fork','pellet'].includes(e.kind))return
   const decoy=e.kind==='decoy',local=!decoy&&e.pid===p.id
@@ -134,7 +151,7 @@ export function shotFx(sound,e,p,yaw,walls){
   const key=local?'mineShot':(decoy?'decoy:':'shot:')+e.pid
   if(!ready(sound,key,local?.026:.05,local?15:d>500?7:10))return
   const kind=timbre(w,e,local)
-  const buffer=sound.bank['report-'+kind]??=report(sound.ctx,kind)
+  const buffer=sound.recordings?.segment(reports[kind])||(sound.bank['report-'+kind]??=report(sound.ctx,kind))
   const open=local||!walls||clear(p,{x:e.x,y:e.y,z:source},0,walls)
   const volume=blade?.56:w?.quiet?.48:1
   const level=local?.58:(.31/(1+d*d/68000)+.039)*(1-d/range)*(open?1:.38)
@@ -150,14 +167,16 @@ export function blastFx(sound,e,p,yaw,walls){
   const d=Math.hypot(x,z,(e.elev??ear)-ear),range=flash?1140:2300
   if(!Number.isFinite(d)||d>=range||!ready(sound,'blast:'+e.kind,.087,12))return
   const open=!walls||clear(p,{x:e.x,y:e.y,z:e.elev},0,walls)
-  const b=sound.bank['blast-'+e.kind]??=blast(sound.ctx,e.kind)
+  const b=(!flash&&sound.recordings?.segment('burstFar'))||(sound.bank['blast-'+e.kind]??=blast(sound.ctx,e.kind))
   const level=(flash?.39:.57)*(1-d/range)/(1+d/375)*(open?1:.42)
   play(sound,b,level,.979+.042*Math.random(),x,z,yaw,d,Math.max(455,(open?12900:2070)/(1+d/480)))
 }
 
+const hardware={pin:'ring',release:'magOut',seat:'magIn',shell:'casing',ready:'cloth',switch:'latch',
+  rack:'bolt',dry:'hammer',land:'landing'}
 function action(sound,name,gain,speed=1){
   if(!ready(sound,'hands:'+name,.067,12))return
-  const b=sound.bank['hands-'+name]??=gesture(sound.ctx,name)
+  const b=sound.recordings?.segment(hardware[name])||(sound.bank['hands-'+name]??=gesture(sound.ctx,name))
   play(sound,b,gain,speed*(.978+Math.random()*.044))
 }
 

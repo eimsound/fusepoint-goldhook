@@ -15,7 +15,7 @@ import {seam} from './mine-field.js'
 import {arrival,kit,shopPage,updateShop,miningReceipt} from './mine-stop.js'
 import {closeKit,kitButton,kitBar,refreshKit,toggleKit,previewKit} from './mine-kit.js'
 import {MineView} from './mine-view.js'
-import {shotFx,markFx,Footsteps,noise,WeaponActions,blastFx} from './port-sound.js'
+import {shotFx,markFx,Footsteps,noise,WeaponActions,blastFx,roundClock} from './port-sound.js'
 import {typed} from './fuse3d/handiwork.js'
 import {PortView} from './fuse-gl.js'
 import {captureMouse,createMouseControl,onSuppressedEvent,registerFpsHandler,releaseMouse} from './play/mouse.js'
@@ -123,9 +123,10 @@ export class Battle{
     this.reset();this.feet.clear();this.drawKey='';this.fps=s.mode==='fuse';this.phase=s.phase;this.stage=s.stage
     this.shopping=false;ph.onpointerover=ph.onfocusin=null
     ph.className=s.phase;ph.hidden=s.phase==='play';hud.hidden=s.phase!=='play';pad.hidden=hud.hidden||!this.touchMode
-    this.sound.scene(s.phase==='play'?'play':s.phase==='result'?'result':'lobby')
-    this.onPhase(s);this.n=100;this.dead=false;this.winner=-1;this.plantTime=-1;this.reloading=false
+    this.onPhase(s);this.clockCue=null;this.dead=false;this.winner=-1;this.reloading=false
     if(s.phase==='result'){this.results(s);return}
+    this.sound.theme?.(s.mode)
+    this.sound.scene(s.phase==='play'?'play':'lobby')
     if(s.phase==='mineShop'){
       ph.innerHTML=shopPage(s,p);ph.scrollTop=0;this.sound.play('join')
       return
@@ -194,8 +195,7 @@ export class Battle{
     if(s.phase!==this.phase||s.stage!==this.stage){this.build(s,p);if(this.port)this.port.stale=true}
     if(s.phase==='result')return
     const sec=Math.ceil(s.left)
-    if(this.n!==sec&&sec<=3&&sec>0)this.sound.play('count')
-    this.n=sec
+    this.clockCue=roundClock(this.sound,s,this.clockCue)
     if(s.phase==='augment')this.draft(s,p)
     if(s.phase==='mineShop')updateShop(this,s,p)
     if(!this.fps)refreshKit(s,p)
@@ -214,10 +214,8 @@ export class Battle{
       if(this.winner>=0&&s.raid.winner<0||this.dead&&!p.dead||p.aimLock&&this.assisted()){this.angle=p.angle;this.pitch=p.pitch||0}
       if(s.range&&this.home!==s.range.home){this.home=s.range.home;this.angle=p.angle;this.pitch=0}
       this.dead=!!p.dead;this.winner=s.raid.winner
-      const remain=s.raid.planted>=0?Math.ceil(s.raid.fuse):-1
-      if(remain>0&&remain!==this.plantTime)this.sound.play(remain>3?'count':'alert')
       if(this.reloading&&!p.reload&&!p.dead&&!this.sound.bank)this.sound.play('reload')
-      this.reloading=p.reload>0;this.plantTime=remain
+      this.reloading=p.reload>0
     }
     const r=s.raid
     if(s.hex){
