@@ -1,7 +1,7 @@
 // Shared body physics for every act. Metres and seconds, deterministic at 30 Hz.
 // No DOM or renderer imports: the room server runs this file.
 export const TUNE={
-  speed:7.2,accel:18,brake:22,airAccel:4.5,gravity:27,jump:10,step:.45,radius:.45,height:1.6,
+  speed:7.2,accel:18,brake:22,airAccel:4.5,gravity:27,jump:10,step:.45,radius:.45,height:1.6,dashMargin:.4,
   dashSpeed:18,dashTime:.24,dashCd:1.7,dashBuffer:.08,fireCd:.45,shotSpeed:27,shotLife:1.1,
   slam:15,poke:6.5,tumble:.95,grace:.8,stack:8,reach:1.15
 }
@@ -338,7 +338,7 @@ export function collide(s,api,dt){
     if(p.down||q.down||Math.abs(p.y-q.y)>1.35*Math.max(p.size,q.size))continue
     const reach=TUNE.radius*(p.size+q.size),d=flat(p,q)
     const slamming=p.dash>0||q.dash>0
-    if(d>reach+(slamming?.4:0))continue
+    if(d>reach+(slamming?TUNE.dashMargin:0))continue
     // A heavier body (_.mass) gives way less. Everyone weighs 1 by default.
     const share=(q._.mass||1)/((p._.mass||1)+(q._.mass||1)),[nx,nz]=unit(q.x-p.x,q.z-p.z),gap=Math.max(0,reach-d)
     p.x-=nx*gap*share;p.z-=nz*gap*share;q.x+=nx*gap*(1-share);q.z+=nz*gap*(1-share)

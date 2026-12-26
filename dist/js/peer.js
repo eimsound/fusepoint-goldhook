@@ -1,3 +1,4 @@
+import {redundantInput} from './input-wire.js'
 // Opt-in direct connections for friends opening the standalone HTML. The
 // optional PeerJS client is requested only when an online room is selected.
 import { roomPath, trimFloats } from './room.js';
@@ -111,12 +112,12 @@ export async function peerChannel(roomCode,isHost,id,signal) {
       if (closed || data?.from!==id || !data.msg?.type) return;
       // BinaryPack chunks larger strings on slow links. Serialize once per
       // broadcast and skip superseded play frames when a peer is congested.
-      const wire=JSON.stringify(data,trimFloats);
+      const wire=JSON.stringify(data,data.msg.type==='input'?undefined:trimFloats);
       function send(link) {
         if (!link?.open) return;
         const queued=link.dataChannel?.bufferedAmount || 0;
         if (data.msg.type==='state' && data.msg.state?.phase==='play' && queued>96000) return;
-        if (data.msg.type==='input' && !data.msg.input?.deploy && !(data.msg.input?.choice>=0) && queued>16384) return;
+        if (redundantInput(link,data.msg,queued)) return;
         try { link.send(wire); }
         catch { link.close(); }
       }

@@ -1,13 +1,14 @@
 import {mistAt} from './haze.js'
 import {giveSpace} from './performers.js'
-import {at,clamp,count,mix,rowOf} from '../rules.js'
+import {at,clamp,count,rowOf} from '../rules.js'
 import {AMBER,MINT,ROSE,LIGHT,PANEL,atY,high} from './overlay.js'
 import {motif,glyph,box,dot,stroke,poly,PALETTE} from './sheets.js'
-import {cellOf,cellPos,flagPit} from '../games/fog.js'
-import {letterSpot,tileSpot,closestLetter} from '../games/couplet.js'
-import {stencil,WIDTH,HEIGHT,comparePapers,projectPaper,U} from '../stencil.js'
-import {PANS,sackSpot,onPan,bagAt,panAt,candidates} from '../games/weigh.js'
-import {tile,aimTile} from '../games/print.js'
+import {cellOf,cellPos,flagPit,flagReach,sight,MAZE} from '../games/fog.js'
+import {letterSpot,tileSpot,closestLetter,hintedLetter} from '../games/couplet.js'
+import {projectPaper} from '../stencil.js'
+import {shadowCloth} from './cloth.js'
+import {PANS,sackSpot,onPan,bagAt,panAt,SCALE,balanced} from '../games/weigh.js'
+import {tile,aimTile,PRINT} from '../games/print.js'
 
 export function fog(v){
   const {s,p,f}=v,guide=p.i===f.guide,center=cellOf(p)
@@ -17,15 +18,15 @@ export function fog(v){
     if(d===1)v.prop('laneWall',q.x,0,q.z,[v.layout.x,guide?.48:.755,1])
     if(d<0)continue
     if(d===2){
-      v.pad(q,1.03,'#142233',{fill:1,alpha:1})
-      v.pad(q,.89,ROSE,{dash:10,fill:.15})
+      v.pad(q,.95,'#142233',{fill:1,alpha:1,rect:true})
+      v.cues.box(q,MAZE.step/2,MAZE.step/2,{style:'live',color:ROSE,alpha:.95})
       if(f.danger.includes(i)){
         v.prop('wayflag',q.x,.01,q.z,.66,0,ROSE)
-        v.tag(high(q,1.77),'坑',{size:11,bg:ROSE,fg:PANEL})
+        if(!guide||i!==center)v.tag(high(q,1.77),'坑',{size:11,bg:ROSE,fg:PANEL})
       }
     }
     if(d===3){
-      v.pad(q,1.25,MINT,{rect:true,fill:.4})
+      v.cues.box(q,MAZE.step/2,MAZE.step/2,{style:'charge',color:MINT})
       v.prop('t/gate',q.x,.02,q.z-.67,.33)
       v.tag(high(q,2.08),'出口',{bg:MINT,fg:PANEL,priority:4})
     }
@@ -34,22 +35,37 @@ export function fog(v){
   for(const [j,k] of f.flags.entries()){
     const q=cellPos(k),last=j===f.flags.length-1
     v.prop('wayflag',q.x,.11,q.z,last?.829:.57,-.12,last?AMBER:'#b5acad')
-    if(last)v.tag(high(q,2.28),'路旗',{edge:true,priority:7,bg:AMBER,fg:PANEL})
+    if(last)v.tag(high(q,2.28),f.checkpoints.includes(k)?'近处路旗':'路旗',{edge:true,priority:7,bg:AMBER,fg:PANEL})
   }
-  for(const q of f.calls)if(q.i!==p.i)v.tag(high(cellPos(q.n),1.41),'集合',{bg:MINT,fg:PANEL,edge:true})
+  // A stack of identical calls should never cover a corridor.
+  const call=f.calls.findLast(q=>q.i!==p.i)
+  if(call){
+    v.cues.box(cellPos(call.n),MAZE.step/2,MAZE.step/2,{style:'charge',color:MINT,progress:(call.until-s.time)/2.3})
+    v.tag(high(cellPos(call.n),1.41),'集合',{bg:MINT,fg:PANEL,edge:true})
+  }
+  if(v.cache.revision!=null&&v.cache.revision!==f.revision&&f.flags.length>v.cache.flags){
+    v.cues.impact(cellPos(f.flags.at(-1)),MAZE.step/2,{depth:MAZE.step/2,color:AMBER})
+  }
+  v.cache.revision=f.revision;v.cache.flags=f.flags.length
   if(guide){
     const q=cellPos(center),hero=v.at(p)
     hero.x=v.tall?0:-10.4;hero.z=v.tall?-8.3:.42;hero.y=2.24;hero.a=v.tall?1.52:1.04;hero.noMark=true;hero.pose='point'
     hero.size=v.tall?(v.stage.camera.aspect>.61?1.64:2.01):v.stage.camera.aspect<1.42?1.68:1.26
     v.prop('p/fort',hero.x,0,hero.z,.65)
-    v.pad(q,1.16,MINT,{y:1.06,rect:true,fill:.32,thick:.073})
-    const ok=f.tiles[center]===0||f.tiles[center]===3
+    v.cues.box(q,MAZE.step/2,MAZE.step/2,{y:1.06,style:'target',color:MINT})
+    if(f.guided){
+      const group=new Set(s.players.filter(a=>a.i!==f.guide&&!f.arrived[a.i]).map(cellOf))
+      const r=MAZE.step*(sight(s)+.5)
+      for(const j of group)v.cues.box(cellPos(j),r,r,{style:'range',color:MINT,y:.83})
+    }
+    const close=flagReach(s,center),ok=close&&(f.tiles[center]===0||f.tiles[center]===3)
     if(ok)v.prop('wayflag',q.x,.14,q.z,.475,.26,MINT)
     else v.pad(q,.73,ROSE,{stripe:true,y:1.09,fill:.68,rect:true})
-    v.tag(high(q,1.93),ok?'插旗':'换一格',{priority:8,bg:ok?MINT:ROSE,fg:PANEL,size:12})
+    v.tag(high(q,1.93),ok?'插旗':!close?'太远':f.tiles[center]===2?'有坑':'换一格',{priority:8,bg:ok?MINT:ROSE,fg:PANEL,size:12})
   }else{
     const pit=flagPit(s,p)
-    if(pit)v.tag(high(pit,.45),'坑',{priority:4,bg:ROSE,fg:PANEL})
+    if(pit&&!f.danger.includes(pit.n))v.tag(high(pit,.45),'坑',{priority:4,bg:ROSE,fg:PANEL})
+    if(p.pose==='dizzy')v.cues.disc(p,.93,{style:'charge',color:ROSE,progress:p.anim/.55})
   }
   const cells=new Map()
   for(const q of s.players){
@@ -96,30 +112,39 @@ function errorPair(c,w,h,have,need){
 }
 export function couplet(v){
   const {p,s,f}=v,reader=f.readers[p.i],n=f.filled.length,k=f.tiles.length
-  const top=closestLetter(s,p,true),low=closestLetter(s,p,false)
+  const top=reader?closestLetter(s,p,true):hintedLetter(f,p),low=closestLetter(s,p,false)
   // The upper rail leans toward the camera. Leave the characters on
   // the aisle between the two racks, never printed on top of a glyph.
-  for(const a of s.players)v.at(a).z=clamp(v.at(a).z*.72,-1.85,1.99)
+  for(const a of s.players)v.at(a).z=clamp(v.at(a).z*.72,-1.45,1.99)
   giveSpace(v,1.24,.68)
+  // The top rack projects behind the courier's crown on phones. Leave an
+  // aisle for the actual costume and its letter even after crowd separation.
+  for(const a of s.players){
+    const q=v.at(a)
+    q.z=clamp(q.z,a===p&&v.tall?-.56:f.hands[a.i]>=0?-.92:-1.42,2.14)
+  }
+  v.layer?.reserve({x:0,y:.94,z:-4.65},(Math.abs(letterSpot(0,n).x)+.98)*v.layout.x,1.04)
   v.prop('plate',0,.28,-4.84,[14.7,.59,1.66],0,'#542f28')
   for(let i=0;i<n;i++){
     const q=letterSpot(i,n),right=f.filled[i],hint=f.hints[i],letter=right||hint||f.draft?.[i]||''
-    const hot=top?.i===i
+    const hot=top?.i===i&&!right
     q.z=-4.78
     v.prop('letter',q.x,.71,q.z,1.23,0,right?'#b33125':hint?'#e35a38':'#ecd7ab',.5)
     const color=right?'#fff5c7':hint?'#ffdc8f':'#5c392f'
     const m=at(q.x,q.z+.13)
     v.sheet('goal'+i,atY(m,.94),1.63,1.78,letter+color,(c,w,h)=>paper(c,w,h,letter,color),{angle:-Math.PI/2+.5})
     if(hot||hint)v.pad(m,1.21,hot?MINT:AMBER,{y:.96,tilt:-Math.PI/2+.5,depth:1.29,rect:true,fill:.08,dash:hot?0:14})
-    if(hot)v.link(high(v.at(p),.24),{x:q.x,y:.3,z:-3.7},MINT,{dash:true,width:.044})
+    if(hot)v.cues.arrow(v.at(p),at(q.x,-3.74),{style:'route',color:MINT,width:.26})
+    if(right&&v.cache.filled&&!v.cache.filled[i])v.cues.impact(q,.91,{depth:.33,color:AMBER,y:1.03})
     if(reader)v.tag(high(at(q.x,q.z-1.08),1.85),String(i+1),{size:11,bg:hint?AMBER:PANEL,fg:hint?PANEL:LIGHT})
   }
+  v.cache.filled=f.filled.slice()
   for(const [i,t] of f.tiles.entries()){
     if(!t||f.hands.includes(i))continue
     const q=tileSpot(i,k);q.z=4.03
     if(low?.i===i&&!reader){
-      v.pad(q,1.08,MINT,{depth:1.22,rect:true})
-      v.link(high(v.at(p),.24),at(q.x,q.z-.75),MINT,{dash:true,width:.044})
+      v.cues.box(q,.99,1.04,{style:'target',color:MINT})
+      if(!top)v.cues.arrow(v.at(p),at(q.x,q.z-.75),{style:'route',color:MINT,width:.23})
     }
     v.prop('letter',q.x,.01,q.z,1,0,'#ffedc9')
     v.sheet('char'+i,atY(q,.224),1.3,1.47,t,(c,w,h)=>paper(c,w,h,t,'#332239'),{res:148})
@@ -129,68 +154,41 @@ export function couplet(v){
     if(hand>=0){
       const word=f.tiles[hand],high=f.ask[a.i]>s.time
       q.pose=high?'raise':'hold'
-      const y=high?3.02:2.49
-      v.prop('letter',q.x,y,q.z,.77,0,'#fff0c7',.67)
-      v.sheet('hand'+a.i,{x:q.x,y:y+.13,z:q.z+.125},.88,1.02,word,(c,w,h)=>paper(c,w,h,word,'#352137'),{angle:-.9,res:164})
-      if(a===p){q.noPin=true;v.tag({x:q.x,y:y+1.03,z:q.z},'我',{bg:MINT,fg:PANEL,priority:8})}
+      if(high&&(reader||a===p))v.cues.disc(q,.97,{style:'charge',color:AMBER,progress:(f.ask[a.i]-s.time)/2.4})
+      const mine=a===p
+      // Hold my tile beside the shoulder. The stretched portrait costume
+      // used to hide the tile while the name tag covered its destination.
+      let x=q.x
+      if(mine){
+        const outward=Math.abs(x)<.65?(v.cache.handSide||1):Math.sign(x)
+        const offset=.66*q.size+.74,limit=v.tall?5.14:7.41
+        const side=Math.abs(x*v.layout.x+offset*outward)>limit?-outward:outward
+        v.cache.handSide=side;x+=side*offset/v.layout.x
+      }
+      const z=q.z+(mine?.47:0),y=mine?(high?2.58:1.62):(high?2.91:2.43)
+      const tile={x,y:y+.13,z:z+.125}
+      v.prop('letter',x,y,z,.77,0,'#fff0c7',.67)
+      v.sheet('hand'+a.i,tile,.88,1.02,word,(c,w,h)=>paper(c,w,h,word,'#352137'),{angle:-.9,res:164})
+      if(mine){
+        v.layer?.reserve(tile,.63,.74)
+        q.noPin=true
+        const below=q.z<.24
+        v.tag({x:q.x,y:below?.025:q.size*2.25,z:q.z+(below?q.size*1.15:0)},'我',
+          {bg:MINT,fg:PANEL,size:12,priority:10,leader:false})
+      }
     }
     if(f.readers[a.i])v.prop('brush',q.x+.61,1.04,q.z+.12,.66,-q.a,undefined,.28,.38)
   }
   if(f.error){
     const a=letterSpot(f.error.at,n)
-    a.z=-.9
-    v.sheet('error',high(a,3.35),4.18,2.04,f.error.have+f.error.need,(c,w,h)=>errorPair(c,w,h,f.error.have,f.error.need),{angle:-.73,res:352})
-  }
-}
-function shadowCloth(v,c,w,h,mask,art){
-  const scale=w/WIDTH,me=v.p.i
-  c.fillStyle='#ffde9b';c.fillRect(0,0,w,h)
-  // Paper has a hot centre, a dark fringe and unprinted alignment dots.
-  const lamp=c.createRadialGradient(w*.44,h*.54,0,w*.48,h*.5,w*.62)
-  lamp.addColorStop(0,'#fff0b5');lamp.addColorStop(.62,'#f6c276');lamp.addColorStop(1,'#b46e47')
-  c.fillStyle=lamp;c.fillRect(0,0,w,h)
-  for(let i=0;i<mask.length;i++){
-    const x=i%WIDTH,y=Math.floor(i/WIDTH),cover=mask[i],required=art.target[i]
-    const mine=(cover&(1<<me))!==0
-    if(!cover&&!required&&!art.back[i])continue
-    c.fillStyle=cover?required?mine?'#12635c':'#322941':(x+y)%4<2?'#ae4935':'#ef9160':
-      required?required===me+1?'#fffad9':'#ffdf95':'#433143'
-    c.fillRect(x*scale,y*scale,scale+.35,scale+.35)
-    if(required&&required!==art.target[i+1]){
-      c.fillStyle='#63353680';c.fillRect((x+1)*scale-1,y*scale,1.6,scale+.5)
-    }
-    if(required&&required!==art.target[i+WIDTH]){
-      c.fillStyle='#63353680';c.fillRect(x*scale,(y+1)*scale-1,scale+.5,1.6)
-    }
-  }
-  const q=projectPaper(v.p.x,v.p.z),dotAt=q=>[(WIDTH/2+q.x*U)*scale,(HEIGHT/2+q.z*U)*scale]
-  if(Math.abs(q.x)>7.15||Math.abs(q.z)>4.55){
-    const [x,y]=dotAt(q)
-    c.save();c.translate(x,y);c.rotate(Math.atan2(-q.z,-q.x))
-    poly(c,[[24,-8],[42,0],[24,8]],'#186257')
-    c.restore()
-  }
-  dot(c,...dotAt(q),scale*1.45,'#fff5bb');dot(c,...dotAt(q),scale*.92,'#118d80')
-  if(v.s.time>=19){
-    for(const [i,cut] of art.parts.entries()){
-      if(i===me)continue
-      const [x,y]=dotAt(projectPaper(cut.home.x,cut.home.z))
-      dot(c,x,y,scale*.85,'#f8e5af')
-      dot(c,x,y,scale*.53,'#7e483e')
-    }
-    const q=projectPaper(art.parts[me].home.x,art.parts[me].home.z)
-    const [x,y]=dotAt(q)
-    c.beginPath();c.arc(x,y,scale*2.3,0,Math.PI*2);c.strokeStyle='#f15d2a';c.lineWidth=3;c.stroke()
-    stroke(c,[[x-scale*3,y],[x+scale*3,y]],'#c93728',2)
-    stroke(c,[[x,y-scale*3],[x,y+scale*3]],'#c93728',2)
+    a.z=-4.84
+    v.cues.box(a,1.05,.69,{style:'target',color:ROSE,y:1.17})
+    if(f.error.have&&f.error.need)v.sheet('error',high(a,2.85),3.38,1.65,f.error.have+f.error.need,(c,w,h)=>errorPair(c,w,h,f.error.have,f.error.need),{angle:-.73,res:352})
   }
 }
 export function shadow(v){
-  const {s,p,f}=v,art=stencil(s.part,s.players.length),mask=v.cache.mask??=new Uint16Array(WIDTH*HEIGHT)
-  const key=s.part+'_'+s.players.map(a=>[Math.round(a.x*48),Math.round(a.z*48),f.rotation[a.i],+f.flip[a.i]].join(',')).join(';')+'_'+(s.time>=19)
-  v.sheet('cloth',{x:0,y:6.17,z:-5.62},17.32,11.33,key,(c,w,h)=>{
-    comparePapers(s,mask);shadowCloth(v,c,w,h,mask,art)
-  },{angle:0,res:728,drop:false})
+  const {s,p,f}=v
+  shadowCloth(v)
   for(const a of s.players){
     const q=v.at(a)
     q.z=(v.tall?3.35:1.88)+q.z*.439;q.x*=.875;q.size*=a===p?1.117:.83;q.pose='hold'
@@ -199,6 +197,7 @@ export function shadow(v){
       v.link(high(q,1.64),{x:dot.x,y:6.17-dot.z,z:-5.42},'#ffe9a9',{dash:true,width:.021,steps:19})
     }
   }
+  if(f.held>0)v.cues.box(at(0,-5.49),8.62,5.61,{style:'charge',color:MINT,upright:true,y:6.17,progress:f.held})
   giveSpace(v,1.38,1.12)
   v.prop('paperLamp',0,.04,6.9,1.18);v.glow(0,1.2,6.9,3.47,'#ffad49',.64)
 }
@@ -220,7 +219,8 @@ export function weigh(v){
     }
   })
   giveSpace(v,1.3,.83)
-  const tilt=show?-log.side*.108:!f.logs.length&&s.part===1&&s.time<1.23?.128*Math.sin(s.time*5.12):0
+  // A level scale conveys no result until a second person has confirmed.
+  const tilt=show?-log.side*.108:0
   v.prop('balance',0,0,-2.2,1)
   v.prop('beam',0,3.08,-2.2,1,0,undefined,0,tilt)
   PANS.forEach((q,i)=>{
@@ -233,9 +233,14 @@ export function weigh(v){
       const x=q.x+rowOf(k,bags.length,.77)
       v.prop('sachet',x,y+.24,q.z,.716,0,PALETTE[j])
     }
-    if(panAt(p)===i&&!f.voting)v.pad(q,1.61,MINT)
+    if(show){
+      const heavy=log.side===(i?1:-1)
+      v.cues.disc(q,1.46,{style:'charge',progress:(f.until-s.time)/SCALE.settle,color:heavy?AMBER:MINT,alpha:heavy?1:.65})
+    }else if(!f.voting&&panAt(p)===i){
+      v.cues.disc(q,SCALE.pan,{color:MINT})
+      v.cues.disc(q,1.27,{style:'target',color:MINT,y:y+.09})
+    }else if(!f.voting&&balanced(f)&&f.proposal>=0)v.cues.disc(q,1.28,{style:'target',color:AMBER})
   })
-  const seen=candidates(f.logs)
   for(const [j,k] of f.bags.entries()){
     const q=sackSpot(j),hot=bagAt(p)===j,votes=count(f.vote,v=>v===j)
     if(k===-1&&!(show&&(log.left.includes(j)||log.right.includes(j)))){
@@ -244,7 +249,12 @@ export function weigh(v){
       const a=v.at(k-2);a.pose='hold'
       v.prop('sachet',a.x,1.1,a.z+.65,.74,0,PALETTE[j])
     }
-    v.pad(q,.98,hot?AMBER:MINT,{alpha:hot?.93:seen.includes(j)?.57:.21,fill:.18})
+    const voted=f.voting&&f.vote[p.i]===j
+    if(hot&&!show){
+      v.cues.disc(q,SCALE.bag,{color:AMBER,alpha:.72})
+      v.cues.disc(q,.93,{style:'target',color:AMBER})
+    }else if(voted)v.cues.disc(q,.94,{style:'charge',color:MINT})
+    else v.pad(q,.98,MINT,{alpha:.25,fill:.11})
     v.tag(high(q,1.97),String(j+1)+(votes?' · '+votes+' 票':''),{priority:5,size:14,bg:hot?AMBER:f.vote[p.i]===j?MINT:PANEL,fg:hot||f.vote[p.i]===j?PANEL:LIGHT})
   }
   if(f.proposal>=0)v.tag(high(v.at(f.proposal),2.97),'请确认',{bg:AMBER,fg:PANEL,priority:5})
@@ -271,22 +281,35 @@ export function print(v){
       }
       if(done)glyph(c,w*.861,h*.812,'印',36,'#1b614b')
     },{res:304})
-    if(stamp&&!done)v.pad(q,2.28,MINT,{rect:true,depth:1.69,alpha:.91,fill:.03,progress:(stamp.end-s.time)/4})
+    const x=PRINT.w/2,z=PRINT.d/2
+    if(wet||stamp&&!done){
+      const progress=wet?(f.stain[i]-s.time)/PRINT.block:(stamp.end-s.time)/PRINT.stamp
+      v.cues.box(q,x,z,{style:'charge',y:.102,progress,color:wet?ROSE:MINT})
+    }
+    if(hot&&!done)v.cues.box(q,x-.095,z-.1,{style:'target',color:wet?ROSE:AMBER,y:.123})
+    if(f.sent[i]&&!done&&!stamp)v.cues.box(q,x-.21,z-.2,{style:'range',color:MINT,y:.13})
+    if(done&&v.cache.found&&!v.cache.found[i])v.cues.impact(q,x,{depth:z,color:MINT,y:.126})
   }
+  v.cache.found=f.found.slice()
   for(const a of s.players){
     if(a.hidden)continue
     const q=v.at(a)
     const target=tile(aimTile(a))
-    q.size=a===p?(v.tall?1.419:1.115):.71;q.z=mix(q.z,target.z,.72)+1.05
-    q.x=clamp(mix(q.x,target.x,.75)-1.62,-6.34,5.4)
-    q.a=-.22
-    if(a===p)v.prop('seal',q.x+.57,.51,q.z,.69)
+    // Put the stamp and its owner on the margin of the selected print.
+    // A player should never have to leave a tile to inspect its centre.
+    const side=target.x>0?1:-1
+    q.size=a===p?(v.tall?1.19:.962):.659
+    q.z=target.z+1.48+clamp(q.z-target.z,-1.5,1.5)*.09
+    q.x=target.x+side*(PRINT.w/2-.07)+clamp(q.x-target.x,-2,2)*.056
+    q.a=side*.22
+    if(a===p)v.prop('seal',q.x-.61*side,.39,q.z,.59)
   }
   giveSpace(v,1.12,.63)
-  if(v.detail?.until>performance.now()&&v.detail.part===s.part){
-    const j=v.detail.cell,stamp=f.stamps[j]
+  if(f.stamps[selected]||v.detail?.until>performance.now()&&v.detail.part===s.part&&v.detail.cell===selected){
+    const j=selected,stamp=f.stamps[j]
     v.paint((c,o)=>{
-      const r=Math.min(81,o.w*.19,o.h*.133),x=o.w/2,y=o.h*.318
+      const r=Math.min(78,o.w*.173,o.h*.11),pt=o.project(tile(j)),span=stamp?2*r:r
+      const x=pt.x<o.w/2?o.w-span-20:span+20,y=o.ceiling+r+13
       const a=x-(stamp?r:0)
       box(c,a-r-9,y-r-9,r*(stamp?4:2)+18,r*2+18,21,PANEL)
       for(const [k,id] of [f.sheet[j],stamp?.value].entries())if(id!=null){

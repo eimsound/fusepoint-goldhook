@@ -37,6 +37,17 @@ export function blocked(f,p,q){
   return true
 }
 export const connected=(f,a,b)=>distance(a,b)<=f.limit+.001&&!blocked(f,a,b)
+export function wireOrder(f){
+  const chain=[]
+  let node=f.up.indexOf(-2)
+  while(node>=0&&chain.length<f.up.length){chain.push(node);node=f.up.indexOf(node)}
+  return chain
+}
+export function ownPost(s,p){
+  const f=s.field,order=wireOrder(f),j=order.indexOf(p.i)
+  if(j>=0)return f.posts[j]
+  return f.up[p.i]===-1?f.posts[Math.min(order.length,f.posts.length-1)]:null
+}
 export function energize(s){
   const f=s.field;f.on.fill(false)
   let node=-2,source=f.source
@@ -57,7 +68,8 @@ export function upstream(s,i){
 }
 function section(s){
   const f=s.field,n=s.players.length
-  Object.assign(f,lampRoute(n,s.progress),{up:range(n,()=>-1),on:range(n,()=>false),tail:-2,held:0})
+  Object.assign(f,lampRoute(n,s.progress),{up:range(n,()=>-1),on:range(n,()=>false),
+    tail:-2,held:0,gap:0,closed:false,armed:range(n,()=>0)})
   for(const p of s.players){
     const cols=Math.min(n,5),q=at(f.source.x+rowOf(p.i%cols,cols,1.09),f.source.z+.73+Math.floor(p.i/cols)*1.04)
     place(p,q,-Math.PI/2)
@@ -65,12 +77,20 @@ function section(s){
 }
 export const lamps={
   start:section,
-  critical:(s,p)=>!s.field.held,
+  critical:(s,p)=>!s.field.closed,
   tick(s,keys,dt){
     const f=s.field
     for(const p of s.players){
       const c=keys[p.i],x=p.x,z=p.z
-      walk(p,c,dt,[-10,10,-9.6,10.5],6.95)
+      // Keep a tap made just before a moving partner comes into range.
+      // Holding after a join tightens my span, never starts the next one.
+      const i=p.i,anchor=f.up[i]!==-1&&c.J&&!c.move&&ownPost(s,p)
+      if(c.j&&f.up[i]===-1)f.armed[i]=s.time+.7
+      if(c.k)f.armed[i]=0
+      const pull=anchor&&distance(anchor,p)<f.limit&&!blocked(f,p,anchor)
+      const d=pull?Math.max(.12,distance(anchor,p)):1
+      const move=pull?{x:(anchor.x-x)/d,z:(anchor.z-z)/d,move:true}:c
+      walk(p,move,dt,[-10,10,-9.6,10.5],pull?3.85:6.95)
       if(f.wall&&blocked(f,at(x,z),p)){
         if(!blocked(f,at(x,z),at(x,p.z)))p.x=x
         else if(!blocked(f,at(x,z),at(p.x,z)))p.z=z
@@ -79,20 +99,28 @@ export const lamps={
       // Catch the notch when a thumb releases near a post. At ten seats
       // the slack on any individual span is smaller than a movement tick.
       if(!c.move){
-        const notch=near(f.posts,p,.39)
+        const notch=pull?near([anchor],p,.39):near(f.posts,p,.39)
         if(notch){p.x=notch.x;p.z=notch.z}
       }
       if(c.k&&f.up[p.i]!==-1){f.up[p.i]=-1;pose(p,'bend');fx(s,'cut',p,0,p.i)}
     }
     energize(s)
-    for(const p of s.players)if(keys[p.i].j){
+    const attended=s.players.some(q=>!q.bot)
+    for(const p of s.players)if(f.armed[p.i]>s.time){
+      if(attended&&p.auto&&!f.up.includes(-2))continue
       const q=upstream(s,p.i)
       if(q){
+        f.armed[p.i]=0
         f.up[p.i]=q.i;pose(p,'raise');fx(s,'join',p,0,p.i)
         energize(s)
       }
     }
-    f.held=energize(s)?f.held+dt:0
+    f.closed=energize(s)
+    if(f.closed){f.gap=0;f.held+=dt}
+    else if(f.held){
+      f.gap+=dt
+      if(f.gap>.2)f.held=Math.max(0,f.held-dt*1.6)
+    }
     if(f.held>=2-1e-6){
       s.progress++;fx(s,'gate',f.target,s.progress)
       if(s.progress>=6){s._.skip=true;return}
@@ -101,9 +129,12 @@ export const lamps={
   },
   bot(s,p,b){
     const f=s.field,n=s.players.length
-    const order=[]
-    let node=f.up.indexOf(-2)
-    while(node>=0&&order.length<n){order.push(node);node=f.up.indexOf(node)}
+    const order=wireOrder(f)
+    if(!order.length&&s.players.some(q=>!q.bot)){
+      // Wait one post ahead while a person makes the first connection.
+      // A vacant human slot can line up, but does not press for its owner.
+      return go(p,p.bot?f.posts[Math.min(p.i,n-1)]:f.posts[0],.06)
+    }
     const j=order.indexOf(p.i)
     if(j>=0){
       b.idle=0

@@ -6,7 +6,10 @@ const budgets={
   low:{edge:896,area:896*504,dpr:1}
 }
 export function pixelRatio(canvas,w,h,tier,scale=1){
-  if(canvas.style&&canvas.style.imageRendering!=='pixelated')canvas.style.imageRendering='pixelated'
+  // Let the compositor filter non-integral output sizes. Nearest sampling
+  // at 1.5x used to alternate one- and two-pixel edges while moving.
+  const filter=tier==='low'?'pixelated':'auto'
+  if(canvas.style&&canvas.style.imageRendering!==filter)canvas.style.imageRendering=filter
   const budget=budgets[tier]||budgets.medium,edge=Math.max(w,h)
   const native=Math.min(globalThis.devicePixelRatio||1,budget.dpr,budget.edge/edge,Math.sqrt(budget.area/(w*h)))
   return Math.min(native,Math.max(640/edge,native*scale))

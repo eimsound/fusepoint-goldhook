@@ -112,7 +112,7 @@ function pose(id,kit,t){
       break
     case 'stalls':put('stall',0,0,0,1,0,JADE);put('sachet',.63,1.01,.59,.83,0,RED);break
     case 'windows':
-      put('lampTower',0,0,0)
+      put('lampTower',0,0,0,1,0,GOLD)
       put('towerLight',0,0,0,1,0,GOLD)
       break
   }

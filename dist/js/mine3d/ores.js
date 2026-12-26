@@ -3,7 +3,7 @@
 import * as THREE from '../../vendor/three.js'
 import {commitInstances,uploadUsed} from '../kit/buffer.js'
 import {ORE} from '../mine.js'
-import {S,mix,clamp,damp,seat} from './space.js'
+import {S,mix,clamp,damp,seat,wx,wy} from './space.js'
 import {prop} from '../kit/lantern.js'
 import {ROCK,PAINT,STEEL,GOLD,PLAIN} from './surface.js'
 
@@ -25,7 +25,7 @@ function oreMesh(key){
     if(jaw)jaw[i]=tag===1?-1:tag===2?1:0
     const paint=jaw&&tag===3
     const kind=stone?ROCK:paint?PAINT:gold?GOLD:silver||jaw?STEEL:PLAIN
-    surf.set(stone?[204,14,0,kind]:[silver?68:82,gold?172:silver?181:74,0,kind],4*i)
+    surf.set(stone?[204,14,key==='socket'?255:0,kind]:[silver?68:82,gold?172:silver?181:74,0,kind],4*i)
   }
   g.setAttribute('loc',position)
   g.setAttribute('surf',new THREE.BufferAttribute(surf,4,true))
@@ -51,39 +51,59 @@ const M=new THREE.Matrix4(),Q=new THREE.Quaternion(),E=new THREE.Euler(),P=new T
 export class Ores{
   constructor(scene,surfaces){
     this.group=new THREE.Group();scene.add(this.group);this.live=new Map();this.pools={};this.surfaces=surfaces
-    const solid=surfaces.solid(),gem=surfaces.gem()
-    for(const [k,list] of Object.entries(SHAPES))this.pools[k]=list.map(key=>{const m=new THREE.InstancedMesh(oreMesh(key),k==='ruby'?gem:solid,k==='bed'?CAP*2:CAP);m.castShadow=k!=='bed';m.receiveShadow=true;m.frustumCulled=false;m.count=0;this.group.add(m);return m})
+    const solid=surfaces.solid(),ore=surfaces.solid({mineral:true}),gem=surfaces.gem()
+    for(const [k,list] of Object.entries(SHAPES))this.pools[k]=list.map(key=>{const m=new THREE.InstancedMesh(oreMesh(key),k==='ruby'?gem:ore,k==='bed'?CAP*2:CAP);m.castShadow=k!=='bed';m.receiveShadow=true;m.frustumCulled=false;m.count=0;this.group.add(m);return m})
     const j=oreMesh('grab');this.claws=new THREE.InstancedMesh(j,surfaces.solid({jaw:true}),160);this.tint=new THREE.InstancedBufferAttribute(new Float32Array(640),4);j.setAttribute('tint',this.tint)
     this.batches=Object.values(this.pools).flat()
     for(const m of [...this.batches,this.claws])m.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-    this.tint.setUsage(THREE.DynamicDrawUsage)
+    for(const m of this.batches)m.userData.pose=new Float64Array(m.instanceMatrix.count*9).fill(NaN)
+    this.tint.setUsage(THREE.DynamicDrawUsage);this.claws.count=0
     this.claws.castShadow=true;this.claws.receiveShadow=true;this.claws.frustumCulled=false;this.group.add(this.claws);this.nClaw=0
     this.moles=Array.from({length:4},()=>{const r=mole(solid);r.mesh.visible=false;this.group.add(r.mesh);return r});this.clear()
   }
   clear(){this.live.clear();this.fresh=true}
-  begin(){for(const m of this.batches)m.count=0;this.nClaw=0;this.nMole=0;for(const m of this.moles)m.mesh.visible=false}
-  put(kind,variant,x,y,z,rx,ry,rz,s,cam,hot){
-    const list=this.pools[kind],m=list[variant%list.length];if(m.count>=m.instanceMatrix.count)return
-    seat(P,x,y,z,cam);M.compose(P,Q.setFromEuler(E.set(rx,ry,rz)),typeof s==='number'?K.set(s,s,s):K.set(...s));m.setMatrixAt(m.count++,M)
+  begin(left=-Infinity,right=Infinity){
+    for(const m of this.batches){m.count=0;m.userData.dirty=false}
+    this.left=left-94;this.right=right+94
+    this.nClaw=0;this.nMole=0
+    for(const m of this.moles)m.mesh.visible=false
+  }
+  // Keep the lifetime of every ore and socket, including off-camera ones. A
+  // stationary slot requires neither quaternion composition nor a GPU upload.
+  put(kind,variant,x,y,z,rx,ry,rz,s,cam){
+    if(x<this.left||x>this.right)return
+    const list=this.pools[kind],m=list[variant%list.length]
+    if(m.count>=m.instanceMatrix.count)return
+    if(z)seat(P,x,y,z,cam);else P.set(wx(x),wy(y),0)
+    const n=m.count++,j=n*9,pose=m.userData.pose
+    const sx=typeof s==='number'?s:s[0],sy=typeof s==='number'?s:s[1],sz=typeof s==='number'?s:s[2]
+    if(pose[j]===P.x&&pose[j+1]===P.y&&pose[j+2]===z&&pose[j+3]===rx&&pose[j+4]===ry&&
+       pose[j+5]===rz&&pose[j+6]===sx&&pose[j+7]===sy&&pose[j+8]===sz)return
+    pose[j]=P.x;pose[j+1]=P.y;pose[j+2]=z;pose[j+3]=rx;pose[j+4]=ry
+    pose[j+5]=rz;pose[j+6]=sx;pose[j+7]=sy;pose[j+8]=sz
+    M.compose(P,Q.setFromEuler(E.set(rx,ry,rz,'XYZ')),K.set(sx,sy,sz))
+    m.setMatrixAt(n,M);m.userData.dirty=true
   }
   claw(x,y,z,angle,size,open,color,cam,twist=0){
-    if(this.nClaw>=160)return
+    if(this.nClaw>=160||x<this.left-60||x>this.right+60)return
     seat(P,x,y,z,cam);M.compose(P,Q.setFromEuler(E.set(0,twist,angle,'ZYX')),K.set(size,size,size));this.claws.setMatrixAt(this.nClaw,M);this.tint.setXYZW(this.nClaw++,color.r,color.g,color.b,open)
   }
   // o is what the rules hold; held tells where a hook has it and how it hangs.
   item(o,t,dt,cam,held){
-    let a=this.live.get(o.id);const r=ORE[o.k].r
+    let a=this.live.get(o.id)
     if(!a){a={born:this.fresh?.34:0,x:o.x,y:o.y,z:0,rot:0,pull:0,seed:o.id*1.921%1};this.live.set(o.id,a)}
     a.seen=t;a.born=min(.34,a.born+dt);a.o=o
-    const f=held?damp(26,dt):1;a.x=mix(a.x,held?held.x:o.x,f);a.y=mix(a.y,held?held.y:o.y,f)
+    const f=held&&!held.focus?damp(26,dt):1;a.x=mix(a.x,held?held.x:o.x,f);a.y=mix(a.y,held?held.y:o.y,f)
     a.pull=held?min(1,a.pull+dt*7):0;a.rot=held?mix(a.rot,held.angle+sin(t*9+a.seed*9)*held.shake,damp(11,dt)):(a.seed-.5)*.7
-    if(!held&&o.k!=='koi'){if(a.home===undefined){a.home=[o.x,o.y];a.bed=1}}
-    const grow=a.born/.34,pop=grow<1?1+sin(grow*PI)*.22:1,s=grow*pop*(held?.scale??1)
+    // Drifting ore has no socket anchored to its original spawn point.
+    if(!held&&o.k!=='koi'&&!o.pace&&a.home===undefined){a.home=[o.x,o.y];a.bed=1}
+    const grow=min(1,a.born/.16),pop=grow<1?1+sin(grow*PI)*.14:1,s=grow*pop*(held?.scale??1)
     if(o.k==='koi'){this.mole(o,a,t,dt,cam,held);return a}
-    const z=held?.z??mix(grow<1?-.5+.5*grow:0,.42,a.pull),yaw=(a.seed-.5)*.5+(held?sin(t*4+a.seed*7)*held.shake*2:0)
+    const z=held?.z??mix(0,.42,a.pull),yaw=(a.seed-.5)*.5+(held?sin(t*4+a.seed*7)*held.shake*2:0)
     this.put(o.k,o.id,a.x,a.y,z,held?0:(a.seed*7%1-.5)*.3,yaw,a.rot,s,cam);return a
   }
   mole(o,a,t,dt,cam,held){
+    if(a.x<this.left||a.x>this.right)return
     const m=this.moles[this.nMole++];if(!m)return
     const {mesh,b}=m,dir=o.dir||1;mesh.visible=true;seat(mesh.position,a.x,a.y,held?.z??.42,cam);mesh.scale.setScalar(1.08*(held?.scale??1))
     const panic=held?1:0;b.root.rotation.set(0,(dir>0?0:PI)+sin(t*2.2)*.12+(panic?sin(t*21)*.35:0),held?a.rot:sin(t*4+o.id)*.1*dir);b.root.scale.setScalar(1+panic*sin(t*26)*.04)
@@ -94,12 +114,18 @@ export class Ores{
       if(a.home){
         // An emptied socket stays open for a moment, then the rock settles.
         const here=a.seen===t&&!a.pull;a.bed=here?1:max(0,a.bed-dt*.8);const s=ORE[a.o.k].r*S*clamp(a.born/.2)*min(1,a.bed*2.4)
-        if(s>.01)this.put('bed',0,a.home[0],a.home[1],-.12,0,0,a.seed*6.28,[s,s,1],cam)
+        if(s>.01){
+          const size=a.socket??=[0,0,1];size[0]=size[1]=s
+          this.put('bed',0,a.home[0],a.home[1],-.12,0,0,a.seed*6.28,size,cam)
+        }
       }
       if(a.seen!==t&&!(a.bed>0&&a.home))this.live.delete(id)
     }
     this.fresh=false
-    for(const m of this.batches)commitInstances(m,m.count)
+    for(const m of this.batches){
+      m.visible=m.count>0
+      if(m.userData.dirty)uploadUsed(m.instanceMatrix,m.count)
+    }
     commitInstances(this.claws,this.nClaw);uploadUsed(this.tint,this.nClaw)
   }
   dispose(){this.group.traverse(o=>{o.geometry?.dispose();if(o.isInstancedMesh)o.dispose();o.skeleton?.dispose()});this.group.removeFromParent()}

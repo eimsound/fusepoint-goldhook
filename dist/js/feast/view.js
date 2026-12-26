@@ -7,6 +7,7 @@ import {Hero} from '../kit/character.js'
 import {goods,rocket} from '../kit/props.js'
 import {PlayerFocus} from '../play/focus.js'
 import {Fx} from '../kit/fx.js'
+import {Telegraphs} from '../play/telegraph.js'
 import Market from './views/market.js'
 import Dumpling from './views/dumpling.js'
 import Rush from './views/rush.js'
@@ -34,7 +35,7 @@ export function follow(at,p,dt,age,local){
 }
 export class FeastView{
   constructor(canvas,quality){
-    this.stage=new Stage(canvas,{quality});this.fx=new Fx(this.stage.scene)
+    this.stage=new Stage(canvas,{quality});this.fx=new Fx(this.stage.scene,this.stage)
     this.playerFocus=new PlayerFocus(this.stage)
     this.heroes=new Map();this.items=new Map();this.shots=new Map();this.first=false;this.levelId=-1
     this.eye=new THREE.Vector3(0,12,12);this.look=new THREE.Vector3();this.seen=new Set()
@@ -54,25 +55,27 @@ export class FeastView{
   setLevel(s){
     if(this.levelId===s.levelId||!s.level)return
     this.clearLevel();this.levelId=s.levelId
-    this.act=new VIEWS[s.actId]({stage:this.stage,level:s.level,quality:this.stage.quality,fx:this.fx,view:this})
+    this.cues=new Telegraphs(this.stage.scene,96,VIEWS[s.actId].terrain?.(s.level))
+    this.act=new VIEWS[s.actId]({stage:this.stage,level:s.level,quality:this.stage.quality,fx:this.fx,view:this,cues:this.cues})
     this.snap=true;this.stage.shake=0
     // Include the instanced rocket and its halo in the opening shader warmup.
     // Otherwise the first shot can block the render thread in the middle of play.
-    this.preload=rocket()
+    this.preload=this.act.batchesShots?null:rocket()
   }
   clearLevel(){
     this.playerFocus?.reset();this.act?.dispose();this.act=null;this.levelId=-1;this.lastState=null
     this.sweep()
+    this.cues?.dispose();this.cues=null
   }
   sweep(){
     for(const map of [this.heroes,this.items,this.shots]){for(const o of map.values())o.dispose?o.dispose():release(o);map.clear()}
-    this.fx.clear()
+    this.fx.clear();this.cues?.clear()
   }
-  event(e,me){
+  event(e,me,age=0){
     const b=BURST[e.type];if(b)this.fx.burst(b[0],e.x,e.y+(e.type==='pick'?.4:0),e.z,b[1])
     this.impact(e)
     if(e.pid===me){if(e.type==='slam')this.stage.kick(.75);if(e.type==='poke'||e.type==='bonk')this.stage.kick(.35)}
-    this.act?.event?.(e,me)
+    this.act?.event?.(e,me,age)
   }
   // Riders are tied to a suitcase and the beast has its own slow motion.
   impact(e){
@@ -103,14 +106,19 @@ export class FeastView{
     for(const [id,h] of this.heroes)if(!seen.has(id)){h.dispose();this.heroes.delete(id)}
     if(!this.act.batchesItems)this.sync(this.items,s.items,o=>this.goods(o.kind),(m,o)=>{m.position.set(o.x,o.y+Math.sin(t*3+o.id)*.05+.05,o.z);m.rotation.y=t+o.id})
     if(!this.act.batchesShots)this.sync(this.shots,s.shots,()=>rocket(),(m,o)=>{m.position.set(o.x,o.y,o.z);m.rotation.y=-o.a})
+    this.cues?.begin()
     this.act?.update(s,me,dt)
+    if(s.phase==='play')this.cues?.end(dt)
+    else this.cues?.clear()
     this.camera(this.heroes.get(self.id)?.at||self,dt,cam)
+    this.act.clip?.update(this.stage.camera)
     this.fx.update(dt,this.stage.h*this.stage.renderer.getPixelRatio())
-    this.stage.render(dt,this.preload);this.preload=null
-    if(s.phase==='play'&&this.playerFocus){
+    const focus=s.phase==='play'?this.playerFocus:null
+    this.stage.render(dt,this.preload,focus);this.preload=null
+    if(focus){
       const beast=s.act.beast===me?this.act.beast:null
       const ghost=self.down?this.act.localGhost:null
-      this.playerFocus.draw(s.actId,self,this.heroes.get(me),{beast,ghost,first:this.first&&!self.tumble})
+      focus.draw(s.actId,self,this.heroes.get(me),{beast,ghost,first:this.first&&!self.tumble})
     }else if(this.playerFocus?.pin)this.playerFocus.pin.hidden=true
   }
   // An act may supply its own goods, for example to draw them instanced.
@@ -119,8 +127,12 @@ export class FeastView{
   pile(h,p,t){
     while(h.pile.length>p.stack.length)release(h.pile.pop())
     for(let i=h.pile.length;i<p.stack.length;i++){const g=this.goods(p.stack[i]);h.pile.push(g);h.group.add(g)}
-    const w=p.sway||0
-    h.pile.forEach((g,i)=>{const k=(i+1)*.055;g.position.set(Math.sin(t*7)*w*k*i,1.72+i*.3,Math.cos(t*5.7)*w*k*i);g.rotation.set(Math.cos(t*5.7)*w*.16,i*.7,Math.sin(t*7)*w*.16)})
+    if(!h.pile.length)return
+    const w=p.sway||0,s=Math.sin(t*7)*w,c=Math.cos(t*5.7)*w
+    for(let i=0;i<h.pile.length;i++){
+      const g=h.pile[i],k=(i+1)*.055*i
+      g.position.set(s*k,1.72+i*.3,c*k);g.rotation.set(c*.16,i*.7,s*.16)
+    }
   }
   camera(p,dt,{yaw,pitch}){
     const c=this.stage.camera,custom=this.act?.camera?.(p,{yaw,pitch})

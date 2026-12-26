@@ -2,10 +2,13 @@
 // the same sun, hemisphere, contact shadows and film curve as the village.
 import * as THREE from '../../../vendor/three.js'
 import {seeded} from '../../classic/sculpt.js'
+import {KIT} from '../../kit/materials.js'
+import {LIDS} from '../games/lids.js'
 import {SETS} from '../direction.js'
+import {ROOF,roofHeight} from '../games/volley.js'
 
 const SIZE=44,PI=Math.PI
-function paintFloor(id,look,quality){
+function paintFloor(id,look,quality,back){
   const canvas=document.createElement('canvas'),c=canvas.getContext('2d')
   const size=quality==='low'?768:quality==='medium'?1280:1792
   canvas.width=canvas.height=size
@@ -97,6 +100,14 @@ function paintFloor(id,look,quality){
       line([x,z],[x+rng()*.13,z-.13],.042,i%3?'#24462b30':'#dced7e3a')
     }
   }
+  if(look.floor==='brook'){
+    for(const sign of [-1,1]){
+      const bank=sign*(LIDS[1][0]+.05)
+      box(bank,0,.27,SIZE,'#243e50')
+      box(bank+sign*.075,0,.067,SIZE,'#ffe9bb91')
+      for(let i=-20;i<21;i++)box(bank,i*1.32,.26,.048,'#141a29')
+    }
+  }
   if(look.floor==='rug'){
     box(0,0,17.5,12.5,'#31102a66',2.6)
     box(0,0,17.36,12.2,base,2.6)
@@ -107,8 +118,10 @@ function paintFloor(id,look,quality){
       line([x+.52,z+.54],[x,z],.018,'#edd6b713')
     }
     for(const a of [-1,1])for(const b of [-1,1])florets(6.72*a,4.18*b,.756,trim+'5e')
-    circle(0,0,3.62,.067,trim+'68');circle(0,0,3.4,.028,trim+'50')
-    florets(0,0,3.13,trim+'33')
+    if(!['minds','stalls'].includes(id)){
+      circle(0,0,3.62,.067,trim+'68');circle(0,0,3.4,.028,trim+'50')
+      florets(0,0,3.13,trim+'33')
+    }
   }
   if(look.floor==='stage'){
     loop(0,0,17.95,12.3,.18,trim+'90',.4)
@@ -137,16 +150,11 @@ function paintFloor(id,look,quality){
     for(const sign of [-1,1]){
       loop(4.64*sign,0,8.42,10.7,.095,'#eacb9f',.145)
       for(const z of [-4.93,4.93])line([.56*sign,z],[8.83*sign,z],.06,'#ddddd568')
-      box(8*sign,0,1.32,10.48,sign>0?'#25b7cf44':'#ed492944')
+      box((ROOF.save+ROOF.edge)*.5*sign,0,ROOF.edge-ROOF.save,2*ROOF.z,sign>0?'#25b7cf44':'#ed492944')
     }
   }
-  if(id==='minds'||id==='stalls'||id==='mime'){
-    const z=id==='mime'?3.1:-.35
-    for(const x of [-5.6,0,5.6]){
-      box(x,z,4.95,4,'#2b223e17',.55)
-      loop(x,z,4.95,4,.066,trim+'80',.55)
-    }
-  }
+  // Answer areas are drawn from each rule's real footprint. A second
+  // permanent border would suggest a different selectable region.
   if(id==='print'||id==='couplet'){
     const w=id==='print'?13.65:16.85
     box(0,0,w+.54,10.98,'#3e2035b7',.54)
@@ -174,51 +182,157 @@ function paintFloor(id,look,quality){
     c.save();c.translate(x,y);c.rotate(rng()*Math.PI)
     box(0,0,.04+rng()*.1,.05,i%4?'#c59f6273':'#c63c315d');c.restore()
   }
+  bakeLight(c,id,look,back)
   const texture=new THREE.CanvasTexture(canvas)
   texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4
   return texture
 }
-export function surface(id,stage){
-  const look=SETS[id],wet=look.floor==='canal'||look.floor==='brook'
-  const geometry=new THREE.PlaneGeometry(SIZE,SIZE,id==='volley'?44:1,1)
+
+// Bake the penumbra of the scenery from the actual placed meshes. This
+// keeps a soft contact in low quality and leaves live shadow maps for play.
+function bakeLight(c,id,look,back){
+  const glass=look.floor==='ice'||look.floor==='snow',cloth=look.floor==='rug'
+  const night=['moon','opera','rain'].includes(look.sky)
+  const pool=(x,z,w,h,color,edge,rotation=0)=>{
+    c.save();c.translate(x,z);c.rotate(rotation);c.scale(w,h)
+    const g=c.createRadialGradient(0,0,0,0,0,1)
+    g.addColorStop(0,color);g.addColorStop(1,edge)
+    c.fillStyle=g;c.fillRect(-1,-1,2,2);c.restore()
+  }
+  // A diffuse strip of skylight through a hall or a slow roll-off from
+  // the centre of an outdoor rink. No extra lines in the playable area.
+  const long=id==='snowball'||id==='curling',center=id==='carry'?5:0
+  c.fillStyle=glass?'#1a407926':night?'#07112739':'#0a18322d'
+  c.fillRect(-22,-22,44,44)
+  pool(center,-.4,long?10:14,long?24:11,glass?'#f0faff4f':cloth?'#b2e0d327':'#ffe4ad28','#ffefbe00')
+  if(glass){
+    for(let j=-3;j<=3;j++)pool(-2+j*1.57,-3,1.04,16,'#dffaff1b','#dffaff00',.49)
+  }else if(look.floor==='paper'||look.floor==='wood'||look.floor==='stage'){
+    // Reflections across the grain, broken up at each board joint.
+    const shine=c.createLinearGradient(-8,0,8,0)
+    for(const [u,a] of [[0,'00'],[.14,'20'],[.37,'00'],[.63,'00'],[.86,'20'],[1,'00']])shine.addColorStop(u,'#ffc279'+a)
+    c.fillStyle=shine
+    for(let i=-7;i<=7;i++)c.fillRect(-8,i*1.36-.627,16,1.24)
+  }
+  if(!back)return
+  const bounds=new THREE.Box3(),span=new THREE.Vector3(),mid=new THREE.Vector3()
+  const light=look.mood.sunAt[0]/24
+  for(const [name,{list}] of back.rows){
+    if(name==='halo'||name==='shade'||name==='p/festoon')continue
+    for(const m of list){
+      bounds.setFromObject(m);bounds.getCenter(mid);bounds.getSize(span)
+      if(bounds.min.y>.6||Math.abs(mid.x)>18||Math.abs(mid.z)>19)continue
+      const w=Math.max(.32,span.x*.8+.44),h=Math.max(.32,span.z*.8+.44)
+      const cast=Math.min(3,span.y)
+      pool(mid.x-light*cast*.36,mid.z-cast*.29,w+cast*.48,h+cast*.44,'#101a3459','#101a3400')
+      pool(mid.x,mid.z,w,h,'#0d112785','#0d112700')
+    }
+  }
+  // Lantern light stops short of vote indicators and the printed board.
+  for(const [name,{list}] of back.rows)for(const m of list){
+    const {x,z}=m.position
+    if(name==='shutter')pool(x*.95,z*.91,2.33,2.06,'#ff9b4b34','#ff9b4b00')
+    if(name==='l/lampPost'||name==='paperLamp'||name==='p/festoon')
+      pool(x,z+.52,2.47,3.37,night?'#ff9c5359':'#ffd2872e','#ff9c5300')
+  }
+}
+
+// Two channels of the existing tiled volume give each canal long swells
+// and short ripples with unrelated phases. Keep the warm glints on the
+// banks, away from the gate and jump cues. Flow is locked to the ferry.
+function river(id){
+  const brook=id==='lids',night=id==='lion'||id==='lamps'
+  const edge=brook?LIDS[1][0]:id==='boat'?8.25:id==='lion'?5.6:id==='bridge'?6.45:9.9
+  return `
+    vec2 flow=a+vec2(bank,${id==='boat'?'-drift':'0.'});
+    vec2 swell=texture(uWater,vec3(flow*vec2(.091,.185),time*.047)).rg;
+    vec2 wave=texture(uWater,vec3(flow*vec2(.217,.8)+swell*.124,-time*.084)).rg;
+    float ripple=wave.g*.66+wave.r*.34;
+    float distanceToBank=${edge}-abs(${brook?'localX':'flow.x'});
+    float shade=1.-smoothstep(-.3,${brook?'1.1':'3.9'},distanceToBank);
+    vec3 sea=mix(${night?'vec3(.013,.053,.118),vec3(.023,.177,.237)':'vec3(.014,.093,.144),vec3(.041,.24,.259)'},
+       clamp(.46+(swell.r-.5)*1.46+(ripple-.5)*.62,0.,1.));
+    sea*=1.-shade*.61;
+    float glitter=smoothstep(.652,.751,ripple);
+    sea+=vec3(.143,.243,.25)*glitter;
+    sea+=vec3(.43,.202,.067)*smoothstep(.62,.748,wave.g)*shade*smoothstep(.418,.671,swell.g);
+    sea*=.31+.69*smoothstep(-3.,-.23,distanceToBank);
+    ${id==='bridge'?'sea*=mix(vec3(1.),vec3(.39,.56,.87),drift);':''}
+    ${id==='boat'?`
+      vec2 hull=a*vec2(.412,.185);
+      float d=dot(hull,hull);
+      sea*=.33+.67*smoothstep(.79,1.69,d);
+      sea+=vec3(.136,.263,.255)*smoothstep(.31,.62,ripple)*(1.-smoothstep(.06,.29,abs(d-1.1)));
+      sea=mix(sea,vec3(.132,.271,.292),smoothstep(19.,43.,-a.y));`:''}
+    diffuseColor.rgb=${brook?'mix(diffuseColor.rgb,sea,smoothstep(0.,.045,distanceToBank))':
+      id==='lamps'?'mix(diffuseColor.rgb,sea,drift*(1.-smoothstep(1.52,2.91,a.y+.4*(swell.g-.5))))':'sea'};
+  `
+}
+export function surface(id,stage,back){
+  const look=SETS[id],canal=look.floor==='canal',wet=canal||look.floor==='brook'||id==='lamps'
+  // A portrait ferry view reaches past z=-38 at the far screen edge.
+  const geometry=new THREE.PlaneGeometry(SIZE,id==='boat'?80:SIZE,id==='volley'?44:1,1)
   geometry.rotateX(-PI/2)
   if(id==='volley'){
     const p=geometry.attributes.position
-    for(let i=0;i<p.count;i++)p.setY(i,1.05-Math.abs(p.getX(i))*.105)
+    for(let i=0;i<p.count;i++)p.setY(i,roofHeight(p.getX(i)))
     geometry.computeVertexNormals()
   }
-  const map=paintFloor(id,look,stage.quality)
-  const mat=new THREE.MeshStandardMaterial({map,roughness:wet?.33:look.floor==='ice'?.46:.85})
-  const sec={value:0},offset={value:0}
+  const map=canal?null:paintFloor(id,look,stage.quality,back)
+  // The floor has one normal per roof pitch. Diffuse sunlight and actual
+  // PCF receive shadows survive without a full-screen PBR environment read.
+  const mat=new THREE.MeshLambertMaterial({map,fog:false})
+  const sec={value:0},offset={value:0},bank={value:0}
   mat.onBeforeCompile=sh=>{
-    sh.uniforms.time=sec;sh.uniforms.drift=offset;sh.uniforms.player={value:stage.focus}
-    sh.vertexShader='varying vec3 worldP;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nworldP=(modelMatrix*vec4(position,1.)).xyz;')
-    sh.fragmentShader='uniform float time,drift;uniform vec3 player;varying vec3 worldP;\n'+sh.fragmentShader.replace('#include <map_fragment>',`
+    Object.assign(sh.uniforms,{time:sec,drift:offset,bank,player:{value:stage.focus},uWater:KIT.noise})
+    sh.vertexShader='varying vec3 ground;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nground=vec3((modelMatrix*vec4(position,1.)).xz,position.x);')
+    sh.fragmentShader='uniform float time,drift,bank;uniform vec3 player;varying vec3 ground;uniform highp sampler3D uWater;\n'+sh.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
-      vec2 a=worldP.xz,flow=a-vec2(0.,drift);
-      float local=exp(-dot(a-player.xz,a-player.xz)*.117);
-      float window=1.-smoothstep(5.9,12.5,max(abs(a.y),abs(a.x)*.7));
-      diffuseColor.rgb*=.77+.23*window+.09*local;
-      totalEmissiveRadiance+=vec3(.067,.056,.041)*local;
-      ${wet?`float water=${id==='lids'?'1.-smoothstep(.92,1.04,abs(a.x))':'1.'};
-      float w=sin(flow.y*3.+sin(flow.x*1.4+time)+time*1.8)*.4+sin(flow.y*5.8+cos(flow.x*.78+time))*.6;
-      vec3 sea=mix(vec3(.023,.103,.17),vec3(.04,.286,.331),.45+.39*w+.16*cos(flow.x*.97));
-      sea+=vec3(.096,.19,.19)*smoothstep(.83,.99,w);
-      diffuseColor.rgb=mix(diffuseColor.rgb,sea,water);`:''}
-      ${id==='lamps'?`float wave=sin(a.y*3.7+sin(a.x*.8+time)+time*1.8)*.55+sin(a.y*7.2+cos(a.x+time))*.45;
-      float band=1.-smoothstep(1.52,2.91,a.y+.14*cos(a.x));
-      vec3 river=mix(vec3(.009,.044,.115),vec3(.021,.146,.203),.55+wave*.45);
-      river+=vec3(.36,.186,.069)*smoothstep(.81,.95,wave);
-      diffuseColor.rgb=mix(diffuseColor.rgb,river,band*drift);`:''}
-      ${id==='bridge'?`diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.46,.57,.89),drift);`:''}
-      ${id==='leaks'?`float waterLine=smoothstep(.15,.66,drift+sin(a.x*4.+time)*.072+cos(a.y*4.-time)*.083);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.073,.193,.236),waterLine*.63);`:''}
+      vec2 a=ground.xy;
+      float localX=ground.z;
+      ${id==='lamps'?`if(drift>0.){${river(id)}}`:wet?river(id):''}
+      ${id==='leaks'?`
+        vec2 seep=texture(uWater,vec3(a*vec2(.143,.192),time*.034)).rg;
+        float puddles=smoothstep(.011,.423,drift+(seep.r-.5)*.97)*smoothstep(0.,.17,drift);
+        vec3 rain=vec3(.036,.153,.217)+vec3(.087,.124,.155)*smoothstep(.5,.736,seep.g);
+        diffuseColor.rgb=mix(diffuseColor.rgb,rain,puddles*.54);`:''}
+      vec2 delta=a-player.xz;
+      float local=max(0.,1.-dot(delta,delta)*.064);
+      diffuseColor.rgb*=1.11+.14*local*local;
+      totalEmissiveRadiance+=vec3(.017,.019,.019)*local*local;
     `)
   }
-  mat.customProgramCacheKey=()=>id==='volley'||id==='leaks'||id==='lids'||id==='bridge'||id==='lamps'?id:wet?'river':'village-floor'
+  mat.customProgramCacheKey=()=>wet||id==='leaks'?'water-'+id:'village-floor'
   const mesh=new THREE.Mesh(geometry,mat)
   mesh.name='Village / '+look.floor;mesh.receiveShadow=true
-  if(wet&&id!=='lids')mesh.position.y=id==='boat'?-.65:id==='lion'?-1.64:-.43
-  if(id==='boat')mesh.position.z=-3
-  return {mesh,sec,offset}
+  if(canal)mesh.position.y=id==='boat'?-.65:id==='lion'?-1.64:-.43
+  if(id==='boat')mesh.position.z=-9
+  if(id==='kite'||id==='bridge'||id==='lids')mesh.add(hills(id!=='kite'))
+  return {mesh,sec,offset,bank}
+}
+
+// A low kite camera can see beyond the meadow. Two quiet, distant folds
+// of hills sit below the flight path and cover the far edge of the plane.
+function hills(closeGap){
+  const points=[],colors=[],indices=[],color=new THREE.Color()
+  for(let row=0;row<2;row++){
+    const z=row?-34:-21
+    for(let i=0;i<=64;i++){
+      const x=i*1.5-48
+      const crest=row?4.5+Math.cos(x*.137)*2.05+Math.sin(x*.72)*.32:
+        2.6+Math.sin(x*.31)*.87+Math.cos(.519*x)*.39+Math.sin(x*1.97)*.128
+      const k=points.length/3
+      // Tuck the rear slope into the first one. A steep portrait lens can
+      // see the sky through a gap between two separate vertical panels.
+      const foot=row?(closeGap?-20.7:z):z+4.74+Math.sin(x*.364)*2.74+Math.sin(x*.936)*.271
+      points.push(x,row&&!closeGap?-3:-.065,foot,x,crest,z)
+      color.set(row?'#65998b':'#537e62');colors.push(color.r,color.g,color.b)
+      color.set(row?'#93b7ac':'#7fa796');colors.push(color.r,color.g,color.b)
+      if(i)indices.push(k-2,k,k+1,k-2,k+1,k-1)
+    }
+  }
+  const geometry=new THREE.BufferGeometry()
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(points,3))
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geometry.setIndex(indices)
+  return new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({vertexColors:true,fog:false,toneMapped:false}))
 }

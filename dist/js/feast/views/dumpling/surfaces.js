@@ -1,7 +1,13 @@
 // Shaders used only by the dinner table: cloth, soup, fire, steam and floor marks.
 import * as THREE from '../../../../vendor/three.js'
-import {NOISE} from '../../../kit/materials.js'
+import {KIT,ensureKitNoise} from '../../../kit/materials.js'
+import {uploadUsed} from '../../../kit/buffer.js'
 import {SEE_FROM} from '../../acts/dumpling.js'
+
+const NOISE=`uniform highp sampler3D mealNoise;
+float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+float fbm(vec3 p){return texture(mealNoise,p*.175).r;}
+float vnoise(vec3 p){return texture(mealNoise,p*.16).g;}`
 
 const BUMP=`{ vec3 px=dFdx(vViewPosition),py=dFdy(vViewPosition);float hx=dFdx(gH),hy=dFdy(gH);
   vec3 r1=cross(py,normal),r2=cross(normal,px);float det=dot(px,r1);
@@ -9,8 +15,14 @@ const BUMP=`{ vec3 px=dFdx(vViewPosition),py=dFdy(vViewPosition);float hx=dFdx(g
 // Thins out whatever stands between the lens and the player. `hero` holds the
 // player's chest and, in w, how much of this is wanted. `at` is in view space.
 export const THIN=`uniform vec4 hero;
-float clearing(vec3 at,vec2 wide){vec3 h=(viewMatrix*vec4(hero.xyz,1.)).xyz;float far=length(h),k=dot(at,h)/far;
-  return mix(1.,smoothstep(wide.x,wide.y,length(at-h*(k/far))),smoothstep(.1,.45,far-k)*hero.w);}`
+float clearing(vec3 at,vec2 wide){
+  vec3 h=(viewMatrix*vec4(hero.xyz,1.)).xyz;
+  float far=max(.01,length(h)),k=dot(at,h)/far,ratio=k/far;
+  // Keep a completely clear core around the player. A short feather at the
+  // edge preserves a dish's silhouette without dithering its entire surface.
+  float radius=length(at-h*ratio)/clamp(ratio,.36,1.);
+  return mix(1.,smoothstep(wide.x,wide.y,radius),smoothstep(.05,.36,far-k)*hero.w);
+}`
 export const SCREEN='fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584))))'
 // Kit materials are shared by all acts, so those are copied. `own` changes a private one in place.
 export function seeThrough(base,hero,own){
@@ -22,13 +34,13 @@ export function seeThrough(base,hero,own){
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vSee;'+THIN)
       .replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
         {float high=smoothstep(${(SEE_FROM/2).toFixed(2)},${SEE_FROM.toFixed(2)},cameraPosition.y+dot(viewMatrix[1].xyz,vSee));
-        float away=min(mix(1.,smoothstep(3.,5.5,length(vSee)),hero.w),max(.1,clearing(vSee,vec2(1.6,3.2))));if(mix(1.,away,high)<${SCREEN})discard;}`)
+        float away=min(mix(1.,smoothstep(3.,5.5,length(vSee)),hero.w),clearing(vSee,vec2(.99,1.51)));if(smoothstep(.37,.63,mix(1.,away,high))<${SCREEN})discard;}`)
   }
   m.customProgramCacheKey=()=>key.call(base)+'see';return m
 }
 function patch(m,key,{uniforms={},vertex='',varyings='',head='',color='',rough='',metal='',glow='',bump=0}){
   m.onBeforeCompile=sh=>{
-    Object.assign(sh.uniforms,uniforms)
+    ensureKitNoise();Object.assign(sh.uniforms,uniforms,{mealNoise:KIT.noise})
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vAt;'+varyings)
       .replace('#include <begin_vertex>','#include <begin_vertex>\nvAt=(modelMatrix*vec4(position,1.)).xyz;'+vertex)
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vAt;float gH;'+varyings+NOISE+head)
@@ -44,24 +56,25 @@ function patch(m,key,{uniforms={},vertex='',varyings='',head='',color='',rough='
 export function clothMaterial(maps,fine){
   const m=new THREE.MeshStandardMaterial({color:'#fff',roughness:.9})
   m.userData.maps=[maps.color,maps.data]
-  return patch(m,'cloth'+fine,{bump:.55,
+  return patch(m,'cloth'+fine,{bump:.24,
     uniforms:{tC:{value:maps.color},tD:{value:maps.data}},
     head:'uniform sampler2D tC,tD;float gCloth,gGold;',
     color:`vec2 w=vAt.xz,uv=w/vec2(32.,20.);vec3 C=texture2D(tC,uv).rgb,D=texture2D(tD,uv).rgb;
       float edge=clamp(fwidth(D.b)*.75,.15,.5);gCloth=smoothstep(.5-edge,.5+edge,D.b);gGold=D.g*gCloth;
       float px=max(fwidth(w.x),fwidth(w.y)),near=1.-smoothstep(.006,.03,px);
       float grain=.5;vec3 wood=vec3(0.);if(gCloth<.99){grain=fbm(vec3(w.x*.32,2.,w.y*3.6));wood=mix(vec3(.19,.052,.026),vec3(.36,.115,.05),smoothstep(.25,.75,grain))*(.86+.2*vnoise(vec3(w.x*2.,5.,w.y*42.)));}
-      float weave=sin(w.x*150.)*sin(w.y*150.),thread=sin((w.x*.7+w.y)*95.+vnoise(vec3(w*3.,1.))*7.),sewn=smoothstep(.5,.7,D.r);
-      float worn=vnoise(vec3(w*.45,3.))*.65+vnoise(vec3(w*1.3,7.))*.35;
+      float weave=sin(w.x*126.)*sin(w.y*126.),thread=sin((w.x*.7+w.y)*83.+D.r*5.),sewn=smoothstep(.5,.7,D.r);
+      float worn=fbm(vec3(w*.41,3.));
       vec3 silk=C*(.84+.26*worn)*(1.+near*(.1*weave*(1.-sewn)+.2*thread*sewn));
       // Tone-on-tone brocade in the playing area, bright silk only on the hem.
       float hem=smoothstep(.78,.97,max(abs(w.x)/32.,abs(w.y)/20.));
       float threadValue=dot(silk,vec3(.2126,.7152,.0722));
-      vec3 dyed=mix(vec3(.13,.035,.038),vec3(.30,.083,.064),.38*worn+.28*threadValue);
-      silk=mix(dyed,silk,.025+hem*.36);gGold*=.125+.46*hem;
-      diffuseColor.rgb=mix(wood,silk,gCloth);
-      gH=gCloth*(.2+D.r*.5+near*(.035*weave*(1.-sewn)+.07*thread*sewn))+(1.-gCloth)*grain*.04;`,
-    rough:'roughnessFactor=mix(.24+.3*grain,mix(.93,.46,gGold),gCloth);',
+      vec3 dyed=mix(vec3(.127,.042,.037),vec3(.28,.105,.071),.46*worn+.2*threadValue);
+      silk=mix(dyed,silk,.072+hem*.31);gGold*=.08+.39*hem;
+      float bevel=smoothstep(8.91,9.44,length(w));
+      diffuseColor.rgb=mix(wood,silk,gCloth)*mix(.72,1.,bevel)*(1.-hem*.17);
+      gH=gCloth*(.036+D.r*(.034+.022*hem)+near*(.006*weave*(1.-sewn)+.012*thread*sewn))+(1.-gCloth)*grain*.022;`,
+    rough:'roughnessFactor=mix(.33+.2*grain,mix(.81,.42,gGold),gCloth);',
     metal:'metalnessFactor=gGold*.72;'})
 }
 export function soupMaterial(time,{base,oil,deep,boil=.5,scale=1}){
@@ -118,15 +131,16 @@ export function flames(time,list){
   list.forEach((o,i)=>mesh.data.aAt.setXYZW(i,...o,i*.37));return mesh
 }
 export function steam(time,list,hero){
-  const mesh=cloudOf(new THREE.PlaneGeometry(1,1),list.length,{aAt:4,aBig:3},new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time,hero},
+  ensureKitNoise()
+  const mesh=cloudOf(new THREE.PlaneGeometry(1,1),list.length,{aAt:4,aBig:3},new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time,hero,mealNoise:KIT.noise},
     vertexShader:`attribute vec4 aAt;attribute vec3 aBig;varying vec2 vUv;varying float vA,vS;uniform float time;${THIN}
       void main(){float t=fract(time*(.16+.05*fract(aAt.w*3.7))+aAt.w);vUv=uv;vS=aAt.w*17.;vA=aBig.z*smoothstep(0.,.18,t)*(1.-t)*(1.-t);
         vec3 r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),u=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
         float s=aBig.x*(.45+t*1.25);vec3 p=aAt.xyz+vec3(sin(t*4.+vS)*.5*aBig.x*t,t*aBig.y,cos(t*3.+vS)*.35*aBig.x*t)+(r*position.x+u*position.y)*s;
         vA*=clearing((viewMatrix*vec4(p,1.)).xyz,vec2(1.8,4.5));gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
     fragmentShader:`varying vec2 vUv;varying float vA,vS;uniform float time;${NOISE}
-      void main(){vec2 p=vUv-.5;float d=length(p)*2.,n=vnoise(vec3(p*3.4+vS,time*.35))*.65+vnoise(vec3(p*7.5-vS,time*.5))*.35;
-        gl_FragColor=vec4(vec3(1.,.95,.87),vA*smoothstep(1.,.0,d+(n-.5)*.7)*(.35+.65*n));
+      void main(){vec2 p=vUv-.5;if(vA<.01)discard;float d=length(p)*2.,n=vnoise(vec3(p*3.4+vS,time*.35))*.65+vnoise(vec3(p*7.5-vS,time*.5))*.35;
+        gl_FragColor=vec4(vec3(1.,.95,.87),vA*(1.-smoothstep(.0,1.,d+(n-.5)*.7))*(.35+.65*n));
         #include <colorspace_fragment>
       }`}))
   list.forEach((o,i)=>{mesh.data.aAt.setXYZW(i,o[0],o[1],o[2],(i*.618)%1);mesh.data.aBig.setXYZ(i,o[3],o[4],o[5])});return mesh
@@ -139,10 +153,15 @@ export class Marks{
     this.mesh=cloudOf(g,max,{aAt:4,aTint:4,aMode:2},new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,uniforms:{time},
       vertexShader:'attribute vec4 aAt,aTint;attribute vec2 aMode;varying vec2 vP;varying vec4 vT;varying vec2 vM;void main(){vP=position.xz;vT=aTint;vM=aMode;gl_Position=projectionMatrix*viewMatrix*vec4(aAt.xyz+position*aAt.w,1.);}',
       fragmentShader:`varying vec2 vP;varying vec4 vT;varying vec2 vM;uniform float time;
-        float band(float d,float r,float w){float f=fwidth(d);return smoothstep(w+f,w-f,abs(d-r));}
+        float band(float d,float r,float w){float f=max(.001,fwidth(d));return 1.-smoothstep(w-f,w+f,abs(d-r));}
         void main(){float d=length(vP),a=vT.a;vec4 o=vec4(0.);
           if(vM.x<2.5){float s=smoothstep(1.,.2,d)*.62*a;o=vec4(0.,0.,0.,s);
-            if(vM.x>.5){float r=band(d,.8,.085);o=mix(o,vec4(vT.rgb,.9),r*a);if(vM.x>1.5){float k=band(d,.96,.035)*step(.0,sin(atan(vP.y,vP.x)*8.+time*3.));o=mix(o,vec4(1.6,1.25,.5,1.),k);}}}
+            if(vM.x>.5){
+              float own=step(1.5,vM.x),r=band(d,.84,.049+own*.009);
+              float arc=smoothstep(.11,.27,abs(vP.y));
+              o=mix(o,vec4(vT.rgb,.82),r*a*mix(.31,1.,arc));
+              if(own>.5)o=mix(o,vec4(1.1,.78,.36,1.),band(d,.965,.033)*step(.88,abs(vP.x))*a);
+            }}
           else if(vM.x<3.5){float t=atan(vP.y,vP.x)/6.2832+.5,on=step(t,vM.y);float r=band(d,.93,.028),q=band(d,.84,.045);
             o=vec4(vT.rgb*(r*.8+q*on*1.5),r*.7+q*mix(.35,.9,on));o+=vec4(vT.rgb,.0)*smoothstep(1.,.0,d)*.1*step(d,.96);}
           else if(vM.x<4.5){float k=vM.y;float f=.55+.45*sin(time*22.);o=vec4(0.,0.,0.,smoothstep(1.,.15,d)*(.25+.5*k));
@@ -158,7 +177,7 @@ export class Marks{
     if(this.n>=this.max)return
     const i=this.n++,d=this.mesh.data;d.aAt.setXYZW(i,x,y+.02+mode*.004,z,r);d.aTint.setXYZW(i,color?.r||0,color?.g||0,color?.b||0,alpha);d.aMode.setXY(i,mode,value)
   }
-  end(){this.mesh.geometry.instanceCount=this.n;for(const a of Object.values(this.mesh.data))a.needsUpdate=true}
+  end(){this.mesh.visible=this.n>0;this.mesh.geometry.instanceCount=this.n;for(const a of Object.values(this.mesh.data))uploadUsed(a,this.n)}
 }
 // Health bars float above the few units that matter.
 export class Bars{
@@ -173,6 +192,6 @@ export class Bars{
   }
   begin(){this.n=0}
   put(x,y,z,w,color,hp){if(this.n>=this.max)return;const i=this.n++,d=this.mesh.data;d.aAt.setXYZW(i,x,y,z,w);d.aTint.setXYZW(i,color.r,color.g,color.b,hp)}
-  end(){this.mesh.geometry.instanceCount=this.n;for(const a of Object.values(this.mesh.data))a.needsUpdate=true}
+  end(){this.mesh.visible=this.n>0;this.mesh.geometry.instanceCount=this.n;for(const a of Object.values(this.mesh.data))uploadUsed(a,this.n)}
 }
 export const freeMaterial=m=>{for(const t of m.userData.maps||[])t.dispose();m.map?.dispose();m.dispose()}

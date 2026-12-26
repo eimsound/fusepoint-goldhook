@@ -1,4 +1,6 @@
-import {at,count,distance,go,pick,place,pose,range,rowOf,separate,shuffle,ticked,walk} from '../rules.js'
+import {teammatePlaying,noteHands} from './ice-help.js'
+import {hideSeat} from './minds.js'
+import {at,count,distance,go,pick,place,pose,range,rowOf,shuffle,ticked,walk} from '../rules.js'
 
 // Each prompt has a stage mark, an action pattern (hands / waist / both) and
 // a silhouette clue. The actor and the audience never share the answer.
@@ -11,12 +13,21 @@ export const SKITS=[
 ]
 export const marks=[at(-5,-2.6),at(0,-2.6),at(5,-2.6)]
 export const answers=marks.map(q=>at(q.x,3.2))
-export const answerAt=p=>answers.findIndex(q=>Math.abs(p.x-q.x)<=2.39&&Math.abs(p.z-q.z)<=1.86)
+export const ANSWER={x:2.39,z:1.86}
+export const answerAt=p=>answers.findIndex(q=>Math.abs(p.x-q.x)<=ANSWER.x&&Math.abs(p.z-q.z)<=ANSWER.z)
+// With human spectators, their guesses decide it. If the only person
+// is on stage, the computer audience still has to read the performance.
+function audience(s){
+  const watchers=s.players.filter(p=>p.i!==s.field.actor)
+  const people=watchers.filter(p=>!p.bot)
+  return people.length?people:watchers
+}
 export const mime={
   pace:.72,
   start(s){
     const f=s.field,n=s.players.length
-    f.actor=(s.part-1)%n;f.q=s.part-1;f.need=Math.floor((n-1)/2)+1
+    f.actor=(s.part-1)%n;f.q=s.part-1
+    f.jury=audience(s).length;f.need=Math.floor(f.jury/2)+1;f.answered=0
     const shuffled=shuffle(s,[0,1,2])
     f.options=shuffled;f.clue=''
     s._.secret={key:pick(s,[0,1,2]),votes:range(n,()=>-1)}
@@ -25,8 +36,9 @@ export const mime={
       else place(p,at(rowOf(p.i,n,Math.min(2,13/n)),1.4),-Math.PI/2)
     }
   },
-  critical:(s,p)=>p.i===s.field.actor,
+  critical:(s,p)=>p.i===s.field.actor||s.time>=7.5&&s._.secret.votes[p.i]<0&&teammatePlaying(s,p),
   tick(s,cmds,dt){
+    noteHands(s,cmds)
     const f=s.field,h=s._.secret
     for(const p of s.players){
       const c=cmds[p.i]
@@ -41,16 +53,22 @@ export const mime={
         if(c.k)h.votes[p.i]=-1
       }
     }
-    separate(s.players.filter(p=>p.i!==f.actor),1.37,[-7.7,7.7,1,5.4],.43)
-    if(ticked(s.time,dt,8)&&count(h.votes,v=>v===h.key)*2<s.players.length-1)
+    // Private booths cannot bump each other out of an answer.
+    const jury=audience(s)
+    f.jury=jury.length;f.need=Math.floor(f.jury/2)+1
+    f.answered=count(jury,p=>h.votes[p.i]>=0)
+    if(ticked(s.time,dt,8)&&count(jury,p=>h.votes[p.i]===h.key)<f.need)
       f.clue=SKITS[f.q][f.options[h.key]][3]
   },
   end(s){
-    const f=s.field,{votes,key}=s._.secret,n=count(votes,v=>v===key)
+    const f=s.field,{votes,key}=s._.secret,n=count(audience(s),p=>votes[p.i]===key)
     s.reveal={name:SKITS[f.q][f.options[key]][0],n,need:f.need}
     return n>=f.need
   },
   view(s,me,v){
+    if(s.phase==='play'||s.phase==='intro')for(const q of v.players){
+      if(q.i!==s.field.actor&&q.i!==me?.i)hideSeat(q)
+    }
     if(!me)return
     if(me.i===s.field.actor)v.field.task=s._.secret.key
     else v.field.vote=s._.secret.votes[me.i]
@@ -66,6 +84,7 @@ export const mime={
       return {goal:q,x:moving?(phase<.8?.34:-.34):0,fire:beat&&(action==='up'||action==='sweep'||action==='both'&&phase<.56),
         dash:beat&&(action==='bow'||action==='both'&&phase>=.56)}
     }
+    if(p.bot&&f.jury<s.players.length-1)return {}
     // Infer from the live actor's path and gestures, including a change of
     // direction. The visible prop at eight seconds is the only fallback.
     const a=s.players[f.actor]

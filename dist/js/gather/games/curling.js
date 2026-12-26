@@ -1,7 +1,27 @@
 import {at,clamp,distance,fx,go,near,place,pose,rowOf,walk} from '../rules.js'
+import {soloPlayer} from './solo.js'
 export const HOUSE=at(0,-5.4),TEE=at(0,6.75),RING=3.25,STONE=.53
 export const drawSpeed=q=>4.78+q*4.08
 const DRAG=1.91
+export const ICE={width:4.55,back:-9.4,front:8,brush:2.25,slack:.04,aim:3.2,slot:6,guard:.13}
+export const aimLeft=s=>Math.max(0,s.field.shot*ICE.slot+ICE.aim-s.time)
+export const releasePower=f=>f.charging?f.power:ICE.guard
+export function needsMarker(s,p){
+  const solo=soloPlayer(s)
+  return !!solo&&p.team===solo.team&&s.players[s.field.thrower].bot&&!s.field.markers[solo.i]
+}
+// Look for an open draw around short guards. Sending every stone straight
+// through them would knock a motionless opponent's guards onto the button.
+export function openAngle(f,aim){
+  const guards=f.stones.filter(q=>!q.out&&q.z>HOUSE.z+RING&&q.z<TEE.z)
+  const blocked=a=>guards.some(q=>Math.abs(q.x*Math.cos(a)+(q.z-TEE.z)*Math.sin(a))<2*STONE+.14)
+  if(!blocked(aim))return aim
+  const side=aim<0?-1:1
+  for(const a of [0,.11,.18,.22,.25])for(const sign of [side,-side]){
+    if(!blocked(a*sign))return a*sign
+  }
+  return aim
+}
 // A sideways move on either waiting rail has the same screen direction.
 export const suggestAt=p=>at((p.x-(p.team?6.17:-6.17))*2.15,(p.z+.35)*.41+HOUSE.z)
 export const stopAt=(angle,power)=>{
@@ -36,9 +56,13 @@ function turn(s,n){
   }
 }
 function shoot(s,power){
-  const f=s.field,v=drawSpeed(power)
-  f.stones.push({x:TEE.x,z:TEE.z,vx:Math.sin(f.angle)*v,vz:-Math.cos(f.angle)*v,team:f.team,spin:0})
+  const f=s.field
+  f.stones.push(thrownStone(f,power))
   f.mode='slide';f.age=0
+  // The slot stays six seconds. A late release compresses playback only;
+  // every stone still receives exactly 120 of the preview's physics steps.
+  f.playback=Math.min(4,(f.shot+1)*ICE.slot-s.time)
+  f.frames=0
   for(const p of s.players)if(p.team===f.team)f.markers[p.i]=null
   pose(s.players[f.thrower],'push');fx(s,'throw',TEE,power,f.thrower)
 }
@@ -55,40 +79,64 @@ export function hitStone(a,b){
 }
 export function eligibleBrush(f,p){
   const b=f.stones.at(-1)
-  return f.mode==='slide'&&b&&!b.out&&p.i!==f.thrower&&p.team===f.team&&distance(p,b)<2.25&&
-    (p.x-b.x)*b.vx+(p.z-b.z)*b.vz>=-.04
+  return f.mode==='slide'&&b&&!b.out&&p.i!==f.thrower&&p.team===f.team&&distance(p,b)<ICE.brush&&
+    (p.x-b.x)*b.vx+(p.z-b.z)*b.vz>=-ICE.slack
+}
+function thrownStone(f,power){
+  const v=drawSpeed(power)
+  return {x:TEE.x,z:TEE.z,vx:Math.sin(f.angle)*v,vz:-Math.cos(f.angle)*v,team:f.team,spin:0}
+}
+function moveStones(stones,dt,swept,touch){
+  for(const [i,q] of stones.entries()){
+    if(q.out)continue
+    const speed=Math.hypot(q.vx,q.vz),d=DRAG*(q===swept?.48:1)
+    const k=speed?Math.max(0,1-d*dt/speed):0
+    q.x+=q.vx*(1+k)*.5*dt;q.z+=q.vz*(1+k)*.5*dt
+    q.vx*=k;q.vz*=k;q.spin+=speed*dt*.65
+    if(Math.abs(q.x)>ICE.width||q.z<ICE.back||q.z>ICE.front){q.out=true;continue}
+    for(let j=0;j<i;j++)if(hitStone(q,stones[j]))touch?.(q,stones[j])
+  }
+}
+// Use the same fixed-step friction, collisions and boundaries. Stop a
+// preview at first contact. Brushing and subsequent deflections are live.
+export function shotPreview(f,power){
+  const stones=f.stones.map(q=>({...q})),q=thrownStone(f,power)
+  stones.push(q)
+  let hit=false
+  const contact=a=>{if(a===q)hit=true}
+  for(let i=0;i<120&&!hit&&!q.out&&(q.vx||q.vz);i++)moveStones(stones,1/30,null,contact)
+  return {x:clamp(q.x,-ICE.width,ICE.width),z:clamp(q.z,ICE.back,ICE.front),hit,out:!!q.out}
 }
 function slide(s,keys,dt){
+  const f=s.field
+  f.age+=dt
+  const target=Math.min(120,Math.floor((f.age+1e-7)*120/f.playback))
+  while(f.frames<target){
+    advanceStone(s,keys,1/30)
+    f.frames++
+  }
+  if(f.frames===120){
+    for(const q of f.stones)q.vx=q.vz=0
+    f.mode='rest';f.sweeper=-1
+  }
+}
+function advanceStone(s,keys,dt){
   const f=s.field,b=f.stones.at(-1)
-  const close=near(s.players,b,2.25,p=>eligibleBrush(f,p)&&(keys[p.i].J||keys[p.i].K))
+  const close=near(s.players,b,ICE.brush,p=>eligibleBrush(f,p)&&(keys[p.i].J||keys[p.i].K))
   f.sweeper=close?.i??-1
   if(close){
     pose(close,'sweep',.2)
     if(keys[close.i].K&&Math.hypot(b.vx,b.vz)>.05)b.vx+=clamp(close.x-b.x,-1,1)*dt*1.65
   }
-  for(const [i,q] of f.stones.entries()){
-    if(q.out)continue
-    const speed=Math.hypot(q.vx,q.vz),d=DRAG*(q===b&&close&&keys[close.i].J?.48:1)
-    const k=speed?Math.max(0,1-d*dt/speed):0
-    q.x+=q.vx*(1+k)*.5*dt;q.z+=q.vz*(1+k)*.5*dt
-    q.vx*=k;q.vz*=k;q.spin+=speed*dt*.65
-    if(Math.abs(q.x)>4.55||q.z< -9.4||q.z>8){q.out=true;continue}
-    for(let j=0;j<i;j++)if(hitStone(q,f.stones[j]))fx(s,'clink',q)
-  }
-  f.age+=dt
-  if(f.age>=4-1e-6){
-    for(const q of f.stones)q.vx=q.vz=0
-    f.mode='rest';f.sweeper=-1
-  }
+  moveStones(f.stones,dt,close&&keys[close.i].J?b:null,q=>fx(s,'clink',q))
 }
 export const curling={
   start(s){
     s.field.stones=[];s.field.tally=[0,0]
     turn(s,0)
   },
-  critical:(s,p)=>p.i===s.field.thrower&&s.field.mode==='aim',
   tick(s,keys,dt){
-    const f=s.field,n=Math.floor((s.time+1e-6)/6)
+    const f=s.field,n=Math.floor((s.time+1e-6)/ICE.slot)
     if(n===4){
       if(f.mode!=='measure'){
         f.mode='measure';f.tally=pointsAt(f.stones)
@@ -97,7 +145,12 @@ export const curling={
       }
       return
     }
-    if(n!==f.shot)turn(s,n)
+    if(n!==f.shot){
+      turn(s,n)
+      // Holding a broom or a marker over a role change is not a throw.
+      const k=keys[f.thrower]
+      f.cancel=k.J&&!k.j
+    }
     for(const p of s.players){
       const c=keys[p.i]
       if(p.i===f.thrower){
@@ -107,9 +160,15 @@ export const curling={
         if(c.k){f.power=0;f.charging=false;f.cancel=true}
         if(c.J&&!f.cancel){f.charging=true;f.power=clamp(f.power+dt*.76)}
         if(c.upJ&&f.charging)shoot(s,f.power)
-        else if(s.time+dt>=n*6+2-1e-6)shoot(s,.5)
+        else if(aimLeft(s)<=dt+1e-6)shoot(s,releasePower(f))
         if(!c.J)f.cancel=false
-      }else if(p.team===f.team)walk(p,c,dt,[-4.15,4.15,-9.05,6],8.25)
+      }else if(p.team===f.team){
+        walk(p,c,dt,[-4.15,4.15,-9.05,6],8.25)
+        if(f.mode==='aim'){
+          if(c.j)f.markers[p.i]=at(p.x,p.z)
+          if(c.k)f.markers[p.i]=null
+        }
+      }
       else{
         walk(p,c,dt,p.team?[4.8,7.55,-7.2,6.5]:[-7.55,-4.8,-7.2,6.5],6)
         if(c.j)f.markers[p.i]=suggestAt(p)
@@ -123,19 +182,29 @@ export const curling={
     const ours=q=>me&&q.team===me.team
     v.field.markers=s.field.markers.map((q,i)=>ours(s.players[i])?q:null)
     for(const q of v.players)if(!ours(q))delete q.intent
+    if(s.field.mode==='aim'&&!ours(s.players[s.field.thrower])){
+      // Enemy geometry should not turn a private marker into a public aim line.
+      Object.assign(v.field,{angle:0,charging:false,power:0,cancel:false})
+      v.players[s.field.thrower].a=-Math.PI/2
+    }
   },
   bot(s,p){
     const f=s.field
     if(p.i===f.thrower&&f.mode==='aim'){
+      // A practice team uses the human's marker as its shot call. Without
+      // one, leave a short guard stone rather than drawing to the button.
+      if(needsMarker(s,p))return {}
       const offset=((s.part*2+p.i*3+f.shot*7)%9-4)*.036
       const enemy=near(f.stones,HOUSE,2,q=>q.team!==p.team&&!q.out)
       const mark=f.markers.find(Boolean)
-      const aim=mark?Math.atan2(mark.x,TEE.z-mark.z):enemy&&f.shot===3?Math.atan2(enemy.x,TEE.z-enemy.z):offset
-      const strength=mark?clamp((Math.sqrt(2*DRAG*distance(mark,TEE))-4.78)/4.08):enemy&&f.shot===3?.67:.437+offset*.76
+      const target=enemy&&f.shot===3?Math.atan2(enemy.x,TEE.z-enemy.z):offset
+      const aim=mark?Math.atan2(mark.x,TEE.z-mark.z):openAngle(f,target)
+      const strength=mark?clamp((Math.sqrt(2*DRAG*distance(mark,TEE))-4.78)/4.08):aim!==target?.46:enemy&&f.shot===3?.67:.437+offset*.76
       return {goal:HOUSE,x:clamp((aim-f.angle)*8,-1,1),fire:f.power<strength,hold:true}
     }
     if(p.i===f.thrower||f.mode!=='slide'||p.team!==f.team)return {}
     const b=f.stones.at(-1)
+    if(soloPlayer(s)?.team===p.team&&f.power===0)return {}
     if(b.out||b.z<HOUSE.z)return {}
     const helpers=s.players.filter(q=>q.team===p.team&&q.i!==f.thrower)
     const j=helpers.indexOf(p)

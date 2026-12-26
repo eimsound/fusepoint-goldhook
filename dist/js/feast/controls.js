@@ -53,10 +53,10 @@ export function closest(s,p,accept,range=Infinity){
 
 export function fieldGuide(s,p,touch){
   switch(s.actId){
-    case 'dumpling':return touch?'摇杆定颠勺方向，停下自动朝对手或敌锅。':'鼠标指向桌面，右键颠勺。K 顺移动方向出勺。'
-    case 'rush':return (touch?'摇杆向上':'按 W')+'前进，起跳后按住滑翔，落地再滑铲。'
-    case 'dance':return (touch?'按箭头推摇杆':'用 WASD 跟箭头')+'，口令进白框再出手，连拍要松开重按。'
-    case 'nian':return p?.id===s.act?.beast?(touch?'摇杆定方向，停下自动朝最近的村民。':'鼠标指向猎物，近吼远喷。冲撞蓄力时可转向。'):'离年兽八米内才能顶撞，停下顶撞会朝向年兽。'
+    case 'dumpling':return (touch?'摇杆定颠勺方向，停下自动朝对手或敌锅。':'鼠标指向桌面，右键颠勺。K 顺移动方向出勺。')+'踩盘选馅，离开后仍按此馅招兵。'
+    case 'rush':return (touch?'摇杆向上':'按 W')+'前进，见转弯跳就起跳，按住滑翔。绕开立柱再滑铲。'
+    case 'dance':return '口令进框再按。三席各有红包，每晚选一席'+(touch?'按住主键':'按住左键或 J')+'查席或夹菜，贪吃会留下更清楚的脚印。踮脚可反抹油。'
+    case 'nian':return p?.id===s.act?.beast?(touch?'摇杆定方向，停下自动朝最近的村民。':'鼠标指向猎物，近吼远喷。')+'撞灭引线免晕。被抛起后下落时按受身。':'离年兽八米内才能顶撞，停下顶撞会朝向年兽。'
     default:return ''
   }
 }

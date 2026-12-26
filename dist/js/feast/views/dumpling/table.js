@@ -57,7 +57,7 @@ const BUILD={
   }
 }
 export class Table{
-  constructor({stage,quality,time,hero}){
+  constructor({stage,quality,time,hero,clip}){
     const k=this.k=kitchenware(stage.envMap?.texture||null,quality,hero),root=this.root=new THREE.Group(),rnd=random(88)
     const maps=cloth(quality==='low'?32:quality==='medium'?48:64),parts=new Parts()
     const top=new THREE.Mesh(new THREE.PlaneGeometry(TABLE.w,TABLE.d),clothMaterial(maps,quality));top.rotation.x=-Math.PI/2;top.receiveShadow=true;root.add(top);this.top=top
@@ -78,13 +78,13 @@ export class Table{
     }
     // Red packets lie flat on the cloth, close to where children would drop them.
     for(const [x,z,a] of [[-22.8,-17.4,.4],[22.8,17.4,3.5],[-8.6,12.9,-.5],[8.6,-12.9,2.6]]){base(k.lacquer,slab(1.7,.07,2.3,.03,2),'#c51b20',{at:[x,.035,z],turn:[0,a,0]});base(k.china,picture(new THREE.PlaneGeometry(1.62,2.2),CELL.fu),null,{at:[x,.078,z],turn:[-1.571,a,0]})}
-    parts.build(root)
+    parts.build(root,{clip})
     this.disc(parts,quality,rnd);this.soups(time);this.litter(rnd,quality)
     stage.scene.add(root)
   }
   disc(parts,quality,rnd){
     const k=this.k,g=this.turn=new THREE.Group(),maps=turntable(quality==='high'?2048:1024)
-    const face=new THREE.MeshStandardMaterial({map:maps.color,metalnessMap:maps.data,metalness:.85,roughness:.2,envMap:this.k.china.envMap,envMapIntensity:.5})
+    const face=new THREE.MeshStandardMaterial({map:maps.color,metalnessMap:maps.data,metalness:.58,roughness:.36,envMap:this.k.china.envMap,envMapIntensity:.44})
     // Lacquer is dielectric and only the leaf is metal, so read metalness from blue.
     this.discMaps=maps
     const top=new THREE.Mesh(new THREE.CircleGeometry(TURN.r-.08,64),face);top.rotation.x=-Math.PI/2;top.position.y=TURN.h+.003;top.receiveShadow=true;g.add(top)
@@ -124,11 +124,11 @@ export class Table{
     const low=quality==='low',dough=material('dough',{rough:.6,amount:.5,wear:'#8f6030'}),shiny=material('lacquer',{color:'#ffffff',amount:.1,wear:'#ffffff'})
     const nut=ball(.5,8,6),p=nut.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i)*1.7,w=.62+.22*Math.cos(x*4.4);p.setXYZ(i,x,p.getY(i)*w,p.getZ(i)*w)}nut.computeVertexNormals()
     scatter(nut,dough,low?30:66,.3,['#e0b26c','#d39c56','#c98f4a'])
-    scatter(place(ball(.5,6,5),{size:[1,.24,.5]}),dough,low?40:110,.26,['#2b211c','#3a2c24','#e6dcc6'],true)
+    scatter(place(ball(.5,6,5),{size:[1,.24,.5]}),dough,low?32:74,.25,['#2b211c','#3a2c24','#e6dcc6'],true)
     const sweet=[ball(.42,8,6),place(new THREE.ConeGeometry(.34,.5,6,1,true),{at:[.66,0,0],turn:[0,0,1.571]}),place(new THREE.ConeGeometry(.34,.5,6,1,true),{at:[-.66,0,0],turn:[0,0,-1.571]})].map(g=>tint(g))
     const candy=new Parts();for(const g of sweet)candy.add('x',g);const holder=new THREE.Group();candy.build(holder);const cg=holder.children[0].geometry;cg.deleteAttribute('color')
     scatter(cg,material('lacquer',{color:'#fffffe',amount:.1,wear:'#ffffff',double:true}),low?10:26,.42,['#e8364a','#f7b52c','#2f9c86','#f6f2ea','#e2578c','#3a78c8'])
-    scatter(new THREE.CircleGeometry(.5,5).rotateX(-Math.PI/2),shiny,low?60:220,.17,['#d3222a','#b0161c','#e03a35','#e8b04a'],true)
+    scatter(new THREE.CircleGeometry(.5,5).rotateX(-Math.PI/2),shiny,low?36:96,.135,['#d3222a','#b0161c','#e03a35','#e8b04a'],true)
   }
   update(spin){this.turn.rotation.y=-spin}
   dispose(){this.discMaps.color.dispose();this.discMaps.data.dispose();this.k.atlas.dispose();this.k.china.dispose();for(const t of this.top.material.userData.maps)t.dispose()}

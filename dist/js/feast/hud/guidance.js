@@ -2,8 +2,9 @@
 // snapshot the viewer receives in a room, including their own dance card.
 import {STOVES,POTS,POT,PLATES,FLY,unpack,SWEEP} from '../acts/dumpling.js'
 import {NIAN,PARTS} from '../acts/nian.js'
-import {middle,FINISH,LAST} from '../acts/rush.js'
+import {middle,FINISH,LAST,turnAt,landingFor,pivotPass,HILL_GAP,DOOR_GAP,SLUMP} from '../acts/rush.js'
 import {flat} from '../core.js'
+import {nightHint} from '../acts/dance-night.js'
 import {canStuff} from '../actions.js'
 const nearest=(p,list)=>list.reduce((a,q)=>!a||flat(p,q)<flat(p,a)?q:a,null)
 const goal=(q,label,icon='star')=>({key:'objective',x:q.x,y:(q.y||0)+2,z:q.z,label,icon})
@@ -27,11 +28,14 @@ function kitchen(s,p){
   }
   if(units.filter(u=>u.t!==p.team&&flat(u,home)<9).length>=3)return cue('move','回去护锅，颠勺扫开敌兵',goal(home,'护锅'))
   if(s.players.some(q=>q.team!==p.team&&flat(q,p)<=SWEEP&&Math.abs(q.y-p.y)<=2)&&!p.dashCd)return cue('dash','朝对手颠勺，把人扫开')
-  if(a.fl[p.team]>=3&&!p.fireCd&&units.filter(u=>u.o===i&&u.k<3).length<5){
+  if(p.rally>s.t)return ready&&!p.dashCd?cue('dash','已归队，颠勺反攻',goal(pot,'敌锅')):cue('move','小兵正在集结')
+  if(p.voucher&&!p.fireCd&&!p.full)return cue('fire','占灶免单，招一只兵')
+  if(a.fl[p.team]>=3&&!p.fireCd&&!p.full&&units.filter(u=>u.o===i&&u.k<3).length<5){
     const plate=nearest(p,PLATES)
     return cue('fire',flat(plate,p)<6?'点招兵花 3 面粉，踩盘可选馅':'点招兵补队，三只同馅合体')
   }
   if(ready&&flat(p,pot)<13&&!p.dashCd)return cue('dash','朝敌锅颠勺，可抛 '+Math.min(3,ready)+' 只',goal(pot,'敌锅'))
+  if(!ready&&!p.fireCd&&(p.full||a.fl[p.team]<3)&&units.some(u=>u.o===i&&u.k<3&&u.st<FLY))return cue('fire','按集结，叫回远处小兵')
   if(stove&&!a.rush&&a.st.filter(g=>g[0]===p.team).length<3)
     return cue('move','进灶圈占灶，持续赚面粉',goal(stove,'占灶'))
   return cue('move','带兵进攻'+(p.team?'左':'右')+'边的锅',goal(pot,'敌锅'))
@@ -43,31 +47,60 @@ export function routeCue(s,p,course){
   const v=Math.max(5,-p.vz),doors=a.doors||course.doors
   if(u>350){
     const door={x:course.train.x,z:-368.7}
-    const jump=s.t>=doors[1]-LAST.call&&u>FINISH-6
-    return cue(jump?'jump':'move',jump?'现在跳向车门！':'对准车门，还有 '+Math.max(0,Math.ceil(FINISH-u))+' 米',goal(door,'车门'))
+    const late=s.t>=doors[1]-LAST.call
+    const inLine=Math.abs(course.train.x-p.x)<course.train.half+(late?LAST.reach:.4)
+    const jump=p.ground&&u>=DOOR_GAP.call&&u<DOOR_GAP.to&&inLine
+    return cue(jump?'jump':'move',jump?'跳过站台缝隙！':'对准车门，还有 '+Math.max(0,Math.ceil(FINISH-u))+' 米',goal(door,'车门'))
   }
   if(!p.ground){
+    if(p.crossTo!=null)return cue('fire','转弯跳 · 按住滑翔',goal(landingFor(course,p.crossTo),'落点'))
+    if(u>39&&u<50)return cue('fire','滑翔对准月台',goal(landingFor(course,0),'落点'))
     if(p.glide)return cue('fire','滑翔中，松手落地')
     if(p.y>.5)return cue('fire','按住滑翔，落点对准月台')
     return
   }
+  if(u>=HILL_GAP.call&&u<=HILL_GAP.from+.25){
+    const x=Math.max(-4.6,Math.min(4.6,p.x))
+    return cue('jump','跳过断坡再上山',goal({x,z:-HILL_GAP.land},'断坡'))
+  }
   // Use the live mirrored course, including moving luggage and closing gates.
   for(const lane of course.lanes){
     const edge=lane.u-lane.d/2-u
-    if(edge>=-.35&&edge<Math.max(4,v*.72)){
+    const prep=lane===course.lanes[0]||lane===course.lanes[1]
+    const reach=prep?2.72:Math.max(2.2,Math.min(3.9,v*.32))
+    if(edge>=-.35&&edge<reach){
       const end=lane.u+lane.d/2
       const next=course.cps.find(q=>q.u>=end&&q.u-end<5)
       const u=next?.u??end+1.5,x=next?.x??middle(course,u)
-      return cue('jump','跳过轨道，按住滑翔',goal({x,z:-u},'落点'),1-edge/Math.max(4,v*.72))
+      return cue('jump','跳过轨道，按住滑翔',goal({x,z:-u},'落点'),Math.min(1,1-edge/reach))
     }
   }
+  const turn=turnAt(u)
+  if(turn===1||turn===2){
+    const q=landingFor(course,turn)
+    return cue('jump',q.x>p.x?'前推起跳，向右换台':'前推起跳，向左换台',goal(q,'转弯跳'))
+  }
+  if(u>=31&&u<42){
+    const dest=landingFor(course,0)
+    if(Math.abs(dest.x-p.x)>1.5)return cue('move',p.x<dest.x?'先靠右，等起跳信号':'先靠左，等起跳信号',goal(dest,'月台'))
+  }
+  const pass=pivotPass(course,p)
+  if(pass)return cue('move',pass.x>p.x?'从右边绕立柱':'从左边绕立柱',goal(pass,'绕柱'))
   const sweep=course.sweeps.find(q=>p.z-q.z>=-.8&&p.z-q.z<q.len+2&&Math.abs(p.x-q.x)<q.len+.6)
   if(sweep)return p.dashCd>.06?cue('jump','旋杆来了，跳过去'):cue('dash','滑铲钻过旋杆')
   if(course.boxes.some(q=>p.z-q.z>0&&p.z-q.z<4.5&&Math.abs(p.x-q.x)<1.45))return cue('jump','行李挡路，跳过去')
-  if(u>=90&&u<115)return cue('move','踏板会塌，别停下')
+  if(u>=88&&u<115){
+    const hole=course.tiles.find(q=>Math.abs(q.x-p.x)<2.3&&q.drop>SLUMP-.17&&p.z-q.z>0&&p.z-q.z<4.8)
+    if(hole)return cue('jump','跳过塌陷的踏板',goal({x:hole.x,z:hole.z-4},'踏板'))
+    return cue('move','踏板会塌，别停下')
+  }
   if(u>155&&u<181&&course.gates.some(row=>row.doors.some(q=>q.rise&&p.z-q.z>0&&p.z-q.z<6&&Math.abs(q.x-p.x)<q.w*.5+.5)))return cue('jump','闸门升起，起跳越过')
   if(u>186&&u<202)return cue('fire','对准跳板，飞起后按住滑翔')
   if(u>247&&u<284)return cue('jump','看准滚来的汤圆，跳过它')
+  if(u>57&&u<59.3||u>66&&u<71.3){
+    const next=landingFor(course,u<60?1:2),x=next.x>0?-2:2
+    return cue('move',next.x>0?'靠右准备转弯跳':'靠左准备转弯跳',goal({x,z:u<60?-60:-72},'起跳点'))
+  }
   const ahead=Math.min(365,u+Math.max(6,v*.86))
   const x=middle(course,ahead)
   if(Math.abs(p.x-x)>2.9&&u>40&&!(u>116&&u<151&&Math.abs(p.x)<3))
@@ -84,7 +117,11 @@ function village(s,p){
     if(a.move==='brace')return cue('move',a.mt<a.ml*.7?'冲撞蓄力，调整方向':'方向锁定，即将冲出',null,a.mt/a.ml)
     if(a.move==='charge')return cue('move','控制冲撞方向，小心撞墙')
     if(a.move==='inhale'||a.move==='perch'||a.move==='stun'||a.move==='air')return
-    if(a.fuse>0)return cue('jump','去炮台压顶，踩灭引线',goal({x:0,z:0},'炮台'))
+    if(a.fuse>0||a.load>=Math.ceil(a.need*.7)){
+      const d=Math.hypot(p.x,p.z)
+      if(d<5.8&&a.jump<=0)return cue('jump','往炮台压顶，踩灭引线',goal({x:0,z:0},'炮台'))
+      return cue(p.dashCd<=.05?'dash':'move','冲向炮台，撞散零件',goal({x:0,z:0},'炮台'))
+    }
     if(!a.move&&s.players.some(q=>q.id!==p.id&&!q.down&&flat(q,p)<NIAN.core))return cue('jump','村民在脚下，压顶震开')
     return
   }
@@ -122,12 +159,10 @@ export function guidance(s,p,course){
   if(s.actId==='dance'){
     const a=s.act,m=a.mine
     if(!m)return
-    if(a.step==='vote'&&!p.dashCd&&!m.vote)return cue('dash','指向嫌疑人，冲撞投票')
-    if(a.step==='dark'&&!m.duck&&!m.note&&!m.wiping){
-      if(m.bite>0)return cue('','正在偷吃，别走开',null,m.bite)
-      if(m.oil&&a.seen?.length)return cue('jump','贴身抹油，小心被反抹')
-      if(m.role!=='good')return cue('dash','去桌边偷吃，按住踮脚不留印')
-      return m.flare?cue('fire','只有一次照贼机会，看准再点'):cue('move','照明已用，留意碎屑和打嗝')
+    if(a.step==='vote'&&!m.vote)return cue('dash','点名字或撞人投票')
+    if(a.step==='dark'&&!m.duck){
+      const done=m.watch>=0||m.bites>=2
+      return cue(done&&m.oil?'jump':done||m.zone<0?'move':'fire',nightHint(m),null,m.progress||null)
     }
   }
 }

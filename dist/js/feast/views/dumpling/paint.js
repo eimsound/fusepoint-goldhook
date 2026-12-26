@@ -80,9 +80,13 @@ function meander(l,x0,x1,y,h,vertical=false){
 export function cloth(px){
   const l=new Loom(32*px,20*px,px),[c,d]=l.pens
   c.fillStyle='#4a1c12';c.fillRect(0,0,32,20);d.fillStyle='#000';d.fillRect(0,0,32,20)
-  const X=29.7,Z=17.7,sheet=new Path2D();sheet.rect(0,0,X,Z)
-  for(let x=.5;x<X;x+=1)sheet.arc(x,Z,.5,0,Math.PI)
+  // One clockwise path. Appending disconnected arcs after rect() used to
+  // close a second polygon across the centre and punch a hole in the damask.
+  const X=29.7,Z=17.7,sheet=new Path2D()
+  sheet.moveTo(0,0);sheet.lineTo(X,0)
   for(let z=.5;z<Z;z+=1)sheet.arc(X,z,.5,-Math.PI/2,Math.PI/2)
+  for(let x=X-.5;x>0;x-=1)sheet.arc(x,Z,.5,0,Math.PI)
+  sheet.closePath()
   l.fill(sheet,'#a3161c',{high:.35})
   // Tone-on-tone damask of linked coins.
   c.save();d.save();c.clip(sheet);d.clip(sheet)
@@ -181,17 +185,18 @@ export function turntable(size){
   const c=canvas(size,size),d=canvas(size,size),pens=[c,d].map(q=>q.getContext('2d'))
   pens.forEach((p,i)=>{
     p.scale(size/2,size/2);p.translate(1,1);p.fillStyle=i?'#000':'#1a0a0a';p.fillRect(-1,-1,2,2)
-    if(!i){const g=p.createRadialGradient(0,0,.1,0,0,1);g.addColorStop(0,'#5a1014');g.addColorStop(.55,'#2a0a0c');g.addColorStop(1,'#140707');p.fillStyle=g;p.fillRect(-1,-1,2,2)}
-    const gold=i?'#fff':'#e4ac48',ring=(r,w)=>{p.lineWidth=w;p.strokeStyle=gold;p.beginPath();p.arc(0,0,r,0,TAU);p.stroke()}
+    if(!i){const g=p.createRadialGradient(0,0,.1,0,0,1);g.addColorStop(0,'#984943');g.addColorStop(.55,'#733135');g.addColorStop(1,'#4d242c');p.fillStyle=g;p.fillRect(-1,-1,2,2)}
+    const gold=i?'#bcbcbc':'#c68c55',ring=(r,w)=>{p.lineWidth=w;p.strokeStyle=gold;p.beginPath();p.arc(0,0,r,0,TAU);p.stroke()}
     for(const [r,w] of [[.985,.022],[.955,.006],[.8,.007],[.785,.003],[.44,.007],[.425,.003],[.2,.012]])ring(r,w)
+    p.globalAlpha=i?.62:.5
     for(let k=0;k<36;k++){
       p.save();p.rotate(k*TAU/36);p.translate(0,-.876);p.lineWidth=.009;p.beginPath()
       ;[[-.052,.045],[-.052,-.045],[.045,-.045],[.045,.03],[-.022,.03],[-.022,-.012],[.014,-.012]].forEach(([x,y],j)=>p[j?'lineTo':'moveTo'](x,y));p.stroke();p.restore()
     }
-    for(let k=0;k<24;k++){p.save();p.rotate(k*TAU/24);p.beginPath();p.ellipse(0,-.33,.03,.085,0,0,TAU);p.fillStyle=i?'#888':k%2?'#b8342c':'#d9883a';p.fill();p.lineWidth=.005;p.stroke();p.restore()}
+    for(let k=0;k<24;k++){p.save();p.rotate(k*TAU/24);p.beginPath();p.ellipse(0,-.33,.03,.085,0,0,TAU);p.fillStyle=i?'#888':k%2?'#b45342':'#c5794a';p.fill();p.lineWidth=.005;p.stroke();p.restore()}
     for(let k=0;k<6;k++){
       p.save();p.rotate(k*TAU/6);p.translate(0,-.62);p.scale(.12,.12)
-      const pearl=i?'#777':k%2?'#cfe9e6':'#f1dfe8'
+      const pearl=i?'#777':k%2?'#b77761':'#b86a5a'
       p.fillStyle=pearl;p.strokeStyle=gold;p.lineWidth=.06
       const crane=new Path2D('M-.2 .1 C-.9 -.5 -1.7 -.5 -2.2 -.2 C-1.6 0 -1.3 .5 -.4 .5 Z M.2 .1 C.9 -.5 1.7 -.5 2.2 -.2 C1.6 0 1.3 .5 .4 .5 Z M-.35 .55 C-.2 .1 -.1 -.2 .1 -.6 C.2 -.95 .55 -.95 .85 -.8 L.35 -.68 C.3 -.3 .35 .2 .35 .55 C.2 1 -.2 1.1 -.3 1.5 Z')
       p.fill(crane);p.stroke(crane)

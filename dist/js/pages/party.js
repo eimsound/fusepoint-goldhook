@@ -44,6 +44,7 @@ export class PartyBattle{
   pause(on){
     this.reset()
     if(!this.game)return
+    if(on)this.child?.frameMeter?.reset()
     this.paused=on
     if(this.child)this.child.paused=on
     this.svc.sound.scene(on?'silent':this.phase==='play'?'play':'lobby')
@@ -82,7 +83,7 @@ export class PartyBattle{
     this.raf=requestAnimationFrame(this.loop)
     const dt=Math.max(0,Math.min(.18,(now-this.last)/1000))
     this.last=now
-    practiceFrame(this,dt,$('overlay').hidden)
+    practiceFrame(this,dt,$('overlay').hidden,now)
   }
   submit(input){
     if(this.game)receiveInput(this,this.me,input)

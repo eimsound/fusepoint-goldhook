@@ -1,16 +1,31 @@
 // Authoritative equipment, economy and throwable simulation for the FPS.
 import {mapFor,clear,raycast} from './fuse-map.js'
-import {floorLevel,toss,doorAt,turnDoor,arrange} from './fuse-terrain.js'
-import {FEEL,rest} from './fuse-guns.js'
+import {floorLevel,toss,doorAt,turnDoor,arrange,onSite} from './fuse-terrain.js'
+import {FEEL,rest,calm} from './fuse-guns.js'
 import {GUNS,GRENADES,newRound,tactical,role,equip,storeGun,nextGun,gearState,purchase,autoBuy} from './fuse-arms.js'
 const {min,max,hypot,cos,sin,abs}=Math
 const pos=p=>({x:p.x,y:p.y,elev:p.elev||0})
 const distance=(p,q)=>hypot(p.x-q.x,p.y-q.y,(p.elev||0)-(q.elev||0))
 // Slower feet than this make no sound, for players and computer players alike.
 export const LOUD=90
+export const AREA={he:156,flash:475,smoke:74,fire:67,earth:82,inferno:118,defuse:45}
+export const TRAIL_TIME=.75
+export const fireTick=.24
+export const blastSlice=(g,p)=>Math.sqrt(Math.max(0,AREA.he**2-(eyes(p)+21-g.z)**2))
+export const canReachCharge=(p,c,walls)=>!!c&&hypot(p.x-c.x,p.y-c.y)<=AREA.defuse&&
+  abs((p.elev||0)-c.elev)<30&&clear(p,c,0,walls)
+// E is a shared interaction. Picking up a gun or swinging a nearby door
+// must never cancel a plant or change weapons while cutting the wire.
+export function coreAction(s,p){
+  if(!tactical(s)||!p||p.dead)return ''
+  const a=s.raid
+  if(a.planted<0)return p.id===a.carrier&&a.sites.some(z=>onSite(p,z))?'plant':''
+  return p.team!==a.attacker&&canReachCharge(p,a.charge,mapFor(s.map).walls)?'defuse':''
+}
 export const eyes=p=>(p.elev||0)+(p.air||0)-(p.crouch||0)*10
 export function beginKit(s,p,u){
   newRound(s,p)
+  u.release=u.disarm=u.netPin=false
   u.held=false;u.purchases=[];u.shotTime=-2;u.vz=0;u.burst=0;u.usedNade=false;u.tap=0
   if(p.bot)autoBuy(s,p,u.index+1)
 }
@@ -30,6 +45,7 @@ export function dropGun(s,p,slot=p.slot){
 }
 export function loseKit(s,p){
   dropBomb(s,p)
+  p.pin=p.throwing=0
   dropGun(s,p,p.guns[1]?1:p.guns[2]?2:5)
   p.kit=false;p.armor=0;p.helmet=false
 }
@@ -70,6 +86,11 @@ export function order(s,p,u,key,api){
   const freeze=s.phase==='intro'
   for(const command of key.ops||[]){
     const [action,id]=command.split(':')
+    if(p.throwing>0)continue
+    if(action==='safe'){p.pin=0;u.release=false;u.disarm=true;continue}
+    if(p.pin&&['slot','take','buy','auto'].includes(action)){
+      p.pin=0;u.release=false;u.disarm=true
+    }
     if(action==='ready'&&freeze){p.ready=true;continue}
     if(action==='buy'||action==='auto'){
       const before=freeze&&gearState(p)
@@ -86,13 +107,19 @@ export function order(s,p,u,key,api){
         if(!list.length)continue
         p.nade=list[p.slot!==4?0:(list.indexOf(p.nade)+1)%list.length]
       }else if(slot===p.slot)continue
-      // Classic hands take as long as the original to bring a gun up.
-      equip(p,slot,freeze?0:s.classic&&FEEL[p.guns[slot]?.id]?.draw*.75||.31)
+      // The bolt on a holstered rifle cannot delay the sidearm. Its own
+      // cooldown still applies if we immediately switch back.
+      const old=p.guns[p.slot],until=s.t+p.fireCd
+      if(equip(p,slot,freeze?0:FEEL[p.guns[slot]?.id]?.draw*.75||.31)&&!freeze){
+        const ready=u.readyAt||=new WeakMap()
+        if(old)ready.set(old,until)
+        p.fireCd=max(p.draw,(ready.get(p.guns[slot])||0)-s.t)
+      }
     }else if(action==='burst'&&GUNS[p.gun]?.burst){
       p.burst=p.guns[p.slot].burst=!p.burst;p.burstLeft=0
     }else if(!freeze&&action==='drop')dropGun(s,p)
     else if(!freeze&&action==='bomb')dropBomb(s,p)
-    else if(!freeze&&action==='take'){
+    else if(!freeze&&action==='take'&&!coreAction(s,p)){
       const item=nearestGun(s,p)
       if(!item){useDoor(s,p,api);continue}
       const slot=GUNS[item.gun.id].slot
@@ -116,39 +143,92 @@ export function updateGun(p,u,s,key,dt){
     if(p.slot===5)p.ammo=1
   }
   p.walk=!!key.walk;p.use=!!key.use
+  // Swapping a hot rifle for a fresh pistol must not bend its first shot.
+  if(u.equipped!==p.guns[p.slot]){
+    u.equipped=p.guns[p.slot];u.punch=calm();u.shotTime=-2
+    u.tap=0;u.heavy=false;u.held=false
+  }
   rest(p,u.punch,w,s.t-u.shotTime,dt)
-  if(w?.tube&&key.fire&&p.ammo>0)p.reload=0
+  if(p.slot===4){u.pull=false;return}
+  const heavy=w?.id==='knife'&&key.ads,firing=!!(key.fire||heavy)
+  const tap=firing&&!u.held
+  u.held=firing
+  if(tap){
+    // Buffer a quick press across a fire interval, or the insertion of
+    // the first shell, without queuing a shot through a long reload.
+    u.tap=max((w?.charge||0)+.115,w?.tube?min(.18,p.reload+dt):0)
+    u.heavy=!!heavy
+  }else u.tap=max(0,u.tap-dt)
+  if(firing)u.heavy=!!heavy
+  const semi=w?.mode==='semi'||p.burst
+  const assisted=!s.hex&&key.ax===0&&key.ay===0
+  const want=u.tap>0||firing&&(!semi||p.bot||assisted)
+  if(w?.tube&&want&&p.ammo>0)p.reload=0
   if(p.reload>0){
-    p.reload=max(0,p.reload-dt)
-    if(p.reload<1e-6){
+    const left=p.reload-dt
+    p.reload=max(0,left)
+    if(left<1e-6){
       const n=min(w.tube?1:p.mag-p.ammo,p.reserve)
       p.ammo+=n;p.reserve-=n;p.reload=0;storeGun(p)
-      if(w.tube)reloadGun(p)
+      if(w.tube&&!want){
+        // Carry the fraction of a tick into the next shell. Rounding up
+        // each insertion made a Nova take seven extra ticks to refill.
+        reloadGun(p)
+        if(p.reload)p.reload+=min(0,left)
+      }
     }
   }
-  if(key.deploy===1)reloadGun(p)
-  const firing=key.fire||w?.id==='knife'&&key.ads
-  const tap=!u.held&&firing
-  u.held=!!firing
-  if(tap)u.tap=(w?.charge||0)+.115
-  else u.tap=max(0,u.tap-dt)
-  const semi=w?.mode==='semi'||p.burst
-  const assisted=key.ax===0&&key.ay===0
-  const want=!semi||p.bot||assisted?firing:u.tap>0
-  if(w?.charge)p.charge=key.fire?min(w.charge,p.charge+dt):0
+  if(key.deploy===1&&!(w?.tube&&want&&p.ammo>0))reloadGun(p)
+  if(w?.charge)p.charge=key.fire&&!p.draw&&!p.reload?min(w.charge,p.charge+dt):0
   const fire=want&&(!w?.charge||p.charge>=w.charge)||p.burstLeft>0
-  u.pull=fire&&p.ammo>0&&p.fireCd<=dt+1e-6&&!p.draw&&!p.reload
+  u.pull=fire&&p.ammo>0&&p.fireCd<=dt+1e-6&&p.draw<1e-6&&!p.reload
   if(u.pull){u.tap=0;p.charge=0}
 }
+// Both buttons set the distance. The pin can be held indefinitely. A quick
+// tap still finishes the pull, and the fuse starts only on leaving the hand.
+export const THROW={pin:.34,follow:.36}
+export const POWER={short:{label:'近抛',scale:.32,height:17},medium:{label:'中投',scale:.66,height:23},long:{label:'远投',scale:1,height:28}}
+export function prime(p,u,key,dt,api){
+  u.pull=false
+  if(p.throwing>0){
+    p.throwing=max(0,p.throwing-dt)
+    if(!p.throwing){nextGun(p);u.disarm=!!(key.fire||key.ads)}
+    return
+  }
+  const both=key.fire&&key.ads,press=key.fire||key.ads
+  if(u.disarm||p.use||p.dead){p.pin=0;u.release=false;return}
+  if(!press&&!p.pin)return
+  // Accept a tap in the last moments of drawing the grenade.
+  if(p.draw>.13||p.fireCd>.13)return
+  if(!p.pin){
+    u.netPin=Number.isFinite(key.at)
+    p.throwPower=both?'medium':key.ads?'short':'long'
+    u.release=false
+    api.fx('pin',p.x,p.y,p)
+  }else if(both&&!u.release)p.throwPower='medium'
+  // Rolling off one of the buttons never converts a two-button throw to a lob.
+  if(!press)u.release=true
+  p.pin=min(1,p.pin+dt/THROW.pin)
+  u.pull=p.pin>=1&&u.release&&!p.draw&&p.fireCd<=dt+1e-6
+}
+export function projectile(s,p,kind,power='long'){
+  const strength=Object.hasOwn(POWER,power)?POWER[power]:POWER.long
+  const far=!!mapFor(s.map).walls.solid,angle=p.angle,tilt=(p.pitch||0)*(far?.89:1)+.17
+  const speed=(far?343:328)*strength.scale,v=speed*cos(tilt),carry=far?1.25:.33
+  return {...pos(p),z:eyes(p)+strength.height,vx:v*cos(angle)+p.vx*carry,vy:v*sin(angle)+p.vy*carry,
+    vz:speed*sin(tilt)+max(-140,min(140,p.lift||0))*.72,
+    kind,owner:p.id,time:far?({flash:1.6,he:1.6,fire:2.2})[kind]||4:kind==='flash'?1.12:1.52}
+}
 export function throwNade(s,p,kind,api){
-  if(!Object.hasOwn(GRENADES,kind)||!p.bag[kind])return
-  // The big maps use the throw of the original game, 675 inches a second.
-  const far=!!mapFor(s.map).walls.solid,angle=p.angle,tilt=p.pitch*(far?.89:1)+.17,speed=far?343:328,v=speed*cos(tilt),carry=far?1.25:.33
-  s.raid.grenades.push({...pos(p),z:eyes(p)+28,vx:v*cos(angle)+p.vx*carry,vy:v*sin(angle)+p.vy*carry,vz:speed*sin(tilt),
-    kind,owner:p.id,time:far?({flash:1.6,he:1.6,fire:2.2})[kind]||4:kind==='flash'?1.12:1.52})
+  if(!Object.hasOwn(GRENADES,kind)||!p.bag[kind]||p.throwing)return
+  const g=projectile(s,p,kind,p.slot===4?p.throwPower:'long')
+  s.raid.grenades.push(g)
   p.bag[kind]--
-  api.fx('throw',p.x,p.y,p)
-  if(p.slot===4)nextGun(p)
+  const e=api.fx('throw',p.x,p.y,p)
+  if(e){e.kind=kind;e.power=p.throwPower||'long'}
+  if(p.slot===4){
+    p.pin=0;p.throwing=THROW.follow;p.ammo=0;p.reserve=p.bag[kind]
+  }
 }
 export function smokeBetween(s,p,q){
   const x=q.x-p.x,y=q.y-p.y
@@ -185,6 +265,18 @@ function fly(t,g,dt,smash){
     }
   }
 }
+// Practice previews use the real ballistic integrator, without callbacks
+// that could break windows, spawn smoke, or mutate the inventory.
+export function arcPreview(s,p){
+  if(p.slot!==4||!p.pin||!p.bag[p.nade]||p.dead)return []
+  const walls=mapFor(s.map).walls,pts=[],g=projectile(s,p,p.nade,p.throwPower)
+  for(let i=0;i<54&&g.time>0;i++){
+    fly(walls,g,1/30);g.time-=1/30
+    if(i%2||g.time<=0)pts.push({x:g.x,y:g.y,z:g.z})
+    if(hypot(g.vx,g.vy,g.vz)<1)break
+  }
+  return pts
+}
 export function utility(s,api,dt,hurt){
   const a=s.raid,walls=mapFor(s.map).walls
   for(const g of a.grenades){
@@ -194,17 +286,17 @@ export function utility(s,api,dt,hurt){
     if(g.kind==='he')walls.things?.forEach((q,n)=>{if(hypot(q[1]*20-g.x,q[3]*20-g.y,q[2]*20-g.z)<130)shatter(s,api,n+1,owner)})
     if(g.kind==='he'||g.kind==='flash'){
       const event=api.fx('burst',g.x,g.y,owner)
-      if(event)event.elev=g.z
+      if(event)Object.assign(event,{elev:g.z,kind:g.kind})
       for(const q of s.players){
         if(q.dead||!clear(q,g,0,walls))continue
         const d=hypot(q.x-g.x,q.y-g.y,eyes(q)+21-g.z)
-        if(g.kind==='he'&&d<156)hurt(s,owner,q,96*(1-d/156)*(q.armor?.63:1),api,false,false,g.kind)
-        if(g.kind==='flash'&&d<475){
+        if(g.kind==='he'&&d<AREA.he)hurt(s,owner,q,96*(1-d/AREA.he)*(q.armor?.63:1),api,false,false,g.kind,false,g)
+        if(g.kind==='flash'&&d<AREA.flash){
           const facing=((g.x-q.x)*cos(q.angle)+(g.y-q.y)*sin(q.angle))/(d||1)
-          q.flash=max(q.flash,(1-d/475)*(facing>.28?2.5:.48))
+          q.flash=max(q.flash,(1-d/AREA.flash)*(facing>.28?2.5:.48))
         }
       }
-    }else a.clouds.push({...pos(g),owner:g.owner,kind:g.kind,radius:g.kind==='smoke'?74:67,
+    }else a.clouds.push({...pos(g),owner:g.owner,kind:g.kind,radius:g.kind==='smoke'?AREA.smoke:AREA.fire,
       ttl:g.kind==='smoke'?14:g.kind==='fire'?6:10,next:0})
   }
   a.grenades=a.grenades.filter(g=>g.time>0)
@@ -214,9 +306,9 @@ export function utility(s,api,dt,hurt){
     if(c.next>0)continue
     const owner=s.players.find(p=>p.id===c.owner)
     if(c.kind==='fire'){
-      c.next=.24
+      c.next=fireTick
       for(const q of s.players)if(!q.dead&&distance(c,q)<c.radius&&clear(q,c,0,walls)){
-        if(hurt(s,owner,q,10,api,false,false,c.kind))q.singe=.32
+        if(hurt(s,owner,q,10,api,false,false,c.kind,false,c))q.singe=.32
       }
     }else if(c.kind==='decoy'){
       c.next=.12+api.rng()*.61

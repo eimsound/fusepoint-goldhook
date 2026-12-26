@@ -65,6 +65,9 @@ const axis=x=>Number.isFinite(x)?clamp(x,-1,1):0
 function command(s,p,raw,dt){
   const {def,input,idle,brains,cooldown}=s._,i=p.i
   const prior=input[i]
+  // A late packet cannot start a new action, but a key already held
+  // through the reveal must stay held until the client releases it.
+  if(def.input&&raw?.deal>0&&raw.deal!==s.part)raw={fire:prior.J&&raw.fire,dash:prior.K&&raw.dash}
   const active=!!(raw?.fire||raw?.dash||raw?.ops?.length||Math.hypot(axis(raw?.x),axis(raw?.y))>.08)
   idle[i]=active?0:idle[i]+dt
   const auto=p.bot||idle[i]>=3-1e-6&&!!def.critical?.(s,p)
@@ -107,6 +110,7 @@ function command(s,p,raw,dt){
   if(value.ops?.length){
     const m=/^cell:(\d{1,2})$/.exec(value.ops[0])
     if(m)cmd.cell=Number(m[1])
+    def.input?.(s,cmd,value.ops,dt)
   }
   input[i]=cmd
   return cmd

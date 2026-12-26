@@ -1,7 +1,7 @@
 // One set of round rules powers practice, rooms and the bot tournament tests.
 // All distances are world pixels. Clocks are simulation seconds.
 import {SPECIAL,SPECIAL_MODES} from './expansion.js'
-import {FESTIVAL,STEAL,beatName,canCut,rivalBall,stealTower,guardTower,handTarget,stolen,deposit,REACH,WIND,passTarget,strikePoint,inspectTarget,squadGoal} from './classic/rules.js'
+import {FESTIVAL,STEAL,beatName,canCut,rivalBall,stealTower,guardTower,repairTower,handTarget,stolen,deposit,REACH,MAGNET,BANK,expressRange,PARRY,SPRINT,canSprint,RIBBON,TOWER,BOSS_CONTACT,WIND,CORRECTION,returning,passTarget,strikePoint,inspectTarget,squadGoal} from './classic/rules.js'
 export const MODES = {
   ...SPECIAL_MODES,
   loot: {name:'年货夺金',duration:38,desc:FESTIVAL.loot.desc},
@@ -61,7 +61,7 @@ function warnings(s,api,dt,power) {
     z.time-=dt;
     z.progress=clamp(1-z.time/z.duration,0,1);
     if(z.time>0) continue;
-    api.fx('burst',z.x,z.y);
+    Object.assign(api.fx('burst',z.x,z.y),{r:z.r,caller:z.caller});
     if(z.caller){
       const p=getPlayer(s,z.caller)
       if(p&&s.boss&&dist(s.boss,z)<s.boss.r+z.r){
@@ -130,22 +130,29 @@ function startLoot(s,api) {
   for(const p of s.players){p.bag=0;p.magnet=0}
   for(let i=0;i<9+3*s.players.length;i++) scatter(s,api);
 }
+const bankAt=(side,t)=>({x:600+Math.sin(t*.39)*222*side,y:360+Math.sin(t*.76)*125})
 function tickLoot(s,api,dt) {
   const m=data(s),z=s.zones[0];
-  z.x=600+Math.sin(s.t*.39)*222*m.side;
-  z.y=360+Math.sin(s.t*.76)*125;
+  Object.assign(z,bankAt(m.side,s.t))
+  z.next=bankAt(m.side,s.t+BANK.lead)
   for(const p of s.players)if(p.magnet>0){
     p.magnet=max(0,p.magnet-dt)
     for(const q of s.items){
       const d=dist(q,p)
-      if(d>210||d<1)continue
+      if(d>MAGNET.reach||d<1)continue
       const f=min(1,dt*540/d)
       q.x+=(p.x-q.x)*f;q.y+=(p.y-q.y)*f
     }
   }
-  for(const p of s.players) if(p.bag>0 && inside(p,z)) {
-    const n=p.bag;
-    api.score(p,deposit(n));
+  for(const p of s.players) if(p.bag>0) {
+    const direct=inside(p,z)
+    if(!direct&&!(p.magnet>MAGNET.unguarded&&expressRange(p,z)))continue
+    const n=p.bag,paid=deposit(n)
+    api.score(p,paid)
+    // A packet pickup changes the bag only. This is the single receipt
+    // for a deposit and its bundle bonus, even if a player crossed two thresholds.
+    p.receipt={n,paid,extra:paid-2*n,remote:!direct,until:s.t+1.25}
+    Object.assign(s.events.at(-1),{bank:true,remote:!direct})
     if(n>=10) api.event(p.name+' 存入 '+n+' 个红包',p);
     p.bag=0;
     local(s,p).deposit=false;
@@ -186,7 +193,10 @@ function lootTarget(s,api,p) {
   if (p.bag>=5+u.style%3 || (p.bag>=2 && dist(z,p)<130) || s.left<3.7) u.deposit=true;
   if(!p.bag) u.deposit=false;
   const scoop=s.items.some(q=>dist(q,p)<158)
-  if(u.deposit) return {x:z.x,y:z.y,fire:scoop};
+  if(u.deposit){
+    const to=dist(z,p)>165&&z.next?z.next:z
+    return {x:to.x,y:to.y,fire:expressRange(p,z)||p.bag<5&&scoop}
+  }
   const coin=nearest(s.items,p,q=>q.type==='coin'?dist(q,p)/(q.value**.58):Infinity);
   const rich=nearest(s.players,p,q=>q!==p && q.bag>=10?dist(q,p)-q.bag*4:Infinity);
   const foe=nearest(s.players,p,q=>q!==p && q.bag>1?dist(q,p)-(role===1?q.bag*6:0):Infinity);
@@ -205,9 +215,12 @@ function lightFuse(s,api,previous) {
   if(!pool.length) pool=s.players;
   // Two-player rounds hand the next cracker back to the person who just blew up,
   // so a clean last-second pass cannot farm the same rival forever.
-  const lead=nearest(pool,center,p=>-p.score);
-  const next=s.players.length===2 && previous?getPlayer(s,previous)||api.pick(pool)
-    :api.rng()<.55&&lead?lead:api.pick(pool);
+  // An opening tie is a draw from the whole roster, not always seat zero.
+  const high=max(...pool.map(p=>p.score))
+  const top=pool.filter(p=>p.score===high)
+  const next=s.players.length===2&&previous?getPlayer(s,previous)||api.pick(pool)
+    :api.pick(api.rng()<.55?top:pool)
+  s.sprintUsed=false
   s.holder=next.id;
   const remaining=s.phase==='intro'?MODES.bomb.duration:s.left;
   s.fuse=min(remaining-.15,3+api.rng()*4);
@@ -222,7 +235,7 @@ function startBomb(s,api) {
   data(s).reward=1;
   data(s).wind=api.rng()*TAU;
   s.zones.push(zone('safe',600,360,384));
-  for(const p of s.players)p.parry=0
+  for(const p of s.players){p.parry=0;p.sprint=0}
   lightFuse(s,api);
 }
 function hitBomb(s,api,a,v,type) {
@@ -237,26 +250,31 @@ function hitBomb(s,api,a,v,type) {
   }
   m.thrower=a.id; m.passAfter=s.t+.62; s.thrower=a.id; s.passLock=m.passAfter;
   m.latePass=s.fuse<1.5;
-  a.mult=1; v.mult=1.12;
+  a.mult=1;a.sprint=0;v.mult=1.12;
   s.holder=v.id;
   api.fx('score',v.x,v.y,v,'接棒');
 }
 function tickBomb(s,api,dt) {
   const z=s.zones[0], m=data(s), f=clamp(s.t/MODES.bomb.duration,0,1);
-  for(const p of s.players)p.parry=max(0,p.parry-dt)
+  for(const p of s.players){
+    p.parry=max(0,p.parry-dt);p.sprint=max(0,p.sprint-dt)
+    if(s.holder===p.id)p.mult=p.sprint>0?SPRINT.speed:1.12
+  }
   z.r=388-233*f;
   z.x=600+Math.sin(s.t*.33+m.wind)*174*f;
   z.y=360+Math.sin(s.t*.53+m.wind)*114*f;
   s.passLock=m.passAfter; s.thrower=m.thrower;
+  // Pay the safe circle at its actual one-second boundaries. Relighting
+  // must not defer the previous second's award to a new group of players.
+  if(s.t+1e-6>=m.reward){
+    m.reward++
+    for(const p of s.players)if(inside(p,z)&&p.id!==s.holder)p.score++
+  }
   if(!s.holder){
-    if(m.relight && s.t>=m.relight && s.left>1.2) lightFuse(s,api,m.boom);
-    return;
+    if(m.relight&&s.t>=m.relight&&s.left>1.2)lightFuse(s,api,m.boom)
+    return
   }
   s.fuse=max(0,s.fuse-dt);
-  if (s.t>=m.reward) {
-    m.reward++;
-    for(const p of s.players) if(inside(p,z) && p.id!==s.holder) p.score++;
-  }
   if(s.fuse>0) return;
   const carrier=getPlayer(s,s.holder);
   const passer=getPlayer(s,m.thrower);
@@ -270,9 +288,9 @@ function tickBomb(s,api,dt) {
     } else if(inside(p,z)) api.score(p,4);
   }
   if(passer && !victims.includes(passer)) api.score(passer,m.latePass?6:3);
-  api.fx('burst',carrier.x,carrier.y);
+  api.fx('burst',carrier.x,carrier.y).r=REACH.blast;
   api.event(carrier.name+' 引爆鞭炮'+(victims.length>1?' · 波及 '+(victims.length-1)+' 人':''),carrier);
-  carrier.mult=1;
+  carrier.mult=1;carrier.sprint=0;
   m.splash=victims.map(p=>p.id); m.boom=carrier.id; m.relight=s.t+1.2; m.latePass=false;
   s.holder=null; s.thrower=null;
 }
@@ -282,7 +300,7 @@ function bombTarget(s,api,p) {
   if(carrier===p) {
     const q=nearest(s.players,p,o=>o===p||(s.players.length>=3&&o.id===state.thrower)?Infinity:dist(p,o));
     if(!q) return z;
-    return {...at(q,q),fire:dist(q,p)<160};
+    return {...at(q,q),fire:dist(q,p)<160,dash:canSprint(s,p)&&dist(q,p)>REACH.bomb};
   }
   const m=local(s,p), a=m.style*2.4+Math.cos(s.t*.5+m.style)*.52;
   let x=z.x+Math.cos(a)*z.r*.65;
@@ -302,7 +320,7 @@ function bombTarget(s,api,p) {
 
 // One steal every few seconds and a protected touch leave room for a shot.
 // Full rooms aim at wider bowls, or ten defenders would seal the goal line.
-export const BALL={cut:STEAL,guard:1.1,extra:12,bowl:[109,109,109,109,104,118,122,130,138,146,152]}
+export const BALL={cut:STEAL,guard:1.1,receive:.48,extra:12,bowl:[109,109,109,109,104,118,122,130,138,146,152]}
 // Giant tangyuan football. A kick has a minimum impulse for mobile players.
 // Last two different touches award a scorer and an assist, excluding own goals.
 function startBall(s,api) {
@@ -317,6 +335,20 @@ function startBall(s,api) {
   data(s).kickoff=0;
   for(const p of s.players)p.charge=p.cut=0
 }
+function clearPass(s){
+  data(s).pass=null
+  delete s.ball.passTo;delete s.ball.receiveBy
+}
+function restartBall(s,delay){
+  const m=data(s),b=s.ball
+  m.assist=b.last=null;m.kickoff=s.t+delay;b.restartAt=m.kickoff
+  clearPass(s);delete b.trapUntil;b.vx=b.vy=0
+  for(const p of s.players){
+    lineUp(s,p)
+    p.vx=p.vy=p.charge=p._.mx=p._.my=0
+    local(s,p).touch=0
+  }
+}
 function kick(s,api,p,x,y,force) {
   const b=s.ball, m=data(s);
   if(s.t<m.kickoff) return;
@@ -329,7 +361,7 @@ function kick(s,api,p,x,y,force) {
     if(m.pass===b.last&&from?.team===p.team&&s.t<m.passUntil){
       api.score(from,2);api.score(p,1);api.fx('score',p.x,p.y,p,'好传！')
     }
-    m.pass=null;m.assist=b.last; b.last=p.id;
+    clearPass(s);m.assist=b.last; b.last=p.id;
   }
   const u=local(s,p);
   if(s.t>=(u.dribble||0)) {
@@ -339,11 +371,10 @@ function kick(s,api,p,x,y,force) {
 // Settle the last tick first: a buzzer beater wins, a late equalizer earns overtime.
 function tickBall(s,api,dt) {
   rollBall(s,api,dt);
-  const b=s.ball, m=data(s);
+  const b=s.ball
   if(!s.golden&&s.left<=1e-6&&s.teams[0]===s.teams[1]){
-    s.golden=true;s.left=BALL.extra;m.kickoff=s.t+1.1;m.assist=m.pass=b.last=null
-    move(b,600,360);b.vx=b.vy=0;delete b.trapUntil
-    for(const p of s.players){lineUp(s,p);p.vx=p.vy=p.charge=0}
+    s.golden=true;s.left=BALL.extra
+    move(b,600,360);restartBall(s,1.1)
     api.event('平局！金球决胜，先进先赢')
   }
 }
@@ -359,7 +390,19 @@ function rollBall(s,api,dt) {
   if(b.y<b.r || b.y>720-b.r) {
     b.y=clamp(b.y,b.r,720-b.r); b.vy*=-.8;
   }
+  // A real pass is caught at the receiver's feet, not immediately
+  // rebounded in a random direction by the passive collision below.
+  if(b.passTo!=null){
+    const q=getPlayer(s,b.passTo)
+    if(!q||s.t>b.receiveBy||m.pass!==b.last)clearPass(s)
+    else if(dist(q,b)<70&&!s.players.some(r=>r.team!==q.team&&dist(r,b)<min(dist(q,b),b.r+24))){
+      kick(s,api,q,0,0,0)
+      b.vx=b.vy=0;b.trapUntil=s.t+BALL.receive
+      local(s,q).touch=0
+    }
+  }
   for(const p of s.players) {
+    if(m.boot===s.t)break
     const d=dist(p,b), u=local(s,p), guard=s.t<b.trapUntil;
     // A body check must not shake the ball loose from a guarded thief.
     if(d>=(guard?107:b.r+24) || s.t<(u.touch||0)||guard&&b.last!==p.id) continue;
@@ -393,10 +436,10 @@ function rollBall(s,api,dt) {
     api.fx('burst',b.x,b.y);
     api.event(scorer&&scorer.team!==winning?scorer.name+' 乌龙！ '+s.teams.join(' : '):(scorer?.team===winning?scorer.name:teamName[winning]+'队')+' 进球！ '+s.teams.join(' : '));
     move(b,600,360+(api.rng()-.5)*172);
-    m.assist=b.last=null; m.kickoff=s.t+.55;delete b.trapUntil;
+    restartBall(s,.78);
     s.shots.length=0;
     // The golden goal is the last kick. Leave a breath for the cheer.
-    if(s.golden){m.kickoff=Infinity;s.left=min(s.left,1.5)}
+    if(s.golden){m.kickoff=Infinity;delete b.restartAt;s.left=min(s.left,1.5)}
   }
 }
 function ballTarget(s,api,p) {
@@ -441,7 +484,7 @@ function startBoss(s,api) {
   m.telegraph=1.4; m.phase=api.rng()*TAU;
   for (const p of s.players) {
     p.vote=null; p.suspect=0;
-    local(s,p).clues=new Map();
+    Object.assign(local(s,p),{clues:new Map(),notes:[]})
   }
 }
 function hurtBoss(s,api,p,amount) {
@@ -465,27 +508,70 @@ function hitBoss(s,api,a,v,type) {
   }
   const b=s.boss;
   if(!b || b.hp<=0) return;
-  const u=local(s,a);
-  if(s.t<(u.nextFriendly||0)) return;
-  // The medicine splashes on both neighbours. Repeated contact is evidence.
-  const pair=dist(a,v)<115?[a,v]:[a]
-  for(const q of pair){
-    q.suspect=.86
-    local(s,q).scentUntil=s.t+1.8
+  const u=local(s,a)
+  if(a.id!==s.spy||b.hp>=b.maxHp||s.t<(u.nextFriendly||0))return
+  u.nextFriendly=s.t+.42
+  const heal=min(b.maxHp-b.hp,type==='dash'?4:2)
+  b.hp+=heal
+  u.sabotage=(u.sabotage||0)+1
+  a.score+=min(u.sabotage%3===0?1:2,heal)
+  api.fx('score',b.x,b.y-65,undefined,'回血 +'+heal)
+  // The endpoints have no public direction. Both the spy and the cover
+  // contact are mixed with at least one bystander. A closer approach in
+  // a crowded room broadens the cloud, making position a real decision.
+  const middle={x:(a.x+v.x)/2,y:(a.y+v.y)/2}
+  const nearby=s.players.filter(p=>p!==a&&p!==v).sort((p,q)=>dist(p,middle)-dist(q,middle))
+  const cover=dist(a,v)<115&&s.players.length>=6?2:1
+  const group=s.players.filter(p=>p===a||p===v||nearby.indexOf(p)<cover)
+  const cloud={names:group.map(q=>q.id)}
+  for(const q of group){
+    q.suspect=1.8;local(s,q).cloud=cloud
     for(const observer of s.players)if(observer.bot&&observer!==q&&dist(observer,q)<192){
       const seen=local(s,observer).clues
       seen.set(q.id,(seen.get(q.id)||0)+1)
     }
   }
-  u.nextFriendly=s.t+.42;
-  if(a.id===s.spy && b.hp<b.maxHp) {
-    const heal=min(b.maxHp-b.hp,type==='dash'?4:2);
-    b.hp+=heal;
-    u.sabotage=(u.sabotage||0)+1;
-    a.score+=min(u.sabotage%3===0?1:2,heal);
-    // Healing is visible, but the source of the heal stays secret.
-    api.fx('score',b.x,b.y-65,undefined,'回血 +'+heal);
+  u.notice='偷补 +'+heal+' · '+group.length+' 人沾药'
+  u.noticeUntil=s.t+1.3
+}
+
+function inspectMist(s,p){
+  const u=local(s,p),q=inspectTarget(s,p)
+  const cloud=q?.suspect>0?local(s,q).cloud:null
+  if(!cloud||u.notes.at(-1)===cloud){
+    u.notice=cloud?'这团药雾已查过':'靠近有药味的人再照妖'
+    u.noticeUntil=s.t+.72;p.dashCd=.45
+    return
   }
+  // The notebook lives per viewer. A receipt is worth points only once.
+  p.dashCd=p.dashMax;p.score+=3
+  u.notes.push(cloud)
+  if(u.notes.length>2)u.notes.shift()
+  for(const id of cloud.names)if(id!==p.id)u.clues.set(id,(u.clues.get(id)||0)+2)
+  u.notice='照妖 +3 · 已记下 '+cloud.names.length+' 人'
+  u.noticeUntil=s.t+1.3
+}
+
+export function bossView(s,viewerId,state){
+  const masked=!!s.spy&&!s.reveal
+  if(masked&&viewerId!==s.spy)state.spy=null
+  state.players=s.players.map(p=>{
+    const visible={...p}
+    delete visible.clue
+    if(masked&&p.id!==viewerId){
+      // A score tick or the one fresh cooldown would identify the healer.
+      visible.score=0;visible.dashCd=0;visible.vote=null
+      if(s.voteTime)visible.angle=Math.PI/2
+    }
+    return visible
+  })
+  if(!masked)return
+  state.events=s.events.filter(e=>e.pid===viewerId||e.type!=='score'||!e.pid||!(/^(?:[+]\d+|投票)$/.test(e.text)))
+  const player=getPlayer(s,viewerId)
+  if(!player)return
+  const u=local(s,player)
+  state.samples=u.notes.map(c=>c.names)
+  if(!s.voteTime&&s.t<u.noticeUntil)state.finding=u.notice
 }
 function revealVote(s,api) {
   if(s.reveal) return;
@@ -498,7 +584,7 @@ function revealVote(s,api) {
   const spy=getPlayer(s,s.spy);
   for(const p of s.players) {
     if (p===spy) {
-      if(!s.caught)api.score(p,22+min(6,local(s,p).sabotage||0)*8);
+      if(!s.caught&&local(s,p).sabotage)api.score(p,22+min(6,local(s,p).sabotage||0)*8);
     } else {
       const bonus=(s.caught?10:0)+(p.vote===s.spy?6:0);
       if(bonus) api.score(p,bonus);
@@ -543,7 +629,7 @@ function tickBoss(s,api,dt) {
   b.y=360+126*Math.sin(s.t*1.03+m.phase);
   for(const p of s.players) {
     const u=local(s,p);
-    if(dist(p,b)>b.r+23) continue;
+    if(dist(p,b)>b.r+BOSS_CONTACT) continue;
     if(s.t>=(u.bounce||0)) {
       api.hit(null,p,'hazard',p.x-b.x,p.y-b.y,103); u.bounce=s.t+.75;
     }
@@ -565,7 +651,7 @@ function bossTarget(s,api,p) {
       u.accuse=nearest(rivals,p,q=>-(u.clues.get(q.id)||0)+api.rng()*noise);
     }
     const q=u.accuse;
-    return {...at(q,q),fire:p.vote!==q.id,dash:false};
+    return {...at(q,p),fire:p.vote!==q.id,dash:false,accuse:s.players.indexOf(q)};
   }
   const angle=u.style*2.4+s.t*.33;
   let target=field(b.x+Math.cos(angle)*254,b.y+Math.sin(angle)*220);
@@ -583,7 +669,7 @@ function bossTarget(s,api,p) {
 }
 
 export function startMode(s,api) {
-  for(const k of ['squads','teams','ball','golden','holder','fuse','boss','spy','voteTime','reveal','caught','bossWon','beat','thrower','passLock']) delete s[k];
+  for(const k of ['squads','teams','ball','golden','holder','fuse','boss','spy','voteTime','reveal','caught','bossWon','beat','thrower','passLock','sprintUsed']) delete s[k];
   s.zones=[];
   privateState.set(s,{personal:new Map(s.players.map((p,i)=>[p,{style:i}]))});
   switch(s.mode) {
@@ -611,15 +697,50 @@ function cutBall(s,api,commands){
   }
   const [nx,ny]=norm(s.zones[1-p.team].x-p.x,360-p.y)
   move(b,clamp(p.x+nx*54,b.r,1200-b.r),clamp(p.y+ny*54,b.r,720-b.r))
-  b.last=p.id;b.trapUntil=s.t+BALL.guard;m.assist=m.pass=null
+  clearPass(s);b.last=p.id;b.trapUntil=s.t+BALL.guard;m.assist=null
   p.cut=BALL.cut;p.dashCd=.32;p.charge=0;p.fireCd=0
   api.fx('shield',p.x,p.y,p,'断球！').duel='抢断成功，快反击！'
   if(from&&from.team!==p.team)api.fx('score',from.x,from.y,from,'被断了').duel=p.name+' 断走了球'
 }
+// A contested release must not make two successive shots in roster order.
+// An interception has already taken priority. For a true dead heat the
+// two legs cancel instead of handing the ball to an arbitrary last seat.
+function releaseBall(s,api,feet){
+  const m=data(s),b=s.ball
+  const [{p,d,pass,to,charge,dir},second]=feet.sort((a,b)=>a.d-b.d||b.charge-a.charge||String(a.p.id).localeCompare(String(b.p.id)))
+  m.boot=s.t
+  if(second&&second.p.team!==p.team&&Math.abs(second.d-d)<.001&&Math.abs(second.charge-charge)<.001){
+    b.vx=b.vy=0;m.assist=b.last=null;clearPass(s);delete b.trapUntil
+    api.fx('clash',b.x,b.y,undefined,'对脚！')
+    return
+  }
+  const u=local(s,p)
+  if(pass&&!to){
+    const [nx,ny]=norm(b.x-p.x,b.y-p.y)
+    b.x=p.x+nx*55;b.y=p.y+ny*55
+    b.vx=b.vy=0;u.touch=s.t+.48;clearPass(s)
+    p.dashCd=p.dashMax
+    api.fx('score',p.x,p.y,p,'稳稳接住！')
+    return
+  }
+  const goal=s.zones[1-p.team]
+  const x=to?to.x+to.vx*.16-b.x:dir?dir[0]:goal.x-b.x
+  const y=to?to.y+to.vy*.16-b.y:dir?dir[1]:goal.y-b.y
+  if(p.id===b.last)clearPass(s)
+  kick(s,api,p,x,y,to?620:490+560*charge)
+  delete b.trapUntil
+  u.touch=s.t+.26;p.fireCd=p.fireMax
+  if(to){
+    p.dashCd=p.dashMax
+    m.pass=p.id;m.passUntil=s.t+1.7
+    b.passTo=to.id;b.receiveBy=m.passUntil
+  }
+  api.fx('kick',b.x,b.y,p,to?'传！':charge>.65?'大力抽射！':'推射').power=to?.5:charge
+}
 // Resolve non-projectile actions after everyone has supplied their input.
 export function modeActions(s,api,commands,dt){
   const m=data(s),mode=s.mode
-  const hands=[]
+  const hands=[],feet=[],inspectors=[]
   if(mode==='ball'){
     for(const p of s.players)p.cut=max(0,p.cut-dt)
     cutBall(s,api,commands)
@@ -644,7 +765,7 @@ export function modeActions(s,api,commands,dt){
     switch(mode){
       case 'loot':{
         if(primary){
-          p.fireCd=p.fireMax;p.magnet=.84
+          p.fireCd=p.fireMax;p.magnet=MAGNET.span
           api.fx('score',p.x,p.y,p,'财来！')
         }
         if(secondary&&(alt||p.bot)){
@@ -658,26 +779,30 @@ export function modeActions(s,api,commands,dt){
         break
       }
       case 'bomb':{
+        if(alt&&ready&&canSprint(s,p)){
+          p.sprint=SPRINT.duration;s.sprintUsed=true
+          api.fx('dash',p.x,p.y,p,'抢跑！')
+        }
         if(secondary&&alt&&s.holder&&p.id!==s.holder){
-          p.parry=.52;p.dashCd=p.dashMax
+          p.parry=PARRY;p.dashCd=p.dashMax
           api.fx('shield',p.x,p.y,p)
         }
         // A fresh press in the final 100 ms of a handoff survives the lock.
         // Possession changes and expiry cancel it. A hold never chains passes.
         if(p.id!==s.holder||u.pass?.until<s.t)u.pass=null
         if(tap&&p.id===s.holder&&m.passAfter>s.t&&m.passAfter-s.t<=.100001)u.pass={until:m.passAfter+.04,ax:k.ax,ay:k.ay}
-        if((p.bot?primary:tap||u.pass)&&p.id===s.holder&&s.t>=m.passAfter){
+        if(ready&&(p.bot?primary:tap||u.pass)&&p.id===s.holder&&s.t>=m.passAfter){
           const aim=u.pass||k,q=handTarget(s,p,aim.ax,aim.ay)
           u.pass=null
           if(q){p.fireCd=p.fireMax;hands.push([p,q])}
           else api.fx('score',p.x,p.y,p,s.players.length>=3&&m.thrower?'刚甩过，换个人！':'够不着！')
-        }else if(tap&&!u.pass&&p.id===s.holder&&s.t<m.passAfter){
+        }else if(tap&&!p.bot&&!u.pass&&p.id===s.holder&&s.t<m.passAfter){
           api.fx('score',p.x,p.y,p,'还烫手，稍等！')
         }
         break
       }
       case 'ball':{
-        const b=s.ball,d=dist(p,b),goal=s.zones[1-p.team]
+        const b=s.ball,d=dist(p,b)
         if(!ready||s.t<m.kickoff||s.t<b.trapUntil&&b.last!==p.id){p.charge=0;break}
         // A pass must not work as a second steal while the first one recharges.
         if(secondary&&alt&&p.cut>0&&rivalBall(s,p))break
@@ -686,24 +811,8 @@ export function modeActions(s,api,commands,dt){
           u.aim=k.ax||k.ay?[dx,dy]:null
         }
         if((secondary&&alt||release&&p.charge>0)&&d<REACH.ball){
-          const to=secondary&&alt?passTarget(s,p):null
-          if(secondary&&alt&&!to){
-            const [nx,ny]=norm(b.x-p.x,b.y-p.y)
-            b.x=p.x+nx*55;b.y=p.y+ny*55
-            b.vx=b.vy=0;u.touch=s.t+.48;m.pass=null
-            p.dashCd=p.dashMax;p.charge=0
-            api.fx('score',p.x,p.y,p,'稳稳接住！')
-            break
-          }
-          const dir=k.ax||k.ay?[dx,dy]:u.aim
-          const x=to?to.x+to.vx*.16-b.x:dir?dir[0]:goal.x-b.x
-          const y=to?to.y+to.vy*.16-b.y:dir?dir[1]:goal.y-b.y
-          kick(s,api,p,x,y,to?620:490+560*p.charge)
-          delete b.trapUntil
-          u.touch=s.t+.26;p.fireCd=p.fireMax
-          if(secondary)p.dashCd=p.dashMax
-          if(to){m.pass=p.id;m.passUntil=s.t+1.7}
-          api.fx('kick',b.x,b.y,p,to?'传！':p.charge>.65?'大力抽射！':'推射').power=to?.5:p.charge
+          const pass=secondary&&alt
+          feet.push({p,d,pass,to:pass?passTarget(s,p,k.ax,k.ay):null,charge:p.charge,dir:k.ax||k.ay?[dx,dy]:u.aim})
           p.charge=0
         }else if(release||alt){
           if(!p.bot&&d>=REACH.ball&&(p.charge||secondary))api.fx('score',p.x,p.y,p,'再靠近球')
@@ -738,21 +847,15 @@ export function modeActions(s,api,commands,dt){
             }
             break
           }
-          const q=inspectTarget(s,p)
-          if(!q)break
-          p.dashCd=p.dashMax
           if(p.id===s.spy){
+            const q=inspectTarget(s,p)
+            if(!q||s.boss.hp>=s.boss.maxHp){
+              u.notice=q?'年兽满血':'靠近一位亲戚再偷补';u.noticeUntil=s.t+.7
+              break
+            }
+            p.dashCd=p.dashMax
             hitBoss(s,api,p,q,'dash')
-          }else{
-            const clue=s.t<local(s,q).scentUntil
-            if(clue){
-              q.suspect=1.5;api.score(p,3);api.event(q.name+' 身上有药味！',q)
-              for(const observer of s.players)if(observer.bot&&dist(q,observer)<192){
-                const seen=local(s,observer).clues
-                seen.set(q.id,(seen.get(q.id)||0)+2)
-              }
-            }else api.fx('score',q.x,q.y,q,'没闻到药味')
-          }
+          }else inspectors.push(p)
         }
         break
       }
@@ -760,10 +863,10 @@ export function modeActions(s,api,commands,dt){
         const order=k.deploy||((tap||alt)?(alt?2:1):0)
         if(order!==1&&order!==2||p.bot)break
         u.trickOrder=order
-        // A special command must not also replace the troop on the same press.
-        if(order===1&&guardTower(s,p)||order===2&&stealTower(s,p))break
-        if(p.deployCd<=.100001)u.deploy=order
-        else if(p.fireCd<=0)rally(s,api,p,order===1)
+        // Reserve the command now. A thief on a later seat may start a
+        // takeover on this exact tick, giving a defender first refusal.
+        u.used=order===1?!!(guardTower(s,p)||repairTower(s,p)):
+          !!stealTower(s,p)||s.zones.some(z=>z.raider===p.id)
         break
       }
       case 'race':{
@@ -775,7 +878,7 @@ export function modeActions(s,api,commands,dt){
         if(u.jumpUntil>=s.t&&p.dashCd<=1e-6){
           u.jumpUntil=0;p.hop=.62;p.dashCd=p.dashMax;api.fx('score',p.x,p.y,p,'起！')
         }
-        if(primary&&moving&&!(p.tailwind>0)){
+        if(primary&&moving&&!(p.tailwind>0)&&!returning(s,p,k.x,k.y)){
           const slip=s.players.some(q=>q!==p&&dist(q,p)<155&&(q.x-p.x)*p.vx+(q.y-p.y)*p.vy>1)
           p.wind=min(1,p.wind+dt*(slip?1.9:.98))
           if(slip&&!p.draft)api.fx('score',p.x,p.y,p,'借个风！')
@@ -803,6 +906,10 @@ export function modeActions(s,api,commands,dt){
       }
     }
   }
+  // Read a fresh cloud after every attempted heal, including the last
+  // seat. An inspection never lights up a single body for other viewers.
+  for(const p of inspectors)inspectMist(s,p)
+  if(feet.length)releaseBall(s,api,feet)
   for(const [p,q] of hands){
     if(mode==='bomb'){
       hitBomb(s,api,p,q,'pass')
@@ -812,19 +919,14 @@ export function modeActions(s,api,commands,dt){
       }
     }else if(hands.some(([a,b])=>a===q&&b===p)){
       api.fx('score',p.x,p.y,p,'两手空空')
-    }else if(q.bag&&q.magnet>.48){
+    }else if(q.bag&&q.magnet>MAGNET.unguarded){
       api.fx('shield',q.x,q.y,q,'护住了！').duel='挡住了 '+p.name+' 的掏包'
       api.fx('score',p.x,p.y,p,'扑空！').duel=q.name+' 护住了红包'
     }else if(q.bag){
       api.hit(p,q,'dash',q.x-p.x,q.y-p.y,55)
     }else api.fx('score',p.x,p.y,p,'空口袋！')
   }
-  if(mode==='zone')for(const p of s.players){
-    const u=local(s,p)
-    if(u.deploy&&!p.bot&&p.deployCd<=1e-6){
-      onDeploy(s,api,p,u.deploy);u.deploy=0
-    }
-  }
+
 }
 
 export function tickMode(s,api,dt) {
@@ -862,11 +964,11 @@ export function onShot(s,api,q) {
 export function onPickup(s,api,p,item) {
   if(s.mode==='loot' && item.type==='coin') {
     p.bag+=item.value;
-    api.fx('score',p.x,p.y,p,'+'+item.value);
+    api.fx('score',p.x,p.y,p,'捡到 '+item.value+' 包');
   }
 }
 export function onAction(s,api,p,type) {
-  if(s.mode!=='rhythm'||!s.beat)return
+  if(s.mode!=='rhythm'||!s.beat||s.beat.finished)return
   const u=local(s,p),b=s.beat
   const left=b.n*b.duration-s.t
   const feedback=text=>{
@@ -899,17 +1001,15 @@ export function botTarget(s,api,p) {
 }
 export function endMode(s,api) {
   if(s.mode==='loot') for(const p of s.players) p.score+=p.bag;
-  if(s.mode==='race') for(const p of s.players){
-    const gate=s.zones[p.next-1];
-    if(gate) p.score+=(1-clamp(dist(p,gate)/900,0,1))*.9;
-  }
+  // The finish director already breaks exact racing ties by remaining
+  // distance. Keep the gate score integral on every client.
   if(s.mode==='boss' && s.spy) {
     if(!s.reveal) revealVote(s,api);
     const spy=getPlayer(s,s.spy);
     // Later drafts raise the damage budget per combatant. Keep sabotage a
     // competitive path, without rewarding a traitor who never takes action.
     const activity=min(1,(local(s,spy).sabotage||0)/8);
-    spy.score+=(data(s).spyBonus||0)+Math.round(activity*data(s).gearBonus);
+    if(activity)spy.score+=(data(s).spyBonus||0)+Math.round(activity*data(s).gearBonus);
   }
   if(s.mode==='boss' && data(s).teamBonus) {
     for(const p of s.players) if(p.id!==s.spy) p.score+=data(s).teamBonus;
@@ -931,8 +1031,8 @@ export function modeHint(s,p) {
       return p.id===s.spy?'你是内鬼 · 靠近亲戚偷补':s.players.length>=4?'引雷劈年兽，靠近照妖。满 4 人才有内鬼':'人不够 4 个，这局没有内鬼，集火年兽';
     }
     case 'zone': return teamName[p.team]+'队 · 红 '+s.teams[0]+' : '+s.teams[1]+' 蓝 · '+(p.deployCd>0?'站圈占塔':'派兵占塔');
-    case 'race': return '第 '+p.lap+' 圈 · 前往 '+p.next+' 号花灯';
-    case 'rhythm': return '连击 '+p.streak+' · '+beatName(s.beat.note);
+    case 'race': return p.returnUntil>s.t?'折返借风，回到 '+p.next+' 号门':'第 '+p.lap+' 圈 · 前往 '+p.next+' 号花灯';
+    case 'rhythm': return s.beat.finished?'收鼓啦':'连击 '+p.streak+' · '+beatName(s.beat.note);
     default: return '';
   }
 }
@@ -1058,34 +1158,51 @@ function startZone(s,api) {
   }
   m.guns=s.zones.map(()=>0);
 }
-// The flag still pays the occupying side while the hijacked gun fires
-// for the other. Read all taps together, including a same-tick defense.
-function sabotage(s,api,z,i){
+// A turned gun blocks both income and capture. Returning to the circle
+// and holding defense repairs it early, without spending a second unit.
+function sabotage(s,api,z,i,dt){
   const m=data(s)
   const order=p=>local(s,p).trickOrder
-  if(z.gunner&&s.t>=z.restore)delete z.gunner
+  if(z.gunner){
+    const worker=nearest(s.players,z,p=>{
+      if(p.team!==z.team||!inside(p,z)||p.stun>0)return Infinity
+      const repairing=p.bot?s.t>z.restore-TOWER.restore+1.25:local(s,p).left||order(p)===1
+      return repairing?dist(p,z):Infinity
+    })
+    z.repair=worker?min(1,(z.repair||0)+dt/TOWER.repair):0
+    if(s.t<z.restore&&z.repair<1)return
+    if(z.repair>=1&&worker){
+      api.score(worker,2)
+      api.fx('shield',z.x,z.y,worker,'修好了！')
+      z.sealed=s.t+1.4
+    }
+    delete z.gunner;delete z.repair;delete z.restore
+    m.guns[i]=s.t+.35
+    return
+  }
   if(!z.raider&&!z.gunner&&!(z.sealed>s.t)){
     const thief=nearest(s.players,z,p=>{
       if(stealTower(s,p)!==z)return Infinity
-      if(p.bot?api.rng()>.043:order(p)!==2)return Infinity
+      if(p.bot?api.rng()>1-(1-.043)**(dt*30):order(p)!==2)return Infinity
       return dist(z,p)
     })
     if(thief){
-      z.raider=thief.id;z.trigger=s.t+1.05
+      z.raider=thief.id;z.trigger=s.t+TOWER.turn
       api.fx('score',z.x,z.y,thief,'偷炮中').duel='留在塔圈里，等炮口转向！'
     }
   }
   if(!z.raider)return
   const p=getPlayer(s,z.raider)
   const guard=nearest(s.players,z,q=>{
-    if(q.team!==z.team||dist(q,z)>216)return Infinity
-    if(q.bot?(s.t<z.trigger-.65||api.rng()>(s.difficulty==='easy'?.018:s.difficulty==='hard'?.09:.041)):order(q)!==1)return Infinity
+    if(q.team!==z.team||dist(q,z)>TOWER.guard)return Infinity
+    if(q.bot?(s.t<z.trigger-.65||api.rng()>1-(1-(s.difficulty==='easy'?.018:s.difficulty==='hard'?.09:.041))**(dt*30)):order(q)!==1)return Infinity
     return dist(q,z)
   })
   if(!p||!inside(p,z)){
     if(p)api.fx('score',z.x,z.y,p,'断开').duel='离开了塔圈，偷炮失败'
     z.sealed=s.t+.85
   }else if(guard){
+    local(s,guard).used=true
     const [dx,dy]=norm(p.x-z.x,p.y-z.y)
     const away=dx||dy?dx:guard.team?-1:1
     const hit=api.hit(guard,p,'pet',away,dy,167)
@@ -1094,21 +1211,32 @@ function sabotage(s,api,z,i){
     z.sealed=s.t+3
     api.score(guard,2)
   }else if(s.t>=z.trigger){
-    z.gunner=p.id;z.restore=s.t+3.2;z.sealed=z.restore+1.4
+    z.gunner=p.id;z.restore=s.t+TOWER.restore;z.sealed=z.restore+1.4
     m.guns[i]=s.t
     api.fx('burst',z.x,z.y,p,'炮口掉头！').duel='炮口掉头！让他们吃自己的炮'
     api.score(p,2)
-    for(const q of s.players)if(q.team===z.team&&dist(q,z)<328)api.fx('score',q.x,q.y,q,'当心！').duel=p.name+' 偷换了炮口！'
+    for(const q of s.players)if(q.team===z.team&&dist(q,z)<TOWER.range)api.fx('score',q.x,q.y,q,'当心！').duel=p.name+' 偷换了炮口！'
   }else return
   delete z.raider;delete z.trigger
 }
 function tickZone(s,api,dt) {
+  for(const [i,z] of s.zones.entries())if(z.team!==-1)sabotage(s,api,z,i,dt)
+  for(const p of s.players){
+    const u=local(s,p)
+    if(u.trickOrder&&!u.used){
+      if(p.deployCd<=.100001)u.deploy=u.trickOrder
+      else if(p.fireCd<=0)rally(s,api,p,u.trickOrder===1)
+    }
+    if(u.deploy&&!p.bot&&p.deployCd<=1e-6){
+      onDeploy(s,api,p,u.deploy);u.deploy=0
+    }
+    u.used=false;u.trickOrder=0
+  }
   tickSquads(s,api,dt);
   const m=data(s);
   const payout=s.t+1e-6>=m.income;
   if(payout) m.income++;
   for(const [i,z] of s.zones.entries()) {
-    if(z.team!==-1)sabotage(s,api,z,i)
     const occupants=s.players.filter(p=>inside(p,z));
     const units=s.squads.filter(q=>inside(q,z));
     const present=occupants.length+units.length;
@@ -1151,13 +1279,12 @@ function tickZone(s,api,dt) {
     if(!z.raider&&s.t>=m.guns[i]) {
       const owner=getPlayer(s,z.gunner||z.owner);
       const q=nearest(s.players.concat(s.squads),z,p=>p.team===owner?.team?Infinity:dist(z,p));
-      if(q && owner && dist(z,q)<328) {
+      if(q && owner && dist(z,q)<TOWER.range) {
         api.shot(owner,z.x,z.y,q.x-z.x+q.vx*.15,q.y-z.y+q.vy*.15);
         m.guns[i]=s.t+(z.gunner?.8:m.minority===z.team && m.size<3 ? .85 : 1.55);
       }
     }
   }
-  for(const p of s.players)local(s,p).trickOrder=0
 }
 function zoneTarget(s,api,p) {
   const u=local(s,p);
@@ -1204,7 +1331,8 @@ function startRace(s,api) {
     const back=(custom?dist(first,last):215)+Math.floor(i/5)*48;
     const q=field(first.x-nx*back-ny*lane,first.y-ny*back+nx*lane);
     move(p,q.x,q.y);
-    p.angle=Math.atan2(ny,nx);p.next=p.lap=1;p.wind=p.tailwind=p.hop=0;
+    p.angle=Math.atan2(ny,nx);p.next=p.lap=1;p.wind=p.tailwind=p.hop=0
+    Object.assign(local(s,p),{closest:dist(p,first),legStart:0})
   }
   data(s).hazard=4.5;
 }
@@ -1215,8 +1343,8 @@ function ribbons(s,api){
     const z=s.zones[i]
     if(z.type!=='ribbon')continue
     const age=s.t-z.start
-    if(age>3.25){s.zones.splice(i,1);continue}
-    if(age<.23)continue
+    if(age>RIBBON.life){s.zones.splice(i,1);continue}
+    if(age<RIBBON.arm)continue
     const p=nearest(s.players,z,q=>q.id===z.owner||local(s,q).clear>s.t||!inside(q,z)?Infinity:dist(q,z))
     if(!p)continue
     const maker=getPlayer(s,z.owner)
@@ -1238,7 +1366,15 @@ function tickRace(s,api,dt) {
   const front=max(...s.players.map(p=>p.lap*6+p.next))
   for(const p of s.players) {
     if(p.snag>0)p.snag=max(0,p.snag-dt)
-    const gate=s.zones[p.next-1];
+    const gate=s.zones[p.next-1],u=local(s,p)
+    const d=dist(p,gate)
+    u.closest=min(u.closest,d)
+    if(p.returnUntil<=s.t)delete p.returnUntil
+    if(!u.helped&&s.t-u.legStart>CORRECTION.late&&d>u.closest+49){
+      // Lost time, not progress, is recoverable. This can trigger only
+      // once for a leg and only steering back toward the gate adds speed.
+      u.helped=true;p.returnUntil=s.t+CORRECTION.grace
+    }
     if(inside(p,gate)) {
       // A missed gate still needs to be taken in order. Give a distant
       // chaser a gust on the way out, without awarding any free gates.
@@ -1249,6 +1385,8 @@ function tickRace(s,api,dt) {
       const lap=p.next===6;
       p.next=lap?1:p.next+1;
       if(lap) p.lap++;
+      delete p.returnUntil
+      Object.assign(u,{helped:false,legStart:s.t,closest:dist(p,s.zones[p.next-1])})
       p.dashCd=max(0,p.dashCd-.76);
       api.score(p,lap?8:5);
       if(lap) api.fx('score',p.x,p.y-36,p,'第 '+p.lap+' 圈');
@@ -1277,17 +1415,24 @@ function raceTarget(s,api,p) {
 
 // At 120 BPM a bar lasts two seconds. A small late window absorbs ordinary
 // input delay. Being on the pad at the downbeat always counts, even if hit away.
-function newPad(s,api) {
-  const z=s.zones[0];
-  let q;
-  for(let i=0;i<20;i++) {
-    const a=api.rng()*TAU, r=265+api.rng()*108;
-    q={x:z.x+r*Math.cos(a),y:z.y+r*Math.sin(a)};
-    if(q.x>134 && q.x<1066 && q.y>144 && q.y<576) break;
+function planPad(z,n,api){
+  // There is time for a player leaving the far rim to get to the next
+  // drum. No overlapping circles, even in the most crowded room.
+  let x,y
+  for(let i=0;i<20;i++){
+    const a=api.rng()*TAU,d=276+api.rng()*54
+    x=z.x+d*Math.cos(a);y=z.y+d*Math.sin(a)
+    if(x>=140&&x<=1060&&y>=145&&y<=575)break
+    x=z.x+(z.x<=600?300:-300);y=z.y
   }
-  z.x=clamp(q.x,134,1066); z.y=clamp(q.y,144,576); z.progress=0;
-  s.beat.time+=s.beat.duration;
-  s.beat.n++;s.beat.note=s.beat.n%4===0?3:api.rng()<.5?1:2;
+  return {x,y,note:n%4===0?3:api.rng()<.5?1:2}
+}
+function newPad(s,api) {
+  const z=s.zones[0],b=s.beat
+  z.x=b.next.x;z.y=b.next.y;z.progress=0
+  b.time+=b.duration;b.n++;b.note=b.next.note
+  b.next=(b.n+1)*b.duration<=s.t+s.left+1e-6?planPad(z,b.n+1,api):null
+  b.landed=false
   for(const p of s.players) {
     const u=local(s,p);
     u.perfect=u.onPad=u.miss=false;u.taps=0;
@@ -1297,6 +1442,7 @@ function newPad(s,api) {
 function startRhythm(s,api) {
   s.beat={duration:2,perfect:.22,time:2,n:1,note:1};
   s.zones.push(zone('drum',600,360,105+min(10,s.players.length)*3,{progress:0}));
+  s.beat.next=planPad(s.zones[0],2,api)
   for(const p of s.players) {
     p.streak=0;
     local(s,p).tap=api.rng()<.46;
@@ -1304,10 +1450,12 @@ function startRhythm(s,api) {
 }
 function tickRhythm(s,api,dt) {
   const b=s.beat,z=s.zones[0];
+  if(b.finished)return
   b.time=b.n*b.duration-s.t;
   z.progress=clamp(1-b.time/b.duration,0,1);
-  if(b.time<=1e-6) {
-    for(const p of s.players) if(inside(p,z)) local(s,p).onPad=true;
+  if(b.time<=1e-6&&!b.landed){
+    b.landed=true
+    for(const p of s.players)if(inside(p,z))local(s,p).onPad=true
   }
   if(b.time>-b.perfect) return;
   // Wait out the late window. One shared pulse regardless of player count,
@@ -1316,7 +1464,8 @@ function tickRhythm(s,api,dt) {
   for(const p of s.players) {
     const u=local(s,p);
     if(!u.miss&&(u.onPad||u.perfect)) {
-      p.streak++;
+      p.streak=u.perfect?p.streak+1:0
+      if(u.perfect)p.recover=s.t+.38
       const duet=u.perfect&&leaders.length>1
       const bonus=2+min(3,Math.floor(p.streak/3))+(u.perfect?3:0)+(duet?1:0)
       p.score+=bonus
@@ -1330,8 +1479,8 @@ function tickRhythm(s,api,dt) {
       p.recover=s.t+.82
     }
   }
-  if(s.left>1) newPad(s,api);
-  else {s.beat.n++;s.beat.time=s.beat.duration;}
+  if(b.next&&s.left>1)newPad(s,api)
+  else b.finished=true
 }
 function rhythmTarget(s,api,p) {
   const z=s.zones[0];

@@ -52,9 +52,11 @@ export class ClassicBattle extends BaseBattle{
     if(s.phase==='draft')this.hud.picked(p.choice>=0?p.choice:this.choice)
     if(s.phase==='play'){this.hud.tick(s,p,this.previewAim(p));this.sound.urgent?.(s.left<10&&s.mode!=='rhythm')}
     // The tune shares the drum's clock, one bar per downbeat.
-    if(s.phase==='play'&&s.beat)this.sound.sync?.(s.beat.n*s.beat.duration-s.beat.time,240/s.beat.duration)
+    if(s.phase==='play'&&s.beat&&!s.beat.finished)this.sound.sync?.(s.beat.n*s.beat.duration-s.beat.time,240/s.beat.duration)
   }
   event(e,s,p){
+    // A late room packet can still update the score. Never replay its strike.
+    if(e.t!=null&&s.phase==='play'&&s.t-e.t>.32)return
     this.view?.event(e,s,this.me)
     const own=e.pid===this.me,far=Math.hypot(e.x-p.x,e.y-p.y),near=own?1:Math.max(.16,.62-far/1500)
     this.hud.event(e,s,p)
@@ -92,6 +94,11 @@ export class ClassicBattle extends BaseBattle{
   input(){
     const k=super.input(),p=this.person,q=this.accuse&&this.state.players.find(o=>o.id===this.accuse.id);k.jump=false
     if(this.phase==='play'){
+      // Number keys share the same hold semantics as J/K and both pads.
+      if(this.state.mode==='zone'){
+        if(this.keys.has('Digit1'))k.fire=true
+        if(this.keys.has('Digit2'))k.dash=true
+      }
       showPress($(this.touchMode?'fireKey':'kFire'),k.fire||k.deploy===1)
       showPress($(this.touchMode?'dashKey':'kDash'),k.dash||k.deploy===2)
     }
@@ -124,7 +131,7 @@ export class ClassicBattle extends BaseBattle{
     const aim=this.previewAim(p)
     this.view.render(s,this.me,dt,{aim,aimLine:!!((s.mode==='ball'||s.mode==='bomb'||s.mode==='loot')&&aim!=null&&(this.touchMode||this.fire||this.mouseFire)),podium:s.phase==='draft',age:this.driven?this.elapsed:undefined,steady:this.prefs?.steady!==false})
     this.sound.idleVoice?.(s.phase==='play'?this.view.actors.heroes.get(this.me):null)
-    if(s.mode==='rhythm'&&s.phase==='play')this.pulse(s)
+    if(s.mode==='rhythm'&&s.phase==='play'&&!s.beat.finished)this.pulse(s)
   }
   // Wood blocks count in, the big drum lands on the downbeat.
   pulse(s){const u=s.beat.time-Math.min(.12,this.view.actors.age),k=s.beat.n*8+Math.ceil(u/.5);if(k===this.tock)return;this.tock=k;if(u<=0)this.audio.play('don');else if(u<1.99)this.audio.play('tok',u<.51?1.35:1,.8)}

@@ -1,5 +1,6 @@
 // Renderer, lighting moods, sky, weather, batching and automatic quality.
 import * as THREE from '../../vendor/three.js'
+import {FrameBudget,SCALES} from './frame-budget.js'
 import {pixelRatio} from './pixel.js'
 import {KIT,NOISE,ensureKitNoise,setKitQuality} from './materials.js'
 import {SHADE} from './decals.js'
@@ -103,6 +104,20 @@ function surroundings(m){
   return s
 }
 const HIDDEN=30,_v=new THREE.Vector3(),_sz=new THREE.Vector3(),_sx=new THREE.Vector3(),_sy=new THREE.Vector3(),_up=new THREE.Vector3(0,1,0),_scissor=new THREE.Vector4(),_f=new THREE.Frustum(),_m=new THREE.Matrix4(),_s=new THREE.Sphere(),WHITE=new THREE.Color(1,1,1)
+// Each batch submits at most one span per attribute. Compare in the same
+// precision as the GPU buffer so a stationary 0.1 or a tint is not dirty forever.
+function upload(attr,first,end){
+  if(end<=first)return
+  // warm() can collect a changed row without drawing it. Do not discard
+  // a pending CPU write when another row changes before the GPU upload.
+  let start=first*attr.itemSize,stop=end*attr.itemSize
+  for(const range of attr.updateRanges){
+    start=Math.min(start,range.start);stop=Math.max(stop,range.start+range.count)
+  }
+  attr.clearUpdateRanges()
+  attr.addUpdateRange(start,stop-start)
+  attr.needsUpdate=true
+}
 export class Stage{
   constructor(canvas,{quality,mood='night',environment=true}={}){
     this.canvas=canvas
@@ -159,7 +174,8 @@ export class Stage{
   configure(quality){
     const fixed=LEVELS.includes(quality)
     this.auto=!fixed
-    this.slow=this.fast=this.pressure=0;this.scale=1;this.stale=true
+    this.budget??=new FrameBudget();this.budget.reset();this.targetHz=this.budget.hz
+    this.pressure=0;this.scale=1;this.stale=true
     const q=fixed?quality:globalThis.matchMedia?.('(pointer:coarse)').matches?'medium':'high'
     if(this.quality===q)return
     this.quality=q;setKitQuality(q);const t=this.tier=TIER[q],r=this.renderer
@@ -179,14 +195,15 @@ export class Stage{
     this.stale=this.fresh=true
   }
   resize(){
+    const dpr=globalThis.devicePixelRatio||1
+    if(this.displayDpr!==dpr){this.displayDpr=dpr;this.stale=true}
     if(this.observer&&this.w&&!this.measure&&!this.stale)return
     const measure=!this.w||this.measure||!this.observer
     const w=measure?Math.max(2,this.canvas.clientWidth||innerWidth):this.w,h=measure?Math.max(2,this.canvas.clientHeight||innerHeight):this.h
     this.measure=false
     if(w===this.w&&h===this.h&&!this.stale)return
     this.w=w;this.h=h;this.stale=false
-    const dpr=pixelRatio(this.canvas,w,h,this.quality,this.scale)
-    this.renderer.setDrawingBufferSize(w,h,dpr)
+    this.renderer.setDrawingBufferSize(w,h,pixelRatio(this.canvas,w,h,this.quality,this.scale))
     this.camera.aspect=w/h;this.camera.updateProjectionMatrix()
   }
   kick(n){this.shake=Math.min(1,this.shake+n)}
@@ -194,15 +211,9 @@ export class Stage{
   // These changes keep the same shader programs. A longer recovery interval
   // prevents oscillation around the display's frame budget.
   pace(dt){
-    if(!this.auto||globalThis.document?.hidden)return
-    dt=Math.min(dt,.08)
-    this.slow=Math.max(0,this.slow+(dt>.021?dt:-dt*.65))
-    this.fast=dt<.0185?this.fast+dt:Math.max(0,this.fast-dt*3)
-    if(this.slow>1.25&&this.pressure<5)this.pressure++
-    else if(this.fast>8&&this.pressure>0)this.pressure--
-    else return
-    this.slow=this.fast=0
-    const scale=[1,1,.88,.75,.63,.52][this.pressure]
+    const budget=this.budget??=new FrameBudget()
+    this.pressure=budget.sample(dt,this.auto);this.targetHz=budget.hz
+    const scale=SCALES[this.pressure]
     if(this.scale!==scale){this.scale=scale;this.stale=true}
   }
   // Meshes marked `userData.batch` with shared geometry and material are moved to
@@ -211,7 +222,7 @@ export class Stage{
   collect(warming=false){
     const {scene,camera,batches,focus}=this;scene.updateMatrixWorld();camera.updateMatrixWorld()
     _f.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-    for(const b of batches.values()){b.n=0;b.matDirty=false;b.colDirty=false}
+    for(const b of batches.values()){b.n=b.matEnd=b.colEnd=0;b.matStart=b.colStart=b.room}
     const reach2=this.renderer.shadowMap.needsUpdate?26*26:0
     const walk=o=>{
       if(!o.visible)return
@@ -225,16 +236,16 @@ export class Stage{
             const key=g.id*65536+m.id;let b=batches.get(key)
             if(!b||b.n>=b.room)b=this.grow(key,b,o)
             const n=b.n,el=o.matrixWorld.elements,ma=b.mesh.instanceMatrix.array,mo=n*16
-            if(b.matDirty){
-              for(let j=0;j<16;j++)ma[mo+j]=el[j]
-            }else{
-              for(let j=0;j<16;j++)if(ma[mo+j]!==el[j]){b.matDirty=true;for(;j<16;j++)ma[mo+j]=el[j];break}
+            for(let j=0;j<16;j++){
+              if(ma[mo+j]===Math.fround(el[j]))continue
+              b.matStart=Math.min(b.matStart,n);b.matEnd=n+1
+              for(;j<16;j++)ma[mo+j]=el[j]
+              break
             }
             const c=o.userData.tint||WHITE,ca=b.mesh.instanceColor.array,co=n*3
-            if(b.colDirty){
+            if(ca[co]!==Math.fround(c.r)||ca[co+1]!==Math.fround(c.g)||ca[co+2]!==Math.fround(c.b)){
+              b.colStart=Math.min(b.colStart,n);b.colEnd=n+1
               ca[co]=c.r;ca[co+1]=c.g;ca[co+2]=c.b
-            }else if(ca[co]!==c.r||ca[co+1]!==c.g||ca[co+2]!==c.b){
-              b.colDirty=true;ca[co]=c.r;ca[co+1]=c.g;ca[co+2]=c.b
             }
             b.n=n+1
           }
@@ -245,11 +256,11 @@ export class Stage{
     }
     walk(scene)
     for(const [key,b] of batches){
-      const n=b.n,changed=n!==b.lastN
-      b.mesh.count=n;b.mesh.visible=n>0;b.idle=n?0:b.idle+1;b.lastN=n
+      const n=b.n
+      b.mesh.count=n;b.mesh.visible=n>0;b.idle=n?0:b.idle+1
       if(n){
-        if(b.matDirty||changed){const a=b.mesh.instanceMatrix;a.clearUpdateRanges();a.addUpdateRange(0,n*16);a.needsUpdate=true}
-        if(b.colDirty||changed){const a=b.mesh.instanceColor;a.clearUpdateRanges();a.addUpdateRange(0,n*3);a.needsUpdate=true}
+        upload(b.mesh.instanceMatrix,b.matStart,b.matEnd)
+        upload(b.mesh.instanceColor,b.colStart,b.colEnd)
       }else if(b.idle>900){b.mesh.removeFromParent();b.mesh.dispose();batches.delete(key)}
     }
   }
@@ -258,7 +269,7 @@ export class Stage{
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(room*3),3).setUsage(THREE.DynamicDrawUsage)
     mesh.castShadow=o.castShadow;mesh.receiveShadow=o.receiveShadow;mesh.renderOrder=o.renderOrder;mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;mesh.userData.kit=true
     if(old){mesh.instanceMatrix.array.set(old.mesh.instanceMatrix.array);mesh.instanceColor.array.set(old.mesh.instanceColor.array);old.mesh.removeFromParent();old.mesh.dispose()}
-    this.scene.add(mesh);const b={mesh,room,n:old?.n||0,lastN:-1,idle:0,matDirty:true,colDirty:true};this.batches.set(key,b);return b
+    this.scene.add(mesh);const b={mesh,room,n:old?.n||0,idle:0,matStart:0,matEnd:0,colStart:0,colEnd:0};this.batches.set(key,b);return b
   }
   // Compiles every program the scene needs without blocking. Pass extra objects
   // that will appear later. Rendering holds its last frame until this resolves.
@@ -298,7 +309,7 @@ export class Stage{
     }
     return true
   }
-  render(dt,preload){
+  render(dt,preload,presentation){
     if(this.lost)throw Error('图形上下文已中断')
     if(!this.h)this.resize()
     this.clock+=dt;this.frame++
@@ -333,9 +344,12 @@ export class Stage{
       this.shadowAt=this.clock+1/(this.pressure>=3?5:this.pressure?10:this.quality==='high'?20:15)-.0001
     }
     this.collect();this.scene.matrixWorldAutoUpdate=false
-    this.renderer.render(this.scene,c)
+    try{
+      if(presentation)presentation.capture(this.renderer,this.scene,c)
+      else this.renderer.render(this.scene,c)
+    }finally{this.scene.matrixWorldAutoUpdate=true}
     this.drawCost=performance.now()-now
-    this.scene.matrixWorldAutoUpdate=true;this.painted=(this.painted||0)+1
+    this.painted=(this.painted||0)+1
   }
   dispose(){
     this.canvas.removeEventListener('webglcontextlost',this.onLost)

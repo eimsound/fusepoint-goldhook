@@ -38,10 +38,11 @@ export class Parts{
     if(frame)place(g,frame)
     this.map.get(material).push(g);return g
   }
-  build(root,{cast=true}={}){
+  build(root,{cast=true,clip}={}){
     const out=[]
     for(const [material,list] of this.map){
       const mesh=new THREE.Mesh(fuse(list),material);mesh.castShadow=cast;mesh.receiveShadow=true;mesh.matrixAutoUpdate=false;root.add(mesh);out.push(mesh)
+      clip?.geometry(mesh,list,cast?2.1:.3)
     }
     this.map.clear();return out
   }

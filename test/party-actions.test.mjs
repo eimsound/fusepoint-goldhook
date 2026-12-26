@@ -4,6 +4,7 @@ import {createGame,step,snapshot} from '../dist/js/sim.js'
 import {FESTIVAL,actionsFor} from '../dist/js/classic/rules.js'
 import {steps,response} from '../dist/js/feast/actions.js'
 import {RULE} from '../dist/js/feast/market-rules.js'
+import {equip,fullGun} from '../dist/js/fuse-arms.js'
 import {ORE,RAIL,winch} from '../dist/js/mine.js'
 import {receiveInput,consumeInputs} from '../dist/js/room.js'
 import Race from '../dist/js/classic/race.js'
@@ -12,7 +13,8 @@ function live(id,n=4){
   const roster=Array.from({length:n},(_,i)=>({id:'p'+i,skin:i,name:'亲戚'+i,bot:false}))
   const act=['market','dumpling','rush','dance','nian'].includes(id)
   const s=createGame(roster,{seed:117,modes:[act?'feast':id],acts:[id],map:'deck'})
-  for(let i=0;s.phase!=='play'&&i<800;i++)step(s,{})
+  if(id==='fuse')for(const p of s.players)p.offers[0]='scope'
+  for(let i=0;s.phase!=='play'&&i<960;i++)step(s,{})
   assert.equal(s.phase,'play')
   return s
 }
@@ -262,7 +264,7 @@ test('a small group without a spy can cancel a nearby red circle',()=>{
   assert.equal(p.stun,0)
   assert.equal(s.zones.length,0)
 })
-test('a close covert heal leaves two suspects and keeps the role secret',()=>{
+test('a close covert heal leaves multiple suspects including the two contacts and keeps the role secret',()=>{
   const s=live('boss',5),p=s.players.find(v=>v.id===s.spy),q=s.players.find(v=>v!==p)
   stay(p,340,160);stay(q,420,160)
   for(const [i,v] of s.players.filter(v=>v!==p&&v!==q).entries())stay(v,820+i*80,500)
@@ -270,7 +272,9 @@ test('a close covert heal leaves two suspects and keeps the role secret',()=>{
   step(s,{[p.id]:{dash:true}})
   const publicState=snapshot(s,q.id)
   assert.equal(publicState.spy,null)
-  assert.deepEqual(new Set(publicState.players.filter(v=>v.suspect>0).map(v=>v.id)),new Set([p.id,q.id]))
+  const marked=publicState.players.filter(v=>v.suspect>0).map(v=>v.id)
+  assert.ok(marked.includes(p.id)&&marked.includes(q.id))
+  assert.ok(marked.length>=3,'the contact must still see at least two other suspects')
 })
 test('a commander rallies an existing defender during deployment cooldown',()=>{
   const s=live('zone'),p=s.players[0]
@@ -364,6 +368,7 @@ test('mine pays the bounty only for a fresh press inside the sweet spot',()=>{
 })
 test('a sonar ping records the old position only once and skips a stationary scoped player',()=>{
   const s=live('fuse'),p=s.players[0],[q,r]=s.players.filter(v=>v.team!==p.team)
+  q.guns[1]=fullGun('awp');equip(q,1,0)
   stay(p,525,169);stay(q,805,169);stay(r,710,169)
   step(s,{[p.id]:{deploy:2},[q.id]:{ads:true,ax:-1}})
   assert.deepEqual(p.pulse.dots,[[710,169]])

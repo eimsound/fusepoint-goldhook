@@ -1,7 +1,7 @@
 // The full scenes of the imported maps: baked vertex colours, wire fences, the
 // original sky and the radar image. Packed by scripts/fuse-maps.mjs.
 import * as T from '../../vendor/three.js'
-import {bytes,unzip,unfold,readCorners,packet} from '../fuse-terrain.js'
+import {bytes,unzip,unfold,readCorners,packet,DOOR_STEPS} from '../fuse-terrain.js'
 
 // Eye positions fall into cells of four metres and storeys of three.
 export const cell=(x,y,z)=>Math.floor(x/4)+Math.floor(z/4)*128+Math.floor(y/3)*16384
@@ -24,18 +24,46 @@ export function readScene(raw,id){
   if(at!==body.length)throw Error('地图数据不完整')
   return {parts,sight}
 }
-// Grain on top of the baked colour, projected in map space: plaster on the walls,
-// stone or dirt on the ground. It fades out before it could shimmer.
-function grain(m,tones,meta){
-  m.customProgramCacheKey=()=>'district-grain'
+// Preserve the authored light map, adding a soft bounce on the side away
+// from the sun. Dust, coastal air and cool factory shade have different tints.
+const DAYLIGHT={
+  de_dust2:   [.74,.68,-.22,0xffdda9,0xbed0e1],
+  de_mirage:  [-.49,.77,.56,0xffddad,0xadcde4],
+  de_inferno: [.24,.83,.61,0xffd39a,0xb2c5d1],
+  de_nuke:    [-.49,.75,-.53,0xffeed5,0xbad6e8],
+  de_ancient: [.38,.91,-.24,0xffe8c0,0xa3c8bd],
+  de_anubis:  [.55,.82,.26,0xffd79f,0x9fc9d6],
+  de_cache:   [.42,.73,-.71,0xffe5bf,0xb5cddd],
+  de_train:   [-.57,.83,.33,0xffe0bb,0xa8bfd5],
+  de_vertigo: [-.32,.89,.47,0xffebcf,0xb7d1ea]
+}
+function daylight(m,tones,meta,id){
+  const [x,y,z,sun,sky]=DAYLIGHT[id]||DAYLIGHT.de_mirage
+  m.customProgramCacheKey=()=>tones?'district-grain':'district-day'
   m.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{plaster:{value:tones[0]},stone:{value:tones[1]},grain:{value:new T.Vector4(1/meta[0][0],meta[0][1],1/meta[1][0],meta[1][1])}})
+    Object.assign(s.uniforms,{dayKey:{value:new T.Vector3(x,y,z).normalize()},daySun:{value:new T.Color(sun)},daySky:{value:new T.Color(sky)}})
+    if(tones)Object.assign(s.uniforms,{plaster:{value:tones[0]},stone:{value:tones[1]},grain:{value:new T.Vector4(1/meta[0][0],meta[0][1],1/meta[1][0],meta[1][1])}})
     s.vertexShader='varying vec3 spot;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nspot=(modelMatrix*vec4(transformed,1.)).xyz;')
-    s.fragmentShader='varying vec3 spot;uniform sampler2D plaster,stone;uniform vec4 grain;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+    s.fragmentShader='varying vec3 spot;uniform vec3 dayKey,daySun,daySky;uniform sampler2D plaster,stone;uniform vec4 grain;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
       vec3 n=normalize(cross(dFdx(spot),dFdy(spot)));
-      float up=abs(n.y),near=1.-smoothstep(14.,48.,distance(spot,cameraPosition));
-      float tone=up>.6?(texture2D(stone,spot.xz*grain.z).r-.5)*grain.w:(texture2D(plaster,vec2(abs(n.x)>abs(n.z)?spot.z:spot.x,-spot.y)*grain.x).r-.5)*grain.y;
-      diffuseColor.rgb*=1.+tone*1.7*near;`)
+      float dist=distance(spot,cameraPosition);
+      float sun=smoothstep(-.29,.88,dot(n,dayKey));
+      float level=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+      float open=smoothstep(.029,.64,level);
+      vec3 bounce=mix(vec3(.76,.79,.85),daySky,.18);
+      vec3 lit=mix(bounce,vec3(.93)+daySun*.20,sun);
+      vec3 paper=mix(vec3(level),diffuseColor.rgb,1.074);
+      vec3 c=max(vec3(0.),paper*(lit+vec3(.118*open-.076)));
+      ${tones?`
+        float up=abs(n.y),near=1.-smoothstep(14.,48.,dist);
+        vec2 wall=vec2(abs(n.x)>abs(n.z)?spot.z:spot.x,-spot.y);
+        float tone=up>.6?(texture2D(stone,spot.xz*grain.z).r-.5)*grain.w:(texture2D(plaster,wall*grain.x).r-.5)*grain.y;
+        c*=1.+tone*1.95*near;
+      `:''}
+      // Haze stays behind players and the reticle. No new transparency pass.
+      diffuseColor.rgb=mix(c,daySky*.64,smoothstep(18.,102.,dist)*.23);
+    `)
   }
   return m
 }
@@ -52,9 +80,9 @@ function pane(){
   }
   return m
 }
-function paint(fence,tones,meta){
+function paint(fence,tones,meta,id){
   const m=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false,fog:false})
-  if(!fence)return tones?grain(m,tones,meta):m
+  if(!fence)return daylight(m,tones,meta,id)
   m.transparent=true;m.depthWrite=false;m.forceSinglePass=true
   m.customProgramCacheKey=()=>'district-fence'
   m.onBeforeCompile=s=>{
@@ -111,13 +139,22 @@ const picture=(data,type,options)=>createImageBitmap(new Blob([bytes(data)],{typ
 
 const spin=new T.Matrix4(),shift=new T.Matrix4()
 // Doors turn and broken panes vanish with the match.
-export function dress(world,raid){
+export function dress(world,raid,dt=1/60){
   if(!world.loaded)return
-  for(const [n,list] of world.things)for(const o of list)o.gone=!!raid?.broken?.includes(n)
+  for(const [n,list] of world.things){
+    const gone=!!raid?.broken?.includes(n)
+    for(const o of list)o.gone=gone
+  }
   for(const [n,list] of world.leaves){
     const d=world.t.doors[n],f=raid?.doors?.[n]?.f||0;world.swing||=[]
     // Snapshots come in steps, the eye wants one motion.
-    const at=world.swing[n]??f,to=at+(f-at)*.35;world.swing[n]=Math.abs(f-to)<.004?f:to
+    if(world.swing[n]===f)continue
+    // A moving gate never drifts outside the current collision sample's
+    // half-step, even when two network updates are far apart.
+    const step=Math.round(f*DOOR_STEPS),at=Math.max((step-.5)/DOOR_STEPS,
+      Math.min((step+.5)/DOOR_STEPS,world.swing[n]??f))
+    const to=at+(f-at)*(1-.65**(dt*60))
+    world.swing[n]=Math.abs(f-to)<.004?f:to
     spin.makeTranslation(d.x,0,d.z).multiply(shift.makeRotationY(world.swing[n]*d.turn)).multiply(shift.makeTranslation(-d.x,0,-d.z))
     for(const o of list){o.matrix.multiplyMatrices(spin,o.rest);o.matrixWorldNeedsUpdate=true}
   }
@@ -128,9 +165,10 @@ export function cull(world,{x,y,z}){
   const key=cell(x,y,z)
   let row=world.sight.get(key)||world.sight.get(key-16384)||world.sight.get(key+16384)
   if(world.showAll)row=null
+  EYE.set(x,y,z)
   for(let i=0;i<world.blocks.length;i++){
     const o=world.blocks[i]
-    o.visible=!o.gone&&(o.loose||!row||(row[i>>3]&1<<(i&7))!==0||o.box.distanceToPoint(EYE.set(x,y,z))<5)
+    o.visible=!o.gone&&(o.loose||!row||(row[i>>3]&1<<(i&7))!==0||o.box.distanceToPoint(EYE)<5)
   }
 }
 const EYE=new T.Vector3()
@@ -138,13 +176,13 @@ const EYE=new T.Vector3()
 export async function decorate(world){
   const {id}=world.t,[,scene,panorama,radar,packed,meta,lower]=await packet(id,'fuse-district',id)
   if(world.disposed)return
-  const [raw,tones,sky,chart,cellar]=await Promise.all([unzip(bytes(scene)),grains(packed),
+  const [raw,tones,sky,chart,cellar]=await Promise.all([unzip(bytes(scene)),world.tier==='low'?[]:grains(packed),
     picture(panorama,'image/webp',{premultiplyAlpha:'none',colorSpaceConversion:'none'}),world.t.picture||picture(radar,'image/png'),world.t.cellar||lower&&picture(lower,'image/png')])
   world.t.picture=chart;world.t.cellar=cellar||null
   if(world.disposed){sky.close();for(const t of tones)t.dispose();return}
   for(const t of tones)world.keep(t)
   // Weak devices skip the grain, it costs a texture read on every pixel.
-  const mats=[paint(false,world.tier==='low'?null:tones,meta),paint(true),pane(),paint(false)].map(m=>world.keep(m)),{parts,sight}=readScene(raw,id)
+  const mats=[paint(false,tones.length?tones:null,meta,id),paint(true),pane(),paint(false,null,null,id)].map(m=>world.keep(m)),{parts,sight}=readScene(raw,id)
   world.blocks=[];world.sight=sight;world.things=new Map();world.leaves=new Map()
   for(const p of parts){
     let g=new T.BufferGeometry()

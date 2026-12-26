@@ -112,6 +112,7 @@ export function buildScenery(root,c,mat,quality){
   W.put(box(12.6,.1,2.4),{x:0,y:PIT+.1,z:-247.3},tint(S.lit,'#ff5a2a',{g:.9}));W.lamp(0,PIT+1,-247.3,'#ff5a2a',1.6,7)
 
   // Side platforms: stalls, luggage mountains and relatives who came to watch.
+  W.detail=true
   const island=(u0,u1,k,w=6.4,x=16.6)=>{
     x*=k;platform(W,x,u0,u1,w,-.35,PIT);const mid=(u0+u1)/2;luggagePile(W,x+k*1.4,-.35,-(mid+5),mid,k*-1.2);luggagePile(W,x-k*.6,-.35,-(mid-7),mid+3,.4);cart(W,x+k*.8,-.35,-mid);vents.push({x:x+k*.8-.55,y:1.9,z:-mid,n:6,w:.5,size:1.3})
     snowman(W,x+k*1.8,-.35,-(mid-3.4),-k*1.2,.85);people(x-k*1.6,-mid,2.4,u1-u0-4,low?6:11,-.35);lampPost(W,x+k*2.2,-.35,-(u0+3),k);lampPost(W,x+k*2.2,-.35,-(u1-3),k)
@@ -139,6 +140,7 @@ export function buildScenery(root,c,mat,quality){
     if(c.lanes.some(l=>Math.abs(l.u-u)<5))continue
     const f=frame(W,{x:k*28.4,y:PIT,z:-u});f(tube(.14,.2,10,7),{y:5},S.concrete);f(soft(3.4,.12,.12,.03),{x:-k*1.3,y:9.2},S.dark);for(let i=0;i<2;i++)f(tube(.09,.09,.3,7),{x:-k*(.6+i*1.8),y:9.4},S.white)
   }
+  W.detail=false
   // Clock tower and hall frontage behind the grid.
   {
     place(root,'bell',0,0,18.5,Math.PI,[1.4,2,1.25]).castShadow=false

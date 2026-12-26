@@ -57,7 +57,10 @@ export const EQUIPMENT={
 }
 export const CATALOG={...GUNS,...EQUIPMENT}
 export const ruleRounds=n=>[12,24].includes(n)?n:4
-export const tactical=s=>s.hex&&s.rounds>4
+// s.hex is the wire flag for a match with weapons, including Classic.
+// Series length controls side changes and overtime, never weapon handling.
+export const tactical=s=>!!s.hex
+export const MATCH=Object.freeze({shop:15,buy:20,limit:115,blast:40,plant:3.2,defuse:10,kit:5,start:800,overtime:10000})
 export const role=(s,p)=>p.team===s.raid.attacker?0:1
 export const balance=(p,amount)=>p.money=Math.max(0,Math.min(16000,p.money+amount))
 export const roundsPerHalf=s=>s.rounds/2
@@ -67,14 +70,15 @@ export function roundSide(s,stage){
   return stage<=s.rounds?+(stage>roundsPerHalf(s)):+(stage>s.rounds+3)
 }
 export function matchOver(s){
-  if(!tactical(s))return s.stage>=4
+  if(!tactical(s)||s.rounds===4)return s.stage>=4
   const high=Math.max(...s.raid.teams)
   return s.stage<=s.rounds?high>s.rounds/2:high>s.rounds/2+3||s.stage>=s.rounds+6
 }
 export const halfStart=s=>tactical(s)&&[s.rounds/2+1,s.rounds+1,s.rounds+4].includes(s.stage)
 // Seconds of play in which the shop stays open, close to where the round began.
-export const buyTime=s=>tactical(s)?20:10
+export const buyTime=()=>MATCH.buy
 export const canShop=(s,p)=>!!s.hex&&p&&!p.dead&&s.raid?.winner===-1&&(s.phase==='intro'||
+  s.phase==='play'&&s.range?.id===p.id||
   (s.phase==='play'&&s.t<buyTime(s)&&s.raid.planted<0&&p.spawn&&
     Math.hypot(p.x-p.spawn.x,p.y-p.spawn.y,(p.elev||0)-p.spawn.z)<(s.raid.sites[0].district?220:78)))
 export function price(p,id){
@@ -94,6 +98,7 @@ export function equip(p,slot,draw=.31){
   const g=p.guns[slot],w=GUNS[g?.id]
   if(!w&&!(slot===4&&p.nade))return false
   storeGun(p)
+  p.pin=p.throwing=0;p.throwPower='long'
   p.slot=slot;p.gun=w?.id||p.nade;p.weapon=w?.name||GRENADES[p.nade].name
   p.mag=w?.mag||1;p.ammo=g?.ammo??1;p.reserve=g?.reserve??(p.bag[p.nade]-1)
   p.reloadMax=w?.reload||0;p.reload=p.recoil=p.recoilX=p.recoilY=p.charge=p.burstLeft=0
@@ -107,7 +112,7 @@ export function nextGun(p){
 export function newRound(s,p){
   const restart=s.stage===1||halfStart(s)||!p.guns
   if(restart){
-    p.money=s.stage>s.rounds?10000:tactical(s)?800:4200
+    p.money=s.stage>s.rounds?MATCH.overtime:MATCH.start
     // One counted loss to start with, so losing the pistol round pays 1900.
     p.streak=1;p.earned=0
   }
@@ -130,6 +135,7 @@ export function reasonToSkip(s,p,id){
   const product=CATALOG[id],w=GUNS[id]
   if(product.side>=0&&product.side!==role(s,p))return '另一阵营'
   if(id==='knife')return '随身'
+  if(s.range?.id===p.id&&GRENADES[id])return p.slot===4&&p.nade===id?'已装备':''
   if(w&&p.guns[w.slot]?.id===id||id==='kit'&&p.kit||id==='vest'&&p.armor===100||
     id==='helmet'&&p.armor===100&&p.helmet)return '已装备'
   if(GRENADES[id]&&(p.bag[id]>=(id==='flash'?2:1)||Object.values(p.bag).reduce((v,n)=>v+n,0)>=4))return '已满'
@@ -139,6 +145,7 @@ export function reasonToSkip(s,p,id){
 export function purchase(s,p,id){
   if(!canShop(s,p)||reasonToSkip(s,p,id))return false
   const w=GUNS[id],cost=price(p,id)
+  if(s._?.range&&GRENADES[id]){p.nade=id;return equip(p,4)}
   if(w){
     storeGun(p)
     p.guns[w.slot]=fullGun(id)
@@ -183,7 +190,7 @@ export function payRound(s,winner,reason){
     // A planted core still pays when it is defused, and guards share a bounty.
     if(!won&&attack&&planted&&reason==='拆除成功')pay+=600
     if(!attack)pay+=50*fallen
-    if(s.classic&&s.stage>2&&size(p.team)<size(1-p.team))pay+=1000
+    if(s.stage>2&&size(p.team)<size(1-p.team))pay+=1000
     p.streak=won?Math.max(0,p.streak-1):Math.min(4,p.streak+1)
     p.earned=pay;balance(p,pay)
   }

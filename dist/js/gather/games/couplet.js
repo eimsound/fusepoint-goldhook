@@ -1,4 +1,5 @@
 import {at,fx,go,near,pick,place,pose,range,rowOf,shuffle,walk} from '../rules.js'
+import {soloPlayer} from './solo.js'
 const TEXTS=[
   [['春回大地'],['五福临门','平安是福','福到万家'],['年年有余','万事如意','花开富贵']],
   [['春回大地人欢','金龙送福到家'],['梅开五福临门','四季平安有福'],['年年有余满仓','家家喜迎新春']]
@@ -9,8 +10,21 @@ export const tileSpot=(i,n)=>at(rowOf(i,n,Math.min(2.91,15/n)),2.9)
 export function closestLetter(s,p,top,limit=2){
   const f=s.field,m=top?f.filled.length:f.tiles.length
   const list=range(m,i=>({...((top?letterSpot:tileSpot)(i,m)),i}))
-  return near(list,p,limit)
+  const empty=f.hands[p.i]<0
+  return near(list,p,limit,({i})=>top?!f.filled[i]:!empty||!!f.tiles[i]&&!f.hands.includes(i))
 }
+// A courier can follow a glyph as soon as it is public. Repeated
+// characters point to the nearest open match; the draft stays private.
+export function hintedLetter(f,p){
+  const hand=f.hands[p.i],word=f.tiles[hand]
+  if(hand<0||!word||f.readers[p.i])return null
+  const matches=[]
+  f.hints.forEach((hint,i)=>{
+    if(hint===word&&!f.filled[i])matches.push({...letterSpot(i,f.filled.length),i})
+  })
+  return near(matches,p)
+}
+export const canSwap=(f,i,rack)=>rack&&f.hands[i]>=0&&!!f.tiles[rack.i]&&!f.hands.includes(rack.i)
 export const couplet={
   pace:.66,
   start(s){
@@ -22,11 +36,14 @@ export const couplet={
     f.tiles=shuffle(s,[...phrase,...decoys])
     f.filled=range(phrase.length,()=>null);f.hints=f.filled.slice()
     f.hands=range(n,()=>-1);f.ask=range(n,()=>0)
-    f.readers=range(n,i=>(i+s.part)%2===0)
+    const solo=soloPlayer(s)
+    // One person reads the whole strip or carries the tiles. The other
+    // half of the room can help without snatching every tile first.
+    f.readers=range(n,i=>solo?(i===solo.i)===(s.part===2):(i+s.part)%2===0)
     f.error=null
     for(const p of s.players)place(p,at(rowOf(p.i,n,Math.min(2.2,12/n)),f.readers[p.i]?-1.7:1.6),-Math.PI/2)
   },
-  critical:(s,p)=>s.field.readers.filter(v=>v===s.field.readers[p.i]).length===1,
+  critical:(s,p)=>!soloPlayer(s)&&s.field.readers.filter(v=>v===s.field.readers[p.i]).length===1,
   tick(s,keys,dt){
     const f=s.field,draft=s._.secret.draft
     if(f.error?.until<s.time)f.error=null
@@ -48,15 +65,20 @@ export const couplet={
         if(c.j&&top&&!f.filled[top.i]){
           const have=f.tiles[hand],need=draft[top.i]
           if(have===need){
-            f.filled[top.i]=have;f.hints[top.i]=null;f.tiles[hand]=null;f.hands[i]=-1
+            f.filled[top.i]=have;f.hints[top.i]=null;f.tiles[hand]=null;f.hands[i]=-1;f.ask[i]=0
+            if(f.error?.i===i)f.error=null
             fx(s,'join',top,top.i,i);pose(p,'clap')
           }else{
             f.error={i,have,need,at:top.i,until:s.time+1.75}
             fx(s,'mismatch',top,top.i,i);pose(p,'sad')
           }
         }else if(c.j&&tile){
-          // Return it to its rack. A courier can immediately take a different tile.
-          f.hands[i]=-1;f.ask[i]=0;fx(s,'step',p)
+          // Its own hook puts it back. A different full hook swaps the
+          // tile atomically, leaving the returned tile at its original spot.
+          const swap=canSwap(f,i,tile)
+          f.hands[i]=swap?tile.i:-1;f.ask[i]=0
+          if(f.error?.i===i)f.error=null
+          fx(s,swap?'swap':'step',p,tile.i,i)
         }
       }
     }
@@ -64,8 +86,16 @@ export const couplet={
   },
   end:s=>s.field.filled.every(Boolean),
   view(s,me,v){
-    const f=v.field
-    if(!me||f.readers[me.i]){
+    const f=v.field,reader=me&&f.readers[me.i]
+    // A wrong guess cannot serve as a free reveal. The reader knows
+    // the draft but only sees the carried glyph after a raised hand.
+    if(f.error){
+      const {at,i,have,need}=f.error
+      f.error=f.filled[at]?null:{...f.error,
+        need:reader||f.hints[at]?need:null,
+        have:me&&!reader||f.ask[i]>s.time?have:null}
+    }
+    if(!me||reader){
       if(me)f.draft=s._.secret.draft
       f.tiles=f.tiles.map((letter,j)=>{
         if(!letter)return null
@@ -81,8 +111,8 @@ export const couplet={
     if(reader){
       const missing=eligible.filter(j=>!f.hints[j])
       if(!missing.length)return {}
-      const ask=f.hands.findIndex((h,j)=>h>=0&&f.ask[j]>s.time&&missing.includes(f.draft.indexOf(f.tiles[h])))
-      const slot=ask<0?missing[self%missing.length]:f.draft.indexOf(f.tiles[f.hands[ask]])
+      const wanted=missing.find(k=>f.hands.some((h,j)=>h>=0&&f.ask[j]>s.time&&f.draft[k]===f.tiles[h]))
+      const slot=wanted??missing[self%missing.length]
       return go(p,letterSpot(slot,f.filled.length),.79,{fire:true})
     }
     const j=f.hands[i]

@@ -72,11 +72,15 @@ test('each act prioritises a relevant personal counter over general events',()=>
 test('the portrait preserves live paint, skinning and depth, restores alpha and releases only its own GPU resources',()=>{
   const camera=new THREE.PerspectiveCamera(50,16/9,.1,100)
   camera.position.set(0,0,10);camera.updateMatrixWorld()
-  let width=800,draws=0,copies=0,active=null,alpha=.75
+  let width=800,draws=0,copies=0,active=null,alpha=.75,worldDraws=0
+  const world=new THREE.Scene()
   const renderer={
     info:{autoReset:true},getDrawingBufferSize:v=>v.set(width,450),copyFramebufferToTexture(){copies++},
     setClearAlpha:a=>{alpha=a},getClearAlpha:()=>alpha,
-    setRenderTarget:t=>{active=t},getRenderTarget:()=>active,render(){if(active)assert.equal(alpha,0);draws++}
+    setRenderTarget:t=>{active=t},getRenderTarget:()=>active,render(scene){
+      if(scene===world){assert.equal(active,focus.surface);worldDraws++;return}
+      if(active)assert.equal(alpha,0);draws++
+    }
   }
   const stage={camera,renderer,w:800,h:450,painted:1}
   const geometry=new THREE.BoxGeometry(),mesh=new THREE.SkinnedMesh(geometry,new THREE.MeshBasicMaterial())
@@ -84,7 +88,11 @@ test('the portrait preserves live paint, skinning and depth, restores alpha and 
   const focus=new PlayerFocus(stage),hero={mesh,group:new THREE.Group()}
   let disposed=false
   geometry.addEventListener('dispose',()=>{disposed=true})
+  focus.capture(renderer,world,camera)
   focus.draw('loot',{},hero,{label:false})
+  assert.equal(focus.surface.texture.internalFormat,'RGBA8')
+  assert.equal(focus.surface.texture.colorSpace,THREE.SRGBColorSpace)
+  assert.equal(focus.uniforms.picture.value,focus.surface.texture)
   assert.equal(focus.body.skeleton,mesh.skeleton)
   assert.equal(focus.body.geometry,geometry)
   assert.equal(focus.body.material,mesh.material)
@@ -93,11 +101,15 @@ test('the portrait preserves live paint, skinning and depth, restores alpha and 
   assert.equal(alpha,.75)
   assert.equal(draws,2)
   focus.draw('loot',{},hero,{label:false})
-  assert.equal(copies,1,'do not grade a held warm-up frame twice')
+  assert.equal(copies,0,'the scene is already in the texture')
+  assert.equal(draws,2,'do not grade a held warm-up frame twice')
+  assert.equal(worldDraws,1)
   stage.painted++;width=640
+  focus.capture(renderer,world,camera)
   focus.draw('market',{},hero,{first:true})
   assert.equal(draws,3,'no body pass in first person')
-  assert.equal(focus.target.width,640)
+  assert.equal(focus.surface.width,640,'the scene follows the resized drawing buffer')
+  assert.ok(focus.target.width<640,'the portrait is cropped and reused in first person')
   assert.equal(renderer.info.autoReset,true)
   assert.equal(active,null)
   stage.painted++
@@ -106,6 +118,8 @@ test('the portrait preserves live paint, skinning and depth, restores alpha and 
   assert.equal(focus.pin,undefined,'the unique giant already has its own health bar')
   stage.painted++
   renderer.render=()=>{throw Error('interrupted')}
+  assert.throws(()=>focus.capture(renderer,world,camera),/interrupted/)
+  assert.equal(active,null)
   assert.throws(()=>focus.draw('ball',{},hero,{label:false}),/interrupted/)
   assert.equal(renderer.info.autoReset,true)
   assert.equal(alpha,.75)

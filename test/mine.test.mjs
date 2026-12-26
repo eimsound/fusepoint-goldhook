@@ -42,7 +42,8 @@ test('Cart speed boosts, steady delivery even moving faster than a heavy load, a
   assert.equal(p.hooks.length,0);assert.equal(p.score,2);assert.equal(p.hauled,0)
   p.hooks=[out(p.x,RAIL+3,{mode:'reel'})];frame()
   frame(1,{p0:{x:-1}});assert.equal(p.vx,-350)
-  frame(184,{p0:{x:1}});assert.equal(p.vx,700)
+  frame(184,{p0:{x:1}});assert.equal(p.vx,0)
+  frame(1,{p0:{x:-1}});assert.equal(p.vx,-700)
 })
 test('Recall speed, cooldown, and delayed seismic path reward are distinct',()=>{
   const {p,s,frame}=setup(['earth','agile','shadow'])

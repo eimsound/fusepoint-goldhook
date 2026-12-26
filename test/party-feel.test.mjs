@@ -7,6 +7,7 @@ import {fixedInput,ORIENT} from '../dist/js/feast/controls.js'
 import {guidance,routeCue} from '../dist/js/feast/hud/guidance.js'
 import {labels} from '../dist/js/feast/actions.js'
 import {STOVES} from '../dist/js/feast/acts/dumpling.js'
+import {SEATS} from '../dist/js/feast/acts/dance-night.js'
 import {DIR} from '../dist/js/feast/acts/dance.js'
 import {buildCourse} from '../dist/js/feast/acts/rush.js'
 
@@ -162,7 +163,7 @@ test('rush follows mirrored landing lanes and sends neutral roof aim for auto th
   assert.equal(k.ax,0);assert.equal(k.ay,0)
 })
 
-test('dance gives only the acting viewer the judgement and the spent flare label',()=>{
+test('dance gives only the acting viewer the judgement, night job and hold progress',()=>{
   const s=live('dance'),p=s.players[0],view=()=>snapshot(s,p.id)
   const [time,code]=view().act.moves[0]
   const k=DIR[code]?{x:DIR[code][0],y:DIR[code][1]}:{fire:code==='F',dash:code==='S',jump:code==='J'}
@@ -171,9 +172,15 @@ test('dance gives only the acting viewer the judgement and the spent flare label
   assert.equal(view().act.mine.judge,'完美')
   assert.notEqual(snapshot(s,'p1').act.mine.judge,'完美')
   while(s.act.step!=='dark'&&s.t<16)step(s,{})
-  assert.equal(labels(view(),p)[0],'照贼')
-  step(s,{p0:{fire:true}});assert.equal(labels(view(),p)[0],'已照过')
-  assert.equal(view().act.mine.bite,0)
+  const stealing=view().act.mine.role==='thief'
+  assert.equal(labels(view(),p)[0],stealing?'夹菜':'查席')
+  Object.assign(p,{x:SEATS[0].x,z:SEATS[0].z})
+  ticks(s,10,{p0:{fire:true}})
+  assert.ok(view().act.mine.progress>0)
+  assert.equal(snapshot(s,'p1').act.mine.progress,0)
+  ticks(s,15,{p0:{fire:true}})
+  assert.equal(labels(view(),p)[0],stealing?'再夹':'已查过')
+  assert.equal(view().act.mine.watch,stealing?-1:0)
 })
 
 test('nian distinguishes a stationary ram, a rescue, an in-range ghost and a vertical beast aim',()=>{
@@ -204,6 +211,10 @@ test('a stationary first touch never toe-pokes the ball before the charge begins
 
 test('one dance vote cannot pass through the first suspect, a later dash can change it',()=>{
   const s=live('dance',5),[p,q,r]=s.players
+  while(s.act.step!=='dark'&&s.t<12)step(s,{})
+  const thief=s.players.find(v=>snapshot(s,v.id).act.mine.role==='thief')
+  Object.assign(thief,{x:SEATS[2].x,z:SEATS[2].z})
+  ticks(s,25,{[thief.id]:{fire:true}})
   while(s.act.step!=='vote'&&s.t<40)step(s,{})
   assert.equal(s.act.step,'vote')
   const lineUp=()=>s.players.forEach((v,i)=>Object.assign(v,{x:i*1.4-3,z:0,y:0,inv:0,dashCd:0,tumble:0,ground:true,vx:0,vy:0,vz:0}))

@@ -3,11 +3,14 @@
 import {clamp,flat,shuffled,spawn,unit} from '../core.js'
 import {combine} from '../cards.js'
 
-export const TABLE={w:64,d:40},TURN={r:8.6,h:.25,orbit:5.9},LAKE={r:3.7,soup:3,h:.3,z:13.6},POT={r:3.1,h:2.5}
+export const TABLE={w:64,d:40},TURN={r:8.6,h:.25,orbit:5.9,safe:1.9,fast:1.5},LAKE={r:3.7,soup:3,h:.3,z:13.6},POT={r:3.1,h:2.5}
 // Whatever a prop has above this height thins out in front of its own player.
 export const SEE_FROM=.7
 // How far a ladle reaches a rival.
-export const SWEEP=4.6
+export const SWEEP=4.6,SWEEP_DOT=.45
+export const DISH={hit:2.35,land:3.6,chop:3.1,delay:1.75,boil:2.1,lip:1.6,plate:1.75,catch:4.5}
+export const REACH=3.5
+export const RALLY=1.55
 export const TEAMS=['红汤队','清汤队']
 export const KINDS=[
   {name:'猪肉饺',hp:130,dmg:10,every:.8,range:.75,speed:5.2,r:.42},
@@ -20,7 +23,7 @@ export const KINDS=[
 ]
 export const WALK=0,FIGHT=1,FLY=2,DIZZY=3,ARRIVE=4
 export const MAX_UNITS=60
-const COST=3,G=24,CELL=3,COLS=24,ROWS=16,CAPTAIN=10,REACH=3.5,FILLER='cook'
+const COST=3,G=24,CELL=3,COLS=24,ROWS=16,CAPTAIN=10,FILLER='cook'
 const SHOW_POOL=['gold','chop','spin','rain','steam','packet']
 const onBridge=(x,z)=>LAKES.some(o=>Math.abs(x-o.x)<5.6&&Math.abs(z-o.z)<.85)
 const escort=(A,t,pot)=>A.units.filter(u=>u.t===t&&u.hp>0&&u.st!==ARRIVE&&flat(u,pot)<10).length
@@ -44,7 +47,7 @@ const inSoup=(x,z)=>{
   const z0=z+LAKE.z,z1=z-LAKE.z,r2=LAKE.soup*LAKE.soup
   return (x*x+z0*z0<r2&&Math.abs(z0)>.75)||(x*x+z1*z1<r2&&Math.abs(z1)>.75)
 }
-const ground=(x,z)=>{
+export const ground=(x,z)=>{
   if(x*x+z*z<TURN.r*TURN.r)return TURN.h
   const z0=z+LAKE.z,z1=z-LAKE.z,r2=LAKE.r*LAKE.r
   return (x*x+z0*z0<r2||x*x+z1*z1<r2)?LAKE.h:0
@@ -91,6 +94,32 @@ function room(A,l,k){
   const mine=squad(A,l.o),same=mine.filter(u=>u.k===k).length
   return mine.length<A.cap&&A.units.length<MAX_UNITS||same===2&&mine.filter(u=>u.k>3).length<A.gmax
 }
+const plateUnder=p=>p.ground&&p.tumble<=0&&p.y<.6?PLATES.find(c=>flat(p,c)<DISH.plate):null
+function selectPlate(p){
+  const plate=plateUnder(p),m=p._
+  if(m.counter!==plate){
+    m.counter=plate;m.batch=0;m.plate=0
+    if(plate)p.recipe=plate.k
+  }
+  return plate
+}
+function orderKind(A,l){
+  if(l.p.recipe!=null)return l.p.recipe
+  // Before a plate is chosen, complete a possible trio first.
+  const kinds=[0,0,0]
+  for(const u of A.units)if(u.o===l.o&&u.k<3)kinds[u.k]++
+  const pair=kinds.findIndex(n=>n===2)
+  return pair>=0?pair:Math.max(0,kinds.findIndex(n=>n===0))
+}
+function orderUnit(s,api,l,k,at,manual){
+  const A=s._.act,p=l.p,m=p._,voucher=manual&&p.voucher
+  if((!voucher&&A.flour[l.t]<COST)||m.orderedAt===s.t||!recruit(s,api,l,k,at,true))return false
+  if(voucher)delete p.voucher
+  else A.flour[l.t]-=COST
+  m.orderedAt=s.t;m.plate=.38
+  if(m.counter)m.batch=Math.min(3,m.batch+1)
+  return true
+}
 function recruit(s,api,l,k,at,text){
   const A=s._.act;if(!room(A,l,k))return false
   const t=api.rng()*6.28,u=add(s,l.o,k,at.x+Math.cos(t)*.6,at.z+Math.sin(t)*.6,at.y||0)
@@ -110,7 +139,7 @@ function merge(s,api,l){
     A.units=A.units.filter(u=>!three.includes(u))
     const u=add(s,l.o,k+4,x,z,15);u.vy=-4
     api.fx('general',{x,y:0,z},{k:k+4,t:l.t,o:l.o,...(l.p?{pid:l.p.id}:{})})
-    if(l.p){api.stat(l.p,'merges');award(api,l,5,'大将登场')}
+    if(l.p){l.p._.batch=3;api.stat(l.p,'merges');award(api,l,5,'大将登场')}
     return
   }
 }
@@ -257,7 +286,32 @@ function publish(s){
   a.hp=A.pot.map(n=>Math.ceil(n/A.max*100));a.fl=A.flour.map(Math.floor)
   a.st=A.stoves.map(g=>[g.o,Math.round(g.p*20)]);a.spin=A.spin;a.boil=A.erupt.slice();a.rush=A.rush?1:0
   a.u=A.units.map(pack)
+  for(const l of A.leads)if(l.p){
+    const p=l.p
+    if(!room(A,l,orderKind(A,l)))p.full=true
+    else delete p.full
+    if(p.rally<=s.t)delete p.rally
+  }
+  if(A.peas){
+    A.peas=A.peas.filter(q=>s.t-q[0]<.15)
+    if(A.peas.length)a.peas=A.peas
+    else delete a.peas
+  }
+  // Only the landing point and the number of ticks are public. A return
+  // changes the team of the impact, never the soldier's original uniform.
+  const landings=[]
+  for(const u of A.units)if(u.st===FLY&&u.bomb&&u.hp>0){
+    const end=dishLanding(A,u)
+    if(end)landings.push([u.id,leadOf(A,u.by)?.t??u.t,Math.round(end.x*100),Math.round(end.z*100),end.ticks,+!!u.returned])
+  }
+  if(landings.length)a.landings=landings
+  else delete a.landings
+  if(A.spinT>0||A.omega>.16)a.speed=A.omega
+  else delete a.speed
   for(const p of s.players){
+    if(p.swing&&s.t-p.swing[0]>=.2)delete p.swing
+    if(p._.potStay>0)p.boil=Math.ceil(p._.potStay*30)
+    else delete p.boil
     let closest=Infinity,warning=0
     for(const u of A.units){
       const eta=incoming(u,p)
@@ -297,14 +351,14 @@ function turntable(s,api,dt){
   for(const p of s.players){
     const r=Math.hypot(p.x,p.z);if(!p.ground||r>TURN.r||p.y>1.4)continue
     carry(p);p.a+=w
-    if(A.omega>1.5&&r>1.9){
+    if(A.omega>TURN.fast&&r>TURN.safe){
       const [nx,nz]=unit(p.x,p.z);api.launch(p,nx*9-nz*11,8.5,nz*9+nx*11,.8);drop(s,api,p,1);api.fx('slam',p,{pid:p.id});api.stat(p,'spun')
     }
   }
   for(const o of s.items)if(o._.rest&&Math.hypot(o.x,o.z)<TURN.r)carry(o)
   for(const u of A.units){
     const r=Math.hypot(u.x,u.z);if(r>TURN.r||u.st===FLY||u.st===ARRIVE)continue
-    carry(u);if(A.omega>1.5&&api.rng()<dt*3){const [nx,nz]=unit(u.x,u.z,u.id);fling(u,nx*.6-nz*.8,nz*.6+nx*.8,12,9+api.rng()*4,-1,{safe:true})}
+    carry(u);if(A.omega>TURN.fast&&api.rng()<dt*3){const [nx,nz]=unit(u.x,u.z,u.id);fling(u,nx*.6-nz*.8,nz*.6+nx*.8,12,9+api.rng()*4,-1,{safe:true})}
   }
 }
 // Three spectacles from a larger pool, then a sprint finish.
@@ -328,16 +382,16 @@ function shows(s,api,dt){
   if((c.t-=dt)>0){s.act.ev.t=Math.max(0,c.t);return}
   if(s.act.ev?.k==='chop'){
     const {x,z}=s.act.ev,team=-1
-    for(const p of s.players)if(Math.hypot(p.x-x,p.z-z)<3.1&&!(p.inv>0)){
+    for(const p of s.players)if(Math.hypot(p.x-x,p.z-z)<DISH.chop&&!(p.inv>0)){
       const [nx,nz]=unit(p.x-x,p.z-z,p.a);api.launch(p,nx*8,15,nz*8,1.1);p.inv=2;drop(s,api,p,2);api.fx('slam',p,{pid:p.id});api.stat(p,'chopped')
     }
     for(const u of A.units)if(Math.hypot(u.x-x,u.z-z)<3.4&&u.st!==ARRIVE){hurt(s,api,u,30);if(u.hp>0){const [nx,nz]=unit(u.x-x,u.z-z,u.id);fling(u,nx,nz,7+api.rng()*4,12+api.rng()*4,team)}}
-    api.fx('chop',{x,y:0,z})
+    api.fx('chop',{x,y:0,z},{at:s.t})
   }
   if(c.n--<=0){A.chop=null;s.act.ev=null;return}
   // Grandma feeds the side that is winning, so chopsticks help the other one.
   const lead=judge(s),pool=A.units.filter(u=>(lead===2||u.t===lead)&&u.st<FLY&&flat(u,POTS[u.t])>8),at=pool.length?api.pick(pool):{x:(api.rng()-.5)*20,z:(api.rng()-.5)*16}
-  c.t=1.75;s.act.ev={k:'chop',x:clamp(at.x,-26,26),z:clamp(at.z,-16,16),t:c.t}
+  c.t=DISH.delay;s.act.ev={k:'chop',x:clamp(at.x,-26,26),z:clamp(at.z,-16,16),t:c.t}
 }
 const wanted=(A,o,api)=>{
   const mine=squad(A,o),n=[0,1,2].map(k=>mine.filter(u=>u.k===k).length)
@@ -358,7 +412,15 @@ function kitchens(s,api,dt){
     if(g.o>=0&&g.p*home<=0){g.o=-1;api.fx('stoveOff',{...at,y:.8},{i})}
     if(Math.abs(g.p)>=1&&g.o!==(g.p>0?1:0)){
       g.o=g.p>0?1:0;api.fx('stove',{...at,y:.8},{i,t:g.o});A.flour[g.o]+=2
-      for(const l of who)if(l.t===g.o){award(api,l,2,'占灶台');if(l.p)api.stat(l.p,'stoves')}
+      for(const l of who)if(l.t===g.o){
+        award(api,l,2,'占灶台')
+        if(l.p){
+          // A companion cannot spend my capture reward. The automatic
+          // plate and the team steamer only ever draw from shared flour.
+          l.p.voucher=true
+          api.stat(l.p,'stoves')
+        }
+      }
     }
     if(g.o>=0)own[g.o]++
   })
@@ -397,7 +459,7 @@ function serveBack(s,api){
     const cook=leadOf(A,u.by)?.p
     if(!cook)continue
     const p=api.near(u,s.players,q=>q.team!==u.t&&(q.dash>0||q._.catchUntil>=s.t)&&q.tumble<=0&&Math.abs(q.y-u.y)<3.2&&
-      (u.vx*(q.x-u.x)+u.vz*(q.z-u.z)>-6),4.5)
+      (u.vx*(q.x-u.x)+u.vz*(q.z-u.z)>-6),DISH.catch)
     if(!p)continue
     const [x,z]=unit(cook.x-u.x,cook.z-u.z)
     const time=.72
@@ -421,25 +483,25 @@ function people(s,api,dt){
     }
     if(s.act.win>=0)continue
     const foePot=POTS[1-p.team]
-    if(flat(p,foePot)<POT.r+1.6&&p.y<POT.h){
+    if(flat(p,foePot)<POT.r+DISH.lip&&p.y<POT.h){
       m.potStay=(m.potStay||0)+dt
-      if(m.potStay>2.1&&!(p.inv>0)){
+      if(m.potStay>DISH.boil&&!(p.inv>0)){
         m.potStay=0;const [nx,nz]=unit(p.x-foePot.x,p.z-foePot.z,p.a)
         api.launch(p,nx*11,10,nz*11,.7);p.inv=1.2;drop(s,api,p,1);api.fx('scald',p,{pid:p.id});api.stat(p,'scalded')
       }
     }else m.potStay=0
-    if(m.plate<=0&&p.ground&&p.tumble<=0)for(const c of PLATES)if(p.y<.6&&flat(p,c)<1.75){
-      m.plate=.38
-      if(A.flour[p.team]>=COST){if(recruit(s,api,l,c.k,{x:c.x,z:c.z,y:.2},true)){A.flour[p.team]-=COST;m.full=false}else m.full=true}
-      m.poor=A.flour[p.team]<COST
-    }
+    const c=selectPlate(p)
+    // Staying put makes one batch, not an endless drain on the shared
+    // flour. A manual order on the same tick goes through only once.
+    if(c&&m.plate<=0&&m.batch<3)orderUnit(s,api,l,c.k,{x:c.x,z:c.z,y:.2},false)
     if(p.dash>0){
       if(!m.charging){
         m.charging=true;m.potHit=false
+        p.swing=[s.t,p.x,p.z,Math.atan2(m.dz,m.dx)]
         // Sweep the ladle without moving the cook. Only the first sweep hits each rival.
         for(const q of s.players){
           if(q.team===p.team||flat(p,q)>SWEEP||Math.abs(q.y-p.y)>2||m.met.has(q.id))continue
-          if((q.x-p.x)*m.dx+(q.z-p.z)*m.dz<flat(p,q)*.45)continue
+          if((q.x-p.x)*m.dx+(q.z-p.z)*m.dz<flat(p,q)*SWEEP_DOT)continue
           m.met.add(q.id);api.hit(p,q,'slam',m.dx,m.dz,.85)
         }
         const near=m.catchUntil>=s.t?[]:A.units.filter(u=>u.o===l.o&&u.k<3&&u.st<FLY&&flat(u,p)<3.6).sort((a,b)=>flat(a,p)-flat(b,p)).slice(0,3)
@@ -486,15 +548,20 @@ function army(s,api,dt){
     const K=KINDS[u.k],l=leadOf(A,u.o);u.free=Math.max(0,u.free-dt);u.cd-=dt
     if(u.st===ARRIVE){
       u.vy-=30*dt;u.y+=u.vy*dt;const top=ground(u.x,u.z)
-      if(u.y<=top){u.y=top;u.st=DIZZY;u.wait=.35;api.fx('thud',{x:u.x,y:top,z:u.z},{k:u.k,t:u.t});blast(s,api,u.x,u.z,3.6,26,u.t,u.o,9)}
+      if(u.y<=top){u.y=top;u.st=DIZZY;u.wait=.35;api.fx('thud',{x:u.x,y:top,z:u.z},{k:u.k,t:u.t,at:s.t});blast(s,api,u.x,u.z,DISH.land,26,u.t,u.o,9)}
       continue
     }
     if(u.st===FLY){fly(s,api,u,dt);continue}
     if(u.st===DIZZY){if((u.wait-=dt)<=0)u.st=WALK;continue}
     const n=index.get(u.o)||0;index.set(u.o,n+1)
-    if(s.t>=u.look){u.look=s.t+.22+(u.id%7)*.02;u.tgt=fight?seek(s,u,l):null}
+    const rally=u.k<3&&l.p?.rally>s.t
+    if(rally)u.tgt=null
+    else if(s.t>=u.look){u.look=s.t+.22+(u.id%7)*.02;u.tgt=fight?seek(s,u,l):null}
     let tx,tz,stop=.3,speed=K.speed,on=null
-    if(u.tgt&&(u.tgt.hp>0||u.tgt.pot!=null)){
+    if(rally){
+      const angle=l.a+Math.PI+((n%6)-2.5)*.63
+      tx=l.x+Math.cos(angle)*1.55;tz=l.z+Math.sin(angle)*1.55;speed=10.5
+    }else if(u.tgt&&(u.tgt.hp>0||u.tgt.pot!=null)){
       on=u.tgt;tx=on.x;tz=on.z;stop=K.range+K.r+(on.pot!=null?POT.r:KINDS[on.k].r)
     }else if(u.k===3){tx=l.goal?.x??u.x;tz=l.goal?.z??u.z;stop=1}
     else{
@@ -548,6 +615,10 @@ function seek(s,u,l){
 }
 function strike(s,api,u,v){
   const K=KINDS[u.k],{o,t}=u
+  if(u.k===1||u.k===5){
+    const shots=s._.act.peas??=[]
+    shots.push([s.t,u.id,t,u.k,Math.round(u.x*20),Math.round(u.z*20),Math.round(v.x*20),Math.round(v.z*20)])
+  }
   if(v.pot!=null){
     hurtPot(s,api,v.pot,K.dmg*(u.k===2?1.5:1)*.62,o)
     if(u.k===2){api.fx('boom',{x:u.x,y:.5,z:u.z});u.hp=0}
@@ -558,19 +629,48 @@ function strike(s,api,u,v){
   const at=u.k===5?v:{x:u.x+Math.cos(u.a)*1.4,z:u.z+Math.sin(u.a)*1.4}
   api.fx('whomp',{x:at.x,y:.3,z:at.z},{k:u.k});blast(s,api,at.x,at.z,K.blast,K.dmg,t,o,u.k===5?0:7)
 }
-function fly(s,api,u,dt){
-  const A=s._.act,K=KINDS[u.k],l=leadOf(A,u.by)
+// Predictor and adjudicator share the same semi-implicit step and contact
+// checks. A pot, soup, the rim or a rebound can interrupt a flight. In that
+// case wait for the next trajectory instead of promising an impossible hit.
+function advanceDish(u,dt){
   u.vy-=G*dt;u.x+=u.vx*dt;u.z+=u.vz*dt;u.y+=u.vy*dt;u.a+=dt*9
   if(Math.abs(u.x)>TABLE.w/2||Math.abs(u.z)>TABLE.d/2){
-    if(u.safe&&u.y>0){u.x=clamp(u.x,-31.4,31.4);u.z=clamp(u.z,-19.4,19.4);return}
-    if(u.y<-9){u.hp=0;if(u.k===3)A.revive.push({o:u.o,t:s.t+6});if(l?.p&&l.t!==u.t){api.stat(l.p,'ringouts');award(api,l,u.k>3?4:1,'扫下桌')}}
-    return
+    if(u.safe&&u.y>0){u.x=clamp(u.x,-31.4,31.4);u.z=clamp(u.z,-19.4,19.4);return 'clamp'}
+    return 'out'
   }
-  if(u.vy>0)return
+}
+function vessel(u){
   // A dumpling that drops into any soup is simply cooked.
   const soup=inSoup(u.x,u.z)&&u.y<LAKE.h,pr=(POT.r-.4)*(POT.r-.4)
   const dx0=u.x-POTS[0].x,dx1=u.x-POTS[1].x,uz2=u.z*u.z
   const pot=dx0*dx0+uz2<pr?POTS[0]:dx1*dx1+uz2<pr?POTS[1]:null
+  return {soup,pot}
+}
+function obstacle(A,u){
+  return A.blocks.find(b=>u.y<b.o.y+b.o.h&&Math.hypot(u.x-b.o.x,u.z-b.o.z)<b.r)
+}
+const dishFloor=u=>onBridge(u.x,u.z)?LAKE.h:ground(u.x,u.z)
+export function dishLanding(A,unit){
+  const u={...unit}
+  for(let ticks=1;ticks<=48;ticks++){
+    const outside=advanceDish(u,1/30)
+    if(outside==='out')return
+    if(outside||u.vy>0)continue
+    const {soup,pot}=vessel(u)
+    if(soup||pot&&u.y<POT.h||!pot&&obstacle(A,u))return
+    if(u.y<=dishFloor(u))return {x:u.x,z:u.z,ticks}
+  }
+}
+function fly(s,api,u,dt){
+  const A=s._.act,K=KINDS[u.k],l=leadOf(A,u.by)
+  const outside=advanceDish(u,dt)
+  if(outside==='clamp')return
+  if(outside==='out'){
+    if(u.y<-9){u.hp=0;if(u.k===3)A.revive.push({o:u.o,t:s.t+6});if(l?.p&&l.t!==u.t){api.stat(l.p,'ringouts');award(api,l,u.k>3?4:1,'扫下桌')}}
+    return
+  }
+  if(u.vy>0)return
+  const {soup,pot}=vessel(u)
   if(pot&&u.y<POT.h&&u.bomb&&u.k<3){
     const team=pot===POTS[0]?0:1
     if(u.t!==team){
@@ -588,17 +688,18 @@ function fly(s,api,u,dt){
     if(l?.p&&l.t!==u.t){award(api,l,2,'下锅');api.stat(l.p,'cooked');A.flour[l.t]+=1}
     return
   }
-  for(const b of A.blocks)if(!pot&&u.y<b.o.y+b.o.h&&Math.hypot(u.x-b.o.x,u.z-b.o.z)<b.r){
+  const b=!pot&&obstacle(A,u)
+  if(b){
     const [nx,nz]=unit(u.x-b.o.x,u.z-b.o.z,u.id);u.y=Math.max(u.y,b.o.y+b.o.h);u.vy=7;u.vx=nx*5;u.vz=nz*5;return
   }
-  const top=onBridge(u.x,u.z)?LAKE.h:ground(u.x,u.z);if(u.y>top)return
+  const top=dishFloor(u);if(u.y>top)return
   u.y=top;u.st=DIZZY;u.wait=u.bomb||u.safe?.12:u.k>3?.45:.8;u.vx=u.vz=0
   if(u.bomb){
     const side=l?.t??u.t
-    api.fx('plop',{x:u.x,y:top,z:u.z},{t:side})
+    api.fx('plop',{x:u.x,y:top,z:u.z},{t:side,at:s.t})
     // Exclude the dumpling itself from its returning splash.
     blast(s,api,u.x,u.z,1.7,15,side,u.by,5.5,u)
-    for(const q of s.players)if(q.team!==side&&q.y<1.45&&flat(q,u)<2.35){
+    for(const q of s.players)if(q.team!==side&&q.y<1.45&&flat(q,u)<DISH.hit){
       const [dx,dz]=unit(q.x-u.x,q.z-u.z,Math.atan2(u.vz,u.vx))
       if(l?.p&&api.hit(l.p,q,u.returned?'returned':'dish',dx,dz,u.returned?.92:.64))api.fx('trick',q,{by:l.p.id,pid:q.id,move:'splat'})
     }
@@ -651,11 +752,10 @@ function onFire(s,api,p){
   if(s.act.win>=0)return
   const A=s._.act,l=leadOf(A,s.players.indexOf(p))
   p.fireMax=1.8*p._.mods.fireCd;p.fireCd=p.fireMax
-  // Recruit directly at the cook. The plates remain the way to choose a recipe.
-  const mine=squad(A,l.o),k=mine.find(u=>u.k<3)?.k??0
-  if(A.flour[p.team]>=COST&&recruit(s,api,l,k,p,true)){
-    A.flour[p.team]-=COST
-  }else{
+  selectPlate(p)
+  const mine=squad(A,l.o),k=orderKind(A,l)
+  if(!orderUnit(s,api,l,k,p,true)){
+    p.rally=s.t+RALLY
     for(const u of mine)if(u.st<FLY&&flat(p,u)<10){
       u.hp=Math.min(KINDS[u.k].hp,u.hp+4)
       u.cd=Math.min(0,u.cd)
@@ -741,7 +841,7 @@ function plan(s,api,p,mine){
 }
 
 export default {
-  id:'dumpling',name:'饺子大战',line:'占灶招兵，三只合体。颠勺把饺子抛进对面锅，来饺再颠勺打回去',seconds:100,
+  id:'dumpling',name:'饺子大战',line:'踩盘选馅，占灶送一次免单。没面粉先集结，再颠勺抛兵砸锅',seconds:100,
   level,start,tick,bot,onFire,stationaryAlt:true,
   end(s,api){if(s.act.win<0)win(s,api,judge(s));s.players=s.players.filter(p=>p.id!==FILLER)},
   // The layout never changes, so clients build it themselves from this file.
@@ -765,6 +865,8 @@ export default {
     if(a.ev?.k==='chop'&&Math.hypot(p.x-a.ev.x,p.z-a.ev.z)<4.5)return '头上有筷子，快跑'
     if(p.hotDish)return p.hotDish===1&&p.dashCd<.12?'飞饺来了！颠勺打回去':p.hotDish===2?'被退菜了！跳开':'飞饺砸脸，快跳'
     if(a.gold)return '快揍金饺子'
+    if(p.rally>s.t)return '等饺子围拢，再颠勺抛出去'
+    if(p.voucher&&!p.full)return '占灶免单，按招兵叫一只'
     if(a.u.map(unpack).filter(u=>u.t!==p.team&&flat(u,home)<9).length>=3)return '家里的锅被围了'
     if(a.rush)return '全军推锅，快上'
     const g=STOVES.findIndex((c,i)=>a.st[i][0]!==p.team&&flat(c,p)<REACH);if(g>=0)return '站住别动，点火中'

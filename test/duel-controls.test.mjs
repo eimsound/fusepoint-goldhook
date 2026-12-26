@@ -363,3 +363,12 @@ test('closing the buy menu via B or close button reacquires pointer lock, while 
   assert.equal(b.shopping,false)
   assert.equal(lockRequests,4,'explicit store-close pointer click retries despite key denial')
 })
+
+test('lowering a bolt-action scope restores unzoomed mouse and touch gain without cancelling held aim',t=>{
+  const {b}=controls(t)
+  b.me='p';b.state={hex:true,players:[{id:'p',gun:'awp'}]};b.scopeToggle=true
+  b.port={zoom:1};near(b.turnGain(),.00255/4*1.5);near(b.turnGain(true),.0035*1.5)
+  b.port.zoom=.5;near(b.turnGain(),(.003+.00255/4)*.75)
+  b.port.zoom=0;near(b.turnGain(),.003*1.5);near(b.turnGain(true),.0067*1.5)
+  assert.ok(b.zooming())
+})

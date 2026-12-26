@@ -84,7 +84,10 @@ export function rest(p,k,w,idle,dt){
   if(g){
     const t=max(0,min(1,(p.recoil-g.from)/max(1,g.to-g.from))),c=p.crouch>.5?1:0
     k.heat*=exp(-dt*log(10)/(g.rest[c]+(g.rest[2+c]-g.rest[c])*t))
-    if(idle>66/w.rpm)p.recoil*=exp(-dt*log(10)*2)
+    // A fresh round may be due partway through this tick. Only decay
+    // when a full tick was idle beyond the normal interval. Otherwise
+    // a 667 RPM spray at 30 Hz repeats the opening kicks indefinitely.
+    if(idle-dt>66/w.rpm)p.recoil*=exp(-dt*log(10)*2)
   }
   if(p.recoil<.01)p.recoil=0
   p.recoilX=k.x*TURN;p.recoilY=k.y*TURN
@@ -99,13 +102,14 @@ export function kickOff(p,k,w){
 // ---- Spread --------------------------------------------------------------------
 // Half angles of the two cones a shot is drawn from. pace is the share of the
 // gun's own top speed, rise the vertical speed in inches a second.
-export function cone(p,k,w,{pace=0,rise=0,rail=false,easy=1}={}){
+export function cone(p,k,w,{pace=0,rise=0,rail=false,easy=1,landing=0}={}){
   const g=FEEL[w.id];if(!g)return {spread:0,miss:0}
   const i=p.ads&&w.zoom?1:0,c=p.crouch||0,go=max(0,min(1,(pace-.34)/.61))
   let miss=g.stand[i]*(1-c)+g.crouch[i]*c+(k?.heat||0)
   if(go)miss+=g.move[i]*easy*(p.walk?go:go**.25)
   if(rail)miss+=g.ladder
   else if(p.air){const top=sqrt(301.99);miss+=max(0,min(2*g.jump,g.jump*(sqrt(abs(rise))-top*.25)/(top*.75)))+g.apex}
+  else if(landing)miss+=g.jump*landing*.45*(1-c*.35)
   return {spread:g.spread[i],miss}
 }
 

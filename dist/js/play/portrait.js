@@ -33,14 +33,19 @@ const lighting=`
   float key=smoothstep(-.36,.98,dot(n,keyDir));
   float bounce=smoothstep(-.25,1.,dot(n,normalize(vec3(.76,.62,.22))));
   float crown=smoothstep(.04,1.48,costumeHeight);
-  float sparkle=pow(max(dot(n,halfDir),0.),14.)*crown;
+  float sparkle=pow(max(dot(n,halfDir),0.),20.)*crown;
+  float facing=clamp(n.z,0.,1.);
+  float fresnel=(1.-facing)*(1.-facing);
+  float crownBand=smoothstep(.79,1.12,costumeHeight);
+  float topGloss=smoothstep(.72,.96,dot(n,normalize(vec3(-.37,.60,.66))));
+  float sheen=fresnel*smoothstep(-.24,.78,n.y+.43*n.x);
   float cover=portraitPower.x;
   vec3 albedo=diffuseColor.rgb;
   float l=dot(albedo,vec3(.2126,.7152,.0722));
-  vec3 cool=mix(vec3(.36,.415,.52),vec3(.54,.60,.70),crown);
-  vec3 diffuse=cool+keyColor*key*.80+fillColor*bounce*.17;
-  vec3 reflection=(keyColor*(.012+.11*sparkle)+fillColor*(.01+.082*bounce*bounce))*mix(.20,1.,cover);
-  vec3 lit=albedo*diffuse*(.76+.43*cover)*portraitPower.y;
+  vec3 cool=mix(vec3(.28,.32,.42),vec3(.40,.455,.59),crown);
+  vec3 diffuse=cool+keyColor*(key*.86+.16*key*key)+fillColor*bounce*.21;
+  vec3 reflection=(keyColor*(.004+.093*sparkle)+fillColor*(.008+.085*bounce*bounce))*mix(.18,1.,cover);
+  vec3 lit=albedo*diffuse*(.79+.52*cover)*portraitPower.y;
   // Silver hair and pale clothing need coloured shade instead of a
   // saturated white patch against snow. Lift the folds of darker fabrics
   // with reflected light without bleaching the original paint.
@@ -51,8 +56,16 @@ const lighting=`
   // A high light behind the player picks up the volume of dark hair.
   // It follows the animated surface, including the back of an upturned hand.
   float back=max(0.,dot(n,normalize(vec3(.60,.85,-.38))));
-  lit+=fillColor*back*back*back*.16*cover*crown*(1.-pale);
-  lit+=albedo*fillColor*(1.-key)*.16*cover;
+  // Velvet picks up a broad glancing light. A narrower highlight moves
+  // over the rounded locks with the camera, without tinting the eyes.
+  float ink=smoothstep(.003,.026,l);
+  vec3 card=mix(fillColor,keyColor,smoothstep(-.65,.42,-n.x));
+  float silk=topGloss*topGloss*crownBand;
+  lit+=card*(sheen*.25+silk*.092)*mix(.32,1.,cover)*ink*(1.-.56*pale);
+  lit+=fillColor*back*back*back*.23*cover*crown*(1.-pale);
+  lit+=keyColor*pow(max(0.,dot(n,normalize(vec3(-.83,.48,-.14)))),5.)*.20*cover*crown*ink;
+  lit*=.84+.16*smoothstep(.02,.52,costumeHeight);
+  lit+=albedo*fillColor*(1.-key)*.25*cover;
   lit+=vec3(.022,.056,.08)*portraitPower.z*(.22+.78*bounce);
   // Roll off highlights on light costumes without flattening the colour
   // of the brighter panels. No full-body blink while recovering.

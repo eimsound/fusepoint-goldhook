@@ -10,6 +10,19 @@ const FRICTION=5.2,STOP=80*.0254,ACCEL=5.5,PUSH=250*.34*.0254,AIR_CAP=30*.0254,A
 const DUCK=6.4,CLIMB=3.9,FALL_SAFE=580*.0254,FALL_DEAD=1024*.0254
 const {abs,min,max,hypot,sin}=Math
 
+// A press just before landing should work once. Only another key-down
+// queues the next jump. The recovery runs in the air as well as on the floor.
+export function jumpIntent(u,pressed,grounded,busy,dt){
+  u.leap=busy?0:pressed&&!u.pressed ? .12 : max(0,(u.leap||0)-dt)
+  u.pressed=!!pressed
+  u.tired=max(0,(u.tired||0)-dt*2.2)
+  if(!u.leap||!grounded||u.tired>.6)return false
+  u.leap=0;u.tired=1
+  return true
+}
+// In a crouch the feet and head each cover half the change of height.
+export const TUCK=(TALL-LOW)*.5
+
 // v holds the horizontal velocity, (wx,wz) the wished direction of length 0..1.
 // brake above 1 stands for tapping the opposite key to stop on the spot.
 export function drive(v,wx,wz,speed,ground,dt,brake=1){
@@ -95,7 +108,7 @@ function walk(S,b,h,dt){
 function duck(S,b,want,dt){
   const c=b.crouch,to=min(1,max(0,c+(want?1:-1)*dt*DUCK)),grow=(c-to)*(TALL-LOW)
   if(!grow)return
-  if(grow<0){b.crouch=to;if(!b.ground)b.y-=grow*.5;return}
+  if(grow<0){b.crouch=to;if(!b.ground)b.y+=(to-c)*TUCK;return}
   const h=height(c),room=d=>abs(d)*S.sweep(b.x,b.y+h*.5,b.z,HULL,h*.5,HULL,0,d,0)
   let down=b.ground?0:room(-grow*.5)
   const up=room(grow-down)

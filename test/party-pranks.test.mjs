@@ -2,12 +2,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createGame,step,snapshot} from '../dist/js/sim.js'
 import {actionsFor} from '../dist/js/classic/rules.js'
+import {SEATS} from '../dist/js/feast/acts/dance-night.js'
 import {labels,response} from '../dist/js/feast/actions.js'
 
 function play(id,n=2){
   const roster=Array.from({length:n},(_,i)=>({id:'p'+i,skin:i,name:'玩家'+i,bot:false}))
   const s=createGame(roster,{seed:117,modes:[['zone','fuse'].includes(id)?id:'feast'],acts:[id],map:'deck'})
-  for(let i=0;s.phase!=='play'&&i<900;i++)step(s,{})
+  if(id==='fuse')for(const p of s.players)p.offers[0]='scope'
+  for(let i=0;s.phase!=='play'&&i<960;i++)step(s,{})
   assert.equal(s.phase,'play')
   return s
 }
@@ -66,10 +68,13 @@ for(const duck of [true,false])test('dance grease '+(duck?'backfires':'frames a 
   assert.equal(snapshot(s,c.id).act.mine.duck,false)
   assert.equal(snapshot(s,a.id).act.mine.oil,0)
   run(s,18,{p1:{dash:duck}})
-  assert.deepEqual(snapshot(s,c.id).act.oily,[])
+  assert.equal(snapshot(s,c.id).act.oily,undefined)
+  assert.deepEqual(snapshot(s,c.id).act.book,[])
   assert.equal(snapshot(s,c.id).act.mine.note,'')
   while(s.act.step==='dark')step(s,{})
-  assert.deepEqual(snapshot(s,c.id).act.oily,[(duck?a:b).id])
+  assert.equal(snapshot(s,c.id).act.oily,undefined)
+  assert.deepEqual([...s._.act.grease.keys()],[(duck?a:b).id])
+  assert.deepEqual(snapshot(s,c.id).act.book[0].cases,[])
   assert.ok(Object.values(s._.act.who).every(w=>w.vote===null))
 })
 
@@ -81,9 +86,18 @@ test('two hands reaching for each other on one frame both leave oil, with attrib
   step(s,{p0:{jump:true},p1:{jump:true}})
   assert.equal(snapshot(s,a.id).act.mine.oil,0)
   assert.equal(snapshot(s,b.id).act.mine.oil,0)
-  assert.deepEqual(snapshot(s,c.id).act.oily,[])
-  while(s.act.step!=='vote')step(s,{})
-  assert.deepEqual(new Set(s.act.oily),new Set([a.id,b.id]))
+  assert.equal(snapshot(s,c.id).act.oily,undefined)
+  assert.deepEqual(snapshot(s,c.id).act.book,[])
+  assert.deepEqual(new Set(s._.act.grease.keys()),new Set([a.id,b.id]))
+  const diner=s.players.find(q=>s._.act.who[q.id].role==='thief')
+  run(s,30)
+  place(diner,SEATS[2].x,SEATS[2].z)
+  run(s,25,{[diner.id]:{fire:true}})
+  while(s.act.step!=='vote'&&s.t<40)step(s,{})
+  assert.equal(s.act.step,'vote')
+  const page=snapshot(s,c.id).act.book[0].cases[0]
+  assert.ok(page.near.includes(a.id)&&page.near.includes(b.id))
+  assert.equal(snapshot(s,c.id).act.oily,undefined)
   const before=b.score
   s._.act.who[c.id].vote=a.id
   while(s.act.step!=='tally')step(s,{})

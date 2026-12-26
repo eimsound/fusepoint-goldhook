@@ -5,10 +5,10 @@ import {district} from '../fuse-terrain.js'
 import {createShared} from './surface.js'
 import {signTexture} from './signs.js'
 import {pickTier} from './engine.js'
+import {FrameBudget,SCALES} from '../kit/frame-budget.js'
 import {pixelRatio} from '../kit/pixel.js'
 import {decorate,dress,cull} from './district-art.js'
 
-const SCALES=[1,.84,.7,.6]
 export class DistrictWorld{
   constructor(canvas,{map,quality}){
     this.t=district(map)
@@ -25,7 +25,7 @@ export class DistrictWorld{
     this.look={lean:this.tier!=='high',cast:false,rain:0}
     r.autoClear=false;r.info.autoReset=false;r.toneMapping=T.ACESFilmicToneMapping
     r.debug.checkShaderErrors=!!globalThis.location?.search?.includes('debug')
-    this.junk=[];this.canvas=canvas;this.scale=1;this.rate=1/60;this.slow=this.fast=this.load=0
+    this.junk=[];this.canvas=canvas;this.scale=1;this.budget=new FrameBudget();this.targetHz=60;this.load=0
     const scene=this.scene=new T.Scene()
     scene.background=new T.Color(0xa9bccb)
     this.gun=new T.Scene()
@@ -52,21 +52,18 @@ export class DistrictWorld{
     this.renderer.setSize(Math.round(w*d),Math.round(h*d),false)
   }
   watch(dt){
-    if(this.fixed||dt>.3||globalThis.document?.hidden)return
-    this.rate+=(Math.min(dt,.08)-this.rate)*Math.min(1,dt*4)
-    this.slow=this.rate>1/46?this.slow+dt:Math.max(0,this.slow-dt*2)
-    this.fast=this.rate<1/55?this.fast+dt:0
-    if(this.slow>1.2&&this.load<SCALES.length-1)this.load++
-    else if(this.fast>8&&this.load>0)this.load--
-    else return
-    this.slow=this.fast=0
-    const scale=SCALES[this.load]
+    const budget=this.budget??=new FrameBudget()
+    const load=budget.sample(dt,!this.fixed);this.targetHz=budget.hz
+    if(this.load===load)return
+    this.load=load
+    // Imported scenery has no secondary reflection pass to remove.
+    const scale=SCALES[Math.min(load+1,SCALES.length-1)]
     if(this.scale!==scale){this.scale=scale;this.size(this.w,this.h,true)}
   }
   get pixels(){return this.canvas.height}
   render(dt,{gun=true,raid}={}){
     const r=this.renderer
-    dress(this,raid);cull(this,this.camera.position)
+    dress(this,raid,dt);cull(this,this.camera.position)
     // Hand the graphics card everything once, while the shop still covers the view.
     // Block by block it would stutter whenever a new corner comes into sight.
     const first=this.loaded&&!this.warm;if(first)for(const o of this.blocks){o.visible=true;o.frustumCulled=false}
@@ -74,7 +71,9 @@ export class DistrictWorld{
     r.clear();r.render(this.scene,this.camera)
     if(first){this.warm=true;for(const o of this.blocks)o.frustumCulled=true}
     if(gun){r.clearDepth();r.render(this.gun,this.gunCamera)}
-    this.stats={calls:r.info.render.calls,triangles:r.info.render.triangles}
+    this.stats??={}
+    this.stats.calls=r.info.render.calls;this.stats.triangles=r.info.render.triangles
+    this.painted=(this.painted||0)+1
   }
   dispose(){
     this.disposed=true

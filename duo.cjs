@@ -91,6 +91,7 @@ ${scripts}
   const cover=fs.readFileSync(path.join(root,'covers',id+'.webp')).toString('base64')
   const define={'import.meta.url':'""',GAME_COVER:JSON.stringify('data:image/webp;base64,'+cover),SOUND_BANK_WORKER:JSON.stringify(soundWorker)}
   if(id==='feast'||id==='party')define.NAIWA_LAUGH=laugh
+  if(id==='fuse'||id==='party')define.PORT_CALLS=JSON.stringify(fs.readFileSync(path.join(root,'audio/port-calls.mp3')).toString('base64'))
   const {outputFiles:[{text:js}]}=esbuild.buildSync({define,stdin:{contents:`import './js/pages/${id}.js'\n${extra}`,resolveDir:root},bundle:true,platform:'browser',format:'iife',write:false,target:'es2020',minify:true,legalComments:'inline',charset:'utf8'})
   const joined=html.replaceAll('covers/gather.webp',gallery).replace('body data-game','body data-standalone="1" data-game')
     .replace(scripts,()=>'<script>'+js.replace(/<\/script/gi,'<\\/script')+'</script>')

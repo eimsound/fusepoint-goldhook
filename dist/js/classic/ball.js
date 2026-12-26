@@ -1,7 +1,7 @@
 // 元宵足球: a swept snow pitch where the goals are two giant soup bowls.
 import * as THREE from '../../vendor/three.js'
-import {Arena,Signs,Banner,mood,mx,mz,near,mix} from './arena.js'
-import {prop,clock} from './sculpt.js'
+import {Arena,Signs,Banner,mood,mx,mz} from './arena.js'
+import {prop,clock,lacquer} from './sculpt.js'
 import {TEAM} from './decals.js'
 import {KICK} from './actors.js'
 import {POSES} from '../kit/character.js'
@@ -37,13 +37,30 @@ export default class Ball extends Arena{
     litter(s,p,.009,vec3(.68,.06,.05));
     if(d>.25){float k=smoothstep(.25,1.2,d);snow(s,p,.95);s.h+=k*.1;}}`
   build(s){
-    this.ball=prop('tangyuan');this.live.add(this.ball);this.q=new THREE.Quaternion();this.axis=new THREE.Vector3();this.dq=new THREE.Quaternion();this.at=null;this.squash=0;this.puff=0
+    this.ball=prop('tangyuan');this.live.add(this.ball);this.q=new THREE.Quaternion();this.axis=new THREE.Vector3();this.dq=new THREE.Quaternion();this.at=null;this.squash=0;this.v=0
+    // Show the actual rolling mesh through a scrum. Strict depth rejection
+    // leaves every unobstructed pixel alone, including the sesame pattern.
+    const milk=lacquer()
+    milk.side=THREE.FrontSide;milk.depthFunc=THREE.GreaterDepth
+    milk.transparent=true;milk.opacity=.57;milk.depthWrite=false
+    milk.polygonOffset=true;milk.polygonOffsetUnits=-2
+    this.mats.push(milk)
+    this.cover=prop('tangyuan',milk);this.cover.castShadow=false
+    this.cover.renderOrder=8;this.ball.add(this.cover)
     this.soup=s.zones.map((g,i)=>this.decal(g.r/20+.4,`
-      float w=vnoise(vec3(p*1.7,T*.45))+.5*vnoise(vec3(p*4.,T*.8));float in_=edge(d-R);
+      if(d>R+.14)discard;
+      float w=.61+.22*sin(dot(p,vec2(2.7,4.3))+T*.79)+.14*sin(dot(p,vec2(5.7,-3.1))-T*.86);float in_=edge(d-R);
       put(o,paint(mix(C*.10,C*.34,w)*(.8+.4*smoothstep(R,0.,d)),in_*.95));
       o+=glow(C*.9+.12,in_*pow(max(0.,sin(d*7.-T*2.2+w*2.))*.6+w*.35,5.)*.8);o+=glow(mix(C,vec3(1.),.35)*(1.1+.5*k*sin(T*22.)),band(d-R+.07,.05));
       vec2 q=fract(p*.8+w*.1+vec2(T*.03,0.))-.5;o+=glow(vec3(1.,.9,.7)*.16,smoothstep(.09,.05,abs(length(q)-.2))*in_);o+=glow(C*1.4,k*in_*.7);`,{color:TEAM[i],y:.035}).at(mx(g.x),mz(g.y),g.r/40,0))
-    this.touch=this.decal(3.2,`float r=.86+.05*sin(T*8.);put(o,paint(vec3(.0,.02,.07),smoothstep(1.1,.2,d)*.5));o+=glow(C*1.7,band(d-1.12-.05*sin(T*6.),.05));o+=glow(C*.6,smoothstep(1.3,1.,d)*smoothstep(.7,1.1,d));`,{order:2})
+    this.touch=this.decal(3.2,`
+      vec2 q=p/R;
+      float shade=max(0.,1.-dot(q,q)*.79);
+      put(o,paint(vec3(.001,.006,.017),shade*shade*.89));
+      float e=d-R-.118;
+      put(o,paint(vec3(.012,.022,.04),band(e,.074)*.71));
+      put(o,paint(C,band(e,.036)*.92));
+      if(k>.5)o+=glow(C*.74,band(e-.14,.042)*step(.42,fract(ang(p)*8.-T*.7)));`,{order:2})
     this.flash=[0,0]
     this.flags=[0,1].map(i=>new Banner(this.live,2.1,1.3,{color:TEAM[i],x:i?15.6:-15.6,y:4.5,z:-11.7,ry:i?Math.PI:0}))
     const sg=new Signs(['元宵杯','红','蓝']);sg.put('元宵杯',0,4.35,-11.58,2.3);this.root.add(sg.mesh(1.7))
@@ -52,34 +69,63 @@ export default class Ball extends Arena{
   dress(p,h,dt){h.kick=Math.max(0,(h.kick||0)-dt)}
   update(s,p,dt){
     const o=s.ball;if(!o)return
-    const age=Math.min(.09,this.actors.age),x=mx(o.x+o.vx*age),z=mz(o.y+o.vy*age),far=!this.at||Math.hypot(this.at.x-x,this.at.z-z)>4
+    const age=Math.min(1/30,this.actors.age),x=mx(o.x+o.vx*age),z=mz(o.y+o.vy*age),far=!this.at||Math.hypot(this.at.x-x,this.at.z-z)>4
     if(far)this.at={x,z,drop:this.at?1:0}
-    const a=this.at,k=near(22,dt),px=a.x,pz=a.z;a.x=mix(a.x,x,k);a.z=mix(a.z,z,k);a.drop=Math.max(0,(a.drop||0)-dt*2.2)
-    const dx=a.x-px,dz=a.z-pz,m=Math.hypot(dx,dz);if(m>1e-4&&!far){this.axis.set(dz/m,0,-dx/m);this.dq.setFromAxisAngle(this.axis,m/.85);this.q.premultiply(this.dq)}
-    const v=Math.hypot(o.vx,o.vy);if(v>(this.v||0)+150){this.squash=1;this.fx.burst('dust',a.x,.3,a.z,1.4)}this.v=mix(this.v||0,v,.3)
+    const a=this.at,px=a.x,pz=a.z;a.x=x;a.z=z;a.drop=Math.max(0,(a.drop||0)-dt*2.2)
+    const dx=a.x-px,dz=a.z-pz,m=Math.hypot(dx,dz);if(m>1e-4&&!far){this.axis.set(dz/m,0,-dx/m);this.dq.setFromAxisAngle(this.axis,m/(o.r/40));this.q.premultiply(this.dq)}
+    const v=Math.hypot(o.vx,o.vy)
+    if(v>this.v+150){this.squash=1;this.fx.burst('dust',a.x,.3,a.z,1.4)}
+    this.v=v
     this.squash=Math.max(0,this.squash-dt*3);const q=1+Math.sin(this.squash*14)*.2*this.squash,s1=o.r/34
     this.ball.position.set(a.x,.85*s1*q+a.drop*a.drop*6+Math.abs(Math.sin(clock.value*7))*Math.min(.12,v*.00022),a.z);this.ball.quaternion.copy(this.q);this.ball.scale.set(s1*(2-q),s1*q,s1*(2-q))
-    this.puff-=dt*v;if(this.puff<0&&v>120){this.puff=36;this.fx.burst('dust',a.x,.1,a.z,.45)}
-    const last=s.players.find(w=>w.id===o.last);this.touch.at(a.x,a.z,s.t<o.trapUntil?1.22:1).color(s.t<o.trapUntil?'#fff0a8':last?TEAM[last.team]:'#ffffff')
+    if(v>110){
+      const len=Math.min(3.6,v*.0048)
+      const dir={x:o.vx/v,z:o.vy/v},color=o.last===p.id?'#ffdc79':'#fff7dc'
+      this.cues.arrow({x:a.x-dir.x*len,z:a.z-dir.z*len},a,{color,width:.28,alpha:.86})
+      this.actors.streaks.put(a.x,.68,a.z,-dir.x*len,0,-dir.z*len,.26,color,.82)
+    }
+    this.cover.visible=false
+    const eye=this.stage.camera.position,cy=eye.y-this.ball.position.y,cz=eye.z-a.z,inv=1/(Math.hypot(cy,cz)||1)
+    for(const q of s.players){
+      const h=this.actors.pos(q.id)
+      if(!h||Math.abs(h.x-a.x)>o.r/40+.83)continue
+      const dy=h.y+1.1-this.ball.position.y,dz=h.z-a.z
+      if((dy*cy+dz*cz)*inv>-.42&&Math.abs(dy*cz-dz*cy)*inv<o.r/40+1.13){
+        this.cover.visible=true;break
+      }
+    }
+    const last=s.players.find(w=>w.id===o.last)
+    this.touch.at(a.x,a.z,o.r/40,s.t<o.trapUntil?1:0).color(s.t<o.trapUntil?'#fff0a8':last?TEAM[last.team]:'#ffffff')
     s.zones.forEach((g,i)=>{this.flash[i]=Math.max(0,this.flash[i]-dt*.7);this.soup[i].at(mx(g.x),mz(g.y),g.r/40,this.flash[i])})
     this.flags.forEach((f,i)=>f.tint(TEAM[i],dt))
   }
   event(e,s){
     if(e.type==='burst'){const i=e.x<600?0:1;for(const p of s.players)this.actors.heroes.get(p.id)?.react(p.team===i?'sad':'happy',2)
-      this.flash[i]=1;this.cheer=1.6;const x=mx(e.x),z=mz(e.y);for(const k of [1.5,2.2])this.fx.burst('boom',x,1.2,z,k);this.fx.burst('gold',x,2,z,2.6);}
+      this.flash[i]=1;this.cheer=1.6;const x=mx(e.x),z=mz(e.y);this.fx.burst('gold',x,1.4,z,1.68);}
   }
   targets(s,p){
     const out=[],g=s.zones[1-p.team];if(this.at)out.push({x:this.at.x,z:this.at.z,label:'球',color:'#fff',big:true,hot:true});if(g)out.push({x:mx(g.x),z:mz(g.y),label:'攻',color:TEAM[1-p.team],ink:'#fff'})
     return out
   }
   paintOver(s,p,o){
-    // A scrum can hide a white ball completely against the snow. Keep its
-    // outline projected over the players only while it is contested.
-    if(this.at&&s.players.filter(q=>Math.hypot(q.x-s.ball.x,q.y-s.ball.y)<94).length>=2){
-      const q=o.at(this.at.x,.85,this.at.z),r=Math.max(9,Math.abs(o.at(this.at.x+.93,.85,this.at.z).x-q.x))
-      const c=o.c;c.save();c.beginPath();c.arc(q.x,q.y,r,0,Math.PI*2)
-      c.strokeStyle='#602013';c.lineWidth=4;c.stroke()
-      c.strokeStyle='#fff5af';c.lineWidth=2;c.stroke();c.restore()
+    const b=s.ball
+    if(this.at&&s.phase==='play'&&this.cover.visible){
+      const {x,y,z}=this.ball.position,pt=o.at(x,y,z)
+      const r=Math.max(8,Math.abs(o.at(x+b.r/40,y,z).x-pt.x)),speed=Math.hypot(b.vx,b.vy)
+      o.empty=false
+      const c=o.c,ink='#321e24',edge=s.t<b.trapUntil?'#ffcc54':'#fff3bf'
+      c.save();c.translate(pt.x,pt.y)
+      c.beginPath();c.arc(0,0,r,0,Math.PI*2)
+      c.strokeStyle=ink;c.lineWidth=3.5*o.unit;c.stroke()
+      c.strokeStyle=edge;c.lineWidth=1.8*o.unit;c.stroke()
+      if(speed>110){
+        const to=o.at(x+b.vx/speed,y,z+b.vy/speed),w=Math.min(r*.74,14*o.unit)
+        c.rotate(Math.atan2(to.y-pt.y,to.x-pt.x))
+        c.beginPath();c.moveTo(r+w*.98,0);c.lineTo(r-w*.09,-w*.72)
+        c.lineTo(r+w*.08,0);c.lineTo(r-w*.09,w*.72);c.closePath()
+        c.lineJoin='round';c.lineWidth=2.3*o.unit;c.strokeStyle=ink;c.stroke();c.fillStyle=edge;c.fill()
+      }
+      c.restore()
     }
     s.zones.forEach((g,i)=>{const mine=i===p.team,q=o.at(mx(g.x),.2,mz(g.y)+g.r/40*.62);if(!mine)o.text('攻',q.x,q.y,{size:14,color:'#fff',chip:i?'#245992':'#a43b35',line:null})})}
 }

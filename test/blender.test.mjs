@@ -89,7 +89,7 @@ test('Each dumpling has distinct animation channels for feet, hands and team col
   }
 })
 
-test('The pixel pass preserves aspect ratio and nearest display on both orientations',()=>{
+test('The pixel pass preserves aspect ratio and tier-specific filtering on both orientations',()=>{
   const canvas={style:{}}
   for(const [tier,target] of [['high',1920],['medium',1280],['low',896]]){
     for(const [x,y] of [[1920,1080],[1080,1920]]){
@@ -98,7 +98,7 @@ test('The pixel pass preserves aspect ratio and nearest display on both orientat
       assert.equal(Math.round(dpr*Math.min(x,y)),target*9/16)
       assert.ok(pixelRatio(canvas,x,y,tier,.8)<dpr)
       assert.ok(pixelRatio(canvas,x,y,tier,.1)*Math.max(x,y)>=640)
-      assert.equal(canvas.style.imageRendering,'pixelated')
+      assert.equal(canvas.style.imageRendering,tier==='low'?'pixelated':'auto')
     }
   }
   assert.equal(pixelRatio(canvas,1280,720,'high'),1)
@@ -111,7 +111,7 @@ test('The seven party stages use Blender scenery and the same cast as the player
   for(const [mode,key] of Object.entries(keys)){
     const state=snapshot(createGame(roster,{modes:[mode],seed:13}),'p0')
     const arena=Object.assign(Object.create(Arena.prototype),{
-      root:new THREE.Group(),stage:{quality:'high'},rich:true,fanOffset:3,mats:[],cheer:1,rng:()=>.4,
+      root:new THREE.Group(),stage:{quality:'high',camera:new THREE.PerspectiveCamera(),mood:{sunAt:[-15,27,13]}},rich:true,fanOffset:3,mats:[],cheer:1,rng:()=>.4,
       gates:Race.prototype.gates,decals:[],ground:{dispose(){}}
     })
     arrange(arena,state)

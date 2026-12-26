@@ -6,27 +6,35 @@ export const tailOf=(s,t)=>s.players[s.field.chains[t].at(-1)]
 export function flags(s,t){
   const chain=s.field.chains[t],tail=tailOf(s,t),prev=s.players[chain.at(-2)]
   const dir=bearing(prev,tail)
-  return (s.left<=15?[.78,1.84]:[.78]).map((len,i)=>at(tail.x+len*Math.cos(dir+i*.31),tail.z+len*Math.sin(dir+i*.31)))
+  const slack=(s.field.length[tail.i]-1.77)*.42
+  return (s.left<=15?[.78,1.84]:[.78]).map((len,i)=>at(tail.x+(len+slack)*Math.cos(dir+i*.31),tail.z+(len+slack)*Math.sin(dir+i*.31)))
 }
-export const bitePoint=p=>at(p.x+Math.cos(p.a)*1.36,p.z+Math.sin(p.a)*1.36)
+export const BITE={offset:1.36,reach:1.47,opening:4,shield:3,miss:.5,block:.75}
+export const bodyScreen=(f,i)=>BITE.block+clamp((1.77-f.length[i])/.59)*.38
+export const bitePoint=p=>at(p.x+Math.cos(p.a)*BITE.offset,p.z+Math.sin(p.a)*BITE.offset)
 function guarded(s,p,q){
   const enemy=s.field.chains[1-p.team],dx=q.x-p.x,dz=q.z-p.z
   for(let j=1;j<enemy.length-1;j++){
     const b=s.players[enemy[j]],k=((b.x-p.x)*dx+(b.z-p.z)*dz)/(dx*dx+dz*dz||1)
-    if(k>0&&k<1&&Math.hypot(b.x-p.x-k*dx,b.z-p.z-k*dz)<.75)return true
+    if(k>0&&k<1&&Math.hypot(b.x-p.x-k*dx,b.z-p.z-k*dz)<bodyScreen(s.field,b.i))return true
   }
   return false
 }
-export function canBite(s,p){
+export function biteTarget(s,p){
+  if(s.field.safe>s.time||s.field.miss[p.i]>s.time)return
   const pos=bitePoint(p)
-  return s.field.safe<=s.time&&s.field.miss[p.i]<=s.time&&
-    flags(s,1-p.team).some(q=>distance(q,pos)<1.47&&ahead(p,q)>-.08&&!guarded(s,p,q))
+  return flags(s,1-p.team).find(q=>distance(q,pos)<BITE.reach&&ahead(p,q)>-.08&&!guarded(s,p,q))
 }
-function turn(s){
+export const canBite=(s,p)=>!!biteTarget(s,p)
+function turn(s,scores){
   const f=s.field
-  f.safe=s.time+2;f.rotate=s.time+15;f.recoil=.88
+  f.safe=s.time+BITE.shield;f.rotate=s.time+15;f.recoil=.69
+  f.last=scores[0]&&scores[1]?'both':scores[0]?0:scores[1]?1:'clock'
   for(const chain of f.chains){
     chain.reverse()
+    // The old tail still leads immediately. Swapping neighbours behind it
+    // creates one cycle through every seat, even for a five-person dragon.
+    for(let j=chain.length-1;j>1;j-=2)[chain[j-1],chain[j]]=[chain[j],chain[j-1]]
     for(const i of chain){s.players[i].a+=Math.PI;f.length[i]=1.77;f.miss[i]=0;f.turn[i]=0}
   }
   fx(s,'turn',at(0,0))
@@ -50,7 +58,7 @@ export const dragon={
   start(s){
     const f=s.field
     f.chains=range(2,t=>s.players.filter(p=>p.team===t).map(p=>p.i))
-    f.length=s.players.map(()=>1.77);f.rotate=15;f.safe=2;f.miss=s.players.map(()=>0);f.turn=f.miss.slice()
+    f.length=s.players.map(()=>1.77);f.rotate=15;f.safe=BITE.opening;f.miss=s.players.map(()=>0);f.turn=f.miss.slice()
     f.chains.forEach((chain,t)=>chain.forEach((j,i)=>place(s.players[j],at((t?1:-1)*(2+i*1.73),t?1.7:-1.7),t?Math.PI:0)))
   },
   tick(s,keys,dt){
@@ -80,7 +88,7 @@ export const dragon={
         p.z+=Math.sin(p.i*2.1+s.time)*dt*5*f.recoil
         confine(p)
       }
-      f.recoil-=dt
+      f.recoil=Math.max(0,f.recoil-dt)
     }
     // Solve position constraints repeatedly. A stopped head cannot pull a
     // whole team through an opponent's body or stretch a ribbon indefinitely.
@@ -108,14 +116,15 @@ export const dragon={
       const p=headOf(s,t)
       if(!keys[p.i].j||f.miss[p.i]>s.time||s.time<f.safe)continue
       pose(p,'bite')
-      if(canBite(s,p)){
-        scores[t]=1;fx(s,'point',tailOf(s,1-t),1,p.i)
+      const flag=biteTarget(s,p)
+      if(flag){
+        scores[t]=1;fx(s,'point',flag,1,p.i)
       }else{
-        f.miss[p.i]=s.time+.5;fx(s,'miss',bitePoint(p),0,p.i)
+        f.miss[p.i]=s.time+BITE.miss;fx(s,'miss',bitePoint(p),0,p.i)
       }
     }
     scores.forEach((n,t)=>{s.scores[t]+=n})
-    if(scores[0]||scores[1]||s.time>=f.rotate)turn(s)
+    if(scores[0]||scores[1]||s.time>=f.rotate)turn(s,scores)
   },
   bot(s,p){
     const f=s.field,t=p.team,chain=f.chains[t],i=chain.indexOf(p.i)

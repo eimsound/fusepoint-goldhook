@@ -2,6 +2,7 @@ import {at,ahead,distance,fx,go,near,place,pose,rowOf,shuffle,walk} from '../rul
 export const STOVE=at(0,-3.6),WARMER=at(0,.85)
 export const OUTLETS=[at(6,2.2),at(-5.8,-1.8),at(2.4,4.4)]
 export const MEALS=['清蒸鱼','小笼包','白灼虾']
+export const KITCHEN={reach:1.93,burn:4.25,slide:.5,move:30,hot:6,boost:2,reheat:1.2}
 export const ovenTime=[3.15,2.6,2.15]
 export function pantry(s){
   if(s.players.length>2)return at(-6,2.25)
@@ -10,9 +11,18 @@ export function pantry(s){
 }
 export const carrying=(f,i)=>f.dishes.find(d=>d.where==='hand'&&d.who===i)
 export const plateReady=d=>d.heat>=ovenTime[d.food]
+// Each table has one human cook, not one per player. Anyone can help at
+// any stage. If the party is disconnected the remaining crew can finish.
+export function waitingForCook(s){
+  const f=s.field
+  return f.cook<0&&s.players.some(p=>!p.bot)&&
+    (s.progress+1>=s.goal||f.dishes.filter(d=>d.where!=='done').length===1)
+}
+export const warmFree=f=>!f.dishes.some(d=>d.where==='warm'||d.where==='slide'&&d.to<0)
+const assist=(f,p)=>{if(!p.bot&&!p.auto&&f.cook<0)f.cook=p.i}
 export function relayTarget(s,p){
   const f=s.field
-  const waiting=f.dishes.some(d=>d.where==='warm'||d.where==='slide'&&d.to<0)
+  const waiting=!warmFree(f)
   const free=s.players.filter(q=>q!==p&&!carrying(f,q.i)&&!f.dishes.some(d=>d.where==='slide'&&d.to===q.i))
   const candidates=free.map(q=>({x:q.x,z:q.z,i:q.i}))
   if(!waiting)candidates.push({...WARMER,i:-1})
@@ -26,17 +36,23 @@ export function relayTarget(s,p){
 function serveTable(s){
   const f=s.field
   f.dishes=shuffle(s,[0,1,2]).map(food=>({food,where:'rack',who:-1,heat:0,seal:false}))
-  f.table++;f.called=s.time
+  f.table++;f.called=s.time;f.cook=-1
 }
 function grab(d,p){
-  if(d.who>=0&&d.who!==p.i)d.seal=true
+  if(d.who>=0&&d.who!==p.i){
+    d.seal=true
+    // Only the first change of hands can extend a hot trip. Slides and
+    // return passes cannot manufacture infinite time.
+    if(d.hot!=null&&!d.extended){d.hot+=KITCHEN.boost;d.extended=true}
+  }
+  if(plateReady(d)&&d.hot==null){d.hot=KITCHEN.hot;d.cold=false}
   d.where='hand';d.who=p.i
   pose(p,'bend',.28)
 }
 export function station(s,p){
   const f=s.field
   const stops=[{...STOVE,key:'pot'},{...WARMER,key:'warm'},{...OUTLETS[f.door],key:'door'},{...pantry(s),key:'rack'}]
-  return near(stops,p,1.93)?.key
+  return near(stops,p,KITCHEN.reach)?.key
 }
 // The same priority drives the contextual buttons, the highlighted
 // station and what the cook picks up on a press.
@@ -49,6 +65,7 @@ export function orderFor(s,p){
   const f=s.field,d=carrying(f,p.i)
   if(d)return !plateReady(d)?'pot':d.seal?'door':'pass'
   if(f.dishes.some(d=>d.where==='slide'&&d.to===p.i))return 'catch'
+  if(waitingForCook(s)&&atCounter(f,'warm'))return 'warm'
   if(atCounter(f,'pot'))return 'pot'
   if(atCounter(f,'warm'))return 'warm'
   if(atCounter(f,'rack'))return 'rack'
@@ -65,12 +82,19 @@ export const kitchen={
   },
   critical:(s,p)=>!!carrying(s.field,p.i)||s.players.length===2,
   tick(s,keys,dt){
-    const f=s.field,door=Math.floor(s.time/30)%3
+    const f=s.field,door=Math.floor(s.time/KITCHEN.move)%3
     if(door!==f.door){f.door=door;fx(s,'turn',OUTLETS[door])}
     for(const d of f.dishes){
+      if((d.where==='hand'||d.where==='slide')&&d.hot!=null){
+        d.hot=Math.max(0,d.hot-dt)
+        if(d.hot<=1e-6){
+          d.heat=0;d.cold=true;d.hot=null
+          fx(s,'miss',s.players[d.who],d.food,d.who)
+        }
+      }
       if(d.where==='pot'){
         d.heat+=dt
-        if(d.heat>=ovenTime[d.food]+4.25){
+        if(d.heat>=ovenTime[d.food]+KITCHEN.burn){
           d.heat=0;fx(s,'smoke',STOVE,d.food)
         }
       }else if(d.where==='slide'&&d.until<=s.time){
@@ -78,36 +102,50 @@ export const kitchen={
         else grab(d,s.players[d.to])
       }
     }
-    for(const p of s.players){
+    // A simultaneous press by a player at the counter takes precedence
+    // over the helper who is about to pick that same plate.
+    for(const p of s.players)walk(p,keys[p.i],dt,[-8,8,-5,5.35],6.9)
+    for(const p of [...s.players].sort((a,b)=>Number(a.auto)-Number(b.auto))){
       const i=p.i,c=keys[i]
-      walk(p,c,dt,[-8,8,-5,5.35],6.9)
       const d=carrying(f,i),spot=station(s,p)
       if(c.k&&d){
         const q=relayTarget(s,p)
         if(q){
-          d.to=q.i;d.where='slide';d.from=at(p.x,p.z);d.until=s.time+.5
+          assist(f,p)
+          d.to=q.i;d.where='slide';d.from=at(p.x,p.z);d.until=s.time+KITCHEN.slide
           pose(p,'push');fx(s,'throw',p,q.i,i)
         }
       }else if(c.j&&d){
         if(spot==='pot'&&!plateReady(d)){
-          d.where='pot';d.heat=0;fx(s,'splash',STOVE,d.food,i);pose(p,'shovel')
+          assist(f,p)
+          d.where='pot';d.heat=d.cold?ovenTime[d.food]-KITCHEN.reheat:0
+          d.cold=false;d.extended=false;d.hot=null;fx(s,'splash',STOVE,d.food,i);pose(p,'shovel')
         }else if(spot==='door'&&d.seal&&plateReady(d)){
+          if(p.auto&&waitingForCook(s))continue
+          assist(f,p)
           d.where='done';s.progress++;fx(s,'serve',OUTLETS[f.door],s.progress,i);pose(p,'cheer',.6)
-        }else if(spot==='warm'&&!f.dishes.some(v=>v.where==='warm'||v.where==='slide'&&v.to<0)){
+          if(s.progress>=s.goal){s._.skip=true;return}
+        }else if(spot==='warm'&&warmFree(f)){
+          assist(f,p)
           d.where='warm';pose(p,'bend')
         }else if(spot==='door')fx(s,'mismatch',p,d.seal?1:0,i)
       }else if(c.j&&!f.dishes.some(d=>d.where==='slide'&&d.to===i)){
         const dish=atCounter(f,spot)
-        if(dish){grab(dish,p);fx(s,'pick',p,dish.food,i)}
+        if(dish&&!(p.auto&&spot==='warm'&&waitingForCook(s))){
+          assist(f,p);grab(dish,p);fx(s,'pick',p,dish.food,i)
+        }
       }
     }
     if(f.dishes.every(d=>d.where==='done'))serveTable(s)
-    if(s.progress>=s.goal)s._.skip=true
   },
   bot(s,p){
     const f=s.field,d=carrying(f,p.i)
     if(d){
       if(!plateReady(d))return go(p,STOVE,.8,{fire:true})
+      if(waitingForCook(s)){
+        if(warmFree(f))return go(p,WARMER,.6,{fire:true})
+        return go(p,at(2,.6))
+      }
       if(d.seal)return go(p,OUTLETS[f.door],.75,{fire:true})
       const target=relayTarget(s,p)
       return target?{dash:true,goal:target}:go(p,WARMER,.5)
@@ -116,6 +154,7 @@ export const kitchen={
     if(human&&s.time-f.called<1.17)return {}
     const idle=s.players.filter(q=>q.auto&&!carrying(f,q.i)&&!f.dishes.some(d=>d.where==='slide'&&d.to===q.i))
     const work=f.dishes.filter((d,i)=>['warm','pot','rack'].includes(d.where)&&
+      !(d.where==='warm'&&waitingForCook(s))&&
       !(d.where==='rack'&&i===0&&s.time-f.called<(s.players.length>2?4.1:1.8)))
     const reserved=human&&work.find(d=>d.where===station(s,human)&&
       (d.where==='pot'?d.heat<ovenTime[d.food]+1.4:s.time-f.called<3.36))

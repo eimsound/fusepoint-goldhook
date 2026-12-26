@@ -18,6 +18,7 @@ const CSS=`
 .dwMine u{text-decoration:none;display:flex;gap:3px;align-items:center;padding:0 3px}.dwMine u em{font-style:normal;width:19px;height:19px;border-radius:50%;display:grid;place-items:center;font-size:12px;color:#fff}
 .dwMine s{width:7px;height:7px;border-radius:50%;background:#ffffff2e;text-decoration:none}.dwMine s.on{background:#ffe9a8;box-shadow:0 0 6px #ffc65a}.dwMine u.star em{outline:2px solid #ffd45c;box-shadow:0 0 9px #ffc65a}
 .dwMine strong{color:#fff;font-size:15px;min-width:1.4em;text-align:right}.dwMine .help{color:#ffd45c}
+.dwMine u.picked{box-shadow:inset 0 -2px #7effd8;background:#7effd81e;border-radius:6px}
 @media(max-width:760px) and (orientation:portrait){.dw{gap:4px}.dwPot{height:22px}.dwPot span{font-size:11px;padding:0 7px}.dwStoves b{width:12px;height:15px}.dwMine{font-size:11px;padding:2px 7px;gap:3px}.dwMine u em{width:17px;height:17px;font-size:11px}.dwCall{top:33%}}
 @media(max-height:480px){.dw{width:min(48vw,430px);gap:3px}.dwPot{height:19px}.dwPot span{font-size:10px;padding:0 7px}.dwStoves b{width:11px;height:14px}.dwMine{font-size:11px;padding:1px 7px}.dwMine u em{width:16px;height:16px;font-size:10px}.dwCall{top:32%}}
 `
@@ -50,7 +51,8 @@ export class Hud{
     this.stoves.forEach((e,i)=>this.set('st'+i,a.st[i][0]+(Math.abs(a.st[i][1])<20&&a.st[i][1]?'h':''),v=>{e.className=(v[0]==='-'?'':'t'+v[0])+(v.endsWith('h')?' heat':'')}))
     this.set('fl',a.fl[p.team],v=>this.flour.textContent=v)
     const mine=units.filter(u=>u.o===slot);this.kinds.forEach((e,k)=>{this.set('k'+k,mine.filter(u=>u.k===k).length+(mine.some(u=>u.k===k+4)?'*':''),v=>{const n=parseInt(v);e.querySelectorAll('s').forEach((d,i)=>d.classList.toggle('on',i<n));e.classList.toggle('star',String(v).endsWith('*'))})})
-    this.set('help',a.help===p.team?'+20%':'',v=>this.help.textContent=v)
+    this.set('recipe',p.recipe??-1,v=>this.kinds.forEach((e,i)=>e.classList.toggle('picked',v===i)))
+    this.set('help',p.voucher?'免单':a.help===p.team?'+20%':'',v=>this.help.textContent=v)
   }
   dispose(){globalThis.removeEventListener?.('resize',this._onResize);this.el.remove();this.style.remove();}
 }

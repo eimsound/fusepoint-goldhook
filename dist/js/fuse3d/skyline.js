@@ -83,9 +83,16 @@ export function createFireworks(shared,n=9,k=70){
       void main(){float life=6.5+dir.w*4.,t=fract(uTime/life+dir.w)*life,b=t-1.1,e=max(b,0.);
         vec3 p=position;float grow=1.-exp(-e*2.1);
         if(b<0.)p.y-=(1.-pow(1.+b/1.1,.7))*58.;else p+=dir.xyz*grow*(17.+dir.w*12.)-vec3(0.,e*e*2.6,0.);
-        float a=b<0.?step(.985,dir.y+.02)*.7:exp(-e*1.35)*(.7+.3*sin(e*40.+dir.x*20.))*step(e,2.8);
-        c=hue*a*2.4;vec4 q=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*q;gl_PointSize=uPx*a*(1.4+500./-q.z);}`,
-    fragmentShader:`varying vec3 c;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(c*pow(max(0.,1.-d),1.6),1.);
+        // A single launch point opens into the shell. The rasterizer
+        // clamps zero-size points to a pixel, so clip idle stars here.
+        float i=float(gl_VertexID%${k});
+        float a=b<0.?(i<.5?.59:0.):exp(-e*1.35)*(.72+.28*sin(e*21.+dir.x*20.))*step(e,2.8);
+        vec4 q=modelViewMatrix*vec4(p,1.);
+        if(a<.014||q.z>=0.||i>e*${k}.*6.){
+          c=vec3(0.);gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;
+        }
+        c=hue*a*1.72;gl_Position=projectionMatrix*q;gl_PointSize=uPx*a*(1.4+500./-q.z);}`,
+    fragmentShader:`varying vec3 c;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>=1.)discard;gl_FragColor=vec4(c*pow(max(0.,1.-d),1.6),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`}))

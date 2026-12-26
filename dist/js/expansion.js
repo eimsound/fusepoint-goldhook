@@ -1,5 +1,5 @@
 import * as fuse from './fuse.js'
-import {tactical,roundSide} from './fuse-arms.js'
+import {tactical,roundSide,MATCH} from './fuse-arms.js'
 import * as mine from './mine.js'
 import {SEAMS,MINE_TIME,INTRO_TIME} from './mine-field.js'
 import {openShop,tickShop} from './mine-shop.js'
@@ -46,13 +46,13 @@ function deploy(s,stage){
     if(stage===1){p.augments=[];p._.seen=new Set()}
     p.lastPick=[];p.offers=[];p.choice=-1
   }
-  s.phase='intro';s.t=0;s.left=15
+  s.phase='intro';s.t=0;s.left=MATCH.shop
   fuse.start(s,s._.api)
 }
 export function dealAugments(s,stage){
   if(s.classic)return deploy(s,stage)
   const {api}=s._
-  const long=tactical(s)
+  const long=tactical(s)&&s.rounds>4
   const mining=s.mode==='mine'
   if(stage===1&&!mining)s._.plan=long?Array.from({length:s.rounds+6},(_,i)=>i%6===5?3:api.pick([1,1,2,2,3])):schedule(api)
   if(mining&&stage===1){
@@ -132,6 +132,6 @@ export function selectAugments(s,inputs){
     if(s.rounds===3&&s.stage===3){mineIntro(s);return}
     openShop(s);return
   }
-  s.phase='intro';s.t=0;s.left=tactical(s)?15:3.3
+  s.phase='intro';s.t=0;s.left=tactical(s)?MATCH.shop:3.3
   game.start(s,api)
 }

@@ -31,7 +31,6 @@ const mist=`
     #include <colorspace_fragment>
   }`
 export function mistAt(v,guide){
-  if(guide){if(v.land.haze)v.land.haze.visible=false;return}
   if(!v.land.haze){
     const g=new THREE.PlaneGeometry(43,43).rotateX(-Math.PI/2)
     const material=new THREE.ShaderMaterial({
@@ -42,6 +41,7 @@ export function mistAt(v,guide){
     veil.name='Village / fog bank';veil.renderOrder=2;veil.position.y=.224
     v.root.add(veil);v.land.haze=veil
   }
+  if(guide){v.land.haze.visible=false;return}
   const veil=v.land.haze,at=cellPos(cellOf(v.p)),u=veil.material.uniforms
   veil.visible=true
   u.centre.value.set(at.x,at.z);u.span.value=(sight(v.s)+.5)*MAZE.step

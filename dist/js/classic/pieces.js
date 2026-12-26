@@ -1,9 +1,10 @@
 // Positions only. The buildings live in town.blend and the game pieces in party.blend.
-import {districts} from '../kit/town.js'
-import {batch,place,commit} from './sculpt.js'
+import {districts,facade} from '../kit/town.js'
+import {batch,place,commit,lacquer} from './sculpt.js'
 import {mx,mz} from './actors.js'
 import {TEAM} from './decals.js'
 
+const SCENERY=new Set(['stand','rail','festoon','pole','deck','plaque','playhouse','pyro','barge','fort'])
 const HUES=['#ff3a5e','#ff9a1f','#ffd83a','#3fd07a','#35b6ff','#b06aff']
 const SIGNS={
   loot:[3.36,-12.15,3.25],bomb:[4.62,-10.44,3],ball:[4.35,-11.79,2.93],
@@ -160,9 +161,16 @@ export function arrange(arena,s){
       }
       break
   }
+  // Keep the architecture and the gold spectator benches in cooler shade.
+  // The playable collectibles, gates, towers and goal rims retain full light.
+  const street=facade(),shade=lacquer(),first=arena.root.children.length
+  street.color.setRGB(.64,.7,.79);shade.color.setRGB(.56,.625,.725)
+  arena.mats.push(street,shade)
   districts(arena.root,sites)
+  for(let i=first;i<arena.root.children.length;i++)arena.root.children[i].material=street
   for(const [key,list] of groups){
     const m=batch(key,list.length)
+    if(SCENERY.has(key))m.material=shade
     list.forEach((args,i)=>place(m,i,...args))
     commit(m,list.length);m.computeBoundingSphere();m.frustumCulled=true
     arena.root.add(m)

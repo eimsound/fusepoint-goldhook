@@ -119,6 +119,8 @@ export function createFeast(roster,settings={}){
     difficulty:['easy','normal','hard'].includes(settings.difficulty)?settings.difficulty:'normal',
     t:0,left:0,players:[],items:[],shots:[],events:[],act:{},private:false,lastModeResult:[]}
   hidden(s,{acts,seq:0,def:acts[0],level:{w:20,d:20,solids:[],floor:0},act:{}})
+  if(settings.nianPractice==='villager'&&acts.length===1&&acts[0].id==='nian'&&roster.filter(p=>!p.bot).length===1)
+    s._.villagerPractice=true
   s._.api=makeApi(s,rng,()=>s._.def)
   s.players=roster.map(q=>spawn({...q,cards:[],points:0},DEFAULT,combine([])))
   beginDraft(s)

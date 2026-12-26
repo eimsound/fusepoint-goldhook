@@ -1,3 +1,5 @@
+import {teammatePlaying,noteHands} from './ice-help.js'
+import {soloPlayer} from './solo.js'
 import {at,count,go,near,place,range,shuffle,ticked,walk} from '../rules.js'
 
 export const QUESTIONS=[
@@ -14,7 +16,9 @@ export const QUESTIONS=[
 export const choices=[at(-5.6,-.6),at(0,-.6),at(5.6,-.6)]
 // The painted area is centred slightly downstage of its pot. Only the
 // six-second timeout may choose a pot for someone still in an aisle.
-export const choiceOf=p=>choices.findIndex(q=>Math.abs(p.x-q.x)<=2.46&&Math.abs(p.z-q.z-.72)<=2.03)
+export const BOOTH={x:2.46,z:2.03,offset:.72,reveal:6}
+export const choiceOf=p=>choices.findIndex(q=>Math.abs(p.x-q.x)<=BOOTH.x&&Math.abs(p.z-q.z-BOOTH.offset)<=BOOTH.z)
+const distanceFromDoor=p=>Math.hypot(p.x,p.z-3.4)
 const closest=p=>choices.indexOf(near(choices,p))
 export function countsOf(votes){return range(3,i=>count(votes,v=>v===i))}
 export function hideSeat(p){
@@ -22,25 +26,30 @@ export function hideSeat(p){
   p.hidden=true
 }
 export const minds={
+  critical:(s,p)=>s.time>=6.4&&s._.secret.votes[p.i]<0&&teammatePlaying(s,p),
   start(s){
-    if(!s._.quiz)s._.quiz=[0,...shuffle(s,range(QUESTIONS.length-1,i=>i+1)).slice(0,5)]
+    if(!s._.quiz)s._.quiz=shuffle(s,range(QUESTIONS.length)).slice(0,6)
     const f=s.field,n=s.players.length
     f.q=s._.quiz[s.part-1];f.need=Math.ceil(n*.75);f.counts=null
-    s._.secret.votes=range(n,()=>-1);s._.secret.revised=range(n,()=>false)
+    s._.secret={votes:range(n,()=>-1),revised:range(n,()=>false),visited:range(n,()=>false)}
+    f.lead=soloPlayer(s)?.i??-1
     for(const p of s.players)place(p,at(0,3.4),-Math.PI/2)
   },
   tick(s,cmds,dt){
-    const f=s.field,{votes,revised}=s._.secret
+    noteHands(s,cmds)
+    const f=s.field,{votes,revised,visited}=s._.secret
+    if(soloPlayer(s)?.i!==f.lead)f.lead=-1
     for(const p of s.players){
       const i=p.i,c=cmds[i]
       if((f.counts&&!revised[i])||(!f.counts&&votes[i]<0))walk(p,c,dt,[-8,8,-3.6,4.4],7)
+      if(distanceFromDoor(p)>.8)visited[i]=true
       const cell=choiceOf(p)
       if(cell<0)continue
       if(!f.counts&&c.j&&votes[i]<0)votes[i]=cell
       if(f.counts&&c.k&&!revised[i]&&cell!==votes[i]){votes[i]=cell;revised[i]=true}
     }
-    if(ticked(s.time,dt,6)){
-      for(const p of s.players)if(votes[p.i]<0)votes[p.i]=closest(p)
+    if(ticked(s.time,dt,BOOTH.reveal)){
+      for(const p of s.players)if(votes[p.i]<0&&visited[p.i])votes[p.i]=closest(p)
       f.counts=countsOf(votes)
     }
   },
@@ -55,8 +64,23 @@ export const minds={
   },
   bot(s,p){
     const f=s.field
+    if(f.lead>=0){
+      // A mix of followers and holdouts leaves a deciding vote. The
+      // followers read only the published, frozen poll, never live changes.
+      const index=s.players.filter(q=>q.i!==f.lead).indexOf(p)
+      const loyal=index>=f.need-1,favourite=(f.q+s.part)%3
+      if(f.counts){
+        const leader=f.counts.indexOf(Math.max(...f.counts))
+        if(loyal||f.changed||f.mine===leader||s.time<6.6+index*.13)return {}
+        return go(p,choices[leader],.35,{dash:true})
+      }
+      if(f.mine>=0||s.time<.5+(index%4)*.19)return {}
+      const split=index>0&&index%3===2
+      return go(p,choices[(favourite+(loyal?1:split?2:0))%3],.34,{fire:true})
+    }
     if(f.counts){
       const best=Math.max(...f.counts),want=f.counts.indexOf(best)
+      if(!p.bot)return go(p,choices[want],.35,{dash:true})
       if(f.changed||f.mine===want||s.time<6.74+((p.i+s.part)%6)*.295)return {}
       // A minority stays with its first choice. A single player can
       // still swing a near tie by making the one allowed revision.

@@ -49,10 +49,33 @@ function sheet(nx,nz,at,slope){
   if(slope)g.setAttribute('slope',new THREE.Float32BufferAttribute(s,1))
   g.setIndex(index);g.computeVertexNormals();return g
 }
-// Ridge runs along x. `deep` is the half depth, y0 the eaves, y1 the ridge.
-export function village(level,quality){
-  const b=new Builder(),{at,map}=atlas(),hw=level.w/2,hd=level.d/2,lights=[],lanterns=[],halos=[],smokes=[],steam=[],strings=[]
-  const lamp=(x,y,z,s=.62)=>{lanterns.push([x,y,z,s]);lights.push([x,z,3.1,.34*Math.max(.35,1-(y-2)*.13)])}
+// Hide each awning together with its sign and dangling lamps. Keep the posts,
+// counter, loot and actual rooftop when a runner climbs onto it. Evaluate once
+// per building so the two sign faces cannot leave a diagonal seam in the sky.
+export function canopy(x,z,rx,rz,base,roof){
+  const hood={cut:false}
+  hood.update=(me,eye)=>{
+    if(me.w<.5||me.y-1.5>=roof-.04){hood.cut=false;return}
+    const pad=hood.cut?.48:.26
+    const dx=eye.x-me.x||1e-8,dz=eye.z-me.z||1e-8
+    const ax=(x-rx-pad-me.x)/dx,bx=(x+rx+pad-me.x)/dx
+    const az=(z-rz-pad-me.z)/dz,bz=(z+rz+pad-me.z)/dz
+    const from=Math.max(0,Math.min(ax,bx),Math.min(az,bz)),to=Math.min(1,Math.max(ax,bx),Math.max(az,bz))
+    hood.cut=to>=from&&Math.max(me.y+1.86,me.y+(eye.y-me.y)*to+.5)>base
+  }
+  hood.select=(source,full)=>{
+    const p=source.attributes.position,idx=source.index.array,lower=[]
+    for(let i=0;i<idx.length;i+=3){
+      if(Math.min(p.getY(idx[i]),p.getY(idx[i+1]),p.getY(idx[i+2]))<base)lower.push(full[i],full[i+1],full[i+2])
+    }
+    const open=lower.length?new full.constructor(lower):null
+    return ()=>hood.cut?open:full
+  }
+  return hood
+}
+export function village(level,quality,clip){
+  const b=new Builder(),{at,map}=atlas(),hw=level.w/2,hd=level.d/2,lights=[],lanterns=[],covers=[],hoods=[],smokes=[],steam=[],strings=[]
+  const lamp=(x,y,z,s=.62,hood)=>{covers.push(hood);lanterns.push([x,y,z,s]);lights.push([x,z,3.1,.34*Math.max(.35,1-(y-2)*.13)])}
   const string=(p,q,n,sag=.7)=>{
     const pts=[];for(let i=0;i<=n*2;i++){const t=i/(n*2);pts.push(new THREE.Vector3(p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t-sag*4*t*(1-t),p[2]+(q[2]-p[2])*t))}
     strings.push(pts);for(let i=1;i<n*2;i+=2)lamp(pts[i].x,pts[i].y-.36,pts[i].z)
@@ -64,17 +87,19 @@ export function village(level,quality){
     lights.push([x,z+f*3,4,.55],[x-2.6,z,3,.4],[x+2.6,z,3,.4]);smokes.push([x+1.4,4.6,z-.6*f,.8])
   }
   for(const [i,o] of level.stalls.entries()){
-    const [x,z,s,kind]=o
+    const [x,z,s,kind]=o,hood=canopy(x,z,1.75,1.2,1.45,2.45);hoods.push(hood)
     b.at(x,0,z,s>0?0:Math.PI,()=>{
-      b.add('festival',model(i%2?'indigo':'vermilion'))
-      sign(b,at,kind,1.9,.62,0,1.86,1.19)
+      b.add('festival',model(i%2?'indigo':'vermilion'),null,0,0,0,{select:hood.select})
+      sign(b,at,kind,1.9,.62,0,1.86,1.19,{select:hood.select})
     })
-    lights.push([x,z+s*.6,2.9,.75]);lamp(x-1.45*s,1.95,z+s*1.12,.42);lamp(x+1.45*s,1.95,z+s*1.12,.42)
+    lights.push([x,z+s*.6,2.9,.75]);lamp(x-1.45*s,1.95,z+s*1.12,.42,hood);lamp(x+1.45*s,1.95,z+s*1.12,.42,hood)
     if(kind==='bun'||kind==='duck')steam.push([x,1.3,z,.8])
   }
-  for(const x of level.gates){b.add('festival',model('gate'),null,x,0,0,{ry:HALF})
-    for(const s of [-1,1])sign(b,at,'gate',3.3,.82,x+s*.301,3.62,0,{ry:s*HALF})
-    for(const z of [-2,2]){lamp(x+.5,3,z,.8);lamp(x-.5,3,z,.8)}}
+  for(const x of level.gates){
+    const hood=canopy(x,0,.73,4.39,3.14,4.5);hoods.push(hood)
+    b.add('festival',model('gate'),null,x,0,0,{ry:HALF,select:hood.select})
+    for(const s of [-1,1])sign(b,at,'gate',3.3,.82,x+s*.301,3.62,0,{ry:s*HALF,select:hood.select})
+    for(const z of [-2,2]){lamp(x+.5,3,z,.8,hood);lamp(x-.5,3,z,.8,hood)}}
   for(const [i,o] of level.solids.entries())if(o.kind==='crate')b.add('festival',model('crate'),null,o.x,o.y||0,o.z,{s:[o.w,o.h,o.d]})
   for(const [x,z] of level.fires){b.add('festival',model('pit'),null,x,0,z);lights.push([x,z,4.6,1.7]);smokes.push([x,1.4,z,1])}
 
@@ -140,23 +165,39 @@ export function village(level,quality){
   }
   const lit=bake(lights,paths,level.solids.filter(o=>o.y<.1&&o.kind!=='tri'&&o.kind!=='bench')),surf=makeSurfaces(lit),{make}=surf,vc={vertexColors:true,color:'#fff'}
   const buildings=facade()
-  const signs=new THREE.MeshStandardMaterial({map,roughness:.6,emissiveMap:map,emissive:'#ffb074',emissiveIntensity:.42,side:THREE.DoubleSide})
-  signs.onBeforeCompile=sh=>{
-    sh.uniforms.uMe=surf.shared.uMe;sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vW;').replace('#include <project_vertex>','#include <project_vertex>\nvW=(modelMatrix*vec4(transformed,1.)).xyz;')
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vW;'+CUT).replace('#include <clipping_planes_fragment>','dissolve(vW);')
+  const signs=new THREE.MeshStandardMaterial({map,roughness:.6,emissiveMap:map,emissive:'#ffb074',emissiveIntensity:.42})
+  clip?.draw.push((_,camera)=>{
+    for(const hood of hoods)hood.update(surf.shared.uMe.value,camera.position)
+  })
+  // Town facades originate in an unlit swatch atlas. Bake a cool sky fill,
+  // warm spill and ground contact per vertex, without lighting every fragment.
+  buildings.onBeforeCompile=sh=>{
+    sh.uniforms.uLit=surf.shared.uLit;sh.uniforms.uMe=surf.shared.uMe
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform sampler2D uLit;attribute float aCut;varying float vCut;varying vec3 houseLight,vW;')
+      .replace('#include <project_vertex>',`#include <project_vertex>
+        vCut=aCut;vW=(modelMatrix*vec4(transformed,1.)).xyz;
+        vec3 n=normalize(mat3(modelMatrix)*normal);
+        vec3 pool=texture2D(uLit,vW.xz/${SPAN}.+.5).rgb;
+        float key=max(0.,dot(n,vec3(-.63,.69,-.35)));
+        float open=.64+.36*smoothstep(.0,.92,vW.y);
+        float lantern=pool.r*smoothstep(.1,1.2,vW.y)*(1.-smoothstep(2.5,4.3,vW.y));
+        houseLight=(vec3(.63,.72,.87)+vec3(.38,.41,.47)*key+vec3(.82,.325,.081)*lantern)*open;`)
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vCut;varying vec3 houseLight,vW;'+CUT)
+      .replace('#include <clipping_planes_fragment>','if(vCut>.5&&cutaway(vW,0.)<.54)discard;')
+      .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=houseLight;')
   }
-  buildings.onBeforeCompile=signs.onBeforeCompile
   const look={
     festival:buildings,outer:buildings,
     wood:make('wood',{...vc,snow:.12}),plank:make('wood',vc,'plank'),brick:make('brick',{...vc,snow:.5},'brick'),stone:make('stone',{...vc,snow:.55}),
-    tile:make('tile',{...vc},'tile'),snow:make('snow',{color:'#f2f7ff'},'snow'),hill:make('snow',{...vc},'none'),ground:make('snow',{color:'#fff'},'ground'),
+    tile:make('tile',{...vc},'tile'),snow:make('snow',{color:'#f2f7ff'},'snow'),hill:make('snow',{...vc},'none'),ground:make(new THREE.MeshStandardMaterial({roughness:.85}),{},'ground'),
     lacquer:make('lacquer',{...vc,wear:'#2b0a0a',amount:.3,snow:.25}),cloth:make('cloth',{...vc,wear:'#3d1714',double:true,scale:5,amount:.14,bump:.05},'cloth'),gold:make('gold'),paint:make('plaster',{...vc,rough:.55,amount:.12}),
     ember:new THREE.MeshBasicMaterial({color:new THREE.Color('#ff5a14').multiplyScalar(3)}),sign:signs
   }
   const root=new THREE.Group(),cast=new Set(['festival','wood','plank','brick','tile','lacquer','cloth'])
-  for(const key of b.map.keys()){
-    const m=new THREE.Mesh(b.merge(key),look[key]);m.name=key;m.castShadow=cast.has(key);m.receiveShadow=!['hill','outer','window','ember'].includes(key);root.add(m)
+  for(const [key,list] of b.map){
+    const m=new THREE.Mesh(b.merge(key),look[key]);m.name=key;m.castShadow=cast.has(key);m.matrixAutoUpdate=false;m.receiveShadow=!['hill','outer','window','ember'].includes(key);root.add(m)
+    clip?.geometry(m,list,m.castShadow?3:.5,b.selectors)
   }
-  return {root,surf,lit,map,signAt:at,lanterns,smokes,steam,owned:[look.ember,buildings,signs,map]}
+  return {root,surf,lit,map,signAt:at,lanterns,covers,smokes,steam,owned:[look.ember,buildings,signs,map]}
 }
 export {SPAN}

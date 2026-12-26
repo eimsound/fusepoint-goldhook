@@ -1,11 +1,16 @@
 import {at,count,fx,go,grid,near,pick,place,pose,range,slot,walk} from '../rules.js'
 import {hideSeat} from './minds.js'
+import {soloPlayer} from './solo.js'
 
 export const MAZE={w:9,h:7,step:1.9}
 export const cellPos=n=>grid(n,9,7,MAZE.step,MAZE.step)
 export const cellOf=p=>slot(p,9,7,MAZE.step,MAZE.step)
 export const sight=s=>s.left<=5+1e-6||s.time>=20?3:2
 export const tilesAway=(a,b)=>Math.max(Math.abs(a%9-b%9),Math.abs(Math.floor(a/9)-Math.floor(b/9)))
+export function flagReach(s,n){
+  const f=s.field
+  return !f.guided||s.players.some(p=>p.i!==f.guide&&!f.arrived[p.i]&&tilesAway(cellOf(p),n)<=sight(s))
+}
 export function neighbours(i){
   return [i+1,i-9,i-1,i+9].filter(j=>j>=0&&j<63&&tilesAway(i,j)===1)
 }
@@ -60,16 +65,23 @@ function move(p,c,tiles,dt){
 }
 export const fog={
   start(s){
-    const f=s.field,n=s.players.length
-    f.guide=(s.part-1)%n;f.need=Math.ceil((n-1)*.8)
+    const f=s.field,n=s.players.length,solo=soloPlayer(s)
+    f.guide=solo&&s.part%2?solo.i:solo?s.players.find(p=>p!==solo).i:(s.part-1)%n
+    f.guided=solo?.i===f.guide
+    f.need=Math.ceil((n-1)*.8)
     f.revision=0;f.flags=[];f.danger=[];f.arrived=range(n,()=>false);f.calls=[]
     const map=makeMap(s);s._.secret=map
     s._.secret.stun=range(n,()=>0)
+    // A safe flag becomes a checkpoint only after a scout has approached it.
+    // A guide cannot plant a flag at the exit as a teleport out of a pit.
+    s._.secret.scouted=new Set([map.start,...neighbours(map.start)])
+    f.checkpoints=[];f.lastCall=null
     s.players.forEach(p=>place(p,cellPos(map.start)))
   },
-  critical:(s,p)=>p.i===s.field.guide,
+  critical:(s,p)=>!soloPlayer(s)&&p.i===s.field.guide,
   tick(s,keys,dt){
-    const f=s.field,{tiles,start,stun}=s._.secret
+    const f=s.field,{tiles,start,stun,scouted}=s._.secret
+    f.guided=soloPlayer(s)?.i===f.guide
     f.calls=f.calls.filter(q=>q.until>s.time)
     for(const p of s.players){
       const i=p.i,c=keys[i]
@@ -78,7 +90,7 @@ export const fog={
         if(c.cell!=null&&c.cell<63)place(p,cellPos(c.cell))
         else walk(p,c,dt,box,11)
         const n=cellOf(p)
-        if(c.j&&tiles[n]!==1&&!f.danger.includes(n)){
+        if(c.j&&tiles[n]!==1&&!f.danger.includes(n)&&flagReach(s,n)){
           f.flags=f.flags.filter(j=>j!==n);f.flags.push(n)
           if(f.flags.length>4)f.flags.shift()
           f.revision++
@@ -90,7 +102,10 @@ export const fog={
       if(stun[i]>s.time)continue
       if(c.j){
         const q=flagPit({...s,field:{...f,tiles}},p)
-        if(q){f.danger.push(q.n);fx(s,'warn',q,q.n,i);pose(p,'point')}
+        if(q){
+          f.danger.push(q.n);fx(s,'warn',q,q.n,i);pose(p,'point')
+          if(f.flags.includes(q.n)){f.flags=f.flags.filter(n=>n!==q.n);f.revision++}
+        }
       }
       if(c.k){
         f.calls=f.calls.filter(q=>q.i!==i)
@@ -102,14 +117,23 @@ export const fog={
       if(tiles[n]===2){
         // An unreported pit never appears on the tower map. A flag on it
         // cannot become a checkpoint, even if the guide guessed wrong.
-        const checkpoint=near(f.flags.filter(j=>safe(tiles[j])).map(cellPos),p)
+        const checkpoint=near(f.flags.filter(j=>scouted.has(j)&&safe(tiles[j])).map(cellPos),p)
         place(p,checkpoint||cellPos(start))
         stun[i]=s.time+.55;pose(p,'dizzy',.55)
-      }else if(tiles[n]===3){
-        f.arrived[i]=true;pose(p,'cheer',2)
+      }else{
+        scouted.add(n)
+        for(const j of neighbours(n))scouted.add(j)
+        if(tiles[n]===3){
+          f.arrived[i]=true;pose(p,'cheer',2)
+        }
       }
     }
-    if(count(f.arrived,Boolean)===s.players.length-1)s._.skip=true
+    // Show proximity, not the safety of an unexamined tile. A sign is
+    // the only way a scout can reveal an unseen pit to the tower.
+    f.checkpoints=f.flags.filter(n=>scouted.has(n))
+    const arrived=count(f.arrived,Boolean)
+    if(arrived>=f.need)f.lastCall??=s.time+2
+    if(arrived===s.players.length-1||f.lastCall!=null&&s.time>=f.lastCall)s._.skip=true
   },
   end:s=>count(s.field.arrived,Boolean)>=s.field.need,
   view(s,me,v){
@@ -146,8 +170,15 @@ export const fog={
     const target=b.tiles.indexOf(3)
     if(cell===f.flags.at(-1))b.passed=f.revision
     const flag=b.passed===f.revision?null:f.flags.at(-1)
-    const route=path(b.tiles,cell,target>=0?target:flag)
+    const solo=soloPlayer(s)
+    // Scouts can navigate lighted streets. Without a guide's next signal
+    // they report a pit and wait instead of solving an unexplored map.
+    if(f.guided&&target<0&&flag==null)return {}
+    const caller=f.calls.findLast(c=>c.i!==p.i)
+    let route=path(b.tiles,cell,target>=0?target:caller?.n??flag)
+    if(route.length<2&&flag!=null)route=path(b.tiles,cell,flag)
     let to=route[1]
+    if(f.guided&&to==null)return {}
     if(to==null){
       const frontier=range(63).filter(j=>safe(b.tiles[j])&&neighbours(j).some(k=>b.tiles[k]<0))
       let best=Infinity
@@ -160,6 +191,7 @@ export const fog={
     }
     if(to==null)return {}
     const center=cellPos(cell),goal=cellPos(to)
+    if(solo&&solo.i!==f.guide&&!f.arrived[solo.i]&&(solo.hidden||tilesAway(to,cellOf(solo))>2))return {}
     if(Math.abs(goal.x-p.x)>.72&&Math.abs(goal.z-p.z)>.72)return go(p,center)
     return go(p,goal)
   }

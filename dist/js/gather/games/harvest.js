@@ -1,8 +1,14 @@
 import {at,circle,count,fx,place,pose,shuffle,ticked} from '../rules.js'
+import {soloPlayer} from './solo.js'
+import {readTaps} from '../decision-input.js'
+export const POLL={seconds:3,hold:.72,reveal:1.55}
 function close(s,bust){
   const f=s.field
   if(!bust)s.progress+=f.plates
-  f.saved=bust?0:f.plates;f.closed=true;f.bust=bust;f.leave=s.time+1.55
+  // Include plates protected on earlier draws of this same hand. That
+  // money is already in the safe and must never be paid a second time.
+  f.saved=f.protected+(bust?0:f.plates)
+  f.closed=true;f.bust=bust;f.leave=s.time+POLL.reveal
   fx(s,bust?'spill':'serve',at(0,0),f.saved)
 }
 export function resolveDraw(s){
@@ -11,14 +17,18 @@ export function resolveDraw(s){
   for(let j=0;j<n;j++){
     const i=(s.part-1+f.poll+j)%n
     if(f.requests[i]&&!s.used[i]&&f.plates>0){
-      s.used[i]=true;f.plates--;s.progress++;s.insured++
+      s.used[i]=true;f.plates--;s.progress++;s.insured++;f.protected++
       fx(s,'safe',s.players[i],1,i)
     }
   }
   f.poll++
-  const yes=count(f.vote,v=>v===1)
-  f.last=yes;f.vote.fill(0);f.requests.fill(false)
-  if(yes<=n/2)return close(s,false)
+  const humans=s.players.filter(p=>!p.bot)
+  // With people at the table, helpers cannot force a risky draw.
+  // A seat absent for this entire poll abstains. A tie always banks.
+  const voters=humans.length?humans.filter(p=>f.vote[p.i]||s._.idle[p.i]<POLL.seconds-1e-6):s.players
+  const yes=count(voters,p=>f.vote[p.i]===1)
+  f.last=count(f.vote,v=>v===1);f.vote.fill(0);f.requests.fill(false);f.hold.fill(0)
+  if(yes<=voters.length/2)return close(s,false)
   const more=s._.secret.deck.pop()
   f.cards--
   if(!more)return close(s,true)
@@ -27,12 +37,13 @@ export function resolveDraw(s){
   if(f.wins===4)close(s,false)
 }
 export const harvest={
+  input:readTaps,
   start(s){
     s.used??=s.players.map(()=>false)
     s.insured??=0
-    s.field.hold=s.players.map(()=>0)
     const f=s.field
-    Object.assign(f,{plates:2,wins:0,cards:5,closed:false,poll:0,vote:s.players.map(()=>0),requests:s.players.map(()=>false)})
+    Object.assign(f,{plates:2,protected:0,wins:0,cards:5,closed:false,poll:0,
+      hold:s.players.map(()=>0),vote:s.players.map(()=>0),requests:s.players.map(()=>false)})
     s._.secret.deck=shuffle(s,[true,true,true,true,false])
     for(const p of s.players){
       const q=circle(p.i,s.players.length,6.55,4.3)
@@ -45,24 +56,30 @@ export const harvest={
     for(const p of s.players){
       const i=p.i,c=keys[i]
       if(c.j||c.k){
-        f.vote[i]=c.j?1:-1;pose(p,c.j?'raise':'bend')
+        const draw=c.taps?c.taps.at(-1)==='j':c.j
+        f.vote[i]=draw?1:-1;pose(p,draw?'raise':'bend')
       }
-      f.hold[i]=c.K&&!s.used[i]&&!f.requests[i]?Math.min(1,c.hk/.72):0
-      if(f.hold[i]===1){
-        f.requests[i]=true;f.vote[i]=-1;pose(p,'hold',.5)
-      }
-      if(f.requests[i])f.vote[i]=-1
+      // Insurance and a vote are different choices. After protecting a
+      // plate, tap J to risk the rest. Holding through a poll is not a tap.
+      f.hold[i]=c.K&&f.vote[i]===-1&&!s.used[i]&&!f.requests[i]?Math.min(1,c.hk/POLL.hold):0
+      if(f.hold[i]===1){f.requests[i]=true;pose(p,'hold',.5)}
     }
-    if(ticked(s.time,dt,(f.poll+1)*3))resolveDraw(s)
+    if(ticked(s.time,dt,(f.poll+1)*POLL.seconds))resolveDraw(s)
   },
   bot(s,p){
     const f=s.field,i=p.i
-    if(f.closed)return {}
-    const reserve=f.wins>=1&&s.progress+f.plates>=16
-    const greedy=s.progress+f.plates+(5-s.part)*4<16||f.wins===1&&(i+s.part)%4===0
+    if(f.closed||f.vote[i]||s.time-f.poll*POLL.seconds<.35+.065*i)return {}
+    if(soloPlayer(s)){
+      // Split the helpers exactly at the majority threshold. Both choices
+      // remain possible all the way to the bell, including at a two-seat table.
+      const bots=s.players.filter(q=>q.bot)
+      const yes=(bots.indexOf(p)+s.part+f.poll)%bots.length<Math.floor(s.players.length/2)
+      return {fire:yes,dash:!yes}
+    }
+    if(s.players.some(q=>!q.bot))return {}
+    const reserve=s.progress+f.plates>=s.goal
+    const greedy=s.progress+f.plates+(s.parts-s.part)*4<s.goal||f.wins===1&&(i+s.part)%4===0
     const yes=!reserve&&(f.wins===0||greedy&&f.wins<3)
-    if(s.time-f.poll*3<.6+.09*i)return {}
-    if(f.vote[i]===1||f.vote[i]===-1&&s.used[i])return {}
-    return {fire:yes,dash:!yes,hold:true,goal:at(0,0)}
+    return {fire:yes,dash:!yes,goal:at(0,0)}
   }
 }

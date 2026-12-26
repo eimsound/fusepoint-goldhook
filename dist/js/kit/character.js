@@ -49,7 +49,8 @@ function reach(arm,fore,side,forward,elbow,short){
 }
 let born=0
 export class Hero{
-  constructor(skin=0,{ring,idle=true}={}){
+  constructor(skin=0,{ring,idle=true,ghostLamp=true}={}){
+    this.ghostLamp=ghostLamp
     const i=CAST[skin]?skin:0,r=rig(i),B=this.bones=r.bone,g=relative(i)
     this.skin=i;this.cast=CAST[i];this.seed=(born++*.618+i*.37)%1;this.group=new THREE.Group()
     this.mesh=new THREE.SkinnedMesh(g,costume(i));this.mesh.castShadow=this.mesh.receiveShadow=true;this.mesh.frustumCulled=true
@@ -210,7 +211,7 @@ export class Hero{
     this.mesh.material.userData.state.fromArray(this.fxData)
     this.mesh.material.userData.expression.set(Math.max(this.eye.joy,this.eye.spin,this.blink<0?1:0),this.eye.spin)
     this.mesh.castShadow=ghost<.4
-    if(ghost>.5&&!this.lamp){this.lamp=lantern(.62);this.lamp.position.set(.05,-.36,0);B.handR.add(this.lamp)}
+    if(ghost>.5&&this.ghostLamp&&!this.lamp){this.lamp=lantern(.62);this.lamp.position.set(.05,-.36,0);B.handR.add(this.lamp)}
     if(this.lamp){this.lamp.visible=ghost>.5;this.lamp.rotation.set(-N.axR,0,-N.azR-N.eR-N.hR-N.tz-N.lean+lx*.3)}
     const lift=Math.max(0,(p.y||0)-this.floor);this.blob.position.y=(this.floor-(p.y||0))/displaySize+.025;this.blob.visible=(p.y||0)>this.floor-.4
     const near01=1/(1+lift*.7),wide=(tumbling?1.15:1)*(1+lift*.12);this.blob.scale.set(1.08*wide,Math.max(.05,near01*(1-ghost*.7))*(this.portrait?1.5:1),.97*wide)

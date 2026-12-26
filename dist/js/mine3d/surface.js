@@ -1,4 +1,4 @@
-// One physically based material for the whole mine. Each vertex says what it is
+// The physical material handles the ore and props. Each vertex says what it is
 // made of, so a miner with cart, or the entire timber set, is one draw call.
 // Detail comes from a tiling noise sheet that the GPU bakes once at start-up.
 import * as THREE from '../../vendor/three.js'
@@ -54,7 +54,7 @@ function strata(){
   return t
 }
 const HEAD=`
-uniform sampler2D tSheet,tStrata;uniform float uTime;uniform vec3 uRim;
+uniform sampler2D tSheet,tStrata;uniform float uTime;uniform vec3 uRim;uniform vec2 uWorkLight;
 varying vec3 vLoc,vWorld;varying vec4 vSurf;
 float gRough,gMetal;vec3 gGlow;vec2 gD;
 vec3 dent(vec3 p,vec3 n,vec2 d){vec3 a=dFdx(p),b=dFdy(p),r=cross(b,n),q=cross(n,a);float t=dot(a,r)*(gl_FrontFacing?1.:-1.);return normalize(abs(t)*n-sign(t)*(d.x*r+d.y*q));}
@@ -68,18 +68,19 @@ uv*=st;ux*=st;uy*=st;
 vec4 T=textureGrad(tSheet,uv,ux,uy),W=vec4(0.);float amp=0.;
 gRough=vSurf.x;gMetal=vSurf.y;gGlow=vec3(0.);vec3 base=diffuseColor.rgb;
 if(kind==1){
-  W=vec4(.7,.12,.16,0.);amp=.17;
+  W=vec4(.7,.12,.16,0.);amp=.092;
   #ifdef STRATA
   vec4 B=texture2D(tSheet,vWorld.xy*vec2(.028,.05));
   float band=vWorld.y*.047+vWorld.x*.004+(B.a-.5)*.2+(B.r-.5)*.045;
-  base*=texture2D(tStrata,vec2(band,.5)).rgb*.86;base=mix(base,vec3(dot(base,vec3(.3,.55,.15)))*vec3(.86,.96,1.2),.38);
-  float flow=texture2D(tSheet,vec2(vWorld.x*.19,vWorld.y*.021+vWorld.z*.05)).a,wet=smoothstep(.49,.66,flow*.72+B.a*.3)*vSurf.y;
-  gMetal=0.;gRough=mix(gRough,.17,wet);base*=mix(1.,.6,wet);
+  base*=texture2D(tStrata,vec2(band,.5)).rgb*.71;
+  base=mix(base,vec3(dot(base,vec3(.3,.55,.15)))*vec3(.75,.89,1.2),.48);
+  float wet=smoothstep(.43,.72,B.a*.72+T.r*.28)*vSurf.y;
+  gMetal=0.;gRough=mix(gRough,.17,wet);base*=mix(1.,.76,wet);
   float vein=1.-smoothstep(0.,.045,abs(B.r-.53+(T.b-.5)*.05));base=mix(base,vec3(.36,.25,.12),vein*.3*smoothstep(.5,.62,B.a));
   #endif
 
   #ifdef STRATA
-  base*=mix(.7,1.16,smoothstep(.22,.8,T.r))*mix(.66,1.,T.g);
+  base*=mix(.78,1.12,smoothstep(.22,.8,T.r))*mix(.8,1.,T.g);
   #else
   base*=mix(.5,1.35,smoothstep(.22,.8,T.r))*mix(.5,1.,T.g);
   #endif
@@ -105,12 +106,38 @@ float gH=dot(T,W);gD=vec2(dFdx(gH),dFdy(gH))*amp;
 #endif
 diffuseColor.rgb=base;`
 
+// A cool bounce from the water keeps the deep seam readable. One broad
+// moving light pool belongs to the local cart. It has no targeting edge.
+const WALL=`
+  float deep=smoothstep(-2.6,6.2,-vWorld.y);
+  vec2 lamp=vWorld.xy-uWorkLight.xy;
+  float pool=exp2(-dot(lamp,lamp)*.25);
+  float shine=max(0.,dot(normal,normalize(vec3(-.32,.52,1.))));
+  shine*=shine;shine*=shine;shine*=shine;
+  vec3 bounce=vec3(.009,.016,.031)*(.32+deep)*(.52+.48*normal.z);
+  outgoingLight+=bounce+vec3(.042,.025,.009)*pool+vec3(.014,.026,.039)*shine*(1.-gRough);
+`
+const MINERALS=`
+  float deep=smoothstep(-2.5,4.6,-vWorld.y);
+  float edge=1.-max(0.,dot(normal,normalize(vViewPosition)));
+  float rim=edge*edge*(.54+.46*normal.y);
+  if(kind==1){
+    // The socket and the raw stone share the same grit, but the exposed
+    // stone catches the sky. Gaps in the seam never glint like a catch.
+    if(vSurf.z>.9)outgoingLight=outgoingLight*.58+vec3(.006,.007,.011);
+    else outgoingLight+=vec3(.015,.023,.035)*(.5+deep+2.5*rim);
+  }else{
+    vec3 hue=kind==6?vec3(1.,.54,.074):vec3(.55,.8,1.);
+    outgoingLight+=hue*(.012+.043*deep+.105*rim)+vColor.rgb*(.063+.095*deep);
+  }
+`
+
 export class Surfaces{
   constructor(renderer,low=false){
-    this.low=low;this.sheet=sheet(renderer,low?256:512);this.env=cavern(renderer);this.strata=strata();this.time={value:0};this.all=[]
+    this.low=low;this.sheet=sheet(renderer,low?256:512);this.env=cavern(renderer);this.strata=strata();this.time={value:0};this.workLight={value:new THREE.Vector2()};this.all=[]
   }
   hook(m,key,{rim='#000',strata=false,jaw=false,vertex='',extra='',tail=''}={}){
-    const uniforms={tSheet:{value:this.sheet.texture},tStrata:{value:this.strata},uTime:this.time,uRim:{value:new THREE.Color(rim)}}
+    const uniforms={tSheet:{value:this.sheet.texture},tStrata:{value:this.strata},uTime:this.time,uWorkLight:this.workLight,uRim:{value:new THREE.Color(rim)}}
     m.userData.uniforms=uniforms;m.defines={...m.defines,...(strata?{STRATA:''}:{}),...(jaw?{JAW:''}:{}),...(this.low?{}:{DENT:''})}
     m.onBeforeCompile=sh=>{
       Object.assign(sh.uniforms,uniforms)
@@ -157,21 +184,28 @@ export class Surfaces{
   // Drops surface detail when the stage steps down to low quality mid-match.
   cheapen(){this.low=true;for(const m of this.all){delete m.defines.DENT;m.needsUpdate=true}}
   solid(options={}){
+    if(options.strata){
+      // The large matte backdrop has no metallic lobes. The ore still uses
+      // the captured environment and the same physical shader at every tier.
+      return this.hook(new THREE.MeshLambertMaterial({vertexColors:true}),'wall',{...options,tail:WALL})
+    }
     const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:1,side:options.double?THREE.DoubleSide:THREE.FrontSide})
+    if(options.mineral)return this.hook(m,'mineral',{tail:MINERALS})
     return this.hook(m,'solid'+['strata','jaw'].filter(k=>options[k]).join(''),options)
   }
   // Cut stones. The inside is a stack of planes seen through the bent view ray,
   // which gives moving, coloured facets without a transmission pass.
   gem(){
     const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:1,flatShading:true,envMapIntensity:1.6})
-    return this.hook(m,'gem',{extra:`
+    return this.hook(m,'gem',{rim:'#bd466e',extra:`
       vec3 eye=normalize(vViewPosition),bent=refract(-eye,normal,.6);float face=saturate(dot(eye,normal));
       vec3 q=vLoc*6.5+bent*1.5,fire;
       for(int i=0;i<3;i++){vec3 s=q+float(i)*bent*.11;
         vec3 c=floor(vec3(dot(s,vec3(.82,.31,.48)),dot(s,vec3(-.52,.77,.37)),dot(s,vec3(.11,-.55,.83)))*1.25);
         float h=fract(sin(dot(c,vec3(12.98,78.23,37.72)))*4375.85);fire[i]=h*h;}
       vec3 deep=vColor.rgb*vColor.rgb*.5;
-      totalEmissiveRadiance+=deep*.4+vColor.rgb*fire*(.2+1.05*face*face)+vColor.rgb*pow(1.-face,2.)*.45;
+      totalEmissiveRadiance+=deep*.51+vColor.rgb*fire*(.21+1.03*face*face)+vColor.rgb*pow(1.-face,2.)*.49;
+      totalEmissiveRadiance+=vec3(.041,.003,.013)*smoothstep(-1.,5.,-vWorld.y);
       diffuseColor.rgb*=.35;`})
   }
   dispose(){this.sheet.dispose();this.env.dispose();this.strata.dispose();for(const m of this.all)m.dispose()}

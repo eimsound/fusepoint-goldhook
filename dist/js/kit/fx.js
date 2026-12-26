@@ -31,9 +31,14 @@ const KIND={
   slam:{n:0,also:[['star',1.1],['puff',.8]]}
 }
 export const FX=Object.keys(KIND)
+// Decoration has an independent budget. Geometry used for a rule or a
+// confirmed hit lives outside this cloud, even at maximum GPU pressure.
+const rates={low:[.23,72],medium:[.38,144],high:[.50,224]}
+const embers=['#ffad58','#ff7640','#ffe6ab']
 const tones=new Map(),tone=c=>{if(!tones.has(c))tones.set(c,new THREE.Color(c));return tones.get(c)}
 export class Fx{
-  constructor(scene){
+  constructor(scene,stage){
+    this.stage=stage
     this.live=[];this.free=[];this.scratch=[];this.head=0
     const g=this.geometry=new THREE.InstancedBufferGeometry()
     g.setAttribute('position',new THREE.Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3));g.setIndex([0,1,2,0,2,3]);g.instanceCount=0
@@ -74,13 +79,20 @@ export class Fx{
           #include <colorspace_fragment>
           gl_FragColor=vec4(gl_FragColor.rgb*a,a*(1.-add));
         }`}))
-    this.mesh.frustumCulled=false;this.mesh.renderOrder=15;scene.add(this.mesh);this.scene=scene;this.words=[]
+    this.mesh.name='Decoration / particles';this.mesh.frustumCulled=false;this.mesh.renderOrder=15;scene.add(this.mesh);this.scene=scene;this.words=[]
   }
   // `color` replaces the kind's own palette.
   burst(kind,x,y,z,scale=1,color){
     const k=KIND[kind]||KIND.spark,L=this.live,size=k.size*(k.n===1?scale:Math.sqrt(scale))
-    const count=this.inPlay?Math.ceil(k.n*.52):k.n
-    if(this.inPlay&&kind==='flash')return
+    let count=k.n
+    const play=this.inPlay
+    if(play){
+      const pressure=this.stage?.pressure||0
+      const [factor,limit]=rates[pressure>=2?'low':this.stage?.quality]||rates.medium
+      if(kind==='flash'||L.length>=limit)return
+      count=Math.min(limit-L.length,Math.ceil(count*factor))
+    }
+    const palette=play&&kind==='boom'?embers:k.colors
     for(let j=0;j<count;j++){
       // When full, overwrite the oldest slot without shifting the rest of the cloud.
       let p
@@ -88,13 +100,20 @@ export class Fx{
       else{p=this.free.pop()||{};L.push(p)}
       const a=count>6?(j+Math.random())/count*TAU:Math.random()*TAU,dx=Math.cos(a),dz=Math.sin(a)
       const s=k.speed*(.35+Math.random()*.65)*scale,r=(k.from||0)*Math.sqrt(Math.random())*scale
-      p.k=k;p.c=tone(color||k.colors[Math.floor(Math.random()*k.colors.length)])
+      p.k=k;p.c=tone(color||palette[Math.floor(Math.random()*palette.length)])
       p.x=x+dx*r;p.y=y+(k.from?Math.random()*r:0);p.z=z+dz*r
       p.vx=dx*s;p.vy=k.up*(k.n===1?0:.25+Math.random()*.9)*scale;p.vz=dz*s
-      p.age=0;p.life=k.life*(k.n===1?1:.65+Math.random()*.6);p.size=size*(k.n===1?1:.65+Math.random()*.7)*(this.inPlay?.79:1)
+      p.age=0;p.life=k.life*(k.n===1?1:.65+Math.random()*.6);p.size=size*(k.n===1?1:.65+Math.random()*.7)*(play?.74:1)
+      if(play&&k.n!==1){
+        p.life*=k.shape==='paper'||k.shape==='puff'?.55:.76
+        p.vx*=.78;p.vz*=.78
+      }
       p.rot=k.shape==='heart'?Math.random()*.6-.3:Math.random()*TAU;p.spin=(k.spin||0)*(Math.random()-.5)*2;p.seed=Math.random()
     }
-    if(k.also)for(const [name,f] of k.also)this.burst(name,x,y,z,scale*f,name==='flash'||name==='ring'?color:undefined)
+    if(k.also)for(const [name,f] of k.also){
+      if(play&&['flash','paper','ring'].includes(name))continue
+      this.burst(name,x,y,z,scale*f,name==='flash'||name==='ring'?color:undefined)
+    }
   }
   // Prepare distinct pickup values without repainting the same hidden card.
   primeText(renderer,words,color='#ffe07a'){
@@ -139,7 +158,7 @@ export class Fx{
       const f=p.age/p.life;p.vx*=drag;p.vz*=drag;p.vy=(p.vy-k.gravity*dt)*(k.gravity<6?drag:1)
       p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.rot+=p.spin*dt
       const grow=k.grow?1+(k.grow-1)*(1-(1-f)*(1-f)):1,fade=(k.alpha??1)*(k.shape==='puff'?Math.min(1,f*9)*(1-f):k.shape==='paper'||k.shape==='star'||k.shape==='heart'?Math.min(1,(1-f)*4):1-f*f)
-      const o=n*4,h=k.hot
+      const o=n*4,h=this.inPlay?Math.min(k.hot,1.65):k.hot
       at[o]=p.x;at[o+1]=p.y;at[o+2]=p.z;at[o+3]=p.size*grow*(k.shape==='star'?Math.min(1,f*8)*(1-f*.5):1)
       col[o]=p.c.r*h;col[o+1]=p.c.g*h;col[o+2]=p.c.b*h;col[o+3]=fade
       way[o]=p.vx;way[o+1]=p.vy;way[o+2]=p.vz;way[o+3]=p.rot;misc[n*2]=SHAPE[k.shape];misc[n*2+1]=p.seed

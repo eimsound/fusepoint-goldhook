@@ -56,6 +56,9 @@ test('market reports a sweep, jump and pickup immediately on a map refresh tick'
   const s=createFeast(roster,{seed:4,acts:['market']})
   advance(s);advance(s)
   const p=s.players[0]
+  // Start just outside the delivery circle, where a sweep can pick up
+  // the fish. Keep the refresh tick and the original event expectations.
+  p.x+=3*Math.cos(p.a);p.z+=3*Math.sin(p.a)
   s._.api.item('fish',p.x,p.y,p.z)
   stepFeast(s,{p0:{fire:true,jump:true,ax:1}})
   const local=structuredClone(snapshotLocalFeast(s,p.id,s.levelId))

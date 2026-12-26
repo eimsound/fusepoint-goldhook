@@ -2,10 +2,11 @@ import {at,circle,clamp,distance,rowOf} from '../rules.js'
 import {AMBER,MINT,ROSE,PANEL,LIGHT,TEAM,SIDES,high,atY} from './overlay.js'
 import {giveSpace} from './performers.js'
 import {motif,glyph,box,dot,oval,poly,stroke,PALETTE} from './sheets.js'
-import {LOTS,VALUES,middle} from '../games/auction.js'
-import {GIFTS,giftTarget} from '../games/gifts.js'
-import {STALLS,stallAt} from '../games/stalls.js'
-import {TOWERS,towerAt} from '../games/windows.js'
+import {POLL} from '../games/harvest.js'
+import {LOTS,VALUES,middle,SEAL_AT} from '../games/auction.js'
+import {GIFTS,giftTarget,SWAP} from '../games/gifts.js'
+import {STALL,STALLS,STALL_NAMES,stallAt,nearbyStall} from '../games/stalls.js'
+import {STREET,TOWERS,STREETS,towerAt} from '../games/windows.js'
 
 const PI=Math.PI
 const models=['luckyCat','silkFish','ruyi','p/treasure','pendant']
@@ -17,22 +18,34 @@ function prize(v,lot,x,y,z,scale=1){
 export function auction(v){
   const {p,s,f,t}=v,lot=s.lots[s.part-1],sealed=f.sealed,median=middle(s,p.team)
   v.prop('pedestal',0,0,0,1.17)
-  const drop=clamp((s.time-10)*4.26)
-  v.prop('gavel',-2,.45+.65*Math.sin(drop*PI),.67,.83,1.22,undefined,0,1.1+drop*.32-.94*Math.sin(drop*PI))
-  if(sealed&&f.winner>=0)v.pad(at(0,0),2.12,TEAM[f.winner],{alpha:.97,thick:.066,fill:.24})
-  if(sealed&&drop<1)v.pad(at(-2,.65),.26+drop*1.4,AMBER,{fill:0,alpha:1-drop})
+  const lift=clamp((s.time-SEAL_AT+.76)/.55),down=clamp((s.time-SEAL_AT+.21)/.21)
+  const swing=lift-down*down
+  v.prop('gavel',-2,.45+.77*swing,.67,.83,1.22,undefined,0,1.19-.97*swing)
+  if(!sealed){
+    v.cues.disc(at(0,0),2.08,{style:'charge',progress:s.time/SEAL_AT,color:AMBER})
+  }else{
+    if(!v.cache.sealed)v.cues.impact(at(-2,.67),.76,{color:AMBER})
+    if(f.winner>=0){
+      v.cues.arrow(at(0,0),at((f.winner?1:-1)*6.18,0),{color:TEAM[f.winner],width:.35,style:'route'})
+      v.cues.disc(at(0,0),2.08,{style:'target',color:TEAM[f.winner]})
+    }
+  }
+  v.cache.sealed=!!sealed
   prize(v,lot,0,1.51+.069*Math.sin(t*3),0,1.02)
   v.tag(atY(at(0,0),3.98),LOTS[lot]+'  '+f.value+' 分',{bg:AMBER,fg:PANEL,priority:7,size:15})
   // The complete sequence stays in view so saving coins for the fourth
   // lot is possible without remembering numbers from a previous screen.
   v.paint((c,o)=>{
+    if(!sealed)o.block(o.w*.5,o.h<510?77:112,Math.min(526,o.w*.94),o.h<510?36:49)
     const w=Math.min(o.w*.94,386*o.unit),h=o.h<480?24:32
     const y=o.touch?o.h<480?o.h-71:o.h-176:o.h-88
     const line=w/5
     for(const [i,lot] of s.lots.entries()){
       const x=o.w/2-w*.5+(i+.5)*line,active=i===s.part-1
       box(c,x-line*.5+2,y-h/2,line-4,h,9,active?AMBER:PANEL)
-      glyph(c,x,y,LOTS[lot]+' '+(active?f.value:VALUES[lot]),Math.min(14*o.unit,line/5.8),active?PANEL:i<s.part-1?'#a2abb4':LIGHT)
+      const sale=s.sales?.[i],past=i<s.part-1&&sale
+      const text=past?sale.winner<0?'流拍 +'+sale.value:SIDES[sale.winner]+' '+sale.price[sale.winner]+'文':LOTS[lot]+' '+(active?f.value:VALUES[lot])
+      glyph(c,x,y,text,Math.min(14*o.unit,line/5.8),active?PANEL:i<s.part-1?'#a2abb4':LIGHT)
     }
     o.block(o.w*.5,y,w,h)
   })
@@ -46,11 +59,13 @@ export function auction(v){
       v.tag(high(q,2.75),(own?'我 ':'')+price+' 文',{bg:own?MINT:isMedian?AMBER:PANEL,fg:isMedian||own?PANEL:LIGHT,
         priority:own?9:isMedian?7:a.team===p.team?6:3,size:v.tall?13:14,edge:a.team===p.team})
       if(isMedian){
-        v.pad(q,1.17,AMBER,{thick:.083,fill:.13})
+        if(!sealed)v.cues.disc(q,1.13,{style:'target',color:AMBER})
         v.prop('coin',q.x+.74,.97,q.z+.68,.733,v.t*.537,undefined,PI/2)
       }
     }
   }
+  if(v.cache.bid!=null&&v.cache.bid!==f.bids[p.i])v.cues.impact(v.at(p),1.02,{color:MINT,life:.16})
+  v.cache.bid=f.bids[p.i]
   for(const d of [-1,1]){
     const team=+(d>0)
     v.prop('safe',d*6.18,0,.04,1.34,-d*.53)
@@ -64,8 +79,16 @@ export function harvest(v){
   v.prop('feastTable',0,0,0,[1.47,.9,1])
   v.prop('safe',0,1.24,-1.22,.71)
   const revealed=f.wins>0||f.bust
+  if(!f.closed){
+    const remaining=(f.poll+1)*POLL.seconds-s.time
+    v.cues.box(at(0,.53),.82,.89,{style:'charge',color:AMBER,progress:1-remaining/POLL.seconds,y:1.31})
+  }
+  if(v.cache.poll!=null&&v.cache.poll!==f.poll){
+    v.cues.impact(at(0,.53),.96,{depth:.97,color:f.bust?ROSE:f.closed?MINT:AMBER,y:1.33})
+  }
+  v.cache.poll=f.poll
   if(revealed){
-    const bust=f.bust,start=bust?f.leave-1.55:f.poll*3
+    const bust=f.bust,start=bust?f.leave-POLL.reveal:f.poll*POLL.seconds
     const turn=clamp((s.time-start)*3.85)
     const pos={x:-1.22,y:1.63+.69*Math.sin(turn*PI),z:.458}
     const tilt=PI*(1-turn)
@@ -81,19 +104,28 @@ export function harvest(v){
     v.prop(['l/koiDinner','l/roast','l/baoTray','l/shrimp','l/jiaozi'][j%5],q.x,1.29,q.z,1.18,j)
   }
   for(let i=0;i<f.cards;i++)v.prop('fortuneCard',.06*i,1.34+i*.143,.53,.86,.1*i)
-  v.tag(high(at(0,.36),2.38),f.closed?f.bust?'清桌':'收下 '+f.saved+' 盘':'桌上 '+f.plates+' 盘',
+  v.tag(high(at(0,.36),2.38),f.closed?f.bust?'清桌':'入柜 '+f.saved+' 盘':'桌上 '+f.plates+' 盘',
     {priority:7,bg:f.bust?ROSE:AMBER,fg:PANEL,size:15})
   for(const a of s.players){
     const pos=v.at(a),vote=f.vote[a.i]
     v.prop('stool',pos.x,0,pos.z,.88,0,a===p?MINT:'#c04b39')
     pos.pose=a.pose||'seat';pos.y=.22
-    if(f.hold[a.i]>0&&!s.used[a.i]&&!f.closed)v.pad(pos,1.02,AMBER,{progress:f.hold[a.i],thick:.09,fill:.09})
+    if(a===p&&f.hold[a.i]>0&&!s.used[a.i]&&!f.closed)v.cues.disc(pos,1.14,{style:'charge',color:AMBER,progress:f.hold[a.i]})
+    if(s.used[a.i]&&v.cache.used&&!v.cache.used[a.i])v.cues.impact(pos,1.11,{color:MINT})
     if(vote){
       const protect=f.requests[a.i]
-      v.tag(high(pos,2.66),protect?'保盘':vote===1?'翻':'收',{bg:vote===1?'#35638e':'#984634',priority:a===p?6:1,size:12})
+      if(a===p)v.tag(high(pos,2.66),protect?vote===1?'保 · 翻':'保 · 收':vote===1?'翻':'收',{bg:vote===1?'#35638e':'#984634',priority:6,size:12})
+      else if(!protect){
+        // A turned card or a plate beside the voter, leaving the view of
+        // the actual draw clear even at ten seats.
+        const x=pos.x*.786,z=pos.z*.772
+        if(vote===1)v.prop('fortuneCard',x,1.55,z,.51,.2,'#71b9f6',1.07)
+        else v.prop('l/porcelain',x,1.52,z,.86)
+      }
       if(protect)v.prop('guardSigil',pos.x+.77,1.1,pos.z,.56,0,undefined,-.6)
     }
   }
+  v.cache.used=s.used.slice()
 }
 // A wish can be recognised at a glance even with two similar wrappers.
 function wish(c,w,h,id){
@@ -129,9 +161,12 @@ function wish(c,w,h,id){
 export function gifts(v){
   const {s,p,f}=v,partner=giftTarget(s,p),mine=f.offer[p.i]
   giveSpace(v,1.32,.72)
+  if(mine<0&&!f.packed[p.i])v.cues.disc(p,SWAP.reach,{color:AMBER,alpha:.85})
+  if(v.cache.packed===false&&f.packed[p.i])v.cues.impact(v.at(p),1.15,{color:MINT})
+  v.cache.packed=f.packed[p.i]
   for(const a of s.players){
     const i=a.i,q=v.at(a),done=f.packed[i],gift=f.box[i],own=a===p,asked=f.ask[i]>s.time
-    const active=!done&&(i===mine||partner===a&&mine<0)
+    const active=!done&&!f.packed[p.i]&&(i===mine||partner===a&&mine<0)
     const x=q.x+.86*Math.cos(q.a),z=q.z+.86*Math.sin(q.a)
     if(done){
       v.prop('present',q.x,.035,q.z-.83,.58,0,'#4cbb9c')
@@ -149,19 +184,21 @@ export function gifts(v){
       if(gift>=0&&!own&&(active||!asked&&distance(q,v.at(p))<4.59)){
         v.tag(high(q,asked?3.53:2.47),GIFTS[gift],{bg:active?AMBER:PANEL,fg:active?PANEL:LIGHT,priority:active?6:2,size:12})
       }
-      if(active)v.pad(q,1.19,AMBER,{thick:.058,fill:.19})
+      if(active){
+        v.cues.disc(q,1.12,{style:mine<0?'target':'charge',progress:mine<0?1:(f.until[i]-s.time)/SWAP.offer,color:AMBER})
+      }
       if(asked&&f.link[i]>=0){
         const want=v.at(f.link[i])
-        if(own||want===v.at(p))v.link(q,want,MINT,{dash:true,width:own?.047:.026})
+        if(own||want===v.at(p))v.cues.arrow(q,want,{style:'route',color:MINT,width:own?.26:.2})
         if(own){
-          v.pad(want,1.18,MINT,{fill:.17})
+          v.cues.disc(want,1.14,{style:'charge',progress:(f.ask[i]-s.time)/SWAP.wish,color:MINT})
           v.tag(high(want,2.96),'在这里',{bg:MINT,fg:PANEL,edge:true,priority:6})
         }
       }
     }
-    if(f.from[i]&&f.offer[i]>=0&&(own||f.offer[i]===p.i||distance(p,a)<3.75)){
+    if(f.from[i]&&f.offer[i]>=0&&(own||f.offer[i]===p.i)){
       const peer=v.at(f.offer[i])
-      v.link(high(q,1.26),high(peer,1.26),AMBER,{arch:.55,width:.046})
+      v.cues.arrow(q,peer,{width:.27,y:.36,color:AMBER})
     }
   }
   if(f.hint){
@@ -172,18 +209,32 @@ export function gifts(v){
 export function stalls(v){
   const {s,p,f}=v
   const counts=f.totals||f.counts
+  const flex=f.flex[p.team]===p.i&&!f.changed[p.team]&&f.seat[p.i]>=0
+  const mobile=!f.totals&&(f.counts?flex:f.seat[p.i]<0)
+  if(mobile&&stallAt(p)<0&&!f.rearm){
+    const q=STALLS[nearbyStall(p,counts?f.seat[p.i]:-1)]
+    v.cues.arrow(p,q,{style:'route',width:.26,color:MINT})
+  }
   for(const [i,q] of STALLS.entries()){
     const here=stallAt(p)===i,own=f.seat[p.i]===i
     const color=PALETTE[i]
     v.prop('stall',q.x,0,q.z-3.26,.93,0,color)
     v.prop(['t/fish','l/baoTray','l/roast'][i],q.x,1.19,q.z-2.87,1.31)
-    v.pad(q,2.56,own?MINT:here?AMBER:color,{alpha:own||here?.97:.62,rect:true,depth:2.37,fill:.25})
-    v.tag(high(at(q.x,q.z-3.07),3.91),['鱼档','包子铺','烧味档'][i]+'  '+f.value[i]+' 分',{edge:true,bg:color,fg:PANEL,priority:6,size:13})
+    const focus=here&&mobile,committed=f.seat[p.i]===i
+    v.cues.disc(q,STALL.reach,{style:committed?'charge':focus?'target':'range',color:own?MINT:focus?AMBER:color,alpha:own||focus?.98:mobile?.84:.53})
+    if(committed&&v.cache.stall!==i)v.cues.impact(q,STALL.reach,{color:MINT})
+    if(f.counts&&mobile&&own)v.cues.disc(q,STALL.reach-.18,{style:'charge',color:AMBER,progress:(STALL.close-s.time)/(STALL.close-STALL.show)})
+    if(f.totals&&counts[0][i]!==counts[1][i]){
+      const team=Number(counts[1][i]>counts[0][i])
+      v.prop('wayflag',q.x-1.21,.1,q.z+.91,.76,0,TEAM[team])
+    }
+    v.tag(high(at(q.x,q.z-3.07),3.91),STALL_NAMES[i]+'  '+f.value[i]+' 分',{edge:true,bg:color,fg:PANEL,priority:6,size:13})
     if(counts)v.tag(high(at(q.x,q.z-1.38),1.62),'朱 '+counts[0][i]+'   青 '+counts[1][i],
       {priority:6,bg:f.totals&&counts[0][i]!==counts[1][i]?TEAM[+(counts[1][i]>counts[0][i])]:PANEL,fg:f.totals&&counts[0][i]!==counts[1][i]?PANEL:LIGHT})
     else if(s.lastStalls)v.tag(high(at(q.x,q.z-1.38),1.62),'上轮对方 '+s.lastStalls[1-p.team][i]+' 人',{size:11})
     if(own)v.prop('pennant',q.x+.98,.086,q.z+.78,.763,.1,TEAM[p.team])
   }
+  v.cache.stall=f.seat[p.i]
   // On reveal, separate the two teams on each mat. Before that only
   // our own row exists, and the moving reserve remains fully controllable.
   for(const a of s.players){
@@ -234,30 +285,47 @@ export function windows(v){
   for(const [i,q] of TOWERS.entries()){
     const n=f.light[i],goal=f.quota[i],right=goal!=null&&n===goal,over=goal!=null&&n>goal
     const color=right?MINT:over?ROSE:AMBER,spot=at(q.x,q.z-2.28)
-    v.prop('lampTower',spot.x,0,spot.z,.995)
-    v.prop('towerLight',spot.x,0,spot.z,.995,0,n>0?'#ffcd6d':'#353753')
-    if(n>0){
-      v.glow(spot.x,1.56,spot.z+1.06,3.75,AMBER,right?.52:.23)
-      v.glow(spot.x,3.61,spot.z+.86,3.46,AMBER,right?.51:.24)
+    const lamp=n>0?(right?'#ffcd69':'#d78328'):'#000000'
+    v.prop('lampTower',spot.x,0,spot.z,.995,0,lamp)
+    v.prop('towerLight',spot.x,0,spot.z,.995,0,lamp)
+    const here=towerAt(p)===i,previous=v.cache.light?.[i]
+    v.cues.disc(q,STREET.reach,{style:over?'warn':right?'charge':here?'target':'range',color,alpha:here||over?.93:.66})
+    if(previous!=null&&previous!==n){
+      const gaining=n>previous
+      v.cues.impact(q,STREET.reach,{color:gaining?color:LIGHT,alpha:here||right?1:.53})
     }
-    v.pad(q,2.39,color,{fill:right?.24:.09,dash:over?12:0,alpha:towerAt(p)===i?.96:.65,thick:towerAt(p)===i?.073:.042,
-      progress:goal==null?1:clamp(n/goal)})
+    if(!f.lock&&i===f.sent[p.i].at(-1)&&s.time>STREET.lock-2){
+      v.cues.disc(q,1.14,{style:'charge',color:LIGHT,progress:(STREET.lock-s.time)/2})
+    }
     if(goal!=null)for(let k=0;k<goal;k++){
       const a=(k-(goal-1)*.5)*Math.min(.46,2.46/goal)
-      v.pad(at(q.x+2.24*Math.sin(a),q.z+2.24*Math.cos(a)),.128,k<n?color:'#d6dae7',{fill:k<n?1:.15,thick:.13,alpha:.96})
+      v.pad(at(q.x+2.24*Math.sin(a),q.z+2.24*Math.cos(a)),.133,k<n?color:'#d6dae7',{fill:k<n?1:.15,thick:.13,alpha:.96,rect:k>=n})
     }
-    v.tag(high(spot,5.98),['东街','中街','西街'][i]+'  '+n+' / '+(goal??'？'),{edge:true,priority:6,bg:color,fg:PANEL,size:14})
+    v.tag(high(spot,5.98),STREETS[i]+'  '+n+' / '+(goal??'？'),{edge:true,priority:6,bg:color,fg:PANEL,size:14})
     for(let j=0;j<n;j++){
       const dx=rowOf(j%5,Math.min(n,5),.47)
       v.prop('ember',q.x+dx,1.38+Math.floor(j/5)*.64+.07*Math.cos(3*t+j),q.z-1.45,.63,.81*j)
     }
   }
+  v.cache.light=f.light.slice()
+  const sent=f.sent[p.i],previous=v.cache.sent
+  if(!f.lock&&sent.length){
+    const q=TOWERS[sent.at(-1)]
+    v.tag(atY(at(q.x,q.z+.86),.25),'可收回',{size:11,bg:MINT,fg:PANEL,priority:4})
+  }
+  if(previous&&previous.length!==sent.length){
+    const gain=sent.length>previous.length,tower=TOWERS[(gain?sent:previous).at(-1)]
+    v.cache.transfer={gain,tower,until:s.time+.31}
+  }
+  v.cache.sent=sent.slice()
+  const motion=v.cache.transfer
+  if(motion?.until>s.time)v.cues.arrow(motion.gain?p:motion.tower,motion.gain?motion.tower:p,{color:AMBER,y:.58,width:.29,alpha:(motion.until-s.time)/.31})
   for(const a of s.players){
     const q=v.at(a),n=2-f.sent[a.i].length
     for(let j=0;j<n;j++){
       const x=q.x+(j?-.73:.73)
       v.prop('ember',x,1.56+.09*Math.sin(t*4+j),q.z,.67,t)
-      v.glow(x,1.64,q.z,1.43,AMBER,.39)
+      if(a===p)v.glow(x,1.64,q.z,1.05,AMBER,.35)
     }
     if(n)q.pose='hold'
   }

@@ -13,7 +13,7 @@ test('no browser module uses a name that nobody defines',async()=>{
     {files:['**/*.js'],linterOptions:{reportUnusedDisableDirectives:'off'},rules:{'no-undef':'error'},
       languageOptions:{ecmaVersion:'latest',sourceType:'module',globals:{...globals.browser,...globals.worker,
         // Filled in by duo.cjs for the offline pages, guarded by typeof elsewhere.
-        NAIWA_LAUGH:'readonly',SOUND_BANK_WORKER:'readonly',HUB_COVERS:'readonly',GAME_COVER:'readonly'}}}
+        PORT_CALLS:'readonly',NAIWA_LAUGH:'readonly',SOUND_BANK_WORKER:'readonly',HUB_COVERS:'readonly',GAME_COVER:'readonly'}}}
   ]})
   const found=(await lint.lintFiles(['.'])).flatMap(f=>f.messages.map(m=>f.filePath.slice(cwd.length)+':'+m.line+' '+m.message))
   assert.deepEqual(found,[])

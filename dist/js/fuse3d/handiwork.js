@@ -12,8 +12,11 @@ const FROM=.17,TO=.79
 export const typed=t=>max(0,min(CODE.length,floor((t-FROM)/(TO-FROM)*CODE.length+1e-6)))
 const V=(x,y,z)=>new THREE.Vector3(x,y,z)
 const turn=(x,y,z)=>new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(...x).normalize(),V(...y).normalize(),V(...z).normalize()))
-// Palm normal, finger direction and finger row in camera space.
-const CARRY=turn([.52,.85,0],[0,0,-1],[-.85,.52,0]),PRESS=turn([0,-.35,-.94],[-.96,-.26,.1],[-.279,.902,-.336]),SQUEEZE=turn([-.9,-.1,0],[.05,-.45,-.89],[.09,-.8,.41])
+// +X along the fingers, +Y from pinky to index.
+const CARRY=turn([.2,.3,-.93],[-.957,.25,-.13],[.194,.916,.34]).normalize()
+const PRESS=turn([-.779,-.1,-.619],[.119,-.993,.012],[-.616,-.064,.786]).normalize()
+const SQUEEZE=turn([0,0,-1],[0,1,0],[1,0,0])
+const finger=V(0,0,0),pole=V(-1,.5,.4).normalize(),into=V(0,0,-1)
 const flat=color=>new THREE.MeshBasicMaterial({color,toneMapped:false})
 
 function keypad(){
@@ -22,18 +25,18 @@ function keypad(){
   part(mats.shell,0,0,0,.104,.132,.018);part(mats.rim,0,.044,.0095,.09,.03,.003)
   const keys=new Map();ROWS.forEach((row,j)=>[...row].forEach((c,i)=>keys.set(c,part(mats.key,-.026+i*.026,.012-j*.021,.012,.02,.0155,.008))))
   const lamp=part(mats.lamp,.041,.058,.011,.007,.007,.006)
-  let g=null,texture=null
+  let g=null,texture=null,face=null
   if(globalThis.document){
     const c=document.createElement('canvas');c.width=128;c.height=36;g=c.getContext('2d')
     texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace
-    const face=new THREE.Mesh(new THREE.PlaneGeometry(.084,.0236),new THREE.MeshBasicMaterial({map:texture,toneMapped:false}));face.position.set(0,.044,.0115);root.add(face)
+    face=new THREE.Mesh(new THREE.PlaneGeometry(.084,.0236),new THREE.MeshBasicMaterial({map:texture,toneMapped:false}));face.position.set(0,.044,.0115);root.add(face)
   }
   let shown=null
   return {root,keys,mats,show(n,armed){
     const text=armed?'READY':CODE.slice(0,n).padEnd(7,'-');if(text===shown)return;shown=text;lamp.material=armed?mats.down:mats.lamp
     if(!g)return
     g.fillStyle='#0d1512';g.fillRect(0,0,128,36);g.fillStyle='#8dffb2';g.font='bold 25px monospace';g.textAlign='center';g.textBaseline='middle';g.fillText(text,64,19);texture.needsUpdate=true
-  },dispose(){box.dispose();for(const m of Object.values(mats))m.dispose();texture?.dispose()}}
+  },dispose(){box.dispose();for(const m of Object.values(mats))m.dispose();texture?.dispose();face?.geometry.dispose();face?.material.dispose()}}
 }
 function cutters(){
   const root=new THREE.Group(),steel=flat(0xaab6bf),grip=flat(0xe2582e),jaws=[],box=new THREE.BoxGeometry(1,1,1)
@@ -55,6 +58,7 @@ export class Handiwork{
     this.pack=new THREE.Group();this.pad=keypad();this.pad.root.position.set(0,-.006,(b.max.z-b.min.z)*k*.5+.006);this.pack.add(this.core,this.pad.root)
     this.tool=cutters();this.root.add(this.pack,this.tool.root)
     this.on=0;this.t=0;this.kind=0;this.tap=0;this.left={p:V(0,0,0),q:CARRY.clone()};this.right={p:V(0,0,0),q:PRESS.clone()}
+    this.target=V(0,0,0)
   }
   // Positions are in camera space. Returns how far the hands have taken over.
   update(p,dt){
@@ -77,19 +81,39 @@ export class Handiwork{
       for(const [c,o] of this.pad.keys){const hit=press>.4&&typing&&(beat>.5?c===next:c===last);o.material=hit?this.pad.mats.down:this.pad.mats.key;o.position.z=hit?.009:.012}
       // The finger travels to the next key, dips, and leaves for the floor.
       const from=this.pad.keys.get(last).position,to=this.pad.keys.get(next).position,go=span(beat,.25,.85),away=1-span(t,FROM-.09,FROM)+span(t,TO+.02,TO+.08)
-      const at=V(from.x+(to.x-from.x)*go,from.y+(to.y-from.y)*go,.03+.022*(1-press)).add(this.pad.root.position).applyMatrix4(this.pack.matrix)
-      this.right.p.copy(at).add(V(.088,.018,.036)).lerp(V(.13,-.055,.02).applyMatrix4(this.pack.matrix),min(1,away));this.right.q.copy(PRESS)
-      if(away>.5)this.right.q.slerp(CARRY.clone().premultiply(MIRROR),min(1,(away-.5)*2))
-      this.left.p.set(-.1,-.055,.02).applyMatrix4(this.pack.matrix);this.left.q.copy(CARRY)
+      this.target.set(from.x+(to.x-from.x)*go,from.y+(to.y-from.y)*go,.0188+.025*(1-press))
+        .add(this.pad.root.position).applyMatrix4(this.pack.matrix)
+      this.typing=1-min(1,away)
+      this.right.q.copy(PRESS)
+      finger.set(.093,.03,-.006).applyQuaternion(PRESS)
+      this.right.p.copy(this.target).sub(finger).lerp(finger.set(.135,-.069,.065).applyMatrix4(this.pack.matrix),min(1,away))
+      this.left.p.set(-.083,-.119,.046).applyMatrix4(this.pack.matrix);this.left.q.copy(CARRY)
     }else{
       const beat=this.clock*1.35%1,snip=beat<.3?sin(beat/.3*PI):0,wander=floor(this.clock*1.35)
       this.tool.root.position.set(.035+sin(wander*2.4)*.028,-.17-low*.3+cos(wander*1.7)*.012,-.4-snip*.018);this.tool.root.rotation.set(-.5,.22+sin(wander)*.18,-.2);this.tool.snip(1-snip)
       this.tool.root.updateMatrix()
-      this.right.p.set(.012,-.008,.085).applyMatrix4(this.tool.root.matrix);this.right.q.copy(SQUEEZE)
+      this.tap=snip
+      this.right.p.set(.044,-.008,.118).applyMatrix4(this.tool.root.matrix)
+      this.right.q.copy(this.tool.root.quaternion).multiply(SQUEEZE)
       this.left.p.set(-.105,-.215-low*.3,-.4+sin(this.clock*2.1)*.004);this.left.q.copy(CARRY)
     }
     return this.on
   }
+  pose(left,right,blend){
+    left.position.lerp(this.left.p,blend);left.quaternion.slerp(this.left.q,blend)
+    right.position.lerp(this.right.p,blend);right.quaternion.slerp(this.right.q,blend)
+    if(blend<.25)return
+    if(this.kind===1){
+      left.flex('fore','wide',.57)
+      right.flex('rest','press',this.typing)
+      if(this.typing>.01){
+        into.set(0,0,-1).applyQuaternion(this.pack.quaternion)
+        right.touch(0,this.target,into,pole,this.typing*blend)
+      }
+    }else{
+      right.flex('wide','fist',.3+.58*this.tap)
+      left.flex('rest','pinch',.4)
+    }
+  }
   dispose(){this.pad.dispose();this.tool.dispose()}
 }
-const MIRROR=new THREE.Quaternion().setFromAxisAngle(V(0,0,1),.95)

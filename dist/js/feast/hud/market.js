@@ -2,7 +2,7 @@
 // Derive both from snapshots, so a dropped event or a pause can't hide a counter.
 import {danger,special as feature,task} from '../../play/signals.js'
 import {icon} from '../../icons.js'
-import {RULE,GOODS,EXTRA,worth,aboard,nearbyBench,benchThreat,takeCount,destination,activeOrder,featured} from '../market-rules.js'
+import {RULE,GOODS,EXTRA,worth,variety,platter,aboard,nearbyBench,benchThreat,takeCount,destination,activeOrder,featured} from '../market-rules.js'
 
 const corners=['西南','东北','西北','东南']
 const remaining=(end,t)=>Math.max(0,Math.ceil(end-t-1e-6))
@@ -10,7 +10,7 @@ export function ticket(s,p){
   const order=activeOrder(s,p)
   if(!order||s.act.tri)return
   const have=p.stack.includes(order.k),seconds=remaining(order.end,s.t),first=!order.done.length
-  return {kind:have?'ready':'order',title:'限时单',text:have?GOODS[order.k]+' 到手':'找 '+GOODS[order.k],
+  return {kind:have?'ready':'order',title:'限时单',text:have?GOODS[order.k]+' 到手':p.swap!=null?'点换单 · '+GOODS[order.k]:'找 '+GOODS[order.k],
     detail:first?'首送 +'+RULE.order:'送回 +'+RULE.repeatOrder,time:seconds+'秒',ratio:(order.end-s.t)/RULE.orderTime}
 }
 export function special(s,p){
@@ -67,12 +67,14 @@ export function prompt(s,p,{touch=false,feedback,bench,held=false}={}){
       return ['attack','贴紧 '+[...(q.name||'对手')].slice(0,5).join(''),touch?verb:fire,held?'松开再点':touch?'':verb]
     }
   }
+  if(p.swap!=null)return ['trade',held?'松开再点换单':'用重复货换订单货',touch?'换单':fire]
   if(s.act.tri){
     if(aboard(p,s.act.tri))return ['win','已上车',guard,'按住站稳']
     if(s.act.tri.v>4||s.act.tri.x<-4)return ['warn','车还没停，先躲开车头']
     return ['ride','末班车来了',touch?'跳':'空格','跳上车厢']
   }
   if(p.cold>.68&&destination(s,p,s.level)?.key==='fire')return ['ice','快冻住了，靠近火堆取暖']
+  if(p.canVault)return ['vault','向前跳上棚顶',touch?'翻摊':'空格']
   if(feedback?.until>s.t&&!p.stack.length)return feedback.line
   if(bench&&!p.stack.length)return ['tool','板凳能砸人、挡路',tool,touch?'':'拿起']
   if(p.stack.length>=(p.capacity??RULE.cap))return ['warn','装满了，跟金色箭头回家']
@@ -87,10 +89,14 @@ export function marketSignal(s,p,line){
   if(kind==='alarm'||(kind==='ice'&&p.ice>0)||kind==='warn'&&p.sway>.65)
     return danger(kind,text+(code?' · '+code:''),null,ratio)
   if(kind==='attack'&&ratio!=null)return danger('hold','跟紧对手',null,ratio)
+  if(kind==='trade')return task('swap',text,ticket(s,p)?.time)
+  if(kind==='vault')return feature('vault',text+' · '+code)
   if(kind==='ice')return danger('cold','靠近火堆')
   const order=ticket(s,p),bonus=special(s,p)
   if(order)return task('order',order.text+'  '+order.detail,order.time,order.ratio)
   if(bonus)return feature(bonus.kind,bonus.title==='事件'?bonus.text+'  '+bonus.detail:bonus.title+' · '+bonus.text)
+  if(!p.score&&!p.stack.length&&s.t<3)return feature('opening','走出金圈，再按住揽货')
+  if(variety(p.stack)===3&&p.stack.length<(p.capacity??RULE.cap))return feature('mixed','再凑一种普通货，多得 '+RULE.mixed+' 分')
 }
 export class MarketHud{
   constructor(hud){
@@ -110,12 +116,12 @@ export class MarketHud{
     this.cargo.innerHTML=icon('loot',17)+'<span></span>'
   }
   event(e,s,p){
-    if(e.type==='deliver'&&e.pid===p.id&&e.bonus)this.hud.rail.announce(s.t,feature('paid','订单完成  +'+e.v+' 分'))
+    if(e.type==='deliver'&&e.pid===p.id&&(e.bonus||e.mixed))this.hud.rail.announce(s.t,feature('paid',(e.bonus?'订单完成':'四样齐全')+'  +'+e.v+' 分'))
   }
   update(s,p){
     const {hud,cargo,temp}=this,b=hud.b,held=b.fire||b.mouseFire||b.keys?.has('KeyJ'),n=p.stack.length
     const v=worth(p.stack),on=aboard(p,s.act.tri)
-    write(cargo.lastChild,on?'到站 +'+(2*v+RULE.seat)+' 分':n?n+' 件 · '+v+' 分':'空手')
+    write(cargo.lastChild,on?'到站 +'+(2*v+RULE.seat)+' 分':n?n+' 件 · '+v+' 分'+(platter(p.stack)?' · 四样齐':''):'空手')
     temp.hidden=p.cold<.45||p.ice>0||on
     if(!temp.hidden)temp.lastChild.style.setProperty('--cold',Math.round(100*p.cold)+'%')
     const bench=nearbyBench(s,p)
@@ -128,7 +134,7 @@ export class MarketHud{
       write(this.tool,p.bench?'放下':'拿板凳')
     }
     const line=prompt(s,p,{touch:b.touchMode,bench,held})
-    const key=p.guarding?'dash':line?.[0]==='attack'&&p.canGrab?'fire':line?.[0]==='ice'&&p.ice>0?'jump':line?.[0]==='alarm'?'dash':''
+    const key=p.guarding?'dash':line?.[0]==='trade'||line?.[0]==='attack'&&p.canGrab?'fire':line?.[0]==='ice'&&p.ice>0?'jump':line?.[0]==='alarm'?'dash':''
     if(key!==this.hot){
       if(this.hot)hud.keys[this.hot]?.classList.remove('marketHot')
       this.hot=key

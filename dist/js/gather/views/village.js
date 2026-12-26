@@ -25,11 +25,11 @@ export function scenery(id,props){
   const sideRail=(w,lo,hi,h=.93)=>{
     for(const d of [-1,1])for(let i=lo;i<hi;i+=2)put('p/rail',w*d,0,i+1,[1,h,1],T/2)
   }
-  const far=(span,z=-13)=>{
+  const far=(span,z=-13,base=-1.05)=>{
     for(let i=-3;i<=3;i++){
       const x=i*6.38-1
       if(Math.abs(x)<=span)continue
-      put(i%2?'t/balcony':'t/courtyard',x,-1.05,z-rand()*2,.82+.31*rand(),.24*(rand()-.5))
+      put(i%2?'t/balcony':'t/courtyard',x,base,z-rand()*2,.82+.31*rand(),.24*(rand()-.5))
     }
   }
   const booths=(w=11.35,d=6.3)=>{
@@ -108,7 +108,7 @@ export function scenery(id,props){
       for(let j=0;j<2;j++)put('t/vermilion',12.38,0,6.5-j*5.5,.98,-T/2)
       for(let j=0;j<4;j++)root(-3+j*6.4,-13.3,.05)
       gate(12.86,-10.45,.69);tree(15,-10.54)
-      put('t/garden',1.95,.04,10.5,3)
+      put('t/garden',1.95,.04,10.5,[3,.15,1])
       break
     case 'lion':
       far(0,-18.5);gate(0,-16.3,1.11)
@@ -172,7 +172,8 @@ export function scenery(id,props){
       fence(7.55,10)
       break
     case 'lids':
-      far(0,-12)
+      far(0,-12,.06)
+      put('p/deck',0,.069,-12.82,[1.04,.62,1.98])
       for(const d of BOTH){
         for(let j=0;j<3;j++)put('l/gardenWall',d*10.7,-.35,-5+j*5.2,.864,-d*1.57)
         put('t/inn',5.46*d,-.23,-8.56,.98)
@@ -207,7 +208,9 @@ export function scenery(id,props){
       fence(-10.48,10);fence(9.93,10,-.31)
       break
     case 'bridge':
-      far(0,-13)
+      // The rear houses sit on the far quay, outside both boards.
+      far(0,-13,.08)
+      put('p/deck',0,.089,-15.63,[11.2,1.08,3.25])
       for(const d of BOTH){
         put('p/deck',d*8.58,0,0,[1.06,1.3,3.04])
         put('t/gate',d*9.1,0,0,.76,T/2)

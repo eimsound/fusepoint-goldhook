@@ -3,6 +3,7 @@
 import * as THREE from '../../../../vendor/three.js'
 import {CAST} from '../../../cast.js'
 import {beastPay,NIAN} from '../../acts/nian.js'
+import {canRecover} from '../../actions.js'
 
 const CSS=`
 .nian{position:absolute;inset:0;pointer-events:none;overflow:hidden;color:#fff6e4;font-weight:700;z-index:2;text-shadow:0 1px 3px #000a}
@@ -27,7 +28,11 @@ const CSS=`
 .nian .edge{position:absolute;inset:0;opacity:0;transition:opacity .25s;box-shadow:inset 0 0 90px 26px #ff3a12b8}
 @keyframes nianBeat{to{filter:brightness(1.45)}}
 @media(max-width:560px){.nian .top{width:88vw}.nian .skills{display:none}.nian .row{gap:7px}}
-@media(max-height:480px){.nian .top{width:min(43vw,400px);gap:3px}.nian .bar{height:15px}.nian .bar b{font-size:10px}.nian .load{height:13px}.nian .skills{display:none}.nian .row{font-size:10.5px}.nian .load b{font-size:9px}}
+@media(max-height:480px){.nian .top{width:min(43vw,400px);gap:3px}.nian .bar{height:15px}.nian .bar b{font-size:10px}.nian .load{height:13px}.nian .skills{display:none}.nian .row{font-size:10.5px}
+ #battle .nian .top{grid-template-columns:minmax(85px,1fr) auto;align-items:center;padding:4px 7px;gap:8px}
+ #battle .nian .top .folk{display:none}
+ #battle .nian .top .load{width:100px}
+ #battle .nian .top .row{gap:5px}.nian .load b{font-size:9px}}
 `
 const SKILL=[['吼 / 喷火','左键'],['蛮牛冲撞','右键 / K'],['泰山压顶','空格']]
 export class NianHud{
@@ -55,6 +60,10 @@ export class NianHud{
       const alt=this.cool[1].parentElement
       const p=s.players.find(q=>q.id===me)
       const name=a.snack?'吐回炮料':SKILL[1][0]
+      const jump=this.cool[2].parentElement,recover=canRecover(s,p)
+      const jumpName=recover?'落地受身':SKILL[2][0]
+      if(jump.firstChild.nodeValue!==jumpName)jump.firstChild.nodeValue=jumpName
+      jump.classList.toggle('answerNow',recover)
       if(alt.firstChild.nodeValue!==name)alt.firstChild.nodeValue=name
       alt.classList.toggle('answerNow',!!a.snack&&p.dashCd<=.05)
       ;[p.fireCd/(p.fireMax||1),(p.dashCd-.04)/(p.dashMax||1),a.jump].forEach((v,i)=>{this.cool[i].style.transform=`scaleY(${Math.max(0,Math.min(1,v))})`})}

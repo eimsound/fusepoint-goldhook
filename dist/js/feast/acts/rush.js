@@ -5,11 +5,39 @@ import {clamp,flat,groundAt,hidden,nearSolids,random,unit,TUNE} from '../core.js
 
 export const PIT=-3.6,FINISH=369,DOORS=70,SECONDS=80
 export const BAR={y:.62,r:.24},ROLL={r:1.25,speed:8.2,top:276,end:248.4,drop:.75,lift:8.6},BALL=1.1
-const RIDE=1.26,G=TUNE.gravity,TAU=Math.PI*2,SLUMP=.8,REFORM=3
+export const SLUMP=.8,REFORM=3,CASE_HIT=1.9
+const RIDE=1.26,G=TUNE.gravity,TAU=Math.PI*2
+export const barWidth=p=>BAR.r+.5*p.size
+export const rollReach=p=>ROLL.r+.36*p.size
+export const ballReach=p=>BALL+TUNE.radius*p.size*.9
+export const barStart=1,barEnd=q=>q.len+.2
 // The first rider aboard starts the departure clock, so the leader makes the
 // panic at the back. Nobody is shut out before `soonest`. In the last `call`
 // seconds a jump at the door counts, and whoever stands closest pulls them in.
 export const LAST={soonest:50,wait:6,each:.6,close:10,call:2.6,reach:3.2,help:20}
+// Distance windows overlap the final steps of each platform, never its
+// approach. A player commits with a real jump and can steer out of it.
+export const TURNS=[[40.8,44.3],[59.3,63.7],[71.3,75.5],[81.2,84.3]]
+export const HILL_GAP={from:246,to:248.6,call:242.8,land:251.4}
+export const DOOR_GAP={from:366,to:368.4,call:363.15}
+export const turnAt=u=>TURNS.findIndex(([start,end])=>u>=start&&u<=end)
+export function landingFor(c,j){
+  const first=c.cps[1].x
+  if(j===0)return {x:first,z:-49.5}
+  if(j===1)return {x:-first,z:-66}
+  if(j===2)return {x:first*.95,z:-78}
+  if(j===3)return {x:c.cps[3].x,z:-89.6}
+}
+export function pivotPass(c,p){
+  // A slide clears the rotating bar but cannot go through its solid hub.
+  const r=1.1+TUNE.radius*p.size+.14
+  for(const q of c.sweeps){
+    const front=p.z-q.z,side=p.x-q.x
+    if(front<=.1||front>6||Math.abs(side)>=r)continue
+    const sign=Math.abs(side)>r*.64?Math.sign(side):q.x>0?-1:1
+    return {x:q.x+sign*(r+.35),z:q.z-.8}
+  }
+}
 const SHUT=.6
 const BONUS=[500,440,390,350,320,290,270,250,235,220],LEAP=150
 const MARKS=[57,90,137,180,250,324,346]
@@ -51,6 +79,7 @@ export function buildCourse(seed){
   // Hotpot: one slow teaching chopstick, then the road weaves so a straight line falls.
   const side=weave===1?1:-1,laneW=5.6
   slab(47.6,63.4,side*-4,laneW);cp(49.5,side*-4,2.6);road(52,60,2.2,side*-4)
+  c.security={x:side*-4*m,u:30,hw:.45,y:0,wp:c.main.findIndex(q=>q.u>=30)}
   sweep(side*-4,56.5,2.45,1.02)
   slab(61.2,75.2,side*4,laneW);cp(64,side*4,2.6);road(66,72,2.2,side*4)
   slab(73.4,84,side*-3.8,5.8);road(76,83,2.2,side*-3.8)
@@ -157,7 +186,8 @@ export function middle(c,u){
   const w=c.main;let i=1;while(i<w.length-1&&w[i].u<u)i++
   const a=w[i-1],b=w[i];return a.x+(b.x-a.x)*clamp((u-a.u)/(b.u-a.u||1),0,1)
 }
-export const gateOpen=(q,t)=>frac(t/q.period+q.phase)<.56
+export const gateLeft=(q,t)=>(.56-frac(t/q.period+q.phase))*q.period
+export const gateOpen=(q,t)=>gateLeft(q,t)>0
 // Poses every moving solid for time t. `fall` lists [tile, time stepped on].
 export function pose(c,t,fall=[]){
   for(const q of c.boxes){
@@ -197,10 +227,45 @@ function dashUseful(s,p){
   return s.players.some(q=>q!==p&&!finished(s,q)&&q.ground&&p.z-q.z>.3&&p.z-q.z<4.4&&Math.abs(q.x-p.x)<1.45)
 }
 function respawn(s,api,p){
+  delete p.crossTo
   if(finished(s,p)){const T=s._.act.course.train;api.place(p,{x:T.x+(api.rng()-.5)*20,y:4.6,z:-370.7,a:Math.PI/2});return}
-  const m=p._,c=s._.act.course,at=c.cps[m.cp],b=m.brain
-  api.place(p,{x:at.x+(api.rng()-.5)*Math.min(at.hw,4)*1.5,y:at.y+1.5,z:-at.u,a:-Math.PI/2})
+  const m=p._,c=s._.act.course,at=m.cp===0&&m.security?c.security:c.cps[m.cp],b=m.brain
+  // On the short ledge at the foot of the hill, spawning in mid-air
+  // would carry a gliding rider off the lip before they could jump.
+  const short=at.u>=HILL_GAP.call&&at.u<HILL_GAP.from
+  api.place(p,{x:at.x+(api.rng()-.5)*Math.min(at.hw,4)*1.5,y:at.y+(short?0:1.5),z:-at.u,a:-Math.PI/2})
+  if(short){p.ground=true;m.coyote=.1;delete p.glide}
   m.boost=0;m.clean=0;m.dirty=true;b.wp=at.wp;b.path=null;b.best=at.u;b.bestT=s.t
+}
+function turnJump(s,p,k,dt){
+  const u=-p.z,m=p._,c=s._.act.course
+  if(p.ground||p.dash>0||p.tumble>0||p.hitch||p.rider||(k.y||0)>-.12){
+    delete p.crossTo
+    return
+  }
+  if(k.jump&&!m.jump&&p.vy>5){
+    const j=turnAt(u)
+    if(j>=0){
+      const q=landingFor(c,j)
+      // A backwards or outward jump is never converted into a shortcut.
+      const side=Math.sign(q.x-p.x)
+      if((k.x||0)*side>=-.08&&Math.abs(q.x-p.x)<10.8){
+        p.crossTo=j;m.arcSide=side;m.arcEnd=s.t+.97
+      }
+    }
+  }
+  if(p.crossTo==null)return
+  const q=landingFor(c,p.crossTo)
+  if(s.t>m.arcEnd||(k.x||0)*m.arcSide<-.08||p.y<-.22||p.z<q.z-1){
+    delete p.crossTo
+    return
+  }
+  // Capped lateral impulse followed by a soft brake. Gravity, collision
+  // and the player's own glide still decide whether the landing succeeds.
+  const left=Math.max(.18,m.arcEnd-s.t-.38)
+  const vx=clamp((q.x-p.x)/left,-13,13)
+  p.vx+=(vx-p.vx)*(1-Math.exp(-dt*29))
+  p.vz=Math.min(p.vz,-9.1)
 }
 function tumbleDown(s,api,p){
   api.fx('splash',p,{pid:p.id});api.stat(p,'falls')
@@ -301,7 +366,7 @@ function stepBalls(s,api,dt){
       if(k>0){m.vx-=nx*k*.95;m.vz-=nz*k*.95;q._.vx+=nx*k*.95;q._.vz+=nz*k*.95;q._.by=m.by??q._.by;q._.byT=Math.max(q._.byT,m.byT)}
     }
     for(const p of s.players){
-      const reach=r+TUNE.radius*p.size*.9,d=flat(p,b)
+      const reach=ballReach(p),d=flat(p,b)
       if(d>=reach||p.y>b.y+r*2+.1||p.y+1.4<b.y)continue
       if(p.y>b.y+r*1.25&&p.vy<=0){p.vy=12.5;p.ground=false;api.fx('jump',p,{pid:p.id});api.fx('boing',p,{pid:p.id});continue}
       const [nx,nz]=unit(b.x-p.x,b.z-p.z,p.a),gap=reach-d,along=p.vx*nx+p.vz*nz,into=-(m.vx*nx+m.vz*nz)
@@ -368,7 +433,7 @@ export default {
   tick(s,api,dt){
     const a=s.act,{course:c,rolls}=s._.act,t=s.t
     a.fall=a.fall.filter(f=>t-f[1]<REFORM)
-    pose(c,t+dt,a.fall);rolling(c,t+dt,rolls)
+    a.poseAt=t+dt;pose(c,a.poseAt,a.fall);rolling(c,a.poseAt,rolls)
     rides(s,api)
     const bun=bunAt(c,t+dt),lead=Math.max(...s.players.map(p=>finished(s,p)?0:p._.best))
     for(const p of s.players){
@@ -381,6 +446,8 @@ export default {
       // Nobody rides a freight car out of the world.
       if(Math.abs(p.x)>11.5&&c.lanes.some(l=>Math.abs(u-l.u)<l.d/2+.6)){tumbleDown(s,api,p);continue}
       if(p.y>-1.2)m.best=Math.max(m.best,Math.min(u,FINISH-1))
+      if(p.ground&&u>=c.security.u&&u<=44&&p.y>=0)m.security=true
+      if(p.ground||p.tumble>0)delete p.crossTo
       p.score=Math.round(m.best/FINISH*500)+m.extra
       if(p.ground)for(let i=m.cp+1;i<c.cps.length;i++){const q=c.cps[i];if(u>=q.u&&u<q.u+16&&Math.abs(p.x-q.x)<=q.hw)m.cp=i}
       if(p.tumble>0){m.clean=0;m.dirty=true}
@@ -409,7 +476,7 @@ export default {
         const dx=p.x-q.x,dz=p.z-q.z;if(p.y>BAR.y+BAR.r||Math.hypot(dx,dz)>q.len+.5)continue
         for(let i=0;i<q.arms;i++){
           const g=barAngle(q,t+dt)+i*TAU/q.arms,x=Math.cos(g),z=Math.sin(g),along=dx*x+dz*z,side=dz*x-dx*z
-          if(along<1||along>q.len+.2||Math.abs(side)>BAR.r+.5*p.size)continue
+          if(along<barStart||along>barEnd(q)||Math.abs(side)>barWidth(p))continue
           const k=Math.sign(q.v)
           if(api.hit(null,p,'slam',-z*k+x*.3,x*k+z*.3,.66))api.fx('whack',p,{pid:p.id})
           break
@@ -420,11 +487,16 @@ export default {
         if(api.hit(null,p,'slam',k,.2,.75))api.fx('whack',p,{pid:p.id})
       }
       for(const q of rolls){
-        const d=Math.hypot(p.x-q.x,p.z-q.z);if(d>ROLL.r+.36*p.size||p.y>q.y+ROLL.r*2||p.y+1.2<q.y)continue
+        const d=Math.hypot(p.x-q.x,p.z-q.z);if(d>rollReach(p)||p.y>q.y+ROLL.r*2||p.y+1.2<q.y)continue
         if(p.y>q.y+ROLL.r*1.3){p.vy=12;p.ground=false;api.fx('boing',p,{pid:p.id})}else flatten(api,null,p,(p.x-q.x)*.4,1,.55)
       }
     }
     stepBalls(s,api,dt)
+    for(const ball of a.balls){
+      const m=ball._
+      if(m.wait<=0&&Math.hypot(m.vx,m.vz)>3)ball.motion=[Math.round(m.vx*10),Math.round(m.vz*10),m.byT>0?m.by:null]
+      else delete ball.motion
+    }
     // Red packets land in front of whoever is far behind.
     if(t>=s._.act.next){
       s._.act.next=t+3.4
@@ -435,7 +507,7 @@ export default {
       }
       for(const o of s.items)if(o._.ttl>9)o._.ttl=9
     }
-    if(t>=c.doors[1]-LAST.call-.8&&!s._.act.warned&&a.done.length<s.players.length){s._.act.warned=true;api.say('车门要关死了！全都给我跳！')}
+    if(t>=c.doors[1]-LAST.call-.8&&!s._.act.warned&&a.done.length<s.players.length){s._.act.warned=true;api.say('车门将关，到了站台再起跳！')}
     if(a.done.length===s.players.length&&s.left>4)s.left=4
   },
   // The camera on the roof looks back down the course, so controls are mirrored.
@@ -467,6 +539,7 @@ export default {
   canDash(s,p){return p.ground||finished(s,p)},
   prepare(s,api,p,k,dt=1/30){
     if(finished(s,p)){restoreDash(p);return}
+    if(!p.bot)turnJump(s,p,k,dt)
     // Ease out sideways drift on narrow platforms without braking forward.
     // Moving belts keep their longitudinal speed and a slide stays committed.
     if(!p.bot&&p.ground&&!p.dash&&!p.hitch&&!p.rider){
@@ -509,8 +582,8 @@ export default {
     }
     if(b._.shell&&b._.vy<0&&b.z>-366&&b.y<groundAt(s,{x:b.x,y:b.y+.5,z:b.z},.1).top+.55){
       const a=s.players.find(p=>p.id===b.owner)
-      for(const p of s.players)if(!finished(s,p)&&Math.hypot(p.x-b.x,p.z-b.z)<1.9&&Math.abs(p.y-b.y)<2)api.hit(a,p,'shot',p.x-b.x,p.z-b.z,1.2)
-      api.fx('boom',b);return true
+      for(const p of s.players)if(!finished(s,p)&&Math.hypot(p.x-b.x,p.z-b.z)<CASE_HIT&&Math.abs(p.y-b.y)<2)api.hit(a,p,'shot',p.x-b.x,p.z-b.z,1.2)
+      api.fx('boom',b,{r:CASE_HIT,at:s.t});return true
     }
     return false
   },
@@ -598,7 +671,7 @@ export default {
     if(p.ground&&p.dashCd<.1&&s.players.some(q=>!done.includes(q.id)&&q.ground&&!q.rider&&!q.hitch&&p.z-q.z>.4&&p.z-q.z<5&&Math.abs(q.x-p.x)<1.3))return '对准前车背后滑铲，扒箱超车'
     if(p.glide&&!p.ground)return '滑翔中 · 松手落地'
     if(!p.ground&&p.y>.65&&p.vy<0)return '按住滑翔延长滞空，松手落地'
-    if(s.t>from)return '第'+rank+'名 还差'+left+'米，'+(s.t>shut-LAST.call?'跳上去！':'车要开了！')
+    if(s.t>from)return '第'+rank+'名 还差'+left+'米，'+(s.t>shut-LAST.call&&u>FINISH-6?'对准车门！':'车要开了！')
     return '第'+rank+'名 离车门'+left+'米'
   }
 }

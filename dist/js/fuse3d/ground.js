@@ -52,14 +52,14 @@ export function createGround(shared,signs){
         vec3 beacon=vec3(0.);
         for(int i=0;i<2;i++){vec2 q=g-uSpots[i].xy;float r=length(q),R=uSpots[i].z,a=atan(q.y,q.x)/6.2831853+.5;vec4 st=uPlant[i];
           vec3 mark=vec3(.75,.5,.12);
-          float band=stripe(r-R+.12,.12),inner=stripe(r-R+.62,.035),dash=stripe(r-R+.4,.14)*step(.5,fract(a*36.));
+          float band=stripe(r-R,.063),inner=stripe(r-R+.37,.027),dash=stripe(r-R+.21,.064)*step(.5,fract(a*24.));
           float al=max(max(band,inner),dash*.8);base=mix(base,mark,al*worn*.9);
           float L=glyph(q.yx/2.9,i==0?uCells[0]:uCells[1]);base=mix(base,chalk,L*worn*.82);
           // Live state: arming sweep, then a hot pulsing ring.
-          float glow=exp(-abs(r-R+.12)*9.)*.6+band;
+          float glow=exp(-abs(r-R)*11.)*.34+band;
           float sweep=step(a,st.x)*step(.001,st.x);
-          beacon+=st.y*vec3(3.2,.55,.12)*glow*(.55+.45*sin(uTime*st.w))+vec3(2.6,1.3,.3)*glow*sweep*(1.-st.y)+vec3(.95,.55,.2)*glow*.24*(1.-st.y)*(1.-sweep);
-          beacon+=st.y*vec3(1.2,.16,.03)*stripe(r-mod(uTime*3.2,R),.05)*(1.-r/R);
+          beacon+=st.y*vec3(3.2,.55,.12)*glow*(.74+.13*sin(uTime*st.w))+vec3(2.6,1.3,.3)*glow*sweep*(1.-st.y)+vec3(.95,.55,.2)*glow*.24*(1.-st.y)*(1.-sweep);
+          beacon+=st.y*vec3(.3,1.6,1.2)*stripe(r-R+.23,.055)*step(a,st.z);
           if(far<26.&&r<R+3.4){
             float litter=smoothstep(R+3.4,R*.3,r);
             vec2 lp=g*9.+gb.rg*2.,li=floor(lp),lf=fract(lp)-.5;vec2 lk=hs2(li);float an=lk.x*6.3;lf=mat2(cos(an),-sin(an),sin(an),cos(an))*(lf-(lk-.5)*.4);
@@ -112,11 +112,18 @@ export class Mirror{
     this.bias=new THREE.Matrix4().set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1)
   }
   resize(w,h){this.last=-Infinity;this.rt.setSize(Math.max(64,Math.round(w*this.scale)),Math.max(64,Math.round(h*this.scale)))}
-  // Only the moving actors need a new reflection when the lens is still.
+  // The last reflection retains its own world-to-texture matrix. Reproject
+  // it during small steps. A fast turn, zoom, cut or visibility change
+  // must be reflected immediately, even on a high refresh display.
   due(camera,time,hide){
-    const c=this.cam,p=camera.position,r=camera.rotation
-    if(!hide.length&&!this.hidden&&time-this.last<1/30&&c.position.x===p.x&&c.position.y===-p.y&&c.position.z===p.z&&
-      c.rotation.x===-r.x&&c.rotation.y===r.y&&c.rotation.z===-r.z&&c.fov===camera.fov&&c.aspect===camera.aspect)return false
+    const c=this.cam,p=camera.position,r=camera.rotation,age=time-this.last
+    if(!hide.length&&!this.hidden&&age>=0&&age<1/30-.0001&&c.fov===camera.fov&&c.aspect===camera.aspect){
+      const dx=c.position.x-p.x,dy=c.position.y+p.y,dz=c.position.z-p.z
+      const movement=dx*dx+dy*dy+dz*dz
+      const turn=Math.abs(c.rotation.x+r.x)+Math.abs(c.rotation.y-r.y)+Math.abs(c.rotation.z+r.z)
+      if(movement<1e-7&&turn<.0001)return false
+      if(age<1/60-.0001&&movement<.018&&turn<.022)return false
+    }
     this.last=time;this.hidden=hide.length>0;return true
   }
   render(renderer,scene,camera,ground,hide=[]){
@@ -124,10 +131,16 @@ export class Mirror{
     c.fov=camera.fov;c.aspect=camera.aspect;c.near=.15;c.far=camera.far;c.updateProjectionMatrix()
     c.position.set(camera.position.x,-camera.position.y,camera.position.z);c.rotation.set(-e.x,e.y,-e.z,'YXZ');c.updateMatrixWorld()
     ground.u.uMirrorM.value.copy(this.bias).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse)
-    const shown=hide.map(o=>o.visible);hide.forEach(o=>{o.visible=false});ground.mesh.visible=false
-    const auto=renderer.shadowMap.autoUpdate;renderer.shadowMap.autoUpdate=false
-    renderer.setRenderTarget(this.rt);renderer.clear();renderer.render(scene,c);renderer.setRenderTarget(null)
-    renderer.shadowMap.autoUpdate=auto;ground.mesh.visible=true;hide.forEach((o,i)=>{o.visible=shown[i]})
+    const shown=this.shown??=[],visible=ground.mesh.visible
+    const auto=renderer.shadowMap.autoUpdate,target=renderer.getRenderTarget?.()||null
+    try{
+      for(let i=0;i<hide.length;i++){shown[i]=hide[i].visible;hide[i].visible=false}
+      renderer.shadowMap.autoUpdate=false;ground.mesh.visible=false
+      renderer.setRenderTarget(this.rt);renderer.clear();renderer.render(scene,c)
+    }finally{
+      renderer.setRenderTarget(target);renderer.shadowMap.autoUpdate=auto;ground.mesh.visible=visible
+      for(let i=0;i<hide.length;i++)hide[i].visible=shown[i]
+    }
     ground.u.uMirror.value=this.rt.texture
   }
   dispose(){this.rt.dispose()}

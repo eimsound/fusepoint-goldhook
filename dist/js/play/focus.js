@@ -20,36 +20,64 @@ void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`
 const fragmentShader=`
 uniform sampler2D picture,mask;
 uniform vec3 grade;
-uniform float composite;
-uniform vec2 pixel;
-uniform vec4 bounds;
+uniform float composite,quality;
+uniform vec2 pixel,texel;
+uniform vec4 bounds,crop;
 varying vec2 vUv;
-float silhouette(vec2 d){return texture2D(mask,vUv+d*pixel).a;}
-float expand(float r){
-  vec2 x=vec2(r,0.),y=x.yx,a=vec2(r*.707),b=vec2(a.x,-a.y);
-  float crosshair=max(max(silhouette(x),silhouette(-x)),max(silhouette(y),silhouette(-y)));
-  return max(crosshair,max(max(silhouette(a),silhouette(-a)),max(silhouette(b),silhouette(-b))));
+const vec3 Y=vec3(.2126,.7152,.0722);
+// Four neighbouring texels provide both the edge direction and its range.
+// Blend across isolated stair steps, leaving graphic markings and type intact.
+vec3 scene(vec2 uv){
+  vec3 src=texture2D(picture,uv).rgb;
+  if(quality<.5)return src;
+  vec2 a=texel*.72,b=vec2(a.x,-a.y);
+  vec3 nw=texture2D(picture,uv-b).rgb,ne=texture2D(picture,uv+a).rgb;
+  vec3 sw=texture2D(picture,uv-a).rgb,se=texture2D(picture,uv+b).rgb;
+  vec4 l=vec4(dot(nw,Y),dot(ne,Y),dot(sw,Y),dot(se,Y));
+  vec2 g=vec2(l.y+l.w-l.x-l.z,l.x+l.y-l.z-l.w);
+  float edge=dot(g,g);
+  if(edge<.008)return src;
+  vec2 axis=vec2(-g.y,g.x)*inversesqrt(edge)*texel*.83;
+  vec3 along=(texture2D(picture,uv+axis).rgb+texture2D(picture,uv-axis).rgb)*.5;
+  vec3 mean=(nw+ne+sw+se)*.25;
+  // Subpixel wires retain their centre colour. A long straight edge has
+  // almost no variation along its tangent.
+  float keep=1.-smoothstep(.04,.24,abs(dot(along-mean,Y)));
+  return mix(src,along,(.27+.30*keep)*smoothstep(.008,.19,edge));
+}
+float expand(vec2 uv,vec2 px){
+  vec2 a=px*.77,b=vec2(a.x,-a.y);
+  vec2 x=vec2(px.x,0.),y=vec2(0.,px.y);
+  float crosshair=max(max(texture2D(mask,uv+x).a,texture2D(mask,uv-x).a),
+                      max(texture2D(mask,uv+y).a,texture2D(mask,uv-y).a));
+  return max(crosshair,max(max(texture2D(mask,uv+a).a,texture2D(mask,uv-a).a),
+                           max(texture2D(mask,uv+b).a,texture2D(mask,uv-b).a)));
 }
 void main(){
-  vec3 src=texture2D(picture,vUv).rgb;
-  float l=dot(src,vec3(.2126,.7152,.0722));
-  vec3 world=(mix(vec3(l),src,grade.x)-.5)*grade.y+.5;
-  world=world*grade.z+vec3(-.012,.003,.018)*(1.-l);
+  vec3 src=scene(vUv);
+  float l=dot(src,Y);
+  // Keep local contrast in the midtones. A blue-black toe and a soft
+  // apricot shoulder separate snow, stone, red lacquer and candlelight.
+  float shadow=1.-smoothstep(.09,.55,l),sun=smoothstep(.55,.95,l);
+  vec3 world=mix(vec3(l),src,min(1.,grade.x+.085));
+  world=(world-.43)*(grade.y+.073)+.43;
+  world=world*(grade.z+.035)+vec3(.003,.014,.034)*shadow+vec3(.024,.007,-.011)*sun;
   vec2 d=(vUv-.5)*2.;
-  // Soft falloff centred on the player rather than blackening all four
-  // corners equally. Keep the trajectory and objective legible outside it.
   vec2 delta=(vUv-bounds.xy)*vec2(min(1.8,pixel.y/pixel.x),1.);
-  float wash=bounds.z<0.?0.:smoothstep(.07,.69,dot(delta,delta));
-  world=mix(world,vec3(l)*vec3(.80,.87,.96),wash*.22);
-  world*=1.-.14*wash-.065*smoothstep(.42,1.84,dot(d,d));
+  float wash=bounds.z<0.?0.:smoothstep(.052,.68,dot(delta,delta));
+  world=mix(world,vec3(l)*vec3(.78,.87,.99),wash*.16);
+  world*=1.-.145*wash-.047*smoothstep(.45,1.84,dot(d,d));
   if(all(lessThan(abs(vUv-bounds.xy),bounds.zw))){
-    vec4 portrait=texture2D(mask,vUv);
-    float cover=portrait.a;
-    float rim=expand(1.15),ink=max(expand(2.25),rim);
-    world=mix(world,vec3(.036,.084,.12),ink*.80);
-    world=mix(world,vec3(.41,1.,.865),rim*.72);
-    // The play surface is already in display space. The offscreen portrait
-    // is linear. Keep a hint of the occluder, including the player's gear.
+    vec2 uv=(vUv-crop.xy)*crop.zw;
+    vec2 px=pixel*crop.zw;
+    vec4 portrait=texture2D(mask,uv);
+    // A dark keyline survives on snow. A narrow warm upper edge catches
+    // light over the shoulders; blue-green bounce links the feet to the pin.
+    float cover=portrait.a,upper=smoothstep(.28,.72,uv.y);
+    float rim=expand(uv,px*.98),ink=max(expand(uv,px*2.10),rim);
+    vec3 glint=mix(vec3(.29,.83,.84),vec3(1.,.914,.72),upper);
+    world=mix(world,vec3(.032,.064,.107),ink*.85);
+    world=mix(world,glint,rim*(.68+.18*upper));
     vec3 paint=sRGBTransferOETF(vec4(portrait.rgb/max(cover,.001),1.)).rgb;
     world=mix(world,mix(src,paint,composite),cover);
   }
@@ -61,7 +89,9 @@ export class PlayerFocus{
     this.stage=stage
     this.coords=new THREE.Vector3()
     this.size=new THREE.Vector2()
-    this.uniforms={composite:{value:0},picture:{value:null},mask:{value:null},grade:{value:new THREE.Vector3()},pixel:{value:new THREE.Vector2()},bounds:{value:new THREE.Vector4()}}
+    this.eye=new THREE.PerspectiveCamera()
+    this.eye.matrixAutoUpdate=this.eye.matrixWorldAutoUpdate=false
+    this.uniforms={quality:{value:1},texel:{value:new THREE.Vector2()},crop:{value:new THREE.Vector4()},composite:{value:0},picture:{value:null},mask:{value:null},grade:{value:new THREE.Vector3()},pixel:{value:new THREE.Vector2()},bounds:{value:new THREE.Vector4()}}
     this.quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
       uniforms:this.uniforms,vertexShader,fragmentShader,depthTest:false,depthWrite:false,toneMapped:false
     }))
@@ -70,12 +100,56 @@ export class PlayerFocus{
     this.scene=new THREE.Scene()
     this.scene.matrixWorldAutoUpdate=false
   }
-  resize(w,h){
-    if(this.picture?.image.width===w&&this.picture.image.height===h)return
-    this.picture?.dispose();this.target?.dispose()
-    this.picture=new THREE.FramebufferTexture(w,h)
-    this.target=new THREE.WebGLRenderTarget(w,h,{format:THREE.RGBAFormat,depthBuffer:true,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter})
-    this.uniforms.picture.value=this.picture;this.uniforms.mask.value=this.target.texture
+  capture(r,scene,camera){
+    const {x:w,y:h}=r.getDrawingBufferSize(this.size),prior=r.getRenderTarget()
+    if(!this.surface){
+      // Three r188 normally disables the display transform offscreen. Use
+      // its display-target path (also used by XR) for the *same* programs,
+      // fog and exposure as the canvas. Explicit RGBA8 stores the converted
+      // bytes without a second automatic sRGB transfer on write or sample.
+      this.surface=new THREE.WebGLRenderTarget(w,h,{internalFormat:'RGBA8',colorSpace:THREE.SRGBColorSpace})
+      this.surface.isXRRenderTarget=true
+      this.uniforms.picture.value=this.surface.texture
+    }else this.surface.setSize(w,h)
+    this.uniforms.texel.value.set(1/w,1/h)
+    try{
+      r.setRenderTarget(this.surface)
+      r.render(scene,camera)
+    }finally{r.setRenderTarget(prior)}
+  }
+  // Crop the live camera in clip space. A moving hero only changes uniforms,
+  // not the WebGL allocation. A square portrait uses spare samples on small
+  // costumes and the same subpixel alignment as the playfield.
+  frameBody(pos,scale,size,giant){
+    const {camera:c,h,quality,pressure}=this.stage,{x:w,y:H}=this.size
+    const u=this.uniforms,eye=this.eye,q=this.coords.copy(pos)
+    q.y+=giant?1.85:size*.96
+    q.project(c)
+    const zoom=quality==='low'||pressure>=2?1:2
+    const radius=scale*(giant?5.4:1.86*size)+10
+    const span=Math.ceil(radius*2*H/h)
+    const limit=quality==='low'?320:quality==='medium'?512:704
+    const cap=Math.min(limit,Math.max(128,Math.floor(Math.sqrt(w*H*.47)/64)*64))
+    const side=Math.min(cap,Math.max(192,Math.ceil((span*zoom+24)/128)*128))
+    // Drop an oversized allocation on a real tier or viewport change.
+    // A single fluctuation in the projected size cannot shrink the texture.
+    if(!this.target||side>this.target.width||this.target.width>cap||zoom<this.zoom&&side<this.target.width){
+      if(this.target)this.target.setSize(side,side)
+      else this.target=new THREE.WebGLRenderTarget(side,side,{depthBuffer:true})
+      u.mask.value=this.target.texture
+    }
+    this.zoom=zoom
+    const extent=Math.max(span,side/zoom)
+    const x=Math.round((q.x*.5+.5)*w-extent*.5),y=Math.round((q.y*.5+.5)*H-extent*.5)
+    const sx=w/extent,sy=H/extent
+    u.crop.value.set(x/w,y/H,sx,sy)
+    u.bounds.value.set((x+extent*.5)/w,(y+extent*.5)/H,.5/sx,.5/sy)
+    eye.near=c.near;eye.far=c.far
+    eye.matrixWorld.copy(c.matrixWorld);eye.matrixWorldInverse.copy(c.matrixWorldInverse)
+    eye.projectionMatrix.set(sx,0,0,(w-2*x)/extent-1,0,sy,0,(H-2*y)/extent-1,0,0,1,0,0,0,0,1)
+      .multiply(c.projectionMatrix)
+    eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert()
+    return eye
   }
   // Share the live skeleton and geometry. Never add to the gameplay scene or
   // dispose resources owned by the cast, giant or lantern batch.
@@ -96,33 +170,29 @@ export class PlayerFocus{
   }
   draw(id,p,hero,{beast,ghost,first=false,label=true}={}){
     const stage=this.stage,{renderer:r,camera:c,w,h}=stage
-    if(!stage.painted||this.frame===stage.painted)return
+    if(!stage.painted||!this.surface||this.frame===stage.painted)return
     this.frame=stage.painted
-    r.getDrawingBufferSize(this.size)
-    this.resize(this.size.x,this.size.y)
     const u=this.uniforms,giant=beast?.group.visible
     const mesh=first?null:giant?beast.skin:ghost?.mesh||hero?.mesh
     const pos=giant?beast.group.position:hero?.group.position
     const visible=mesh&&pos&&(giant||ghost||hero.group.visible)
     u.grade.value.fromArray(GRADES[id])
+    u.quality.value=stage.quality==='low'||stage.pressure>0?0:1
     u.pixel.value.set(1/w,1/h)
     u.bounds.value.set(0,0,-1,-1)
     const reset=r.info.autoReset,alpha=r.getClearAlpha?.()
     r.info.autoReset=false
     try{
-      r.copyFramebufferToTexture(this.picture)
       if(visible){
-        const q=this.coords.copy(pos).project(c)
-        const scale=h/(2*Math.tan(c.fov*Math.PI/360)*Math.max(1,c.position.distanceTo(pos)))
-        const reach=scale*(giant?10:3.8*(p.size||1))+16
-        u.bounds.value.set(q.x*.5+.5,q.y*.5+.5,reach/w,reach/h)
+        const scale=h*c.projectionMatrix.elements[5]/(2*Math.max(1,-this.coords.copy(pos).applyMatrix4(c.matrixWorldInverse).z))
+        const eye=this.frameBody(pos,scale,(p.size||1)*(hero?.visualScale||1),giant)
         // A bright dumpling or turret can cover an entire player. Reduce the
         // light leaking through their costume in those dense formations.
         u.composite.value=ghost||id==='dumpling'||id==='zone' ? .95 : .84
         this.copyBody(mesh,ghost?.matrix)
         // Depth testing keeps faces, hair, hats and hands in their true order.
         r.setClearAlpha?.(0)
-        r.setRenderTarget(this.target);r.render(this.scene,c)
+        r.setRenderTarget(this.target);r.render(this.scene,eye)
         r.setRenderTarget(null)
         // The single giant has a dedicated health bar labelled 年兽 · 我.
         // A second tag on the model would cover its face during a roar.
@@ -144,22 +214,28 @@ export class PlayerFocus{
     }
     const {w,h,camera}=this.stage
     const q=this.coords.copy(pos)
-    q.y+=ghost?1.97:id==='race'?2.65*visualScale:2.02*(p.size||1)*visualScale+Math.min(2.8,(p.stack?.length||0)*.3*visualScale+(p.bag||0)*.15)
+    // A tall pile can visually line up with another shopper. Keep the tip
+    // beside the carrier's head whatever the number of packages.
+    const carrying=id==='market'&&!ghost&&p.stack?.length>0
+    const size=(p.size||1)*visualScale
+    q.y+=carrying?.98*size:ghost?1.97:id==='race'?2.65*visualScale:2.02*size+Math.min(2.8,(p.stack?.length||0)*.3*visualScale+(p.bag||0)*.15)
     q.project(camera)
     const x=(.5+.5*q.x)*w,y=(.5-.5*q.y)*h-8
     this.pin.hidden=q.z>1||!Number.isFinite(x+y)
     // Near the top HUD, keep the pointer beside the player's shoulder.
     const stacked=id==='nian'||id==='dumpling'
     const top=stacked?(h<500?136:152):id==='dance'?(h<500?137:193):h<500?76:w<600?104:106
-    const side=y<top&&Math.abs(x-w*.5)<Math.min(240,w*.38)
-    const offset=side?(x>w/2?-1:1)*Math.min(95,scale*.9+16):0
+    const side=carrying||y<top&&Math.abs(x-w*.5)<Math.min(240,w*.38)
+    const offset=carrying?(x<110?1:-1)*Math.min(100,scale*.39*size+16):
+      side?(x>w/2?-1:1)*Math.min(95,scale*.9+16):0
     const anchor=side?offset>0?'right':'left':'above'
     if(this.pin.dataset.side!==anchor)this.pin.dataset.side=anchor
-    this.pin.style.transform='translate('+Math.round(Math.max(20,Math.min(w-20,x+offset)))+'px,'+Math.round(Math.max(side?top:42,Math.min(h-20,y)))+'px)'
+    const transform='translate('+Math.round(Math.max(20,Math.min(w-20,x+offset)))+'px,'+Math.round(Math.max(side?top:42,Math.min(h-20,y)))+'px)'
+    if(this.pin.style.transform!==transform)this.pin.style.transform=transform
   }
   reset(){
     this.pin?.remove();this.pin=null;this.source=this.body=null;this.scene.clear()
-    this.picture?.dispose();this.target?.dispose();this.picture=this.target=null
+    this.surface?.dispose();this.target?.dispose();this.surface=this.target=null
     this.uniforms.picture.value=this.uniforms.mask.value=null
   }
   dispose(){this.reset();this.quad.geometry.dispose();this.quad.material.dispose()}

@@ -171,6 +171,16 @@ a.round{display:grid;place-items:center;border-radius:var(--cut)}
 #toast{position:absolute;z-index:12;bottom:12%;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;padding:11px 20px;text-align:center;font-weight:600;border:1px solid #b5b6b449;background:#111417f5;pointer-events:none;font-size:.94rem}
 #battle,#field,#mobile{touch-action:none}
 #battle{background:var(--ink)}
+#fpsMeter{
+  position:absolute;z-index:5;right:calc(150px + env(safe-area-inset-right));top:calc(23px + env(safe-area-inset-top));
+  padding:3px 7px;border-radius:5px;background:#081421bf;color:#ebf9f6;font:600 11px/1.3 system-ui;
+  font-variant-numeric:tabular-nums;pointer-events:none;white-space:nowrap
+}
+@media(max-width:1000px),(max-height:500px){
+  #fpsMeter{right:max(8px,env(safe-area-inset-right));top:calc(50px + env(safe-area-inset-top));font-size:10px;padding:2px 5px}
+  #fpsMeter span{display:none}
+  #battle:has(#fpsGuard) #fpsMeter{top:auto;bottom:calc(5px + env(safe-area-inset-bottom))}
+}
 #battle:has(#phase[hidden]){-webkit-touch-callout:none;overscroll-behavior:none}
 #battle:has(#phase:is(.augment,.result):not([hidden])){touch-action:pan-y}
 #port,#hud,#mobile{pointer-events:none}
@@ -802,31 +812,33 @@ body:has(#overlay:is([data-kind=door],[data-kind=profile]):not([hidden])) .scree
   font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
   color:var(--paper);font-variant-numeric:tabular-nums;
 }
-#battle #hud :is(.matchBar,.pTop){
+/* The relay also hosts Mine and Fuse, which own their bar geometry.
+   Their HUD has no scene/arena variables and uses its own compact controls. */
+#battle #hud:where([data-scene],[data-arena]) :is(.matchBar,.pTop){
   top:var(--roof);left:var(--inset);right:max(18px,env(safe-area-inset-right));align-items:flex-start;
 }
-#battle #hud :is(.matchTools,.pTools){padding:4px;gap:4px;border-radius:16px;background:var(--panel);zoom:1}
-#battle #hud :is(.matchTools,.pTools) button{
+#battle #hud:where([data-scene],[data-arena]) :is(.matchTools,.pTools){padding:4px;gap:4px;border-radius:16px;background:var(--panel);zoom:1}
+#battle #hud:where([data-scene],[data-arena]) :is(.matchTools,.pTools) button{
   display:grid;place-items:center;align-content:center;width:var(--unit);height:var(--unit);max-height:none;
   padding:0;border:0;border-radius:12px;background:#ffffff0e;box-shadow:none;color:#fff;
   transition:scale .18s cubic-bezier(.3,.9,.4,1),background-color .16s ease;
 }
-#battle #hud :is(.matchTools,.pTools) button svg{width:20px;height:20px}
-#battle #hud :is(.matchTools,.pTools) button:hover{background:#ffffff23}
-#battle #hud :is(.matchTools,.pTools) button:active{scale:.94}
-#battle #hud :is(.matchSide,.pMe){
+#battle #hud:where([data-scene],[data-arena]) :is(.matchTools,.pTools) button svg{width:20px;height:20px}
+#battle #hud:where([data-scene],[data-arena]) :is(.matchTools,.pTools) button:hover{background:#ffffff23}
+#battle #hud:where([data-scene],[data-arena]) :is(.matchTools,.pTools) button:active{scale:.94}
+#battle #hud:where([data-scene],[data-arena]) :is(.matchSide,.pMe){
   zoom:1;display:flex;flex-direction:row;gap:9px;border:none;background:var(--panel);color:white;
   height:calc(var(--unit) + 8px);border-radius:16px;align-items:center;padding:4px 14px 4px 6px;
   text-shadow:none;box-shadow:none;white-space:nowrap;font-variant-numeric:tabular-nums;
 }
-#battle #hud :is(.matchSide,.pMe) :is(.portrait,.pFace){width:35px;height:35px;min-width:35px;font-size:15px;border:0;border-radius:50%;box-shadow:none}
+#battle #hud:where([data-scene],[data-arena]) :is(.matchSide,.pMe) :is(.portrait,.pFace){width:35px;height:35px;min-width:35px;font-size:15px;border:0;border-radius:50%;box-shadow:none}
 #battle #hud .rankBig{order:3;background:none;height:auto;color:#cfd4d7;box-shadow:none;animation:none;padding:0;min-width:auto}
 #battle #hud .rankBig b,#battle #hud .rankBig i,#battle #hud .pMe small{font-family:inherit;font-size:12px;font-weight:500;line-height:1.1;color:#d5d9db;letter-spacing:0}
 #battle #hud .rankBig b:before{content:"第 "}
-#battle #hud :is(.matchSide .mine b,.pMe b){font:700 18px/1.12 "PingFang SC",system-ui,sans-serif;animation:none;color:#fff;letter-spacing:0}
-#battle #hud .matchSide .mine small{color:white;font-size:12px}
+#battle #hud:where([data-scene],[data-arena]) :is(.matchSide .mine b,.pMe b){font:700 18px/1.12 "PingFang SC",system-ui,sans-serif;animation:none;color:#fff;letter-spacing:0}
+#battle #hud:where([data-scene],[data-arena]) .matchSide .mine small{color:white;font-size:12px}
 #battle #hud[data-scene=dance] .rankBig,#battle #hud[data-scene=rush] .rankBig{display:none}
-#battle #hud :is(.matchCenter,.pMid){
+#battle #hud:where([data-scene],[data-arena]) :is(.matchCenter,.pMid){
   display:flex;align-items:center;justify-content:center;flex-direction:column;gap:0;
   min-width:84px;max-width:min(46vw,400px);width:max-content;
   top:0;zoom:1;background:var(--panel);border:0;color:white;box-shadow:none;
@@ -837,20 +849,20 @@ body:has(#overlay:is([data-kind=door],[data-kind=profile]):not([hidden])) .scree
 #battle #hud .pClock #pBlue{background:#245992}
 #battle #hud .pClock span.mine{box-shadow:inset 0 -3px 0 var(--amber)}
 #battle #hud .pClock span small{color:#fff;opacity:1}
-#battle #hud :is(.matchCenter,.pClock) #timer{
+#battle #hud:where([data-scene],[data-arena]) :is(.matchCenter,.pClock) #timer{
   font:700 23px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em;
   display:grid;align-items:center;height:var(--unit);min-width:76px;padding:0 13px;
   background:transparent;color:#fff;border:none;border-radius:0;box-shadow:none;text-shadow:none;animation:none
 }
-#battle #hud #timer.urgent,#battle #hud .pClock.hot #timer{color:#ff916e}
-#battle #hud #hint{
+#battle #hud:where([data-scene],[data-arena]) #timer.urgent,#battle #hud:where([data-scene],[data-arena]) .pClock.hot #timer{color:#ff916e}
+#battle #hud:where([data-scene],[data-arena]) #hint{
   font:600 13px/1.2 "PingFang SC",system-ui,sans-serif;
   display:flex;align-items:center;justify-content:center;gap:4px;max-width:100%;
   text-align:center;color:#fff;border:0;border-radius:0;animation:none;box-shadow:none;
   background:none;text-shadow:none;padding:0 13px 8px;margin:0;letter-spacing:0;white-space:nowrap
 }
 #battle #hud .pClock:has(span)~#hint{padding-top:6px}
-#battle #hud #hint.judged{color:var(--amber)}
+#battle #hud:where([data-scene],[data-arena]) #hint.judged{color:var(--amber)}
 #battle #hud :is(#pBar,#answerBar){width:130px;height:5px;box-shadow:none;border:0;border-radius:4px;overflow:hidden;margin:1px 11px 8px}
 #battle #hud #answerBar{position:static;background:var(--amber);width:84px}
 #battle #hud #pBar{background:#ffffff33}
@@ -903,8 +915,8 @@ body:has(#overlay:is([data-kind=door],[data-kind=profile]):not([hidden])) .scree
   background:rgb(19 28 37/.84);border:0;box-shadow:inset 0 0 0 1px #fff4;
   color:white;font-family:"PingFang SC",system-ui,sans-serif;font-size:14px;font-weight:650;text-shadow:none
 }
-#battle #hud:is([data-arena],[data-scene])+#mobile #fireKey{background:#a94131ed}
-#battle #hud:is([data-arena],[data-scene])+#mobile #dashKey.drum{background:#295fa9f2}
+#battle #hud:is([data-arena],[data-scene])+#mobile button[data-pad=fire]{background:#a94131ed}
+#battle #hud:is([data-arena],[data-scene])+#mobile button[data-pad=dash].drum{background:#295fa9f2}
 #battle #hud:is([data-arena],[data-scene])+#mobile #joystick{background:#101e2e5c;box-shadow:inset 0 0 0 1px #fff7;border:0}
 #battle #hud:is([data-arena],[data-scene])+#mobile #stick{background:#f6f7f7bc;box-shadow:0 1px 4px #12213726}
 #battle #hud:is([data-arena],[data-scene])+#mobile button:is(.prompt,.answerNow,.intercept,.marketHot,.onBeat.cue){
@@ -954,17 +966,17 @@ body:has(#overlay:is([data-kind=door],[data-kind=profile]):not([hidden])) .scree
 #battle .dcRoot .dcTag.hot span{background:#ffd383;color:#241d1b}
 @media (max-width:700px),(max-height:520px){
  #battle #hud:is([data-arena],[data-scene]){--inset:max(9px,env(safe-area-inset-left));--roof:max(8px,env(safe-area-inset-top));--unit:34px}
- #battle #hud :is(.matchBar,.pTop){right:max(9px,env(safe-area-inset-right))}
- #battle #hud :is(.matchSide,.pMe){gap:5px;padding:4px 8px 4px 5px;border-radius:12px}
- #battle #hud :is(.matchSide,.pMe) :is(.portrait,.pFace){width:26px;min-width:26px;height:26px;font-size:12px}
- #battle #hud :is(.matchSide .mine b,.pMe b){font-size:15px}
- #battle #hud :is(.matchTools,.pTools){gap:4px;padding:0;background:none}
- #battle #hud :is(.matchTools,.pTools) button{background:var(--panel);height:40px;width:40px}
- #battle #hud :is(.matchCenter,.pMid){min-width:54px;max-width:37vw;border-radius:12px}
- #battle #hud :is(.matchCenter,.pClock) #timer{height:32px;min-width:48px;font-size:19px;padding:0 7px}
+ #battle #hud:where([data-scene],[data-arena]) :is(.matchBar,.pTop){right:max(9px,env(safe-area-inset-right))}
+ #battle #hud:where([data-scene],[data-arena]) :is(.matchSide,.pMe){gap:5px;padding:4px 8px 4px 5px;border-radius:12px}
+ #battle #hud:where([data-scene],[data-arena]) :is(.matchSide,.pMe) :is(.portrait,.pFace){width:26px;min-width:26px;height:26px;font-size:12px}
+ #battle #hud:where([data-scene],[data-arena]) :is(.matchSide .mine b,.pMe b){font-size:15px}
+ #battle #hud:where([data-scene],[data-arena]) :is(.matchTools,.pTools){gap:4px;padding:0;background:none}
+ #battle #hud:where([data-scene],[data-arena]) :is(.matchTools,.pTools) button{background:var(--panel);height:40px;width:40px}
+ #battle #hud:where([data-scene],[data-arena]) :is(.matchCenter,.pMid){min-width:54px;max-width:37vw;border-radius:12px}
+ #battle #hud:where([data-scene],[data-arena]) :is(.matchCenter,.pClock) #timer{height:32px;min-width:48px;font-size:19px;padding:0 7px}
  #battle #hud .pClock span{min-width:32px;font-size:16px;padding-inline:5px}
  #battle #hud .pClock span small{display:none}
- #battle #hud #hint{font-size:11px;padding:1px 7px 6px;white-space:normal;max-width:36vw}
+ #battle #hud:where([data-scene],[data-arena]) #hint{font-size:11px;padding:1px 7px 6px;white-space:normal;max-width:36vw}
  #battle #hud :is(#pBar,#answerBar){max-width:28vw;margin:2px 7px 6px}
  #battle #hud .signal{font-size:12px;gap:6px;border-radius:10px;padding:4px 8px 4px 4px;top:calc(var(--roof) + 48px)}
  #battle #hud .signal b{font-size:11px;padding-inline:6px;height:21px}
@@ -988,9 +1000,9 @@ body:has(#overlay:is([data-kind=door],[data-kind=profile]):not([hidden])) .scree
  #battle .dcRoot .dcLane{width:94vw;top:62px}
  #battle .dcRoot .dcSay{top:128px}
  #battle .dcRoot .dcRole{top:auto;bottom:calc(env(safe-area-inset-bottom) + 174px)}
- #battle #hud .matchSide{display:grid;grid-template-columns:auto auto;gap:1px 6px}
- #battle #hud .matchSide .portrait{grid-row:1/3}
- #battle #hud .matchSide .rankBig{justify-self:start}
+ #battle #hud:where([data-scene],[data-arena]) .matchSide{display:grid;grid-template-columns:auto auto;gap:1px 6px}
+ #battle #hud:where([data-scene],[data-arena]) .matchSide .portrait{grid-row:1/3}
+ #battle #hud:where([data-scene],[data-arena]) .matchSide .rankBig{justify-self:start}
  #battle #hud .marketTemp{top:calc(var(--roof) + 106px);right:10px}
 }
 @media(max-width:360px){#battle #hud .pMe .pFace{display:none}#battle #hud .pClock span{min-width:27px}}

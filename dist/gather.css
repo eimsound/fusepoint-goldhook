@@ -391,3 +391,27 @@
   #overlay[data-kind=custom] .content:has(>.gPlan){padding-block:4px}
   #overlay[data-kind=custom] .panel:has(.gPlan) .gPlan{gap:2px}
 }
+
+/* Direct bidding has the same cap and closing bell as the two thumb keys. */
+#hud #gBids{
+  position:absolute;top:calc(var(--gtop) + 74px);left:50%;translate:-50% 0;
+  width:min(94%,526px);display:grid;grid-template-columns:repeat(13,1fr);
+  gap:3px;padding:5px;background:var(--coal);border-radius:15px
+}
+#hud #gBids[hidden],#hud:has(#gRank:not([hidden])) #gBids{display:none}
+#hud #gBids button{
+  padding:0;min-width:0;min-height:37px;border-radius:10px;border:0;
+  font:720 15px/1 system-ui;color:var(--cream);background:#ffffff12;
+  box-shadow:none;text-shadow:none
+}
+#hud #gBids button:enabled:hover{background:#ffffff35}
+#hud #gBids button:enabled[aria-pressed=true]{background:var(--honey);color:#172330}
+#hud #gBids button:disabled{opacity:.35;background:transparent}
+@media(max-width:540px){
+  #hud #gBids{gap:2px;top:calc(var(--gtop) + 77px);padding:4px}
+  #hud #gBids button{font-size:13px}
+}
+@media(max-height:510px) and (orientation:landscape){
+  #hud #gBids{top:calc(var(--gtop) + 52px);width:min(58vw,428px);padding:3px;gap:2px}
+  #hud #gBids button{min-height:27px;font-size:13px}
+}

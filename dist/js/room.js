@@ -1,6 +1,7 @@
 import {CLASSICS,poolFor} from './relay.js'
 import {mapChoice} from './fuse-map.js'
 import {ruleRounds} from './fuse-arms.js'
+import {actionTopic} from './gather/decision-input.js'
 // Shared by the Node room server and browser-hosted matches.
 import { MODES } from './sim.js';
 import { sanitizeCourse } from './course.js';
@@ -24,7 +25,7 @@ export function settings(raw, previous = DEFAULTS) {
   return {
     modes:list,
     ...(['relay','fuse'].includes(list[0])?{map:mapChoice(raw?.map??previous.map)}:{}),
-    ...(list[0]==='fuse'?{rules:(raw?.rules??previous.rules)==='classic'?'classic':'hex',rounds:ruleRounds(raw?.rounds??previous.rounds),
+    ...(list[0]==='fuse'?{rules:(raw?.rules??previous.rules)==='classic'?'classic':'hex',rounds:ruleRounds(raw?.rounds??previous.rounds??((raw?.rules??previous.rules)==='classic'?12:4)),
       teams:Object.fromEntries(Object.entries(raw?.teams??previous.teams??{}).filter(([id,v])=>/^[a-z0-9_-]{1,64}$/i.test(id)&&(v===0||v===1)).slice(0,10))}:{}),
     ...(list[0]==='relay'?{pool:poolFor(raw?.pool??previous.pool),order:orderOf(raw?.order??previous.order),
       turns:[0,3,5,7].includes(Number(raw?.turns??previous.turns))?Number(raw?.turns??previous.turns):5}:{}),
@@ -50,15 +51,25 @@ export function roster(room) {
 export function receiveInput(room,id,v) {
   if (!v || !room.game || room.game.phase === 'result') return;
   const prev = room.inputs[id];
+  const current=room.game.mode==='relay'?room.game._?.game:room.game;
+  const topic=actionTopic(current);
+  if(topic&&v.deal>0&&v.deal!==current.part)return;
+  const deal=topic?current.part:Number.isInteger(v.deal)?v.deal:0;
   // Preserve quick button taps even when press and release arrive in the same tick.
-  const latch = prev?.pending;
-  const ops=latch&&prev.deal===v.deal?(prev.ops||[]):[]
+  const latch = prev?.pending&&(!topic||prev.deal===deal);
+  const ops=latch&&prev.deal===deal?(prev.ops||[]):[]
   if(Array.isArray(v.ops))for(const cmd of v.ops.slice(0,8)){
     if(ops.length<8&&typeof cmd==='string'&&/^[a-z0-9:]{1,24}$/.test(cmd))ops.push(cmd)
   }
+  // Old clients send plain down/up packets. Preserve their edges too,
+  // without adding another tap to a packet already carrying commands.
+  if(topic&&!v.ops?.length){
+    if(v.fire===true&&!prev?.heldFire&&ops.length<8)ops.push(topic+'j')
+    if(v.dash===true&&!prev?.heldDash&&ops.length<8)ops.push(topic+'k')
+  }
   room.inputs[id] = {
     x:axis(v.x), y:axis(v.y), ax:axis(v.ax), ay:axis(v.ay),
-    pitch:Number.isFinite(v.pitch)?limit(v.pitch,-1.15,1.15):0, ads:v.ads===true,
+    pitch:Number.isFinite(v.pitch)?limit(v.pitch,-1.15,1.15):0, ads:v.ads===true||!!(latch&&prev.deal===deal&&prev.ads),
     fire:v.fire === true || !!(latch && prev.fire), dash:v.dash === true || !!(latch && prev.dash),
     jump:v.jump === true || !!(latch && prev.jump),
     walk:v.walk===true,crouch:v.crouch===true,use:v.use===true,ops,
@@ -67,10 +78,10 @@ export function receiveInput(room,id,v) {
     nextVote:Number.isInteger(v.nextVote)&&v.nextVote>=0&&v.nextVote<3?v.nextVote:-1,
     wrap:v.wrap===true||!!prev?.wrap,
     turn:Number.isInteger(v.turn)?v.turn:0,
-    deal:Number.isInteger(v.deal)?v.deal:0,
+    deal,
     reroll:Number.isInteger(v.reroll)&&v.reroll>=0&&v.reroll<=2?v.reroll:latch?prev.reroll:-1,
     choice:Number.isInteger(v.choice) && v.choice>=0 && v.choice<=3 ? v.choice : latch ? prev.choice : -1,
-    pending:true, heldFire:v.fire === true, heldDash:v.dash === true, heldJump:v.jump === true, at:room.tick
+    pending:true, heldAds:v.ads===true, heldFire:v.fire === true, heldDash:v.dash === true, heldJump:v.jump === true, at:room.tick
   };
 }
 
@@ -83,6 +94,7 @@ export function expireInputs(room) {
 export function consumeInputs(room) {
   for (const input of Object.values(room.inputs)) {
     input.pending = false;
+    input.ads = input.heldAds;
     input.fire = input.heldFire;
     input.dash = input.heldDash;
     input.jump = input.heldJump;
@@ -95,7 +107,14 @@ export function consumeInputs(room) {
   }
 }
 
-export const trimFloats = (_,v) => typeof v === 'number' && !Number.isInteger(v) ? Math.round(v*100)/100 : v;
+// Subpixel aiming matters even more under a scope. Keep compact world
+// coordinates, but transmit angles and angular offsets to ten microradians.
+const aimKeys=new Set(['angle','pitch','recoilX','recoilY','cone','ax','ay'])
+export function trimFloats(key,v){
+  if(typeof v!=='number'||Number.isInteger(v))return v
+  const precision=aimKeys.has(key)?100000:100
+  return Math.round(v*precision)/precision
+}
 
 // Every playlist belongs to one page. Clients may omit the mode when joining.
 export function edition(config) {

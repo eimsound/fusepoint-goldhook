@@ -38,15 +38,20 @@ export class Beast{
       .map(([n,dir,len,k,c])=>({bone:this.b[n],dir,len,k,c,tip:null,v:V()}))
     this.stride=0;this.air=0;this.wag=0;this.blink=2;this.hurtT=0;this.speed=0;this.freeze=0;this.mouth=V();this.t=0
   }
-  aim(bone,from,dir){
+  aim(bone,from,dir,parentRotation){
     const q=this.q??=new THREE.Quaternion(),p=this.p??=V(),s=this.s??=V()
-    bone.parent.matrixWorld.decompose(p,q,s);q.invert()
+    if(parentRotation)q.copy(parentRotation)
+    else bone.parent.matrixWorld.decompose(p,q,s)
+    q.invert()
     bone.quaternion.setFromUnitVectors(from,(this.w??=V()).copy(dir).normalize().applyQuaternion(q));bone.updateMatrix();bone.matrixWorld.multiplyMatrices(bone.parent.matrixWorld,bone.matrix)
   }
   hurt(n){this.hurtT=Math.min(1,this.hurtT+n);if(n>=.6)this.freeze=.11}
   // at: smoothed body; act: s.act; prey: what the eyes follow.
   update(at,act,dt,t,prey){
-    if(this.freeze>0){this.freeze-=dt;this.group.position.x+=Math.sin(t*120)*.05;return}
+    // Hold the pose on a hit, never the root. The camera and hit test
+    // continue to follow the body, including a late first snapshot.
+    this.landed=null
+    if(this.freeze>0){this.freeze-=dt;this.group.position.set(at.x+Math.sin(t*72)*.033,at.y||0,at.z);this.group.rotation.y=-at.a;return}
     this.t=t;const P={y:0,pitch:0,roll:0,bend:0,twist:0,chest:0,neck:0,head:0,yaw:0,tilt:0,jaw:.36+Math.sin(t*1.7)*.05,brow:.3,lid:0,puff:Math.sin(t*2.1)*.02,spread:0,tongue:0,tail:0}
     const move=act.over==='beast'?'boast':act.move,m=act.mt||0,ml=act.ml||1,f=clamp(m/ml,0,1),c=Math.cos(at.a),s=Math.sin(at.a)
     const fwd=(at.vx||0)*c+(at.vz||0)*s,side=-(at.vx||0)*s+(at.vz||0)*c,speed=Math.hypot(fwd,side)
@@ -74,7 +79,7 @@ export class Beast{
     const p=this.pose;for(const key in P)p[key]=damp(p[key],P[key],k,dt)
     // Whole-body tumble while airborne; it always finds its feet on the way out.
     const want=move==='dunk'?2.9:move==='air'||move==='dead'?this.air+dt*5.4:0
-    if(move==='air'||move==='dead')this.air=want%TAU;else if(move==='dunk')this.air=damp(this.air,want,14,dt);else{if(this.air>Math.PI)this.air-=TAU;this.air=damp(this.air,0,9,dt)}
+    if(move==='air'||move==='dead')this.air=want%TAU;else if(move==='dunk')this.air=damp(this.air,want,14,dt);else{if(this.air>Math.PI)this.air-=TAU;this.air=damp(this.air,0,9,dt);if(Math.abs(this.air)<.001)this.air=0}
     this.group.position.set(at.x,at.y||0,at.z);this.group.rotation.y=-at.a;this.spin.rotation.x=this.air
     const b=this.b
     b.root.position.y=p.y+(this.air?-.1:0);b.root.rotation.x=p.roll;b.hips.rotation.set(0,p.bend*.6,p.pitch);b.hips.updateMatrix()
@@ -83,7 +88,8 @@ export class Beast{
     // The jaw is modelled half open: 0 is shut and 1 is a full scream.
     b.jaw.rotation.z=.4-p.jaw*1.22;const loll=Math.sin(t*11)*.1*p.tongue
     b.tongue.rotation.set(0,loll,-.1-p.tongue*.16);b.tongue2.rotation.set(0,loll*2,-.1-p.tongue*.42);b.tongue2.scale.setScalar(1+p.tongue*.28)
-    for(const [n,q] of [['L',1],['R',-1]]){b['brow'+n].rotation.set(p.brow*.34*q,0,-p.brow*.1);b['brow'+n].position.y=REST.browL.y-REST.head.y-p.brow*.07;b['lid'+n].rotation.set(p.brow*.3*q,0,-(this.lids(dt)+p.lid)*1.45-Math.max(0,p.brow)*.22)}
+    const blink=this.lids(dt)
+    for(const [n,q] of [['L',1],['R',-1]]){b['brow'+n].rotation.set(p.brow*.34*q,0,-p.brow*.1);b['brow'+n].position.y=REST.browL.y-REST.head.y-p.brow*.07;b['lid'+n].rotation.set(p.brow*.3*q,0,-(blink+p.lid)*1.45-Math.max(0,p.brow)*.22)}
     this.group.updateMatrixWorld(true)
     this.legs(at,p,run,charging,flying||move==='leap',move,fwd,side,speed,rate,m,t)
     this.spring(dt,t,p,at)
@@ -98,34 +104,40 @@ export class Beast{
       eye.scale.setScalar(mood===1?1.11:1)
     }
     this.fire.visible=move==='spit'||move==='puff'||act.rage&&(move==='inhale'||move==='brace');this.fire.scale.setScalar(.35+.75*f+Math.sin(t*50)*.08)
-    b.head.localToWorld(this.mouth.set(1.35,-.35,0))
+    this.mouth.set(1.35,-.35,0).applyMatrix4(b.head.matrixWorld)
   }
   lids(dt){this.blink-=dt;if(this.blink<-.16)this.blink=1.4+Math.random()*3.4;return this.blink<0?1-Math.abs(this.blink+.08)/.08:0}
   legs(at,p,run,charging,loose,move,fwd,side,speed,rate,m,t){
     const root=this.rig,v=this.a1??=V(),e=this.a2??=V(),d=this.a3??=V(),pole=this.a4??=V(),n=Math.max(.01,speed),scale=this.group.scale.x
-    this.landed=null
+    const g=this.q3??=new THREE.Quaternion()
+    root.matrixWorld.decompose(this.p??=V(),g,this.s??=V())
     for(const f of this.feet){
       v.copy(f.rest);v.z+=f.side*p.spread*(f.front?.8:.5)
       if(loose){
+        f.up=0
         const w=t*13+f.phase*TAU;v.y+=move==='leap'?(f.front?.62:.3):.7+Math.sin(w)*.26;v.x+=move==='leap'?(f.front?.5:-.45):Math.cos(w)*.34;v.z+=f.side*.18
       }else{
         const phase=(this.stride+(charging?(f.front?0:.46)+(f.side>0?.07:0):f.phase))%1,stance=.56,reach=(charging?.95:.5+.2*run)*run
         let x,up=0
         if(phase<stance)x=1-2*phase/stance;else{const q=(phase-stance)/(1-stance);x=-1+2*ease(q);up=Math.sin(q*Math.PI)}
-        if(phase<.1&&f.up>.25&&run>.35)this.landed=f;f.up=phase>=stance?1:Math.max(0,f.up-.2)
+        // The landing edge fires once. A countdown in display frames would
+        // replay the same impact, sound and camera kick up to four times.
+        if(phase<.25&&f.up&&run>.35)this.landed=f
+        f.up=phase>=stance?1:0
         v.x+=x*reach*fwd/n;v.z+=x*reach*side/n*.7;v.y+=up*(charging?.5:.36)*run
         if(move==='brace'&&f===this.feet[0]){const q=(m*3.4)%1;v.x+=.35-q*.8;v.y+=Math.max(0,Math.sin(q*TAU+2.4))*.4}
         if(p.pitch>.4&&f.front){v.y+=1.35+Math.sin(t*9+f.side)*.2;v.x+=.35;v.z-=f.side*.12}
       }
       // Paws are placed in the rig, so they stay planted while the body moves.
-      if(p.pitch>.4&&f.front||loose){e.copy(v);root.localToWorld(e)}else{e.copy(v);root.localToWorld(e);if(!this.air)e.y=Math.max(e.y,(at.y||0)+.24*scale)}
-      f.hip.getWorldPosition?.(d);d.setFromMatrixPosition(f.hip.matrixWorld)
+      e.copy(v).applyMatrix4(root.matrixWorld)
+      if(!loose&&!(p.pitch>.4&&f.front)&&!this.air)e.y=Math.max(e.y,(at.y||0)+.24*scale)
+      d.setFromMatrixPosition(f.hip.matrixWorld)
       const l0=f.l0*scale,l1=f.l1*scale,to=v.copy(e).sub(d),len=clamp(to.length(),Math.abs(l0-l1)+.05,(l0+l1)*.995);to.normalize()
       pole.set(f.front?-1:1,.15,f.side*.35).transformDirection(root.matrixWorld);pole.addScaledVector(to,-pole.dot(to)).normalize()
       const a=(l0*l0-l1*l1+len*len)/(2*len),h=Math.sqrt(Math.max(0,l0*l0-a*a)),foot=(this.a5??=V()).copy(d).addScaledVector(to,len)
       e.copy(d).addScaledVector(to,a).addScaledVector(pole,h)
       this.aim(f.hip,f.d0,d.subVectors(e,d));this.aim(f.knee,f.d1,d.subVectors(foot,e))
-      const q=this.q2??=new THREE.Quaternion(),g=this.q3??=new THREE.Quaternion();f.knee.matrixWorld.decompose(this.p,q,this.s);root.getWorldQuaternion(g);f.paw.quaternion.copy(q.invert().multiply(g));f.at.copy(foot)
+      const q=this.q2??=new THREE.Quaternion();f.knee.matrixWorld.decompose(this.p,q,this.s);f.paw.quaternion.copy(q.invert().multiply(g));f.at.copy(foot)
     }
   }
   spring(dt,t,p,at){
@@ -138,7 +150,7 @@ export class Beast{
       want.applyQuaternion(q).multiplyScalar(s.len).add(o)
       if(!s.tip||s.tip.distanceToSquared(want)>9){s.tip=want.clone();s.v.set(0,0,0)}
       for(let j=0;j<n;j++){s.v.x+=((want.x-s.tip.x)*s.k-s.v.x*s.c)*h;s.v.y+=((want.y-s.tip.y)*s.k-s.v.y*s.c-3*Math.sign(s.dir.y+1))*h;s.v.z+=((want.z-s.tip.z)*s.k-s.v.z*s.c)*h;s.tip.addScaledVector(s.v,h)}
-      this.aim(s.bone,s.dir,want.subVectors(s.tip,o))
+      this.aim(s.bone,s.dir,want.subVectors(s.tip,o),q)
     })
   }
   dispose(){
