@@ -1,24 +1,28 @@
 import {count,fx,go,grid,place,pose,range,shuffle,slot,walk} from '../rules.js'
 import {hideSeat} from './minds.js'
+import {soloPlayer} from './solo.js'
 export const motifNames=['锦鲤','门神','灯笼','寿桃','折扇','喜鹊','铜钱','兔子','福字']
-export const tile=i=>grid(i,3,3,4.35,3.25)
-export const aimTile=p=>slot(p,3,3,4.35,3.25)
-export const sideAt=(s,p)=>(p.i+s.part)%2
+export const PRINT={w:4.35,d:3.25,stamp:4,block:2,review:3}
+export const tile=i=>grid(i,3,3,PRINT.w,PRINT.d)
+export const aimTile=p=>slot(p,3,3,PRINT.w,PRINT.d)
+export const sideAt=(s,p)=>s.field.sides?.[p.i]??(p.i+s.part)%2
 export const print={
   pace:.68,
   start(s){
     const f=s.field
+    const solo=soloPlayer(s)
+    f.sides=s.players.map(p=>solo?(s.part+Number(p!==solo))%2:(s.part+p.i)%2)
     const a=shuffle(s,range(9)).map(i=>i*2+Number(s._.rng()<.5))
     const b=a.slice(),indices=shuffle(s,range(9)).slice(0,3)
     for(const j of indices)b[j]^=1
-    s._.secret={panels:[a,b],ink:[[],[]]}
+    s._.secret={panels:[a,b],ink:[[],[]],retry:range(s.players.length,()=>0)}
     f.found=range(9,()=>false);f.visited=f.found.slice()
     f.stain=range(9,()=>0)
     for(const p of s.players)place(p,tile((4+Math.floor(p.i/2)*2)%9))
   },
-  critical:(s,p)=>s.players.length<=3&&s.players.filter(q=>sideAt(s,q)===sideAt(s,p)).length===1,
+  critical:(s,p)=>!soloPlayer(s)&&s.players.length<=3&&s.players.filter(q=>sideAt(s,q)===sideAt(s,p)).length===1,
   tick(s,keys,dt){
-    const f=s.field,{panels,ink}=s._.secret
+    const f=s.field,{panels,ink,retry}=s._.secret,solo=soloPlayer(s)
     for(const p of s.players){
       const c=keys[p.i],side=sideAt(s,p)
       if(c.cell!=null&&c.cell<9)place(p,tile(c.cell))
@@ -26,14 +30,17 @@ export const print={
       const j=aimTile(p)
       if(f.found[j]||f.stain[j]>s.time)continue
       if(c.j){
-        ink[1-side][j]={value:panels[side][j],end:s.time+4};f.visited[j]=true;pose(p,'raise')
+        ink[1-side][j]={value:panels[side][j],end:s.time+PRINT.stamp};f.visited[j]=true;pose(p,'raise')
       }
-      if(c.k&&ink[side][j]?.end>s.time){
+      if(c.k&&retry[p.i]<=s.time&&(!solo||p===solo)&&ink[side][j]?.end>s.time){
         if(ink[side][j].value!==panels[side][j]){
           f.found[j]=true;s.progress++
           fx(s,'join',tile(j),j,p.i)
         }else{
-          f.stain[j]=s.time+2;fx(s,'ink',tile(j),j,p.i)
+          // Misses cost the caller a moment to compare the next print.
+          // The other workshop can keep looking and reporting as usual.
+          retry[p.i]=s.time+PRINT.review
+          f.stain[j]=s.time+PRINT.block;fx(s,'ink',tile(j),j,p.i)
         }
         ink[0][j]=ink[1][j]=null;pose(p,'point')
       }
@@ -43,10 +50,15 @@ export const print={
   view(s,me,v){
     if(!me){for(const p of v.players)hideSeat(p);return}
     const side=sideAt(s,me)
+    v.field.retry=s._.secret.retry[me.i]
     v.field.sheet=s._.secret.panels[side]
     v.field.stamps=range(9,i=>{
       const q=s._.secret.ink[side][i]
       return q?.end>s.time?q:null
+    })
+    v.field.sent=range(9,i=>{
+      const q=s._.secret.ink[1-side][i]
+      return q?.end>s.time?q.end:0
     })
     for(const p of v.players)if(sideAt(s,p)!==side)hideSeat(p)
   },
@@ -56,6 +68,15 @@ export const print={
     const ix=range(9).filter(i=>!f.found[i]&&f.stain[i]<=s.time)
     const others=s.players.filter(q=>!q.hidden&&q.auto)
     const seat=others.indexOf(p)
+    if(soloPlayer(s)){
+      // Return a requested rubbing, even when it matches. In solo games
+      // the verdict belongs to the person looking at both drawings.
+      b.last??=range(9,()=>0)
+      for(const i of ix)if(f.sent[i])b.last[i]=f.sent[i]
+      const queue=ix.filter(i=>!f.sent[i]).sort((i,j)=>Number(!!f.stamps[j])-Number(!!f.stamps[i])||b.last[i]-b.last[j])
+      const job=queue[seat]
+      return job!=null?go(p,tile(job),.85,{fire:true}):{}
+    }
     const check=ix.filter(i=>f.stamps[i]&&f.stamps[i].value!==f.sheet[i])
     const j=check[seat]
     if(j!=null)return go(p,tile(j),.85,{dash:true})

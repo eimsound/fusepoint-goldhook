@@ -1,6 +1,19 @@
+import {soloPlayer} from './solo.js'
+import {allowHelp,canHelp,readTaps} from '../decision-input.js'
 import {circle,distance,fx,go,near,place,pose,range,separate,shuffle,walk} from '../rules.js'
+export const SWAP={reach:2.4,offer:4,wish:3.35}
 export const GIFTS=['鲤鱼','橘子','饺子','灯笼','春扇','灯塔','绣球','雪人','铜钱','桃子']
-export const giftTarget=(s,p)=>near(s.players,p,2.4,q=>q.i!==p.i&&!s.field.packed[q.i]&&s.field.offer[q.i]<0)
+export function giftTarget(s,p){
+  const f=s.field,i=p.i
+  const eligible=q=>q.i!==i&&!f.packed[q.i]&&f.offer[q.i]<0
+  // A raised wish names the exact box. Walking through a crowd on the
+  // way to it must not accidentally invite the nearest unrelated guest.
+  if(f.ask[i]>s.time){
+    const j=f.link?.[i]??f.box.indexOf(f.wish[i]),target=s.players[j]
+    return target&&eligible(target)&&distance(target,p)<SWAP.reach?target:null
+  }
+  return near(s.players,p,SWAP.reach,eligible)
+}
 export function usefulTrade(f,around=null,people=null){
   for(const [i,id] of f.wish.entries()){
     const j=f.box.indexOf(id)
@@ -29,11 +42,14 @@ function deal(f,ids){
 }
 export const gifts={
   pace:.61,
+  input:readTaps,
   start(s){
     const f=s.field,n=s.players.length
+    f.host=soloPlayer(s)?.i??-1
     f.wish=shuffle(s,range(n))
     f.box=[];f.packed=range(n,()=>false);f.offer=range(n,()=>-1);f.from=f.packed.slice()
     f.until=range(n,()=>0);f.ask=f.until.slice();f.hint=null
+    f.reply=range(n,()=>null)
     const all=shuffle(s,range(n))
     if(s.part===3||n<4)deal(f,all)
     else{
@@ -46,18 +62,29 @@ export const gifts={
       place(p,q,Math.atan2(-q.z,-q.x))
     }
   },
-  critical:(s,p)=>s.field.offer[p.i]>=0&&!s.field.from[p.i],
+  critical:(s,p)=>!s.field.packed[p.i]&&canHelp(s,p),
   tick(s,keys,dt){
     const f=s.field
+    allowHelp(s,keys)
+    if(f.host>=0&&soloPlayer(s)?.i!==f.host)f.host=-1
     for(const p of s.players)walk(p,keys[p.i],dt,undefined,6.95)
     separate(s.players,1.08)
+    const busy=new Set()
     for(const p of s.players){
-      const i=p.i,k=keys[i],j=f.offer[i]
-      if(j>=0){
-        if(k.k||s.time>=f.until[i])withdraw(f,i)
-        else if(k.j&&!f.from[i])exchange(s,i,j)
-        continue
-      }
+      const i=p.i,j=f.offer[i]
+      if(j<0||!f.from[i])continue
+      busy.add(i);busy.add(j)
+      // Process only invitations that existed at the start of this frame.
+      // A withdrawal or rejection beats an acceptance, in either seat order.
+      if(keys[i].k||keys[j].k||s.time>=f.until[i]){
+        const why=keys[i].k?'已撤回':keys[j].k?'已拒绝':'提议过期'
+        f.reply[i]=f.reply[j]={text:why,until:s.time+1.05}
+        withdraw(f,i)
+      }else if(keys[j].j)exchange(s,i,j)
+    }
+    for(const p of s.players){
+      const i=p.i,k=keys[i]
+      if(busy.has(i)||f.offer[i]>=0)continue
       if(f.packed[i]){
         if(k.j){
           const pair=usefulTrade(f,p,s.players)
@@ -65,11 +92,12 @@ export const gifts={
         }
         continue
       }
-      if(k.k){f.ask[i]=s.time+3.35;pose(p,'raise',1.45)}
+      if(k.k){f.ask[i]=s.time+SWAP.wish;pose(p,'raise',1.45)}
       if(k.j){
         const q=giftTarget(s,p)
-        if(q){
-          f.offer[i]=q.i;f.offer[q.i]=i;f.from[i]=true;f.until[i]=f.until[q.i]=s.time+4
+        if(q&&!busy.has(q.i)){
+          f.offer[i]=q.i;f.offer[q.i]=i;f.from[i]=true;f.until[i]=f.until[q.i]=s.time+SWAP.offer
+          f.reply[i]=f.reply[q.i]=null
           pose(p,'point')
         }
       }
@@ -81,7 +109,12 @@ export const gifts={
   end:s=>s.field.packed.every(Boolean),
   view(s,me,v){
     const f=s.field
-    v.field.link=f.ask.map((end,i)=>end>s.time?f.box.indexOf(f.wish[i]):-1)
+    v.field.reply=f.reply.map((q,i)=>me?.i===i&&q?.until>s.time?q:null)
+    v.field.link=f.ask.map((end,i)=>{
+      if(!me||end<=s.time)return -1
+      const holder=f.box.indexOf(f.wish[i])
+      return me.i===i||me.i===holder?holder:-1
+    })
     v.field.wish=f.wish.map((gift,i)=>me?.i===i||f.packed[i]||f.ask[i]>s.time?gift:-1)
     v.field.box=f.box.map((gift,i)=>me&&(s.part===1||f.packed[i]||distance(s.players[i],me)<3.25||f.offer[i]===me.i)?gift:-1)
   },
@@ -97,10 +130,14 @@ export const gifts={
       const want=f.box[j]===f.wish[i]||f.wish[j]===f.box[i]||f.wish[j]<0
       return {goal:s.players[j],fire:want,dash:!want}
     }
-    const k=f.link[i]>=0?f.link[i]:f.box.indexOf(f.wish[i])
+    const suggestion=f.hint?.[0]===i?f.hint[1]:-1
+    const k=suggestion>=0?suggestion:f.link[i]>=0?f.link[i]:f.box.indexOf(f.wish[i])
     if(k<0)return {goal:p,dash:f.ask[i]<=s.time}
     const q=s.players[k]
     if(!q||f.offer[k]>=0)return {}
+    // In solo play wait within sight of the owner, outside exchange range.
+    // They must approach and initiate a useful trade, not just tap accept.
+    if(k===f.host)return go(p,q,3.12,{dash:f.ask[i]<=s.time})
     return go(p,q,1.55,{fire:giftTarget(s,p)===q})
   }
 }

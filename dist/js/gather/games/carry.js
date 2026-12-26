@@ -1,7 +1,8 @@
 import {at,angleDelta,clamp,distance,duo,fx,mix,place} from '../rules.js'
 import {laneView,laneKeys} from './lanes.js'
+import {soloPlayer} from './solo.js'
 
-export const TABLE={reach:1.84,half:1.72,width:.78}
+export const TABLE={reach:1.84,half:1.72,handle:.27,width:.78,tea:1.15,serve:1.35}
 export const DOORS=[{x:0,z:3},{x:3.2,z:-2.5},{x:8.4,z:-7}]
 export const TEA=[at(1.7,.25),at(3.2,-6.35)]
 export const SERVE=at(12.3,-7)
@@ -23,7 +24,7 @@ export function endOf(q,side){
 }
 export function hitsWall(q){
   const c=Math.cos(q.a),d=Math.sin(q.a),a=Math.abs(c),b=Math.abs(d)
-  const L=TABLE.half+.27,W=TABLE.width
+  const L=TABLE.half+TABLE.handle,W=TABLE.width
   for(const wall of WALLS){
     const x=q.x-wall.x,z=q.z-wall.z,w=wall.w/2,h=wall.d/2
     if(Math.abs(x)>w+a*L+b*W||Math.abs(z)>h+b*L+a*W)continue
@@ -38,9 +39,31 @@ const reset=(q,i)=>{
 }
 export function nextWaypoint(q){
   if(q.gates===0)return 1
-  if(q.gates===1)return q.z>1?1:q.x<2.88?2:3
-  if(q.gates===2)return q.z> -6.65?3:Math.abs(angleDelta(q.a,0))>.08?4:5
+  if(q.gates===1)return q.z>1?1:Math.abs(q.x-DOORS[1].x)>.42?2:3
+  if(q.gates===2)return Math.abs(angleDelta(q.a,0))<=.08?5:q.z> -6.65?3:4
   return 5
+}
+export function carryTarget(q){
+  // A pivot changes the centre as well as the angle. Bring the table
+  // back in line with the gate before asking both carriers to push ahead.
+  const next=nextWaypoint(q)
+  if(next===5&&q.gates===2&&Math.abs(q.z-SERVE.z)>.48)return [q.x,SERVE.z,0]
+  return WAY[next]
+}
+export function clearOfGate(q){
+  const gate=DOORS[q.gates]
+  if(!gate)return false
+  const x=q.gates===2,c=Math.abs(Math.cos(q.a)),d=Math.abs(Math.sin(q.a))
+  const rear=(TABLE.half+TABLE.handle)*(x?c:d)+TABLE.width*(x?d:c)
+  return (x?q.x-gate.x:gate.z-q.z)>rear+.275
+}
+function mirrorEnd(q,key,side){
+  if(!key.K)return key
+  // The player holds one handle. Walk the partner along the tangent of the
+  // opposite handle until the tabletop is aligned for the next passage.
+  const angle=angleDelta(q.a,q.gates>=2?0:-Math.PI/2)
+  const turn=(side?1:-1)*clamp(angle*5,-1,1)
+  return {x:-Math.sin(q.a)*turn,z:Math.cos(q.a)*turn}
 }
 function move(q,c0,c1,dt){
   const c=Math.cos(q.a),d=Math.sin(q.a),speed=k=>k.K?0:k.J?1.23:3.68
@@ -70,21 +93,25 @@ function move(q,c0,c1,dt){
 export const carry={
   pace:.59,
   start(s){
+    const solo=soloPlayer(s)
     s.field.tables=duo(s).map(people=>{
-      const q={soups:3,gates:0,tea:0,served:false,used:0,stun:0}
+      const q={soups:3,gates:0,tea:0,served:false,used:0,stun:0,follow:people.includes(solo)}
       reset(q,0)
       for(const p of people)place(p,endOf(q,p.side),q.a+(p.side?Math.PI:0))
       return q
     })
   },
-  critical:(s,p)=>!s.field.tables[p.pair].served,
+  critical:(s,p)=>!soloPlayer(s)&&!s.field.tables[p.pair].served,
   tick(s,keys,dt){
     laneKeys(s,keys)
-    const f=s.field
+    const f=s.field,solo=soloPlayer(s)
     for(const [j,q] of f.tables.entries()){
       const pair=s.players.filter(p=>p.pair===j).sort((a,b)=>a.side-b.side)
       if(q.served)continue
-      const [a,b]=pair.map(p=>keys[p.i])
+      const handles=pair.map(p=>keys[p.i])
+      q.follow=solo?.pair===j
+      if(q.follow)handles[1-solo.side]=mirrorEnd(q,handles[solo.side],solo.side)
+      const [a,b]=handles
       q.pivot=a.K?1:b.K?2:0
       q.stun=Math.max(0,q.stun-dt)
       if(!q.stun&&move(q,a,b,dt)&&q.press>=1-1e-6){
@@ -103,13 +130,14 @@ export const carry={
           q.tilt=0
         }
       }
-      if([q.z<2.8,q.z< -2.7,q.x>8.6][q.gates]){
+      if(clearOfGate(q)){
         q.gates++;fx(s,'gate',q,q.gates,pair[0].i)
       }
-      const stall=TEA.findIndex((t,i)=>q.gates>i&&!(q.used&(1<<i))&&distance(q,t)<1.15)
+      const atSeat=q.gates===3&&distance(q,SERVE)<TABLE.serve
+      const stall=atSeat&&q.soups<2?2:TEA.findIndex((t,i)=>q.gates>i&&!(q.used&(1<<i))&&distance(q,t)<TABLE.tea)
       q.tea=stall>=0&&q.soups<3&&q.speed<.22?q.tea+dt:0
       if(q.tea>=2){q.soups++;q.used|=1<<stall;q.tea=0;fx(s,'join',q,1,pair[0].i)}
-      if(q.gates===3&&q.soups>=2&&distance(q,SERVE)<1.35){
+      if(atSeat&&q.soups>=2){
         q.served=true;fx(s,'pass',q,0,pair[0].i)
       }
       for(const p of pair)place(p,endOf(q,p.side),q.a+(p.side?0:Math.PI))
@@ -121,14 +149,13 @@ export const carry={
   score:(s,p)=>s.field.tables[p.pair].gates,
   bot(s,p,b){
     const q=s.field.tables[p.pair]
-    if(q.served||s.time<1.35||q.stun)return {}
+    if(q.served||s.time<1.35||q.stun||soloPlayer(s)?.pair===p.pair)return {}
+    if(q.gates===3&&q.soups<2&&distance(q,SERVE)<TABLE.serve)return {dash:true,hold:true}
     if(q.soups<2&&TEA.some((t,i)=>q.gates>i&&!(q.used&(1<<i))&&distance(q,t)<1.1))return {dash:true,hold:true,goal:q}
     // Both carriers aim for the next pose of the tabletop, never teleport.
-    let waypoint=nextWaypoint(q)
-    if(q.soups<2&&q.gates===1&&!(q.used&1)&&q.z<=1&&q.x<2.9)waypoint=2
-    let [x,z,a]=WAY[waypoint]
+    let [x,z,a]=carryTarget(q)
     if(q.soups<2){
-      if(q.gates>=2&&!(q.used&2)){x=3.2;z=-6.92;a=q.x>5.27?0:q.a}
+      if(q.gates===2&&!(q.used&2)){x=3.2;z=-6.92;a=q.x>5.27?0:q.a}
       if(q.gates===1&&!(q.used&1)){x=1.7;z=.25}
     }
     const dest=endOf({x,z,a},p.side)

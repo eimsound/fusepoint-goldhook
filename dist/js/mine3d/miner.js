@@ -11,12 +11,38 @@ const WHITE=new THREE.Color(0xffffff)
 const INV=new THREE.Matrix4()
 const RANK={'':0,empty:1,cheer:2,gloat:3,boom:4,robbed:4}
 export const WEIGHT={ruby:.3,gold:.5,koi:.55,crown:.85,rock:1}
+// Warm key from the ore cart's lantern and cool light on hair. The original
+// animated facial atlas and expression uniforms still render underneath.
+function lanternLight(material){
+  const own={value:0},base=material.onBeforeCompile
+  material.onBeforeCompile=function(sh,renderer){
+    base.call(this,sh,renderer)
+    sh.uniforms.mineLead=own
+    sh.vertexShader='varying vec3 mineLight; uniform float mineLead;\n'+sh.vertexShader
+      .replace('#include <project_vertex>',`#include <project_vertex>
+        vec3 n=normalize(transformedNormal);
+        float key=max(0.,dot(n,vec3(-.52,.48,.70)));
+        float edge=1.-abs(n.z);
+        mineLight=vec3(.55,.64,.77)+vec3(.65,.50,.36)*key+vec3(.19,.23,.29)*edge*edge;
+        mineLight*=mix(.68,1.14,mineLead);`)
+    sh.fragmentShader='varying vec3 mineLight; uniform float mineLead;\n'+sh.fragmentShader
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        diffuseColor.rgb=diffuseColor.rgb*mineLight+mineLead*vec3(.019,.009,.004);
+        vec3 high=max(vec3(0.),diffuseColor.rgb-.77);
+        diffuseColor.rgb=min(vec3(.77),diffuseColor.rgb)+high/(1.+high*3.9);`)
+  }
+  material.customProgramCacheKey=()=>'lamp-costume'
+  return own
+}
+
 export class Miner{
   constructor(surfaces,skin){
     const i=CAST[skin]?skin:0,c=this.cast=CAST[i]
     this.hero=new Hero(i,{idle:false});this.mesh=new THREE.Group()
+    this.key=lanternLight(this.hero.mesh.material)
     this.color=new THREE.Color(c.coat);this.trim=new THREE.Color(c.trim)
     this.paint=sharedFacade();this.bodyTint=this.color.clone().lerp(WHITE,.38)
+    this.line=this.color.clone().lerp(new THREE.Color('#847894'),.51).multiplyScalar(.57)
     const group=this.mesh,parts=this.b={}
     const part=(label,key,x,y,z,s=1)=>{
       const o=parts[label]=new THREE.Mesh(model(key),this.paint)
@@ -34,6 +60,13 @@ export class Miner{
     parts.head=this.hero.head
     this.tilt=new Spring(150,9);this.hop=new Spring(240,13);this.lean=new Spring(110,12);this.squash=new Spring(210,11);this.nod=new Spring(170,11);this.swing=new Spring(46,2.4);
     this.theta=0;this.length=0;this.act='';this.left=0;this.hands=[new THREE.Vector3(-.5,.86,.5),new THREE.Vector3(.2,1,.6)];this.drop=0;this.seed=i*1.37;this.soot=0;this.pile=.02;this.vx=0
+  }
+  lead(own){
+    if(own===this.own)return
+    this.own=own;this.key.value=own?1:0
+    this.bodyTint.copy(this.color).lerp(WHITE,own?.63:.31)
+    if(own)this.bodyTint.lerp(new THREE.Color('#ffd876'),.64)
+    else this.bodyTint.multiplyScalar(.69)
   }
   // A short scene that takes over from the working pose.
   play(act,seconds,dir=0){
@@ -88,12 +121,18 @@ export class Miner{
     b.lamp.rotation.z=this.swing.step(-this.tilt.x*2-acc*.7,dt)-b.cart.rotation.z;b.lamp.rotation.x=sin(u*2.3)*.06
     this.pile=mix(this.pile,clamp((p.hauled||0)/14,.02,1),damp(5,dt));const l=.35+this.pile*.8;b.loot.scale.set(this.pile>.03?l:1e-3,this.pile>.03?l*(1+max(0,this.squash.x)*.5):1e-3,l);
     // Solve in the shoulder's parent space, after the cart and torso moved.
-    this.mesh.updateMatrixWorld(true)
+    // Only the shoulder chain is needed to solve the grips. Stage traverses
+    // the full skeleton once later, after both arm poses have been set.
+    let shoulder
     if(!h.pose)for(let n=0;n<2;n++){
       const arm=h.arms[n],fore=h.bones[n?'foreR':'foreL']
+      if(shoulder!==arm.parent){
+        shoulder=arm.parent;shoulder.updateWorldMatrix(true,false)
+        INV.copy(shoulder.matrixWorld).invert()
+      }
       this.hands[n].lerp(hands[n],damp(haul?34:19,dt))
       A.copy(this.hands[n]).applyMatrix4(b.cart.matrixWorld)
-      A.applyMatrix4(INV.copy(arm.parent.matrixWorld).invert()).sub(arm.position)
+      A.applyMatrix4(INV).sub(arm.position)
       const span=A.length()
       B.copy(fore.position).add(h.hands[n].position).normalize()
       if(span>.0001)arm.quaternion.setFromUnitVectors(B,A.normalize())

@@ -28,6 +28,7 @@ export const seam=s=>{
 const {sin,cos,sqrt,min,max,round,floor,abs,hypot}=Math
 const sq=x=>x*x
 const size=p=>p.augments?.includes('giant')?1.35:1
+export const grabRadius=(p,o)=>(o.r+10)*size(p)
 export const castSpeed=p=>708*sqrt(p.speed||1)
 export function advanceScout(m,o,speed,dt){
   o.slow=max(0,(o.slow||0)-dt)
@@ -52,7 +53,6 @@ export function trace(s,p,hook,step=Infinity,angle=p.angle){
   const x=hook?.x??p.x,y=hook?.y??RAIL,dx=hook?.ux??sin(angle),dy=hook?.uy??cos(angle)
   const limit=max(0,min((p.reach||REACH)-(hook?.d||0),
     dx>0?(EDGE.right-x)/dx:dx<0?(EDGE.left-x)/dx:Infinity,dy>0?(EDGE.bottom-y)/dy:Infinity))
-  const scale=size(p)
   let d=min(limit,step),ore,holder,lead
   for(const o of s.mine.ores){
     // The scout moves a substantial fraction of the screen during a shot.
@@ -63,12 +63,12 @@ export function trace(s,p,hook,step=Infinity,angle=p.angle){
         if(o.k==='koi')advanceScout(s.mine,q,seam(s).scout,1/30)
         else advanceDrift(s.mine,q,1/30)
         if(q.x<0||q.x>1200)break
-        const hit=entry(q.x-x-dx*t,q.y-y-dy*t,dx,dy,(o.r+10)*scale)
+        const hit=entry(q.x-x-dx*t,q.y-y-dy*t,dx,dy,grabRadius(p,o))
         if(hit<=travel&&hit+t<=d){ore=o;d=t+hit;lead=q;break}
       }
       continue
     }
-    const hit=entry(o.x-x,o.y-y,dx,dy,(o.r+10)*scale)
+    const hit=entry(o.x-x,o.y-y,dx,dy,grabRadius(p,o))
     if(hit<=d){d=hit;ore=o;lead=null}
   }
   for(const other of s.players){
@@ -76,7 +76,7 @@ export function trace(s,p,hook,step=Infinity,angle=p.angle){
     for(const f of other.hooks){
       const o=f.cargo
       if(!o||o.stolen||f.pull>0||f.secure>0||f.y<RAIL+100||o.k==='rock')continue
-      const hit=entry(f.x-x,f.y-y,dx,dy,(o.r+10)*scale)
+      const hit=entry(f.x-x,f.y-y,dx,dy,grabRadius(p,o))
       if(hit<=d){d=hit;ore=o;holder={other,f};lead=null}
     }
   }
@@ -228,7 +228,7 @@ function inUse(players,o){
   for(const p of players)for(const h of p.hooks){
     const x=o.x-h.x,y=o.y-h.y
     if(sq(x)+sq(y)<sq(o.r+(h.cargo?.r||20)+14))return true
-    if(h.mode==='cast'&&entry(x,y,h.ux,h.uy,(o.r+10)*size(p))<=p.reach-h.d)return true
+    if(h.mode==='cast'&&entry(x,y,h.ux,h.uy,grabRadius(p,o))<=p.reach-h.d)return true
   }
   return false
 }

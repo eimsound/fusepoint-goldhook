@@ -1,8 +1,17 @@
 // Mountains, moon, steam and speed. Each effect is one draw call animated on the GPU.
 import * as THREE from '../../../../vendor/three.js'
-import {NOISE} from '../../../kit/materials.js'
+import {KIT,ensureKitNoise} from '../../../kit/materials.js'
 
-const shader=(uniforms,vertexShader,fragmentShader,o={})=>new THREE.ShaderMaterial({uniforms,vertexShader,fragmentShader,...o})
+// Reuse the surface's filtered noise volume, including mipmaps on the receding
+// mountain ranges. The old mountain shader evaluated twelve octaves per pixel.
+const NOISE=`uniform highp sampler3D weatherNoise;
+float fbm(vec3 p){return texture(weatherNoise,p*.18).r;}
+float vnoise(vec3 p){return texture(weatherNoise,p*.16).g;}`
+
+function shader(uniforms,vertexShader,fragmentShader,o={}){
+  ensureKitNoise()
+  return new THREE.ShaderMaterial({uniforms:{...uniforms,weatherNoise:KIT.noise},vertexShader,fragmentShader,...o})
+}
 const OUT='\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n'
 
 // Two moonlit ranges that travel with the camera, and a huge low moon ahead.
@@ -10,7 +19,7 @@ export class Backdrop{
   constructor(root,far,low){
     this.group=new THREE.Group();root.add(this.group);const R=far*1.45
     const moon=new THREE.Mesh(new THREE.PlaneGeometry(R*.62,R*.62),shader({},'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      `varying vec2 u;${NOISE}void main(){float d=length(u),disc=smoothstep(.335,.325,d),n=fbm(vec3(u*7.,2.));
+      `varying vec2 u;${NOISE}void main(){float d=length(u),disc=1.-smoothstep(.325,.335,d),n=fbm(vec3(u*7.,2.));
         vec3 c=mix(vec3(1.,.95,.82),vec3(.78,.8,.86),smoothstep(.45,.7,n)*.7)*.86*disc;float halo=pow(max(0.,1.-d),3.)*.42;
         c+=vec3(.5,.62,1.)*halo*(1.-disc);gl_FragColor=vec4(c,1.);${OUT}}`,{transparent:true,depthWrite:false,fog:false,blending:THREE.AdditiveBlending}))
     moon.position.set(-R*.27,R*.23,-R);moon.renderOrder=-3;this.group.add(moon)
@@ -44,11 +53,11 @@ export class Steam{
       at.push(v.x+(Math.random()-.5)*(v.w||.5),v.y,v.z+(Math.random()-.5)*(v.w||.5),v.drift||0);rnd.push((i+Math.random()*.6)/n,(v.life||2.6)*(.8+Math.random()*.4),(v.size||1.6)*(.7+Math.random()*.6),v.rise||2.4);tone.push(...new THREE.Color(v.color||'#c8d6f2').toArray())
     }
     g.instanceCount=at.length/4;g.setAttribute('at',new THREE.InstancedBufferAttribute(new Float32Array(at),4));g.setAttribute('rnd',new THREE.InstancedBufferAttribute(new Float32Array(rnd),4));g.setAttribute('tone',new THREE.InstancedBufferAttribute(new Float32Array(tone),3))
-    this.u={t:{value:0},fogNear:{value:30},shift:{value:0}}
+    this.u={t:{value:0},shift:{value:0}}
     this.mesh=new THREE.Mesh(g,shader(this.u,`attribute vec4 at,rnd;attribute vec3 tone;uniform float t,shift;varying vec2 u;varying float a,s;varying vec3 c;void main(){float k=fract(t/rnd.y+rnd.x);u=uv;c=tone;s=rnd.x*9.;
         vec3 p=at.xyz+vec3(at.w*k+k*k*1.4+sin(t+rnd.x*20.)*.18*k,rnd.w*k*(1.4-.4*k),k*.8);if(at.w!=0.)p.x+=shift;vec4 m=modelViewMatrix*vec4(p,1.);float z=rnd.z*(.35+k*1.25),g=rnd.x*20.+k*1.4;
-        m.xy+=mat2(cos(g),sin(g),-sin(g),cos(g))*position.xy*z;gl_Position=projectionMatrix*m;a=smoothstep(0.,.14,k)*pow(1.-k,1.5)*.55*smoothstep(1.5,5.,-m.z)*(1.-smoothstep(90.,130.,-m.z));}`,
-      `varying vec2 u;varying float a,s;varying vec3 c;${NOISE}void main(){vec2 p=u*2.-1.;float d=length(p),n=vnoise(vec3(p*1.7+s,s))*.65+vnoise(vec3(p*4.+s,s))*.35;float v=smoothstep(1.,.15,d+n*.55-.2);gl_FragColor=vec4(c*(.75+.45*n),v*a);${OUT}}`,{transparent:true,depthWrite:false,fog:false}))
+        m.xy+=mat2(cos(g),sin(g),-sin(g),cos(g))*position.xy*z;gl_Position=projectionMatrix*m;a=smoothstep(0.,.14,k)*pow(1.-k,1.5)*.55*smoothstep(1.5,5.,-m.z)*(1.-smoothstep(58.,85.,-m.z));if(a<.003)gl_Position=vec4(2.,2.,2.,1.);}`,
+      `varying vec2 u;varying float a,s;varying vec3 c;${NOISE}void main(){vec2 p=u*2.-1.;float d=length(p),n=vnoise(vec3(p*1.7+s,s))*.65+vnoise(vec3(p*4.+s,s))*.35;float v=1.-smoothstep(.15,1.,d+n*.55-.2);gl_FragColor=vec4(c*(.75+.45*n),v*a);${OUT}}`,{transparent:true,depthWrite:false,fog:false}))
     this.mesh.frustumCulled=false;this.mesh.renderOrder=6;root.add(this.mesh)
   }
   update(t,shift=0){this.u.t.value=t;this.u.shift.value=shift}
@@ -58,8 +67,8 @@ export class Streaks{
   constructor(root){
     this.u={t:{value:0},k:{value:0},aspect:{value:1},hot:{value:0}};this.k=0
     this.mesh=new THREE.Mesh(new THREE.PlaneGeometry(2,2),shader(this.u,'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=vec4(position.xy,0.,1.);}',
-      `varying vec2 u;uniform float t,k,aspect,hot;${NOISE}void main(){vec2 p=(u-vec2(0.,.18))*vec2(aspect,1.);float r=length(p)/max(1.,aspect*.8),a=atan(p.y,p.x);
-        float n=vnoise(vec3(a*19.,r*1.6-t*7.,3.)),m=vnoise(vec3(a*47.,r*2.4-t*11.,8.));float s=smoothstep(.62,.95,n)*.7+smoothstep(.72,1.,m)*.6;s*=smoothstep(.42,1.15,r)*k;
+      `varying vec2 u;uniform float t,k,aspect,hot;${NOISE}void main(){vec2 p=(u-vec2(0.,.18))*vec2(aspect,1.);float r=length(p)/max(1.,aspect*.8);if(r<.44)discard;float a=atan(p.y,p.x);
+        float n=vnoise(vec3(a*19.,r*1.6-t*7.,3.)),m=vnoise(vec3(a*47.,r*2.4-t*11.,8.));float s=smoothstep(.59,.84,n)*.7+smoothstep(.68,.9,m)*.6;s*=smoothstep(.46,1.15,r)*k;
         gl_FragColor=vec4(mix(vec3(.75,.88,1.),vec3(1.,.66,.3),hot)*s,s);}`,{transparent:true,depthWrite:false,depthTest:false,fog:false,blending:THREE.AdditiveBlending}))
     this.mesh.frustumCulled=false;this.mesh.renderOrder=15;root.add(this.mesh)
   }

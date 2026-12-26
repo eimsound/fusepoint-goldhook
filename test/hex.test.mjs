@@ -13,7 +13,7 @@ const play=(map,n=4,bot=false)=>{
   const seats=Array.from({length:n},(_,i)=>({id:'p'+i,skin:i,name:'选手'+i,bot}))
   const g=createGame(seats,{...settings({modes:['fuse'],map}),seed:62})
   assert.equal(g.hex,true)
-  const choices=Object.fromEntries(g.players.map(p=>[p.id,{choice:0,deal:g.deal}]))
+  const choices=Object.fromEntries(g.players.map(p=>[p.id,{choice:0,deal:g.deal,ops:['ready']}]))
   for(let i=0;i<200&&g.phase!=='play';i++)step(g,choices)
   assert.equal(g.phase,'play')
   return g
@@ -50,7 +50,7 @@ test('each original harbour has two reachable sites and uses the same layout for
   }
   assert.equal(plans.size,3)
 })
-test('one life per player, immediate pre-plant elimination, sides swap with augments kept',()=>{
+test('one life per player, immediate pre-plant elimination, sides swap at half-time with augments kept',()=>{
   const g=play('oasis'),[a,b]=group(g,true),team=a.team,first=a.augments.slice()
   a.dead=1
   run(g,90)
@@ -58,32 +58,44 @@ test('one life per player, immediate pre-plant elimination, sides swap with augm
   assert.equal(g.raid.winner,-1)
   b.dead=1;step(g)
   assert.equal(g.raid.winner,1-team)
-  run(g,45)
+  run(g,94)
   assert.equal(g.phase,'augment')
-  const picks=Object.fromEntries(g.players.map(p=>[p.id,{choice:1,deal:g.deal}]))
+  const picks=Object.fromEntries(g.players.map(p=>[p.id,{choice:1,deal:g.deal,ops:['ready']}]))
   for(let i=0;i<200&&g.phase!=='play';i++)step(g,picks)
+  assert.equal(g.raid.attacker,team)
+  assert.equal(g.stage,2)
+  for(const q of group(g,true))q.dead=1
+  run(g,95)
+  const next=Object.fromEntries(g.players.map(p=>[p.id,{choice:2,deal:g.deal,ops:['ready']}]))
+  for(let i=0;i<200&&g.phase!=='play';i++)step(g,next)
+  assert.equal(g.phase,'play')
+  assert.equal(g.stage,3)
   assert.equal(g.raid.attacker,1-team)
+  assert.ok(g.players.every(p=>p.money===800&&!p.guns[1]&&!p.armor))
   assert.equal(a.dead,0)
   assert.deepEqual(a.augments.slice(0,first.length),first)
   assert.ok(a.augments.length>first.length)
 })
-for(const defuse of [true,false])test('a live charge survives the last attacker and '+(defuse?'can be defused':'detonates after eight seconds'),()=>{
+for(const defuse of [true,false])test('a live charge survives the last attacker and '+(defuse?'can be defused':'detonates after forty seconds'),()=>{
   const g=play('bells',2),[a]=group(g,true),[b]=group(g,false),z=g.raid.sites[1]
-  Object.assign(a,{x:z.x,y:z.y});run(g,47)
+  Object.assign(a,{x:z.x,y:z.y})
+  assert.equal(g.raid.carrier,a.id)
+  run(g,48);assert.equal(g.raid.planted,-1)
+  for(let i=0;i<96;i++)step(g,{[a.id]:{use:true}})
   assert.equal(g.raid.planted,1)
-  assert.equal(g.raid.fuse,8)
+  assert.equal(g.raid.fuse,40)
   a.dead=1
   if(defuse)Object.assign(b,{x:z.x,y:z.y})
   step(g)
   assert.equal(g.raid.winner,-1)
-  run(g,defuse?76:239)
+  for(let i=0;i<(defuse?300:1199);i++)step(g,{[b.id]:{use:true}})
   assert.equal(g.raid.winner,defuse?b.team:a.team)
   assert.equal(g.raid.teams[g.raid.winner],1)
 })
 test('bots play all four rounds on each district, without mutating the site data',()=>{
   for(const id of Object.keys(MAPS)){
     const before=JSON.stringify(MAPS[id]),g=play(id,10,true)
-    for(let i=0;i<7000&&g.phase!=='result';i++)step(g)
+    for(let i=0;i<22500&&g.phase!=='result';i++)step(g)
     assert.equal(g.phase,'result')
     assert.equal(g.stage,4)
     assert.equal(g.raid.teams[0]+g.raid.teams[1],4)

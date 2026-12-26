@@ -1,8 +1,10 @@
 import {at,count,fx,go,grid,place,pose,range,slot,walk} from '../rules.js'
 import {hideSeat} from './minds.js'
+import {soloPlayer} from './solo.js'
 
-export const boardPos=i=>grid(i,5,3,2.55,2.6)
-export const selected=p=>slot(p,5,3,2.55,2.6)
+export const PLANK={w:2.55,d:2.6,night:9,opening:3}
+export const boardPos=i=>grid(i,5,3,PLANK.w,PLANK.d)
+export const selected=p=>slot(p,5,3,PLANK.w,PLANK.d)
 export function adjacent(i){
   return [i%5!==4?i+1:-1,i<10?i+5:-1,i%5?i-1:-1,i>=5?i-5:-1].filter(k=>k>=0)
 }
@@ -16,7 +18,23 @@ export function reachBridge(board){
   return {seen,furthest}
 }
 export function buildable(board,i,remove=-1){
-  return !board[i]&&(i%5===0||adjacent(i).some(j=>j!==remove&&board[j]))
+  if(board[i]||i<0||i>=board.length)return false
+  const before=reachBridge(board),base=board.slice()
+  if(remove>=0)base[remove]=0
+  const rooted=remove>=0?reachBridge(base):before
+  if(i%5!==0&&!adjacent(i).some(j=>rooted.seen.has(j)))return false
+  if(remove<0)return true
+  // Moving one's plank cannot strand the rest of a connected bridge.
+  base[i]=1
+  const after=reachBridge(base)
+  for(const j of before.seen)if(j!==remove&&!after.seen.has(j))return false
+  return true
+}
+export function loadBearing(board,i){
+  if(!board[i]||reachBridge(board).furthest<5)return false
+  const test=board.slice()
+  test[i]=0
+  return reachBridge(test).furthest<5
 }
 export const saboteur=(s,p)=>s.field.captains[p.team]===p.i
 export function protection(s,team){
@@ -37,10 +55,10 @@ export const bridge={
     f.night=false;f.begun=[s.part>1,s.part>1]
     for(const p of s.players)place(p,boardPos(s.part===1?5:7))
   },
-  critical:(s,p)=>s.field.night&&saboteur(s,p)&&s.field.vote[p.i]<0,
+  critical:(s,p)=>!soloPlayer(s)&&s.field.night&&saboteur(s,p)&&s.field.vote[p.i]<0,
   tick(s,keys,dt){
     const f=s.field
-    if(!f.night&&s.time>=9-1e-6){
+    if(!f.night&&s.time>=PLANK.night-1e-6){
       f.night=true
       for(const p of s.players)place(p,boardPos(7))
       fx(s,'turn',at(0,0))
@@ -51,7 +69,7 @@ export const bridge={
       else walk(p,c,dt,[-5.9,5.9,-3.5,3.5],7.65)
       const tile=selected(p)
       if(!f.begun[team]){
-        if(c.j||s.time>=3-1e-6)found(f,team,Math.floor(tile/5))
+        if(c.j||s.time>=PLANK.opening-1e-6)found(f,team,Math.floor(tile/5))
         continue
       }
       if(!f.night){
@@ -63,7 +81,7 @@ export const bridge={
         }
       }else{
         const aim=saboteur(s,p)?1-team:team
-        if((c.j&&f.vote[i]<0||c.k)&&f.board[aim][tile])f.vote[i]=tile
+        if((c.j&&f.vote[i]<0||c.k&&f.vote[i]>=0)&&f.board[aim][tile])f.vote[i]=tile
       }
     }
   },
@@ -90,10 +108,11 @@ export const bridge={
     const f=s.field,t=p.team
     const team=s.players.filter(q=>q.team===t),j=team.indexOf(p)
     if(!f.begun[t]){
-      if(s.time<1.42&&team.some(q=>!q.bot))return {}
+      if(team.some(q=>!q.bot))return {}
       return go(p,boardPos([5,0][t]),.4,{fire:true})
     }
     if(!f.night){
+      if(s.part===1&&s.time<PLANK.opening+.2+j*.32)return {}
       if(f.placed[p.i]>=0)return go(p,boardPos(f.placed[p.i]),.38)
       const b=f.board[t],todo=range(15).filter(i=>buildable(b,i))
       const score=i=>{

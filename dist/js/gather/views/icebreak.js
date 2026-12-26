@@ -3,10 +3,11 @@ import {CAST} from '../../cast.js'
 import {clueArt} from './gestures.js'
 import {AMBER,MINT,LIGHT,ROSE,PANEL,high,atY} from './overlay.js'
 import {motif,glyph,stroke,box,dot} from './sheets.js'
-import {QUESTIONS,choices,choiceOf} from '../games/minds.js'
-import {SKITS,answers,marks,answerAt} from '../games/mime.js'
-import {nominate,tooth} from '../games/thread.js'
-import {chair,seating} from '../games/seats.js'
+import {PHOTO_REACH,PHOTOGRAPHER} from '../games/album.js'
+import {QUESTIONS,choices,choiceOf,BOOTH} from '../games/minds.js'
+import {SKITS,answers,marks,answerAt,ANSWER} from '../games/mime.js'
+import {nominate,tooth,OFFER} from '../games/thread.js'
+import {chair,seating,CHANGE} from '../games/seats.js'
 const pi=Math.PI
 
 function silhouette(c,w,h,low){
@@ -35,11 +36,15 @@ export function album(v){
     const owner=f.owners[i],ok=owner>=0&&f.crouch[owner]===spot.low
     const hot=f.wave?.index===i||own<0&&nearest===spot,red=owner>=0&&!ok
     const color=ok?MINT:red?ROSE:hot?AMBER:'#f9edda'
-    v.pad(spot,1.36,color,{rect:true,fill:ok?.29:.16,thick:hot?.057:.036})
+    const focus=owner===p.i||hot
+    v.cues.disc(spot,PHOTO_REACH,{style:focus||!ok?'charge':'range',color,alpha:focus?.99:ok?.41:.64,
+      progress:f.lead===p.i&&ok&&owner===p.i?f.ready:owner===p.i&&ok&&s.time>=10.1?(s.time-10.1)/(s.span-10.1):1})
+    if(f.lead===p.i&&hot&&own<0)v.cues.arrow(q,spot,{color:AMBER,width:.23,style:'route'})
+    if(focus&&owner===p.i&&ok&&v.cache.ready!==own)v.cues.impact(spot,PHOTO_REACH,{color:MINT})
     if(owner<0){
       v.sheet('pose'+i,atY(spot,.062),1.64,1.75,spot.low,(c,w,h)=>silhouette(c,w,h,spot.low),{res:128})
       if(hot)v.tag(high(spot,.89),spot.low?'蹲下':'站好',{bg:AMBER,fg:PANEL,edge:true,priority:5})
-      else if(!v.tall||distance(q,spot)<5.7)v.tag(at(spot.x,spot.z+1.06),spot.low?'蹲':'站',{size:11})
+
     }else{
       if(!ok){
         const a=high(v.at(owner),2.82)
@@ -48,12 +53,13 @@ export function album(v){
         },{res:128,angle:-.48})
       }else if(owner===p.i)v.tag(at(spot.x,spot.z+1.16),'就位',{size:12,bg:MINT,fg:PANEL})
     }
-    if(spot.slide&&s.time>=7.8&&s.time<10){
+    if(spot.slide&&s.time>=7.8&&s.time<10.1){
       const to=at(spot.home+spot.slide,spot.z)
-      v.link(spot,to,AMBER,{dash:true})
-      v.pad(to,.49,AMBER,{fill:.27})
+      v.cues.arrow(spot,to,{color:AMBER,width:.28})
+      v.cues.disc(to,PHOTO_REACH,{style:'target',color:AMBER,alpha:.76*clamp((10.1-s.time)*2)})
     }
   }
+  v.cache.ready=own>=0&&f.crouch[p.i]===f.frames[own].low?own:-1
   for(const a of s.players){
     const pos=v.at(a)
     if(f.crouch[a.i]&&!a.pose)pos.pose='low'
@@ -68,7 +74,10 @@ export function album(v){
     const h=v.extra('photographer',skin)
     h.pose=s.time>10?'wave':null
     h.update({...f.photographer,a:s.time>10?pi/2:-pi/2,ground:true,vx:0,vz:s.time>8&&s.time<10?-5:0},v.dt,v.t)
-    if(!shutter)v.pad(at(0,f.photographer.target),1.03,AMBER,{rect:true,dash:10})
+    if(!shutter&&s.time>7.5){
+      v.cues.disc(f.photographer,PHOTOGRAPHER,{style:'range',color:ROSE})
+      v.cues.arrow(f.photographer,at(0,f.photographer.target),{color:ROSE,style:'route',width:.25})
+    }
   }
   if(s.time>9.7)v.glow(-4.1,2.4,6.69,1.26,'#ffe4aa',.32+clamp(s.time-11.55)*1.5)
 }
@@ -93,13 +102,18 @@ export function minds(v){
     const lift=({'p/tangyuan':.72,'l/sunshade':1.15,'t/lantern':.84,'swallow':.86,'p/cake':.37,'p/drum':.51,'fan':.41,'shovel':.24})[name]||0
     v.prop('pedestal',q.x,0,-3.17,[.73,.49,.73])
     v.prop(name,q.x,.636+lift,-3.18,size,Math.sin(v.t*.96+i)*.26)
-    v.pad(at(q.x,q.z+.72),2.53,col,{depth:2.1,rect:true,alpha:hot?.96:.53,thick:hot?.054:.028,fill:hot?.25:.11,dash:chosen?0:16})
+    const centre=at(q.x,q.z+BOOTH.offset)
+    const available=f.counts?!f.changed&&!chosen:f.mine<0
+    v.cues.box(centre,BOOTH.x,BOOTH.z,{color:col,style:chosen?'charge':available?'target':'range',alpha:chosen||hot&&available?.98:available?.84:.36})
+    if(chosen&&v.cache.vote!==f.mine)v.cues.impact(centre,BOOTH.x,{color:MINT,depth:BOOTH.z})
+    if(hot&&available&&!f.counts)v.cues.box(centre,BOOTH.x-.14,BOOTH.z-.14,{style:'charge',color:AMBER,progress:v.s.time/BOOTH.reveal,alpha:.74})
     const word=QUESTIONS[f.q][i+1]
     v.tag(atY(at(q.x,-2.25),1.57),word+(f.counts?'  '+f.counts[i]+' 人':''),{priority:6,edge:true,size:hot?16:14,bg:chosen?MINT:PANEL,fg:chosen?PANEL:LIGHT})
     if(chosen)v.prop('wayflag',q.x+1.36,0,.91,.69,-.4,MINT)
     if(f.counts)for(let j=0;j<f.counts[i];j++)
       v.prop('coin',q.x+rowOf(j%5,5,.595),.16,.91+.71*Math.floor(j/5),.5,.08*v.t)
   }
+  v.cache.vote=f.mine
 }
 export function mime(v){
   const {s,p,f}=v,actor=v.at(f.actor)
@@ -107,10 +121,14 @@ export function mime(v){
   v.prop('carryTable',5.74,0,-3.93,.85,0)
   v.prop('l/cup',6.31,1.02,-4,.31)
   v.prop('l/porcelain',5.34,.93,-3.9,.86)
-  for(const q of marks)v.pad(q,1.72,AMBER,{fill:.05,dash:12,alpha:.38,thick:.027})
+  if(p.i===f.actor)for(const q of marks)v.pad(q,1.72,AMBER,{fill:.025,dash:12,alpha:.2,thick:.027})
   actor.size=1.48
   actor.noPin=p.i===f.actor
-  v.pad(actor,1.55,AMBER,{fill:.24,thick:.042})
+  v.cues.disc(actor,1.16,{style:'target',color:AMBER})
+  if(v.cache.pose!==actor.pose&&(actor.pose==='bend'||actor.pose==='raise')){
+    v.cues.impact(actor,1.16,{color:AMBER,life:.18})
+  }
+  v.cache.pose=actor.pose
   v.tag(high(actor,3.22),p.i===f.actor?'我来演':s.players[f.actor].name+' 演',{edge:true,priority:6,bg:AMBER,fg:PANEL})
   const clue=f.actor===p.i?SKITS[f.q][f.options[f.task]][3]:f.clue
   if(clue){
@@ -125,9 +143,11 @@ export function mime(v){
   }
   for(const [i,q] of answers.entries()){
     const pick=f.vote===i,here=p.i!==f.actor&&answerAt(p)===i
-    v.pad(q,2.45,pick?MINT:here?AMBER:LIGHT,{rect:true,depth:1.92,alpha:pick||here?.83:.48,fill:pick?.3:.14})
+    v.cues.box(q,ANSWER.x,ANSWER.z,{style:pick?'charge':p.i===f.actor?'range':'target',color:pick?MINT:here?AMBER:LIGHT,alpha:pick||here?.98:p.i===f.actor?.36:.74})
+    if(pick&&v.cache.choice!==i)v.cues.impact(q,ANSWER.x,{color:MINT,depth:ANSWER.z})
     v.tag(high(at(q.x,1.02),.5),SKITS[f.q][f.options[i]][0],{priority:6,size:14,bg:pick?MINT:here?AMBER:PANEL,fg:pick||here?PANEL:LIGHT,edge:true})
   }
+  v.cache.choice=f.vote
 }
 function half(c,w,h,id,wrong=0){
   c.save();c.scale(w/120,h/120)
@@ -170,20 +190,29 @@ export function thread(v){
   }
   for(const q of s.players){
     const pos=v.at(q),i=q.i,done=f.links[i]>=0,partner=done?f.links[i]:f.offers[i]
-    const active=who===q||f.chosen[p.i]===i
+    const active=f.offers[p.i]<0&&(who===q||f.chosen[p.i]===i)
     const wrong=f.wrong&&[f.wrong.a,f.wrong.b].includes(i)
-    if(active&&!wrong)v.pad(pos,1.16,AMBER,{fill:.2})
+    if(active&&!wrong){
+      const first=f.chosen[p.i]===i
+      v.cues.disc(pos,1.09,{style:first?'charge':'target',color:first?MINT:AMBER})
+      if(!first)v.cues.arrow(v.at(p),pos,{style:'route',color:AMBER,width:.19,alpha:.66})
+    }
+    if(f.offers[p.i]===i){
+      const left=f.expire[i]-s.t
+      v.cues.disc(pos,1.1,{style:'charge',color:f.yes[i]?MINT:AMBER,progress:left/OFFER})
+    }
+    if(wrong&&v.cache.wrong!==f.wrong.until)v.cues.impact(pos,1.13,{color:ROSE})
     const id=f.back[i]
     if(q===p)pos.noPin=true
     const reflected=q===p&&own>=0&&s.left<=10&&distance(pos,at(0,-6.34))<3.17
     if(q===p)v.tag(high(pos,reflected?.89:v.tall?2.68:2.25),'我',
-      {bg:MINT,fg:PANEL,size:11,priority:10,dy:5,dx:reflected?(v.tall?34:48):0})
+      {bg:MINT,fg:PANEL,size:11,priority:10,dy:5,dx:(pos.x>0?-1:1)*(v.tall?32:43)})
     if(!done&&!reflected){
       const a=high(pos,q===p?(v.tall?3.98:3.26):2.69)
       const mask=wrong?f.wrong.edges:0
       v.sheet('half'+i,a,1.58,1.58,id+'_'+mask,(c,w,h)=>half(c,w,h,id,mask),{res:184,angle:-.71})
       if(active)v.tag(high(a,1.68),f.chosen[p.i]===i?'已选':q.name,{size:12,bg:AMBER,fg:PANEL,priority:5})
-      if(f.yes[i])v.tag(high(a,1),'已同意',{size:11,bg:MINT,fg:PANEL})
+      if(f.yes[i]&&(q===p||partner===p.i))v.tag(high(a,1),'已同意',{size:11,bg:MINT,fg:PANEL})
     }
     if(partner>i){
       const b=v.at(partner)
@@ -197,6 +226,7 @@ export function thread(v){
       }
     }
   }
+  v.cache.wrong=f.wrong?.until
 }
 export function seats(v){
   const {s,p,f}=v,n=s.players.length
@@ -208,20 +238,27 @@ export function seats(v){
     const done=f.number[i]===j+1,chef=f.chef?.includes(i)
     o.y=.28;o.pose='seat';o.noPin=true
     v.prop('stool',fixed.x,0,fixed.z,.94,-o.a,q===p?MINT:done?'#528c76':'#d16339')
-    v.pad(fixed,1.11,done?MINT:AMBER,{alpha:done?.68:.39,dash:j===0?0:12,fill:.09})
+    if(chef)v.cues.disc(fixed,1.18,{style:'warn',color:ROSE,progress:1-(f.turnAt-s.time)/(CHANGE.switch-CHANGE.notice)})
+    else if(q===p||want?.to===p.i)v.cues.disc(fixed,1.13,{style:'target',color:done?MINT:AMBER})
+    if(q===p&&v.cache.seat!=null&&v.cache.seat!==j)v.cues.impact(fixed,1.22,{color:MINT})
+    if(q===p)v.cache.seat=j
     const a=at(fixed.x*.591,fixed.z*.62)
     v.prop('l/porcelain',a.x,1.26,a.z,.88,j)
     v.prop(j%2?'l/shrimp':'l/jiaozi',a.x,1.26,a.z,.72,j)
     if(chef)v.prop('ladle',o.x+.59,3.19+Math.sin(v.t*8)*.127,o.z,1.02,.84,undefined,1.27)
     v.tag(high(o,2.67),(q===p?'我  ':'')+f.number[i],{size:q===p?16:14,bg:q===p?MINT:chef?AMBER:PANEL,fg:q===p||chef?PANEL:LIGHT,priority:6,edge:true})
-    if(want)v.link(high(o,1.9),high(v.at(want.to),1.89),AMBER,{width:.052,arch:.43,dash:true})
+    if(want&&(q===p||want.to===p.i)){
+      const to=v.at(want.to),color=q===p?AMBER:MINT
+      v.cues.arrow(o,to,{width:.3,y:1.38,color})
+      v.cues.disc(fixed,1.15,{style:'charge',color,progress:(want.until-s.time)/CHANGE.request})
+    }
     if(j===0){
       v.tag({x:0,y:.75,z:fixed.z+.87},'首席 ↻',{bg:AMBER,fg:PANEL,priority:5})
       const end=seating(.51,n),start=seating(.14,n)
       v.link(high(start,.26),high(end,.26),AMBER,{width:.061})
       for(const d of [-1,1])v.link(high(end,.26),{x:end.x-.34,y:.26,z:end.z+d*.23},AMBER,{width:.058})
     }
-    if(f.hint?.includes(i))v.pad(fixed,1.29,AMBER,{dash:14,alpha:.88,fill:.12})
+    if(f.hint?.includes(i)&&!want)v.cues.disc(fixed,1.23,{color:AMBER})
   }
   for(const dir of [-1,1]){
     const other=v.at(chair(f,p.i,dir)),pos=v.at(p)

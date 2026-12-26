@@ -1,6 +1,8 @@
 // 烫手鞭炮: a rooftop above the lit old town. One giant cracker, one shrinking circle.
-import {Arena,Signs,mood,mx,mz,near,mix,clamp} from './arena.js'
+import {Arena,Signs,mood,mx,mz,S,mix,clamp,near} from './arena.js'
 import {lacquer,prop,clock} from './sculpt.js'
+import {REACH} from './rules.js'
+import {HAZARD} from '../play/telegraph.js'
 export default class Bomb extends Arena{
   static mood=mood({top:'#0a0f2c',mid:'#33305f',low:'#a3504a',fog:'#2a2a55',near:54,far:92,hills:'#241a40',sun:'#ffdfb2',sunPower:2.25,sunAt:[17,24,9],sky:'#86bdd2',ground:'#775649',fill:.95,exposure:1.04,weather:{snow:.22}})
   static drop=6.5
@@ -11,22 +13,27 @@ export default class Bomb extends Arena{
     s.c=mix(vec3(.049,.07,.09),mix(vec3(.102,.158,.175),vec3(.148,.215,.216),a.y)*(.90+.17*f2(p*2.+a.z*7.)),j);s.r=mix(.95,.55+.3*a.z,j);s.h=j*.03+a.z*.01;
     // Soot rosettes from last night's show, and gold guide rings.
     for(int i=0;i<5;i++){vec2 c=vec2(sin(float(i)*2.4)*9.5,cos(float(i)*3.7)*5.2);vec2 q=p-c;float r=length(q),t=atan(q.y,q.x);float k=smoothstep(1.7,.1,r+.35*n2(vec2(t*4.,float(i)))+.2*sin(t*13.));s.c*=1.-.72*k;s.r=mix(s.r,.95,k);}
-    float r=length(p);float g=max(smoothstep(.03,0.,abs(r-3.9)-.05),smoothstep(.03,0.,abs(r-1.1)-.05));g=max(g,smoothstep(.03,0.,abs(fract(atan(p.y,p.x)/6.2832*8.+.5)-.5)*r*.78-.03)*step(1.1,r)*step(r,3.9));inlay(s,vec3(.7,.46,.18),g*.8);
+    float r=length(p);float g=max(smoothstep(.03,0.,abs(r-3.9)-.05),smoothstep(.03,0.,abs(r-1.1)-.05));g=max(g,smoothstep(.03,0.,abs(fract(atan(p.y,p.x)/6.2832*8.+.5)-.5)*r*.78-.03)*step(1.1,r)*step(r,3.9));inlay(s,vec3(.42,.33,.19),g*.53);
     puddle(s,p,.09);litter(s,p,.014+.022*f2(p*.35),vec3(.66,.045,.03));litter(s,p+40.,.016,vec3(.75,.5,.15));
     snow(s,p,mix(.12,.62,smoothstep(-.6,1.6,d)));}`
   build(s){
     this.safe=this.decal(46,`
-      vec2 f=abs(p+V.xy);float field=length(max(f-vec2(12.875,6.875),0.))+min(max(f.x-12.875,f.y-6.875),0.)-2.125;float inn=edge(field);
-      float out_=smoothstep(-.1,.35,d-R);float n=vnoise(vec3((p+V.xy)*.9,T*.5))*.6+vnoise(vec3((p+V.xy)*2.3,T*.8))*.4;
-      put(o,paint(vec3(.13,.012,.02)*(.6+n),out_*inn*(.57+.06*n)));
-      float h=smoothstep(.42,.5,abs(fract((p.x+p.y)*.45)-.5));o+=glow(vec3(1.,.13,.05)*.13,h*out_*inn);
-      o+=glow(vec3(.91,.97,.79)*.047,(1.-out_)*smoothstep(R*.4,R,d));
-      float dash=smoothstep(.2,.24,abs(fract(ang(p)*floor(R*7.)+T*.35)-.5));
-      o+=glow(vec3(1.,.74,.3)*.89,band(d-R,.07)*inn);o+=glow(vec3(1.,.42,.12)*.26,band(d-R-.2,.05)*dash*inn);`,{order:0})
-    this.blast=this.decal(8,`
-      float hot=1.-k,pulse=.5+.5*sin(T*(5.+hot*hot*6.));put(o,paint(vec3(.8,.05,.01),edge(d-R)*(.11+.12*hot*pulse)));
-      o+=glow(vec3(1.,.28,.06)*(1.+1.6*pulse*hot),band(d-R+.05,.055));o+=glow(vec3(1.,.7,.2)*2.,band(d-R*(1.-k),.05)*step(.02,k));
-      float t=abs(fract(ang(p)*24.)-.5);o+=glow(vec3(1.,.35,.1),edge(max(t*d*.26-.05,abs(d-R+.25)-.09))*.9);`,{order:2})
+      float sd=d-R;
+      if(sd<-.44)discard;
+      vec2 f=abs(p+V.xy)-vec2(12.875,6.875);
+      float limit=length(max(f,0.))+min(max(f.x,f.y),0.)-2.125;
+      if(limit>.08)discard;
+      float inn=edge(limit),out_=smoothstep(-.04,.04,sd);
+      // The roof outside the safe ring is a quiet, receding surface. Reserve
+      // the moving red stripes for the actual explosion around the carrier.
+      put(o,paint(vec3(.036,.006,.012),out_*inn*(.34+.16*smoothstep(.1,2.,sd))));
+      if(abs(sd)<.44){
+        float tooth=abs(fract(ang(p)*36.+.5)-.5);
+        float notch=edge(tooth*1.85-(.41+sd))*step(sd,-.12);
+        put(o,paint(vec3(.003,.019,.024),band(sd,.117)*inn*.9));
+        put(o,paint(vec3(.44,1.,.72),band(sd,.049)*inn));
+        o+=glow(vec3(.51,.93,.74)*.52,notch*inn);
+      }`,{order:0})
     const paint=lacquer();this.mats.push(paint)
     this.bomb=prop('cracker',paint);this.live.add(this.bomb)
     this.wick=prop('wick');this.wick.position.y=1.12;this.bomb.add(this.wick)
@@ -34,29 +41,36 @@ export default class Bomb extends Arena{
     const signs=new Signs(['爆','竹','小心火烛']);signs.put('小心火烛',0,4.62,-10.24,2.5,{rx:-.2});this.root.add(signs.mesh(1.6))
   }
   stack(p){return p.id===this.holder?[1]:[]}
-  act(p,h){
+  act(p,h,t,dt){
     const hot=1-clamp(this.fuse/this.max),mine=p.id===this.holder,a=mine?null:this.actors.pos(this.holder)
-    h.heat=mix(h.heat,mine?hot*.8:0,.2);h.mood=mine&&hot>.35||a&&hot>.45&&Math.hypot(a.x-h.at.x,a.z-h.at.z)<4.6?'scared':null
+    h.heat=mix(h.heat,mine?hot*.8:0,near(13,dt));h.mood=mine&&hot>.35||a&&hot>.45&&Math.hypot(a.x-h.at.x,a.z-h.at.z)<4.6?'scared':null
   }
   crown(p){return p.id===this.holder?1.35:0}
   update(s,p,dt){
-    const z=s.zones[0],k=near(10,dt),t=clock.value;if(!z)return
-    this.z.x=mix(this.z.x,mx(z.x),k);this.z.z=mix(this.z.z,mz(z.y),k);this.z.r=mix(this.z.r,z.r/40,k)
+    const z=s.zones[0],t=clock.value;if(!z)return
+    this.z.x=mx(z.x);this.z.z=mz(z.y);this.z.r=z.r*S
     this.safe.at(this.z.x,this.z.z,this.z.r).v(this.z.x,this.z.z)
     if(s.fuse>this.fuse+.2){this.max=s.fuse;this.zip=0}
     if(this.holder!==s.holder){const from=this.actors.pos(this.holder);if(from&&s.holder){this.fly={x:from.x,z:from.z,t:0}}this.holder=s.holder}
-    this.fuse=Math.abs(s.fuse-this.fuse)>.25?s.fuse:Math.max(0,mix(this.fuse-dt,s.fuse,.2))
+    this.fuse=Math.max(0,s.fuse-Math.min(this.actors.age,1/30))
     const h=this.actors.heroes.get(s.holder),on=!!h&&s.holder!=null
-    this.bomb.visible=on;if(!on)this.blast.hide()
+    this.bomb.visible=on;if(!on)this.fly=null
     if(on){
-      const f=clamp(this.fuse/this.max),hot=1-f,a=h.at,sw=1+Math.sin(t*(9+hot*30))*(.03+.13*hot*hot);let x=a.x,y=a.y+1.88,q=a.z
-      if(this.fly){this.fly.t+=dt*4.2;const u=this.fly.t;if(u>=1)this.fly=null;else{x=mix(this.fly.x,x,u);q=mix(this.fly.z,q,u);y+=Math.sin(u*Math.PI)*2.2}}
+      const f=clamp(this.fuse/this.max),hot=1-f,a=h.at,sw=1+Math.sin(this.fuse*(18+hot*6))*(.018+.082*hot*hot);let x=a.x,y=a.y+1.66*h.group.scale.y,q=a.z
+      if(this.fly){this.fly.t+=dt/Math.min(.16,Math.max(.034,s.fuse*.36));const u=this.fly.t;if(u>=1)this.fly=null;else{x=mix(this.fly.x,x,u);q=mix(this.fly.z,q,u);y+=Math.sin(u*Math.PI)*2.2}}
       this.bomb.position.set(x,y,q);this.bomb.rotation.set(0,Math.sin(t*5)*.25,Math.sin(t*11)*.08*(1+hot*2)+(this.fly?this.fly.t*6.28:0));this.bomb.scale.set(1.12*sw,1.12*(2-sw),1.12*sw)
-      this.bomb.material.color.setScalar(1+.45*hot)
-      this.wick.scale.set(1,.18+f*.95,1);this.blast.at(a.x,a.z,125/40,f)
-      this.spark-=dt;if(this.spark<0){this.spark=.12;this.fx.burst('spark',x+.3*f,y+1.35+.5*f,q,.42+hot*.3)}
+      this.bomb.material.color.setRGB(1+.57*hot,1+.13*hot,1-.24*hot)
+      this.wick.scale.set(1,.18+f*.95,1)
+      const carrier=s.players.find(q=>q.id===s.holder)
+      if(carrier.sprint>0){
+        const speed=Math.hypot(carrier.vx,carrier.vy)
+        if(speed>10)this.cues.arrow({x:a.x-carrier.vx*.01,z:a.z-carrier.vy*.01},a,{width:.29,color:'#7affe1',style:'route'})
+      }
+      this.cues.disc({x:mx(carrier.x),z:mz(carrier.y)},REACH.blast*S,{style:'warn',color:HAZARD,progress:hot})
+      if(this.fly)this.cues.arrow(this.fly,a,{width:.26,color:'#ff9960',alpha:1-this.fly.t})
+      this.spark-=dt;if(this.spark<0){this.spark=.23-.1*hot;this.fx.burst('spark',x+.3*f,y+1.35+.5*f,q,.42+hot*.3)}
     }
-    if((this.show-=dt)<0){this.show=7+Math.random()*5;this.fx.burst('boom',(Math.random()-.5)*46,4+Math.random()*6,-24-Math.random()*14,1.7)}
+    if(s.phase!=='play'&&(this.show-=dt)<0){this.show=7+Math.random()*5;this.fx.burst('boom',(Math.random()-.5)*46,4+Math.random()*6,-24-Math.random()*14,1.7)}
   }
   event(e){if(e.type==='burst'){const x=mx(e.x),z=mz(e.y);this.cheer=1.4;this.fx.burst('boom',x,1.4,z,1.22)}if(e.type==='score'&&e.text==='接棒')this.cheer=Math.max(this.cheer,.6)}
   badge(p,x,y,o,me){

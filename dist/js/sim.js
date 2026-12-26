@@ -3,8 +3,9 @@ import {createRelay,stepRelay,snapshotRelay} from './relay.js'
 // One simulation for the room server and local practice. Times are seconds.
 import {SPECIAL,dealAugments,selectAugments,market} from './expansion.js'
 import {mapPool,mapChoice} from './fuse-map.js'
-import {ruleRounds,tactical,matchOver} from './fuse-arms.js'
+import {ruleRounds,matchOver} from './fuse-arms.js'
 import * as modes from './modes.js';
+import {CORRECTION,returning} from './classic/rules.js'
 import { sanitizeCourse } from './course.js';
 import {createFeast,stepFeast,snapshotFeast,isPrivateFeast} from './feast/index.js';
 
@@ -69,7 +70,7 @@ function constrain(p, r) {
 
 function makeApi(s, rng) {
   function fx(type,x,y,p,text) {
-    const event = {id:++s._.seq,type,x,y};
+    const event = {id:++s._.seq,type,x,y,t:s.t};
     if (p != null) event.pid = p.id ?? p;
     if (text != null) event.text = String(text);
     // Keep short bursts around long enough for lower-rate snapshots.
@@ -222,7 +223,7 @@ export function createGame(roster, settings={}) {
   const difficulty=['easy','normal','hard'].includes(settings.difficulty)?settings.difficulty:'normal';
   const rng=randomSequence(settings.seed??Math.random()*4294967296);
   const s={round:0,total:playlist.length,difficulty,lastModeResult:[]};
-  stateOf(s,{playlist,map:settings.map||(settings.rounds?'random':undefined),rounds:settings.rules==='classic'?Math.max(12,ruleRounds(settings.rounds)):ruleRounds(settings.rounds),classic:settings.rules==='classic',
+  stateOf(s,{playlist,map:settings.map||(settings.rounds?'random':undefined),rounds:settings.rules==='classic'&&settings.rounds==null?12:ruleRounds(settings.rounds),classic:settings.rules==='classic',
     teams:settings.teams||{},seq:0,course:sanitizeCourse(settings.course),mineRounds:settings.mineRounds===3?3:undefined});
   s._.api=makeApi(s,rng);
   beginRound(s,roster);
@@ -363,15 +364,7 @@ export function snapshot(s,viewerId) {
       augments:p.augments,choice:p.choice<0?-1:0,offers:[]
     })
   }
-  if (s.mode==='boss') {
-    if (!s.reveal && viewerId!==s.spy) state.spy=null;
-    state.players=s.players.map(p=>{
-      const visible={...p};
-      delete visible.clue;
-      if (!s.reveal && p.id!==viewerId) visible.vote=null;
-      return visible;
-    });
-  }
+  if(s.mode==='boss')modes.bossView(s,viewerId,state)
   return state;
 }
 
@@ -421,6 +414,7 @@ function botInput(s,p,dt) {
     const angle=Math.atan2(ty,tx)+(rng()*2-1)*skill.noise;
     const x=goal.x??q?.x??W/2, y=goal.y??q?.y??H/2;
     brain.keys={ax:Math.cos(angle),ay:Math.sin(angle),fire:!!goal.fire,dash:!!goal.dash};
+    if(s.mode==='boss'&&Number.isInteger(goal.accuse))brain.keys.accuse=goal.accuse
     brain.goal={x,y};
     brain.think=skill.delay*(.72+rng()*.75);
   }
@@ -446,12 +440,13 @@ function updatePlayer(s,p,k,dt) {
   const [aimX,aimY]=manual?unit(ax,ay):unit(nx,ny,p.angle);
   if(manual||len>.08)p.angle=Math.atan2(aimY,aimX)
   const race=s.mode==='race'
-  const pace=race?(p.snag>0?.48:p.tailwind>0?1.78:k.fire?.83:1):s.mode==='ball'&&p.charge>0?.76:p.recover>s.t?1.4:1
+  const rejoin=race&&returning(s,p,nx,ny)
+  const pace=race?(p.snag>0?.48:p.tailwind>0?1.78:rejoin?CORRECTION.speed:k.fire?.83:1):s.mode==='ball'&&p.charge>0?.76:p.recover>s.t?1.4:1
   const speed=p.stun>0?0:SPEED*p.mult*(has(p,'boots')?1.2:1)*pace*(s.left<=8&&has(p,'bounce')?1.2:1)
   // Coasting carries momentum. Counter-steering and releasing the stick
   // should brake promptly enough to thread a gate, even while boosted.
   const steering=nx*m.mx+ny*m.my
-  const response=race?(len<.08?17:steering<0?19:k.fire&&!(p.tailwind>0)?8:12):23
+  const response=race?(len<.08?17:steering<0||rejoin?19:k.fire&&!(p.tailwind>0)?8:12):23
   const chase=1-Math.exp(-dt*response);
   m.mx+=(nx*speed-m.mx)*chase;
   m.my+=(ny*speed-m.my)*chase;
@@ -535,7 +530,7 @@ function tick(s,inputs,dt) {
   if(s.phase==='intro') {
     if(s.hex)SPECIAL.fuse.freeze(s,api,inputs)
     if(s.left<1e-6){
-      s.phase='play';s.t=0;s.left=tactical(s)?115:MODES[s.mode].halfTime||MODES[s.mode].duration;
+      s.phase='play';s.t=0;s.left=s.hex?s.raid.limit:MODES[s.mode].halfTime||MODES[s.mode].duration;
     }
     return;
   }
@@ -574,6 +569,11 @@ export function step(game,inputs={},dt=1/30) {
   // Fixed upper bound prevents fast dashes from tunneling through opponents.
   const n=Math.ceil(dt*30);
   for(let i=0;i<n&&game.phase!=='result';++i){
+    // A slow frame may span several simulation slices. Hold the stick
+    // through them, but consume purchases and ordered taps only once.
+    if(i===1){
+      inputs=Object.fromEntries(Object.entries(inputs).map(([id,k])=>[id,k?.ops?.length?{...k,ops:[]}:k]))
+    }
     if(game.mode==='relay')stepRelay(game,inputs,dt/n,step)
     else if(isGather(game.mode))stepGather(game,inputs,dt/n)
     else tick(game,inputs,dt/n)

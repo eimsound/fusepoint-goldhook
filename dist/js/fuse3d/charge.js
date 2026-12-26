@@ -34,7 +34,7 @@ export class Charge{
     this.cubes=this.spots.map((spot,i)=>{
       const [u,v,U,V]=sign(spot.name),m=new THREE.ShaderMaterial({uniforms:{map:{value:signs},cell:{value:new THREE.Vector4(u,V,U-u,v-V)},heat:{value:0},uTime:shared.uTime},vertexShader:'varying vec2 q;varying vec3 n;void main(){q=uv;n=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
         fragmentShader:`varying vec2 q;varying vec3 n;uniform sampler2D map;uniform vec4 cell;uniform float heat,uTime;${HASH}void main(){vec2 p=q-.5;float ink=abs(n.y)>.5?0.:texture2D(map,cell.xy+q*cell.zw).a;float warm=1.-dot(p,p)*1.7,rib=.9+.1*sin(q.y*70.);
-          vec3 a=mix(vec3(1.5,.82,.34),vec3(2.7,.3,.1),heat)*warm*rib*(1.+heat*.35*sin(uTime*9.));vec3 b=mix(vec3(.25,.02,.012),vec3(3.4,2.5,1.2),heat);gl_FragColor=vec4(mix(a,b,ink),1.);
+          vec3 a=mix(vec3(1.5,.82,.34),vec3(2.7,.3,.1),heat)*warm*rib*(1.+heat*.14*sin(uTime*7.));vec3 b=mix(vec3(.25,.02,.012),vec3(3.4,2.5,1.2),heat);gl_FragColor=vec4(mix(a,b,ink),1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`});this.junk.push(m)
@@ -54,12 +54,12 @@ export class Charge{
     if(!show)this.site=-1;this.rise=min(1,this.rise+dt*3.4);const pop=1-(1-this.rise)**3+sin(this.rise*PI)*.16;this.root.visible=show;alarm.w=0
     if(!show)return
     const hot=raid.winner<0,shake=hot&&raid.fuse<3?(3-raid.fuse)*.006:0;this.root.scale.setScalar(max(.01,pop));this.root.rotation.set(sin(now*71)*shake,0,sin(now*83)*shake)
-    const beat=.5+.5*sin(now*(raid.fuse<3?15:7));alarm.set(this.spots[on].x,(this.spots[on].height||0)+1.5,this.spots[on].z,hot?.35+.65*beat:0)
+    const beat=.5+.5*sin(now*(raid.fuse<3?15:7));alarm.set(point.x,(point.height||0)+1.5,point.z,hot?.31+.33*beat:0)
     const text=String(Math.ceil(raid.fuse)).padStart(2,'0');if(text!==this.shown){this.shown=text;const v=this.panel.uniforms.on.value;[...text].forEach((c,k)=>[...'abcdefg'].forEach((s,i)=>{v[k*7+i]=SEG[+c]?.includes(s)?1:0}))}
     if(!hot)return
-    const p=cord(1-raid.fuse/(raid.charge?40:8)),x=point.x+p[0],z=point.z+p[2];p[1]+=point.height||0
+    const p=cord(1-raid.fuse/(raid.blast||(raid.charge?40:8))),x=point.x+p[0],z=point.z+p[2];p[1]+=point.height||0
     fx.sprites.put(5,x,p[1],z,.9,0,0,0,.42+.1*sin(now*50),4,2,.6);fx.sprites.put(2,x,p[1],z,1,now*20,0,0,.12+.04*sin(now*60),8,4.5,1.6,(now*7)%1)
-    if(Math.random()<dt*70)fx.spark(1,x,p[1],z,(Math.random()-.5)*2.6,1+Math.random()*2.4,(Math.random()-.5)*2.6,.35,.008,[6,3.4,1.1],{gravity:7,stretch:.02,floor:point.height||0})
+    if(Math.random()<dt*(fx.low?13:26))fx.spark(1,x,p[1],z,(Math.random()-.5)*2.6,1+Math.random()*2.4,(Math.random()-.5)*2.6,.35,.008,[6,3.4,1.1],{gravity:7,stretch:.02,floor:point.height||0})
     if(Math.random()<dt*9)fx.spark(0,x,p[1],z,(Math.random()-.5)*.2,.9,(Math.random()-.5)*.2,1.3,.07,[.4,.36,.33],{grow:.4,alpha:.42})
   }
   dispose(){for(const o of this.junk)o.dispose()}

@@ -2,7 +2,7 @@ import {icon} from './icons.js'
 import {RUNES,TIERS} from './runes.js'
 import {EFFECTS} from './mine.js'
 import {GOODS,available} from './mine-shop.js'
-import {stormMine} from './mine-field.js'
+import {stormMine,ORE} from './mine-field.js'
 
 const $=id=>document.getElementById(id)
 function show(el,text){
@@ -20,7 +20,6 @@ function meter(id,p){
   if(!p.perkState)return ''
   if(id==='r-light')return '再出钩 '+(4-p.casts%4)+' 次触发'
   if(id==='g-echo')return '再出钩 '+(2-p.casts%2)+' 次触发'
-  if(p.mark&&id==='g-lantern')return '悬赏 '+p.mark
   const value=p.perkState[id.slice(2)]||0,time=(value/10).toFixed(1)+' 秒'
   if(id==='r-hex'||id==='r-inferno')return value?'冷却剩余 '+time:'已就绪'
   if(id==='r-home')return value?'恢复还需 '+time:'移速加成生效中'
@@ -32,11 +31,12 @@ function meter(id,p){
 }
 function mission(s,p){
   if(s.phase!=='play')return ''
-  if(stormMine(s))return '黄金风暴 · 再出钩 '+(3-p.casts%3)+' 次追加两支副钩'
+  const personal=p.mark?'指定悬赏 '+ORE[p.mark].name+' · 每件 +8':''
+  if(stormMine(s))return (personal?personal+' ｜ ':'')+'黄金风暴 · 再出钩 '+(3-p.casts%3)+' 次追加两支副钩'
   const job=s.mine.jobs?.find(j=>j.ids.includes(p.id))
-  if(!job)return ''
+  if(!job)return personal
   const names=s.players.filter(q=>q!==p&&job.ids.includes(q.id)).map(q=>q.name)
-  return '合伙订单 '+job.total+'/'+job.goal+' · '+(job.total>=job.goal?'已完成，每人 +35 分':names.join('、')||'独自完成')
+  return '合伙订单 '+job.total+'/'+job.goal+' · '+(job.total>=job.goal?p.jobPaid?'已领取 +35 分':'入库一件领 35 分':names.join('、')||'独自完成')
 }
 export const kitButton=()=>'<button class="kitLink" data-mkit="all">'+icon('book',16)+' 我的装备</button>'
 export function kitBar(p){

@@ -1,22 +1,9 @@
 import {GUNS} from './fuse-arms.js'
 import {clear,mapFor} from './fuse-map.js'
-import {LOUD} from './fuse-round.js'
-// Short procedural transients. Stereo placement follows the listener.
-function shotBuffer(ctx){
-  const b=ctx.createBuffer(1,Math.floor(ctx.sampleRate*.38),ctx.sampleRate)
-  const data=b.getChannelData(0)
-  let x=0,sub=0,z=0
-  for(let i=0;i<data.length;i++){
-    const t=i/ctx.sampleRate,r=Math.random()*2-1
-    x+=(r-x)*.41;sub+=(x-sub)*.045
-    const snap=(r-x)*Math.exp(-t*94)
-    const body=Math.sin(t*530+17*(1-Math.exp(-90*t)))*Math.exp(-t*23)
-    const casing=Math.sin(17260*t)*Math.sin(2970*t)*Math.exp(-Math.abs(t-.065)*98)
-    z+=(r-z)*.12
-    data[i]=Math.tanh(snap*1.9+body*.85+sub*2.4*Math.exp(-t*9)+x*.86*Math.exp(-t*32)+casing*.127+z*.55*Math.exp(-Math.abs(.112-t)*23))*Math.min(i/18,1,(data.length-i)/300)
-  }
-  return b
-}
+import {LOUD,eyes} from './fuse-round.js'
+import {EYES} from './fuse-terrain.js'
+import {report,timbre,pitchOf,gesture,blast} from './port-foley.js'
+
 // Rubber on concrete: a heel, then the sole rolling off.
 function stepBuffer(ctx){
   const rate=ctx.sampleRate,b=ctx.createBuffer(1,Math.floor(rate*.13),rate),data=b.getChannelData(0)
@@ -43,27 +30,43 @@ function markBuffer(ctx,name){
   }
   return b
 }
-const ready=(sound,key,gap)=>{
-  const c=sound.ctx
-  if(!sound.sfx||!c||c.state!=='running'||c.currentTime-(sound.last[key]??-1)<gap)return false
-  sound.last[key]=c.currentTime;return true
+// Reserve room in the same effects bus for the player's trigger and
+// hit feedback even when an entire squad is firing. Audio that arrives
+// while muted is consumed and never queued for later playback.
+function ready(sound,key,gap,limit=13){
+  const c=sound?.ctx
+  if(!sound?.sfx||!sound.fx||!sound.bank||sound.mode==='silent'||c?.state!=='running'||sound.voices?.size>=limit)return false
+  const since=c.currentTime-(sound.last[key]??-Infinity)
+  if(since>=0&&since<gap)return false
+  sound.last[key]=c.currentTime
+  return true
 }
-// Direction for the ears, plus the air and the walls in between.
-function route(sound,node,x,z,yaw,d,cut){
-  const c=sound.ctx
-  if(cut<12000&&c.createBiquadFilter){const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=cut;node.connect(f);node=f}
+function play(sound,buffer,level,speed=1,x=0,z=0,yaw=0,d=0,cut=Infinity){
+  const c=sound.ctx,src=c.createBufferSource(),gain=c.createGain()
+  src.buffer=buffer;src.playbackRate.value=speed;gain.gain.value=level
+  src.connect(gain)
+  let node=gain,filter,pan
+  if(cut<12000&&c.createBiquadFilter){
+    filter=c.createBiquadFilter();filter.type='lowpass'
+    filter.frequency.value=Math.min(cut,c.sampleRate*.45)
+    node.connect(filter);node=filter
+  }
   if(d>1&&c.createStereoPanner){
-    const pan=c.createStereoPanner();pan.pan.value=(-Math.sin(yaw)*x+Math.cos(yaw)*z)/d*.85
+    pan=c.createStereoPanner();pan.pan.value=(-Math.sin(yaw)*x+Math.cos(yaw)*z)/d*.85
     node.connect(pan);node=pan
   }
   node.connect(sound.fx)
+  sound.voices?.add(src)
+  src.onended=()=>{
+    sound.voices?.delete(src)
+    src.disconnect?.();gain.disconnect?.();filter?.disconnect?.();pan?.disconnect?.()
+  }
+  src.start(c.currentTime)
 }
 export function markFx(sound,name){
-  if(!ready(sound,name==='down'?'down':'mark',.045))return
-  const c=sound.ctx,src=c.createBufferSource(),gain=c.createGain()
-  src.buffer=sound.bank['mark-'+name]??=markBuffer(c,name)
-  gain.gain.value={tick:.3,dink:.34,down:.46}[name]
-  src.connect(gain);gain.connect(sound.fx);src.start(c.currentTime)
+  if(!ready(sound,name==='down'?'down':'mark',.045,16))return
+  const buffer=sound.bank['mark-'+name]??=markBuffer(sound.ctx,name)
+  play(sound,buffer,{tick:.3,dink:.34,down:.46}[name])
 }
 // Things people do with their hands: keys on the core, wire cutters, a door, glass.
 const NOISES={
@@ -75,17 +78,16 @@ const NOISES={
   panel:[.45,(t,r)=>r*Math.exp(-t*30)*.6+[173,311,467].reduce((v,f)=>v+Math.sin(2*Math.PI*f*t)*Math.exp(-t*9)*.3,0),.6]
 }
 export function noise(sound,name,q,ear,yaw,walls,own=false){
-  if(!ready(sound,'noise-'+name,.05))return
-  const c=sound.ctx,[length,wave,level]=NOISES[name],x=q.x-ear.x,z=q.y-ear.y,d=own?0:Math.hypot(x,z,(q.elev||0)-(ear.elev||0))
-  if(d>700)return
+  const x=q.x-ear.x,z=q.y-ear.y,d=own?0:Math.hypot(x,z,(q.elev||0)-(ear.elev||0))
+  if(d>700||!ready(sound,'noise-'+name,.05))return
+  const c=sound.ctx,[length,wave,level]=NOISES[name]
   let b=sound.bank['noise-'+name]
   if(!b){
     const rate=c.sampleRate,n=Math.floor(rate*length);b=sound.bank['noise-'+name]=c.createBuffer(1,n,rate);const data=b.getChannelData(0)
     for(let i=0;i<n;i++)data[i]=Math.tanh(wave(i/rate,Math.random()*2-1))*Math.min(1,i/20,(n-i)/300)
   }
-  const src=c.createBufferSource(),gain=c.createGain(),open=own||!walls||clear(ear,{x:q.x,y:q.y,elev:q.elev},0,walls)
-  src.buffer=b;src.playbackRate.value=.97+Math.random()*.06;gain.gain.value=level*(1-(d/700)**2)*(open?1:.6)
-  src.connect(gain);route(sound,gain,x,z,yaw,d,open?15000:1600);src.start(c.currentTime)
+  const open=own||!walls||clear(ear,{x:q.x,y:q.y,elev:q.elev},0,walls)
+  play(sound,b,level*(1-(d/700)**2)*(open?1:.6),.97+Math.random()*.06,x,z,yaw,d,open?15000:1600)
 }
 // Whoever runs can be heard. Walking, crouching and jumping make no footfall,
 // by the same rule the computer players listen with.
@@ -108,29 +110,132 @@ export class Footsteps{
   play(sound,s,q,ear,yaw){
     const own=q.id===ear.id,x=q.x-ear.x,z=q.y-ear.y,rise=(q.elev||0)-(ear.elev||0),d=Math.hypot(x,z,rise)
     if(d>HEARD||!ready(sound,own?'step':'step-'+q.id,.16))return
-    const c=sound.ctx,src=c.createBufferSource(),gain=c.createGain(),open=own||clear(ear,q,0,mapFor(s.map).walls)
-    src.buffer=sound.bank.step??=stepBuffer(c)
-    src.playbackRate.value=(own?1:.9)*(.93+Math.random()*.14)/Math.sqrt(q.giant||1)
-    // Rivals carry further than friends, because they are the ones worth hearing.
-    gain.gain.value=own?.1:(q.team===ear.team?.17:.48)*(1-(d/HEARD)**2)*(open?1:.8)
-    src.connect(gain);route(sound,gain,x,z,yaw,own?0:d,open?5200:1150);src.start(c.currentTime)
+    const open=own||clear(ear,q,0,mapFor(s.map).walls)
+    const b=sound.bank.step??=stepBuffer(sound.ctx)
+    const speed=(own?1:.9)*(.93+Math.random()*.14)/Math.sqrt(q.giant||1)
+    const gain=own?.1:(q.team===ear.team?.17:.48)*(1-(d/HEARD)**2)*(open?1:.8)
+    play(sound,b,gain,speed,x,z,yaw,own?0:d,open?5200:1150)
   }
 }
+
+// A decoy stays at its world position, including for the owner. Ignore
+// secondary pellets and skill traces so one trigger yields one report.
 const CARRY=2600
 export function shotFx(sound,e,p,yaw,walls){
-  const c=sound.ctx
-  if(!sound.sfx||!c||c.state!=='running'||['arc','magic','fork','pellet'].includes(e.kind))return
-  const local=e.pid===p.id,x=e.x-p.x,z=e.y-p.y,d=Math.hypot(x,z)
-  const now=c.currentTime,key=local?'mineShot':'farShot'
-  if(d>CARRY||e.kind==='blade'&&d>300||now-(sound.last[key]??-1)<(local?.043:.056))return
-  sound.last[key]=now
-  const src=c.createBufferSource(),gain=c.createGain()
-  src.buffer=sound.bank.carbine??=shotBuffer(c)
-  const w=GUNS[e.gun],tone={sniper:.63,shotgun:.69,heavy:.8,rifle:.95,pistol:1.27,smg:1.19,melee:2.6,gear:1.8}[w?.group]||1
-  src.playbackRate.value=tone*(local?1.02:.88)*(1+Math.random()*.054-(w?.damage||0)*.001)
-  gain.gain.value=(local?.58:(.3/(1+d*d/60000)+.035)*(1-d/CARRY))*(w?.quiet||e.kind==='blade'?.34:1)
-  // A far shot loses its crack first. A wall takes most of what is left.
-  const open=local||!walls||clear(p,{x:e.x,y:e.y,elev:e.elev},0,walls)
-  src.connect(gain);route(sound,gain,x,z,yaw,local?0:d,local?20000:(open?14000:4200)/(1+d/520))
-  src.start(now)
+  if(['arc','magic','fork','pellet'].includes(e.kind))return
+  const decoy=e.kind==='decoy',local=!decoy&&e.pid===p.id
+  const blade=e.kind==='blade'||e.gun==='knife'
+  const w=Object.hasOwn(GUNS,e.gun)?GUNS[e.gun]:null
+  const x=e.x-p.x,z=e.y-p.y,source=decoy&&Number.isFinite(e.tz)?e.tz:(e.fromZ??e.elev??eyes(p))+EYES
+  const d=local?0:Math.hypot(x,z,source-eyes(p)-EYES)
+  const range=blade?300:w?.quiet?930:w?.group==='gear'?390:CARRY
+  if(!Number.isFinite(d)||d>=range)return
+  // A global throttle would silence a second opponent on the other side.
+  const key=local?'mineShot':(decoy?'decoy:':'shot:')+e.pid
+  if(!ready(sound,key,local?.026:.05,local?15:d>500?7:10))return
+  const kind=timbre(w,e,local)
+  const buffer=sound.bank['report-'+kind]??=report(sound.ctx,kind)
+  const open=local||!walls||clear(p,{x:e.x,y:e.y,z:source},0,walls)
+  const volume=blade?.56:w?.quiet?.48:1
+  const level=local?.58:(.31/(1+d*d/68000)+.039)*(1-d/range)*(open?1:.38)
+  const air=1+d/445
+  const cut=local?Infinity:Math.max(420,(open?(w?.quiet?7900:14800):2010)/air)
+  const speed=pitchOf(w)*(.987+Math.random()*.026)*(local?1:1-.068*d/range)
+  play(sound,buffer,level*volume,speed,x,z,yaw,d,cut)
+}
+
+export function blastFx(sound,e,p,yaw,walls){
+  if(e.kind!=='he'&&e.kind!=='flash')return
+  const flash=e.kind==='flash',x=e.x-p.x,z=e.y-p.y,ear=eyes(p)+EYES
+  const d=Math.hypot(x,z,(e.elev??ear)-ear),range=flash?1140:2300
+  if(!Number.isFinite(d)||d>=range||!ready(sound,'blast:'+e.kind,.087,12))return
+  const open=!walls||clear(p,{x:e.x,y:e.y,z:e.elev},0,walls)
+  const b=sound.bank['blast-'+e.kind]??=blast(sound.ctx,e.kind)
+  const level=(flash?.39:.57)*(1-d/range)/(1+d/375)*(open?1:.42)
+  play(sound,b,level,.979+.042*Math.random(),x,z,yaw,d,Math.max(455,(open?12900:2070)/(1+d/480)))
+}
+
+function action(sound,name,gain,speed=1){
+  if(!ready(sound,'hands:'+name,.067,12))return
+  const b=sound.bank['hands-'+name]??=gesture(sound.ctx,name)
+  play(sound,b,gain,speed*(.978+Math.random()*.044))
+}
+
+// Private actions use the actual local player, never the current spectator
+// camera or a list of enemies. Store numbers, not mutable player references:
+// local practice updates the same player object in place every tick.
+export class WeaponActions{
+  constructor(){this.clear()}
+  clear(){this.previous=null;this.held=false;this.cycle=0;this.height=0}
+  trigger(sound,p,fire){
+    const pressed=!!fire&&!this.held
+    this.held=!!fire
+    if(!pressed||!p||!this.previous||this.previous.id!==p.id||p.dead||p.work||p.draw>0||p.reload>0||p.ammo!==0)return
+    if(p.slot===1||p.slot===2)action(sound,'dry',.24,p.slot===2?1.13:.92)
+  }
+  update(sound,s,p){
+    if(!p||p.dead||s.phase!=='play'||s.raid?.winner>=0){this.clear();return}
+    const prev=this.previous,air=p.air||0,feet=(p.elev||0)+air
+    if(prev&&prev.t===s.t&&prev.id===p.id&&prev.stage===s.stage)return
+    const load=p.reload>0&&p.reloadMax>0?1-p.reload/p.reloadMax:0
+    this.previous={id:p.id,stage:s.stage,t:s.t,home:s.range?.home,gun:p.gun,air,feet,load,reload:p.reload,
+      ammo:p.ammo,pin:p.pin,throwing:p.throwing,ads:p.ads,burst:p.burst}
+    if(!prev||p.id!==prev.id||prev.stage!==s.stage||prev.home!==s.range?.home||s.t<prev.t||s.t-prev.t>.38){
+      this.cycle=this.height=0
+      return
+    }
+    if(air>.01){
+      if(!prev.air&&feet>prev.feet+.5)action(sound,'up',.16)
+      this.height=Math.max(this.height,air)
+    }else if(prev.air){
+      if(this.height>3)action(sound,'land',((p.crouch||p.walk)?.13:.21)*Math.min(1.45,.54+this.height/29))
+      this.height=0
+    }
+    if(p.work){this.cycle=0;return}
+    const w=GUNS[p.gun],small=w?.slot===2
+    if(prev.gun!==p.gun){
+      this.cycle=0
+      if(!prev.throwing)action(sound,'ready',.18,small?1.23:w?.group==='heavy'?.8:1)
+      return
+    }
+    if(p.slot===4){
+      if(p.throwing>0&&!prev.throwing)action(sound,'throw',.23,p.throwPower==='short'?1.14:.95)
+      else if(p.pin>0&&!prev.pin)action(sound,'pin',.22)
+      return
+    }
+    if(p.ads&&!prev.ads&&w?.zoom)action(sound,'switch',.095,.82)
+    if(!!p.burst!==!!prev.burst&&w?.burst)action(sound,'switch',.165)
+    // When a slow snapshot jumps over the insertion and into the next
+    // shell, the ammunition increase still proves that contact happened.
+    if(w?.tube&&prev.reload>0&&prev.load<.7&&p.ammo>prev.ammo)action(sound,'shell',.235)
+    if(!p.reload){
+      if(prev.ammo>p.ammo&&(w?.mode==='pump'||w?.mode==='bolt'))
+        this.cycle=s.t+(w.mode==='pump'?.168:.227)
+      if(this.cycle&&s.t>=this.cycle){
+        action(sound,'rack',.17,w.mode==='pump'?.76:.91)
+        this.cycle=0
+      }
+      return
+    }
+    this.cycle=0
+    const last=prev.reload>0&&p.reload<=prev.reload?prev.load:0
+    const crossed=t=>last<t&&load>=t
+    const pitch=small?1.16:w?.group==='heavy'?.78:1
+    // Match the contact points in first-actions.js. Single-shell reloads
+    // restart the same timer; a cancel does not imply a new magazine.
+    if(w?.tube){
+      if(crossed(.7))action(sound,'shell',.235)
+    }else if(p.gun==='r8'){
+      if(crossed(.16))action(sound,'release',.215)
+      else if(crossed(.38))action(sound,'drum',.205)
+      else if(crossed(.859))action(sound,'seat',.24)
+    }else if(p.gun==='dual'){
+      if(crossed(.143)||crossed(.333))action(sound,'release',.168,1.16)
+      else if(crossed(.487)||crossed(.679))action(sound,'seat',.19,1.14)
+    }else{
+      if(crossed(.16))action(sound,'release',.205,pitch)
+      else if(crossed(.607))action(sound,'seat',.25,pitch)
+      else if(!p.ammo&&crossed(.81))action(sound,'rack',.215,pitch)
+    }
+  }
 }

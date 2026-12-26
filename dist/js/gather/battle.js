@@ -6,6 +6,7 @@ import {HUD} from './hud.js'
 import {cellOf} from './games/fog.js'
 import {aimTile} from './games/print.js'
 import {selected} from './games/bridge.js'
+import {actionTopic} from './decision-input.js'
 
 const $=id=>document.getElementById(id)
 const soundFor={call:'join',join:'pick',hold:'tap',mismatch:'bonk',step:'tap',swap:'card',turn:'gong',gate:'score',
@@ -22,11 +23,21 @@ export class GatheringBattle extends BaseBattle{
   }
   reset(){
     super.reset()
-    this.click=null;this.detail=null;this.pendingCell=null
+    this.click=null;this.detail=null;this.pendingCell=null;this.pendingActions=[]
+  }
+  onActionTap(key){
+    const topic=actionTopic(this.state)
+    if(this.phase!=='play'||!topic||this.pendingActions.length>=8)return
+    this.pendingActions.push(topic+key);this.inputChanged=true
   }
   bind(){
     super.bind()
     const el=$('battle')
+    el.addEventListener('click',e=>{
+      const choice=e.target.closest('[data-act^="offerPrice:"]')
+      if(!choice||choice.disabled||!this.active||this.paused||this.phase!=='play'||this.state.mode!=='auction'||!$('overlay').hidden)return
+      this.onActionTap(choice.dataset.act.split(':')[1])
+    })
     // A quick touch selects a square. A drag still belongs to the joystick.
     // Clicking with a mouse also commits the ordinary left/right action.
     el.addEventListener('pointerdown',e=>{
@@ -60,11 +71,15 @@ export class GatheringBattle extends BaseBattle{
     const k=super.input()
     if(this.phase==='play'){
       if(this.pendingCell!=null)k.ops=['cell:'+this.pendingCell]
+      if(actionTopic(this.state)){
+        k.deal=this.state.part
+        if(this.pendingActions.length)k.ops=this.pendingActions
+      }
       this.hud.pressed(k.fire,k.dash)
     }
     return k
   }
-  spent(){super.spent();this.pendingCell=null}
+  spent(){super.spent();this.pendingCell=null;this.pendingActions=[]}
   build(s,p){
     const q=[new URLSearchParams(location.search).get('q'),this.prefs?.quality].find(v=>['high','medium','low'].includes(v))
     if(!this.view)this.view=new GatheringView(this.glCanvas,this.canvas,q,s.mode)
@@ -85,7 +100,7 @@ export class GatheringBattle extends BaseBattle{
   event(e,s,p){
     if(s.phase!=='play'||e.t<s.t-.42||s.players[e.who]?.hidden)return
     const own=e.who===p.i
-    this.view.event(e)
+    this.view.event(e,s,p)
     const cue=soundFor[e.type]
     const team=e.who<0,close=Math.hypot(p.x-e.x,p.z-e.z)<5
     if(cue&&(own||team||close&&s.t>=(this.nextAmbient||0))){
@@ -130,7 +145,7 @@ export class GatheringBattle extends BaseBattle{
   draw(s,dt){
     if(!this.view||!this.person)return
     this.view.render(s,this.person,dt,{touch:this.touchMode,steady:this.prefs?.steady!==false,
-      age:this.driven?this.elapsed:undefined,detail:this.detail})
+      age:this.driven||this.game?this.elapsed:undefined,detail:this.detail})
     if(s.mode==='album')this.shutter(s)
     else if(s.phase==='recap'&&s.left<2.07&&!this.captured&&this.view.stage.painted&&this.view.stage.hold<=performance.now()&&
       (s.mode==='windows'||s.mode==='lamps'&&s.progress===6||s.mode==='snowball'&&s.field.done)){

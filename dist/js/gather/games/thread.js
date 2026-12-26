@@ -1,3 +1,5 @@
+import {teammatePlaying,noteHands} from './ice-help.js'
+import {soloPlayer} from './solo.js'
 import {circle,distance,face,fx,place,pose,range,separate,shuffle,walk} from '../rules.js'
 
 // Each pair has its long tooth in a different row. Compare only the
@@ -12,10 +14,14 @@ export function missedEdges(a,b){
   return bits
 }
 // Prefer the most nearly centred face, then the closer partner.
+export const OFFER=6
+const available=(f,i,j)=>i!==j&&f.links[j]<0&&f.offers[j]<0&&f.chosen[i]!==j
 export function nominate(s,p){
+  const focus=s.field.focus?.[p.i]
+  if(focus>=0&&available(s.field,p.i,focus))return s.players[focus]
   let best=null,value=1.24
   for(const q of s.players){
-    if(q.i===p.i||s.field.links[q.i]>=0||s.field.offers[q.i]>=0||s.field.chosen[p.i]===q.i)continue
+    if(!available(s.field,p.i,q.i))continue
     const d=distance(p,q)
     const v=1-((q.x-p.x)*Math.cos(p.a)+(q.z-p.z)*Math.sin(p.a))/Math.max(d,.01)+d*.021
     if(v<value){value=v;best=q}
@@ -35,27 +41,46 @@ export const thread={
     const f=s.field,n=s.players.length
     s._.secret.back=shuffle(s,range(n))
     s.goal=n/2
+    f.host=soloPlayer(s)?.i??-1
     f.links=range(n,()=>-1);f.offers=f.links.slice();f.chosen=f.links.slice()
+    f.focus=f.links.slice()
     f.yes=range(n,()=>false);f.expire=range(n,()=>0);f.since=f.expire.slice();f.wrong=null
     for(const p of s.players){
       const q=circle(p.i,n,6.4,4.25)
       place(p,q,Math.atan2(-q.z,-q.x))
     }
   },
-  critical:(s,p)=>s.field.offers[p.i]>=0&&!s.field.yes[p.i]&&s.time-s.field.since[p.i]>=3,
+  critical:(s,p)=>teammatePlaying(s,p)&&s.field.offers[p.i]>=0&&!s.field.yes[p.i]&&s.time-s.field.since[p.i]>=3,
   tick(s,cmds,dt){
+    noteHands(s,cmds)
     const f=s.field,back=s._.secret.back
+    if(soloPlayer(s)?.i!==f.host)f.host=-1
     for(const p of s.players)walk(p,cmds[p.i],dt)
     separate(s.players,1.35)
     for(const p of s.players){
       const i=p.i,c=cmds[i]
-      if(c.j){
+      if(c.move)f.focus[i]=-1
+      if(f.offers[i]<0&&c.K){
+        // A stationary press cycles clock-wise through visible halves.
+        // It works on a two-button gamepad and in a packed mobile view.
+        if(c.k){
+          const start=nominate(s,p)?.i??i
+          for(let n=1;n<=s.players.length;n++){
+            const q=(start+n)%s.players.length
+            if(available(f,i,q)){f.focus[i]=q;break}
+          }
+        }
+        if(c.hk>=.55)f.chosen[i]=f.focus[i]=-1
+        continue
+      }
+      if(c.j&&f.offers[i]<0){
         const q=nominate(s,p)
+        f.focus[i]=-1
         if(q){
           const a=f.chosen[i]
           if(a<0)f.chosen[i]=q.i
           else{
-            if(suggest(s,a,q.i))f.expire[a]=f.expire[q.i]=s.t+6
+            if(suggest(s,a,q.i))f.expire[a]=f.expire[q.i]=s.t+OFFER
             f.chosen[i]=-1
           }
           pose(p,'point')
@@ -99,6 +124,9 @@ export const thread={
       if(!p.bot||s.time-f.since[i]>1.45+.11*(i%5))return {dash:true,goal:s.players[offer]}
       return {goal:s.players[offer]}
     }
+    // One human can see every complete pair except their own. Leave
+    // those proposals to the matchmaker and only accept on behalf of bots.
+    if(f.host>=0)return {}
     const free=j=>j!==i&&f.links[j]<0&&f.offers[j]<0&&f.back[j]>=0
     if(s.time<4.5+(i%5)*1.65||f.offers.some(n=>n>=0)||f.wrong)return {}
     if(f.links[i]===-1&&f.links.some(k=>k!==-1)&&f.chosen[i]===-1&&s.time<8+i*.86)return {}

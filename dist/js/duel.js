@@ -1,14 +1,21 @@
+import {drawn,dropMeter} from './play/frame-meter.js'
 import {mapFor} from './fuse-map.js'
+import {POWER} from './fuse-round.js'
+import {closestLane,siteRoute} from './fuse.js'
+import {createRange,rangePanel,updateRange} from './fuse-range.js'
+const drills={KeyT:'move',KeyY:'armor',KeyN:'side',KeyU:'supply',KeyH:'home',KeyC:'reset'}
+import {closeShowcase} from './fuse-inspect.js'
+import {warmCalls,announce,silenceCalls} from './fuse-calls.js'
 import {createGame,step,snapshot} from './sim.js'
 import {book,SPECIAL} from './expansion.js'
 import {TIERS} from './runes.js'
 import {icon} from './icons.js'
-import {winch,activeHook,ORE} from './mine.js'
+import {winch,activeHook,ORE,WINCH,BRAKE,roundOre,roundHaul,mineOrder,minePlace} from './mine.js'
 import {seam} from './mine-field.js'
-import {arrival,kit,shopPage,updateShop} from './mine-stop.js'
+import {arrival,kit,shopPage,updateShop,miningReceipt} from './mine-stop.js'
 import {closeKit,kitButton,kitBar,refreshKit,toggleKit,previewKit} from './mine-kit.js'
 import {MineView} from './mine-view.js'
-import {shotFx,markFx,Footsteps,noise} from './port-sound.js'
+import {shotFx,markFx,Footsteps,noise,WeaponActions,blastFx} from './port-sound.js'
 import {typed} from './fuse3d/handiwork.js'
 import {PortView} from './fuse-gl.js'
 import {captureMouse,createMouseControl,onSuppressedEvent,registerFpsHandler,releaseMouse} from './play/mouse.js'
@@ -21,34 +28,43 @@ import {loadDistrict,missing} from './fuse-terrain.js'
 const roundText=s=>s.stage>s.rounds?'加时 '+(s.stage-s.rounds)+' / 6':'第 '+s.stage+' / '+(s.rounds||4)+' 轮'
 const FPS_LOCK_NOTE='。桌面端按 Ctrl+W 蹲走前建议点「全屏防误关」（仅支持键盘锁的 HTTPS / localhost 全屏有效，按 Esc 可退出；不支持或窗口模式下 Ctrl+W 仍可能关页）'
 export function controlGuide(fps,touch,classic=false){
-  if(classic)return touch?'左侧移动，右侧拖动瞄准。停下再开枪才准。空中按蹲可以跳上更高的箱子。长按互动安装或拆除，开门也点互动。木板和薄铁皮能打穿，玻璃能打碎。对着梯子前进就能爬。':'WASD 移动　左键开火　右键开镜或重击　R 换弹　1–5 切枪　B 购买　G 丢枪　X 丢晶核　E 拾取、开门或按住装拆　V 切连发　空格跳　Ctrl 蹲，空中蹲能跳更高　Shift 静步　停下再开枪才准，木板和薄铁皮能打穿，玻璃能打碎'+FPS_LOCK_NOTE
-  return fps?(touch?'左侧移动，右侧拖动瞄准。切枪循环武器，投掷切换道具。长按互动安装或拆除。被扫描时点反侦，送出假脚印。':'WASD 移动　左键开火　右键瞄准或重击　R 换弹　1–5 切枪　B 购买　G 丢枪　X 丢晶核　E 拾取或按住装拆　V 切连发　空格跳　Shift 静步　Ctrl 蹲　K 冲刺　F 声呐，被扫描时按 F 放假脚印'+FPS_LOCK_NOTE):(touch?'钩对手的矿能截胡。绿区再按快收锁矿，召回会丢矿。':'A / D 移车　左键或 J 下钩　绿区再按快收锁矿　空格丢矿')
+  if(!fps)return touch?'空钩按住稳钩减慢摆动。下钩后松手，进绿区再按快收锁矿。召回会丢矿。':'A / D 移车　按住 K 稳钩　左键或 J 下钩　绿区再按　空格召回'
+  const extra=classic?'':touch?'有位移或声呐强化时，可点冲刺或反侦。':'　对应强化解锁 K 冲刺、F 声呐或反侦'
+  return (touch?'左侧移动，右侧拖动瞄准。切枪循环武器，投掷切换道具。点距离选择近中远，按住开火拉环，松手投出。停稳后长按互动装拆，点按开门。空中蹲可跳上高箱。点小地图下方切换路线。':
+    'WASD 移动　左键或 J 开火　右键开镜或重击　R 换弹　1–5 切枪　B 购买　G 丢枪　X 丢晶核　E 拾取、开门或按住装拆　Z 换路线　V 切连发或投距　左键远投、右键近抛、双键中投，按住拉环，松手投出。空格跳　Ctrl 蹲　Shift 静步　停稳再开枪')+extra+(touch?'':FPS_LOCK_NOTE)
 }
 export class Battle{
   constructor(svc){
     Object.assign(this,svc)
-    this.canvas=$('field');this.glCanvas=$('port');this.feet=new Footsteps();this.reset();this.bind()
+    this.canvas=$('field');this.glCanvas=$('port');this.feet=new Footsteps();this.weaponActions=new WeaponActions();this.reset();this.bind()
   }
   reset(){
+    this.weaponActions?.clear()
+    const safe=this.phase==='play'&&this.person?.slot===4
     this.keys=new Set();this.holds=new Map();this.move={x:0,y:0}
+    this.throwMode='long';this.tapAlt=this.scopeToggle=false
     this.mouse=this.mouseDash=this.mouseAds=this.fire=this.dash=this.tap=this.boost=this.ads=this.manual=false
     this.inputChanged=true;this.released=false
     this.reload=0;this.choice=this.reroll=-1;this.scoresOpen=false
-    this.ops=[];this.use=this.tapJump=this.crouch=false
+    this.ops=safe?['safe']:[];this.use=this.tapJump=this.crouch=false
     if($('liveScores'))$('liveScores').hidden=true
     if($('stick'))$('stick').style.transform=''
     this.mouseCtrl?.clear()
     releaseMouse(this.canvas)
   }
   stop(){
+    closeShowcase(this)
+    silenceCalls(this.sound)
     if(this.active&&!this.fps)closeKit()
-    cancelAnimationFrame(this.raf);this.reset();this.shopping=false
+    dropMeter(this);cancelAnimationFrame(this.raf);this.reset();this.shopping=false
     this.game=this.state=this.queued=null;this.active=this.paused=this.fps=false;this.phase='';this.lastEvent=0
     this.glCanvas.hidden=true;this.mine?.show(false)
     for(const id of ['phase','hud','mobile']){$(id).hidden=true;$(id).innerHTML=''}
     this.onGuardSync?.()
   }
   pause(on){
+    if(on)dropMeter(this)
+    if(on)silenceCalls(this.sound)
     if(this.game){this.paused=on;this.sound.scene(on?'silent':this.phase==='play'?'play':'lobby')}
     this.reset()
     this.onGuardSync?.()
@@ -61,7 +77,9 @@ export class Battle{
     if(!driven)this.raf=requestAnimationFrame(t=>this.frame(t))
   }
   practice(me,roster,settings){
-    this.online(me,settings);this.game=createGame(roster,settings);this.accept(snapshot(this.game,me))
+    this.online(me,settings)
+    this.game=settings.range===true&&settings.modes?.[0]==='fuse'?createRange(me,roster,settings):createGame(roster,settings)
+    this.accept(snapshot(this.game,me))
   }
   get person(){return this.state?.players?.find(p=>p.id===this.me)}
   choose(i){
@@ -94,7 +112,7 @@ export class Battle{
         <div class="draftTime"><b id="count"></b><span id="ready"></span></div>
         <button class="phasePause" data-act="pause" aria-label="暂停">${icon('pause')}</button></header>
         <div class="draftCards">${list}</div>
-        <footer>${s.mode==='mine'?kitButton()+'　'+(names(p.augments)||'海克斯持续到终局'):p.augments.length?'已获得　'+names(p.augments):'每张可单独刷新一次，强化保留到本局结束。'}<br>${s.stage>1?'当前 '+p.score+' 分　·　':''}${locked?'已锁定，等待其他玩家':'倒计时结束自动选择第一项'}</footer>
+        <footer>${s.mode==='mine'?kitButton()+'　'+(names(p.augments)||'海克斯持续到终局'):p.augments.length?'已获得　'+names(p.augments):'每张可单独刷新一次，强化保留到本局结束。'}<br>${s.stage>1?(s.mode==='mine'?miningReceipt(p):'当前 '+p.score+' 分')+'　·　':''}${locked?'已锁定，等待其他玩家':'倒计时结束自动选择第一项'}</footer>
       </section>`
     }
     set('ready',s.players.filter(q=>q.choice>=0).length+' / '+s.players.length+' 就绪')
@@ -103,7 +121,7 @@ export class Battle{
     closeKit();this.ride=[]
     const ph=$('phase'),hud=$('hud'),pad=$('mobile')
     this.reset();this.feet.clear();this.drawKey='';this.fps=s.mode==='fuse';this.phase=s.phase;this.stage=s.stage
-    this.shopping=false;ph.onpointerover=null
+    this.shopping=false;ph.onpointerover=ph.onfocusin=null
     ph.className=s.phase;ph.hidden=s.phase==='play';hud.hidden=s.phase!=='play';pad.hidden=hud.hidden||!this.touchMode
     this.sound.scene(s.phase==='play'?'play':s.phase==='result'?'result':'lobby')
     this.onPhase(s);this.n=100;this.dead=false;this.winner=-1;this.plantTime=-1;this.reloading=false
@@ -114,7 +132,11 @@ export class Battle{
     }
     if(s.phase==='augment'){this.draft(s,p);if(this.fps)setTimeout(()=>this.prepare(),60);return}
     const fps=this.fps;this.mine?.show(!fps)
-    this.angle=p.angle;this.pitch=p.pitch||0
+    if(fps){
+      this.spoken=null
+      if(this.prefs?.announcer!==false&&this.sound.sfx)warmCalls(this.sound)
+    }
+    this.angle=p.angle;this.pitch=p.pitch||0;this.home=s.range?.home
     this.glCanvas.hidden=!fps||this.noGL===true
     $('noGL')?.toggleAttribute('hidden',!fps||!this.noGL)
     if(s.phase==='intro'){
@@ -130,20 +152,23 @@ export class Battle{
       ph.innerHTML=`<div class="brief"><small>${s.hex?mapFor(s.map).name+' · 一人一命 · ':''}第 ${s.stage} 轮 · ${role}</small><b>${names(p.lastPick)}</b><p>${p.lastPick.map(k=>book(s.mode)[k].desc).join(' ')}</p><em>${controlGuide(fps,this.touchMode)}</em><i id="count"></i></div>`
       return
     }
+    this.route=null;this.planAt=-1;this.lastSlot=0;this.currentSlot=p.slot
+    if(s.hex)this.lane=closestLane(s,p)
     hud.innerHTML=`<div class="matchBar${fps?'':' mineBar'}">
       <button class="matchSide" data-act="scores"><span>${fps?roundText(s)+(s.hex?' · '+(p.team?'二队':'一队')+(p.team===s.raid.attacker?' 进攻':' 防守'):''):seam(s).name+' · '+s.stage+'/'+s.rounds}</span><b id="personal"></b></button>
       ${fps?'<div class="matchCenter"><strong id="timer"></strong><b id="hint"></b></div>':
-        '<div class="matchCenter"><div class="oreOrder"><strong id="timer"></strong><span id="contract"></span></div><b id="hint"></b><div id="winch" hidden><i></i></div></div>'}
+        '<div class="matchCenter"><div class="oreOrder"><strong id="timer"></strong><span id="contract"></span></div><b id="hint"></b><div id="winch" hidden><i></i></div><div id="mineBrake" hidden><i></i></div></div>'}
       <div class="matchTools">${s.hex?'<button id="buyBtn" data-store="open" aria-label="购买">B</button>':''}<button data-act="scores" aria-label="排行榜">${icon('medal')}</button><button data-act="pause" aria-label="暂停">${icon('pause')}</button></div>
-    </div>${fps&&!this.touchMode?'<div id="fpsGuard" hidden></div>':''}<div id="liveScores" hidden></div>
-    ${!fps?kitBar(p):''}
+    </div>${s.hex?'<button id="routeKey" data-store="route" title="切换 A / B 路线"></button>':''}${fps&&!this.touchMode?'<div id="fpsGuard" hidden></div>':''}<div id="liveScores" hidden></div>
+    ${s.range?rangePanel(this.touchMode):!fps?kitBar(p):''}
     ${!this.touchMode&&!fps&&s.stage===1?'<div id="controlsHint"><div class="desktopHelp">'+controlGuide(false,false)+'</div></div>':''}`
+    if(s.hex)$('routeKey').style.setProperty('--radar-ratio',mapFor(s.map).walls.solid?1:.6)
     this.onGuardSync?.(true)
     pad.innerHTML=this.touchMode?`<div id="joystick" data-pad="move"><span id="stick"></span></div>
       ${s.hex?'<div class="armPad"><button data-pad="switch">切枪</button><button data-pad="grenade">投掷</button><button data-pad="use">互动</button><button data-pad="jump">跳</button><button data-pad="crouch">蹲</button><button id="dropKey" data-pad="drop">丢枪</button></div>':''}
-      <button data-pad="fire" id="fireKey">${icon(fps?'scope':'mine')}${fps?'开火':'<span id="fireAction">下钩</span>'}</button>
-      ${s.classic?'':`<button data-pad="dash" id="dashKey">${icon('dash',20)}<span id="dashTime"></span></button>`}
-      ${fps?'<button id="reloadKey" data-pad="reload">换弹</button>'+(s.classic?'':'<button id="scanKey" data-pad="scan">声呐</button>')+'<button data-pad="ads" id="adsKey">开镜</button>':''}`:''
+      <button data-pad="fire" id="fireKey">${icon(fps?'scope':'mine')}${fps?'<span id="fireAction">开火</span>':'<span id="fireAction">下钩</span>'}</button>
+      ${fps&&!p.canDash?'':`<button data-pad="dash" id="dashKey">${icon('dash',20)}<span id="dashTime"></span></button>`}
+      ${fps?'<button id="reloadKey" data-pad="reload">换弹</button>'+(!p.canScan?'':'<button id="scanKey" data-pad="scan">声呐</button>')+'<button data-pad="ads" id="adsKey">开镜</button>':''}`:''
   }
   // Friends learn the map from the first state, so its files load right here.
   fetchMap(s){
@@ -187,24 +212,36 @@ export class Battle{
     if(this.touchMode&&s.hex)set('dropKey',s.raid.carrier===this.me?'丢包':'丢枪')
     if(this.fps){
       if(this.winner>=0&&s.raid.winner<0||this.dead&&!p.dead||p.aimLock&&this.assisted()){this.angle=p.angle;this.pitch=p.pitch||0}
+      if(s.range&&this.home!==s.range.home){this.home=s.range.home;this.angle=p.angle;this.pitch=0}
       this.dead=!!p.dead;this.winner=s.raid.winner
       const remain=s.raid.planted>=0?Math.ceil(s.raid.fuse):-1
       if(remain>0&&remain!==this.plantTime)this.sound.play(remain>3?'count':'alert')
-      if(this.reloading&&!p.reload&&!p.dead)this.sound.play('reload')
+      if(this.reloading&&!p.reload&&!p.dead&&!this.sound.bank)this.sound.play('reload')
       this.reloading=p.reload>0;this.plantTime=remain
     }
     const r=s.raid
     if(s.hex){
+      announce(this,s,p)
+      this.directions(s,p)
+      if(p.dead||p.gun!==this.currentGun){this.scopeToggle=false;this.currentGun=p.gun}
+      if(this.currentSlot!==p.slot){
+        this.lastSlot=this.currentSlot;this.currentSlot=p.slot
+      }
       $('buyBtn').hidden=!canShop(s,p)
       const alive=team=>s.players.filter(q=>q.team===team&&!q.dead).length
       set('timer',alive(0)+' 人　'+sec+'s　'+alive(1)+' 人')
       set('personal',mapFor(s.map).name+' · '+r.teams.join(' : '))
     }else{
       set('timer',(r?r.teams[0]+'　':'')+sec+'s'+(r?'　'+r.teams[1]:''))
-      set('personal',p.score+' 分 · 第 '+(s.players.filter(q=>q.score>p.score).length+1)+' 名')
+      set('personal',this.fps?p.score+' 分 · 第 '+(s.players.filter(q=>q.score>p.score).length+1)+' 名':
+        roundOre(p)>0?roundOre(p)+' 矿分 · 第 '+minePlace(s,p)+' 名':'等你开张')
     }
-    const hint=SPECIAL[s.mode].hint(s,p)
-    set('hint',this.fps&&this.touchMode?hint.replace('按 F 反侦','点反侦').replace('按住 E ','长按互动').replace(/^E (?=[开关]门)/,'点互动'):hint)
+    let hint=SPECIAL[s.mode].hint(s,p)
+    if(s.hex&&p.slot===4&&!p.dead&&r.winner<0&&!p.pin&&!p.throwing&&!p.work){
+      hint=POWER[this.throwMode].label+(this.touchMode?' · 点投距切换 · 按住拉环，松手投出':this.throwMode==='long'?' · 左键远投  右键近抛  双键中投':' · 左键按住拉环，松手投出 · V 换距离')
+    }
+    set('hint',this.fps&&this.touchMode?hint.replace('按 F 反侦','点反侦').replace('按住 E ','长按互动').replace(/^E /,'点互动').replace('X 丢给队友','点丢包交接'):hint)
+    if(s.range)updateRange(this,s,p)
     if(!this.fps){
       const bar=$('winch'),h=activeHook(p),w=winch(p,h)
       if(s.left<=1e-6)set('timer','收钩')
@@ -212,11 +249,18 @@ export class Battle{
       const span=s.mine.rush?s.left/5:1-s.t%8/8
       $('contract').style.setProperty('--time',100*Math.max(0,span)+'%')
       $('contract').classList.toggle('rush',s.mine.rush)
+      const brake=$('mineBrake')
+      brake.hidden=p.hooks.length>0||p.brake>=BRAKE.seconds||s.left<=0
+      if(!brake.hidden)brake.firstChild.style.transform='scaleX('+Math.max(0,Math.min(1,p.brake/BRAKE.seconds))+')'
       if(bar){
         bar.hidden=!w
         if(w?.ready&&!bar.parentElement.classList.contains('ready'))this.sound.play('pluck')
         bar.parentElement.classList.toggle('ready',!!w?.ready)
-        if(w)bar.firstChild.style.left=100*(1-clamp(w.remaining))+'%'
+        if(w){
+          bar.style.setProperty('--enter',100*(1-WINCH.enter)+'%')
+          bar.style.setProperty('--exit',100*(1-WINCH.exit)+'%')
+          bar.firstChild.style.left=100*(1-clamp(w.remaining))+'%'
+        }
       }
       if(this.touchMode){
         set('fireAction',w?h.cargo.k==='rock'?'敲石':'快收':p.hooks.length?p.hooks.some(q=>q.mode==='cast')?'出钩中':'回收中':'下钩')
@@ -225,7 +269,13 @@ export class Battle{
       }
     }else if(this.touchMode){
       // Classic rifles have no sight to look through, a blade has a heavy stab.
-      const key=$('adsKey');if(key){key.hidden=!!s.classic&&!GUNS[p.gun]?.zoom&&p.slot!==3;set('adsKey',p.slot===3?'重击':'开镜')}
+      const key=$('adsKey')
+      if(key){
+        key.hidden=!!s.hex&&!GUNS[p.gun]?.zoom&&p.slot!==3&&p.slot!==4
+        key.disabled=!!(p.pin||p.throwing)
+        set('adsKey',p.slot===4?POWER[this.throwMode].label:p.slot===3?'重击':this.scopeToggle?'退镜':'开镜')
+        set('fireAction',p.slot===4?p.pin?'松手投':'拉环':'开火')
+      }
       const ping=$('scanKey'),back=p.scan&&p.echoUntil>s.t
       if(ping){ping.disabled=!p.scan||!!p.dead;set('scanKey',back?'反侦':'声呐');ping.style.background=back?'#b33b17':''}
     }
@@ -233,18 +283,25 @@ export class Battle{
     if(this.scoresOpen)this.leaderboard()
     if(this.touchMode){
       for(const k of ['dash','fire'])$(k+'Key')?.style.setProperty('--progress',clamp(p[k+'Cd']/(p[k+'Max']||1))*360+'deg')
-      set('dashTime',p.dashCd>.05?p.dashCd.toFixed(1):this.fps?'冲刺':'召回')
+      if(!this.fps&&!p.hooks.length){
+        set('dashTime',p.steady?p.brake.toFixed(1):'稳钩')
+        $('dashKey').style.setProperty('--progress',(1-Math.min(1,p.brake/BRAKE.seconds))*360+'deg')
+      }else set('dashTime',p.dashCd>.05?p.dashCd.toFixed(1):this.fps?'冲刺':'召回')
     }
     // The dead listen through the teammate they are watching.
     const ear=this.fps&&p.dead&&s.hex&&s.raid.winner<0&&s.players.find(q=>q.team===p.team&&!q.dead)||p,yaw=ear===p?this.angle:ear.angle
     const audible=this.fps&&this.sound.bank
-    if(audible){this.feet.update(this.sound,s,ear,yaw);this.labour(s,ear,yaw)}
+    if(audible){this.feet.update(this.sound,s,ear,yaw);this.weaponActions?.update(this.sound,s,p);this.labour(s,ear,yaw)}
     for(const e of s.events){
       if(e.id<=this.lastEvent)continue
       this.lastEvent=e.id
-      if(audible&&e.type==='hit'&&e.owner===this.me&&e.pid!==this.me)markFx(this.sound,s.players.find(q=>q.id===e.pid)?.dead?'down':e.head?'dink':'tick')
+      if(audible&&((e.type==='pin'||e.type==='throw')||Number.isFinite(e.t)&&s.t-e.t>.35))continue
+      if(audible&&e.type==='hit'&&e.owner===this.me&&e.pid!==this.me)markFx(this.sound,e.fatal?'down':e.head?'dink':'tick')
       if(this.fps&&e.type==='fire'){if(audible)shotFx(this.sound,e,ear,yaw,mapFor(s.map).walls);else if(e.pid===this.me)this.sound.play('fire')}
-      else if(e.type==='burst')this.sound.play('boom')
+      else if(e.type==='burst'){
+        if(audible&&(e.kind==='he'||e.kind==='flash'))blastFx(this.sound,e,ear,yaw,mapFor(s.map).walls)
+        else this.sound.play('boom')
+      }
       else if(e.type==='door'||e.type==='shatter'){if(audible)noise(this.sound,e.type==='door'?'door':e.glass?'glass':'panel',e,ear,yaw,mapFor(s.map).walls)}
       else if(e.type==='pierce')continue
       else if(e.pid===this.me)this.sound.play(e.type==='winch'?'bell':e.type==='miss'?'back':e.type)
@@ -262,26 +319,24 @@ export class Battle{
     this.armed=!!s.raid.charge
   }
   // Frames a second, and the slowest one in twenty, for whoever wants to know.
-  meter(dt){
-    const on=this.prefs?.fps&&this.phase==='play'&&this.fps,el=$('fpsMeter')
-    if(!on){if(el)el.hidden=true;return}
-    const list=this.frames||=[];list.push(dt);this.meterAge=(this.meterAge||0)+dt
-    if(this.meterAge<.5)return
-    this.meterAge=0;while(list.length>240)list.shift()
-    const slow=[...list].sort((a,b)=>b-a),worst=slow.slice(0,Math.max(1,Math.ceil(list.length/20))),mean=a=>a.reduce((v,n)=>v+n,0)/a.length
-    let box=el
-    if(!box){box=document.createElement('div');box.id='fpsMeter';box.style.cssText='position:absolute;right:max(16px,env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + 48px);z-index:5;pointer-events:none;font:600 11px system-ui;color:#dff5e6;background:#0b1119b8;padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums';$('battle').append(box)}
-    box.hidden=false;box.textContent=Math.round(1/mean(list.slice(-60)))+' 帧 · 最低 '+Math.round(1/mean(worst))
-  }
   leaderboard(open=true){
     if(this.phase!=='play')return
     const board=$('liveScores')
     this.scoresOpen=open;board.hidden=!open
     if(!open)return
-    const order=[...this.state.players].sort((a,b)=>b.score-a.score)
+    const order=[...this.state.players].sort(this.fps?(a,b)=>b.score-a.score:mineOrder)
     if(this.state.hex){
       const key=order.map(p=>[p.id,p.dead,p.score,p.money,p.assists].join('-')).join('.')
       if(board.dataset.key!==key){board.classList.add('armyScores');board.innerHTML=scorePanel(this);board.dataset.key=key}
+      return
+    }
+    if(!this.fps){
+      const key=order.map(p=>[p.id,roundOre(p),roundHaul(p)].join('-')).join('.')
+      if(board.dataset.key===key)return
+      board.dataset.key=key
+      board.innerHTML='<span class="rankLine"><b>本轮排名</b><b>矿分</b><b>入库</b></span>'+
+        order.map(p=>`<span class="rankLine ${p.id===this.me?'mine':''}"><span>${minePlace(this.state,p)}　${this.esc(p.name)}</span><b>${roundOre(p)}</b><b>${roundHaul(p)}</b></span>`).join('')+
+        `<span class="gearLine">此前累计 ${this.person.roundBase} 分 · 本轮按矿分排名${this.state.stage===this.state.rounds?'，名次分双倍':''}<br>${names(this.person.augments)||'首轮 · 基础装备'}${kit(this.person)?'<br>本轮　'+kit(this.person):''}</span>`
       return
     }
     const key=order.map(p=>[p.id,p.score,p.kills,p.hauled].join('-')).join('.')
@@ -291,7 +346,58 @@ export class Battle{
       order.map(p=>`<span class="rankLine ${p.id===this.me?'mine':''}"><span>${order.findIndex(q=>q.score===p.score)+1}　${this.fps?(p.team?'二队 · ':'一队 · '):''}${this.esc(p.name)}</span><b>${p.score}</b><b>${this.fps?p.kills:p.hauled}</b></span>`).join('')+
       `<span class="gearLine">${names(this.person.augments)||'首轮 · 基础装备'}${kit(this.person)?'<br>本轮　'+kit(this.person):''}</span>`
   }
-  assisted(){return this.keys.has('KeyJ')||this.fire&&!this.manual&&!(this.ads||this.mouseAds)}
+  directions(s,p){
+    const el=$('routeKey')
+    if(!el)return
+    const a=s.raid,forced=a.planted>=0||!!(a.bomb&&p.team===a.attacker)
+    el.hidden=!!p.dead||a.winner>=0||!!s.range
+    if(el.hidden){this.route=null;return}
+    if(this.planAt<=s.t||this.route?.forced!==forced){
+      this.route=siteRoute(s,p,this.lane)
+      this.planAt=s.t+.10
+    }
+    const line=this.route
+    if(!line){el.hidden=true;return}
+    const q=line.points[0]
+    let mark=line.arrived?'到达':''
+    if(q){
+      const turn=Math.atan2(q.y-p.y,q.x-p.x)-this.angle
+      mark=q.jump?'跳':q.duck?'蹲':['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(turn*4/Math.PI)%8+8)%8]
+    }
+    el.disabled=forced
+    el.title=forced?'当前目标':'切换 A / B 路线'
+    set('routeKey',mark+' '+line.name+(forced?'':this.touchMode?' ⇄':'  ⇄  Z'))
+  }
+  switchRoute(){
+    if(!this.route||this.route.forced)return
+    this.lane=1-this.lane;this.planAt=-1
+    this.directions(this.state,this.person)
+  }
+  assisted(){return !this.state?.hex&&this.person?.slot!==4&&(this.keys.has('KeyJ')||this.fire&&!this.manual&&!(this.ads||this.mouseAds))}
+  cycleThrow(){
+    if(this.person?.pin||this.person?.throwing||this.mouse||this.mouseAds||this.fire)return
+    this.throwMode=({long:'medium',medium:'short',short:'long'})[this.throwMode]||'long'
+    this.inputChanged=true
+  }
+  secondary(down,touch=false){
+    const scope=!!GUNS[this.person?.gun]?.zoom
+    if(scope&&this.prefs?.toggleScope){
+      if(down)this.scopeToggle=!this.scopeToggle
+      return
+    }
+    if(touch)this.ads=down
+    else this.mouseAds=down
+    if(down&&this.person?.slot===4)this.tapAlt=true
+  }
+  zooming(){return (this.scopeToggle||this.ads||this.mouseAds)&&(!this.state?.hex||!!GUNS[this.person?.gun]?.zoom)}
+  // The trigger can stay held while a bolt action or reload lowers the
+  // sights. Keep input gain proportional to the lens the player sees.
+  turnGain(touch=false){
+    const scope=this.state?.hex&&GUNS[this.person?.gun]?.zoom
+    const zoom=scope&&this.port?.zoom!=null?this.port.zoom:Number(!!this.zooming())
+    const hip=touch?.0067:.003,aim=touch?.0035:scope?.00255/scope:.00165
+    return (hip+(aim-hip)*zoom)*(this.prefs?.look||1)
+  }
   command(cmd){
     if(this.ops.length<8)this.ops.push(cmd)
     this.inputChanged=true
@@ -311,17 +417,23 @@ export class Battle{
     }
     const assisted=this.assisted(),hex=!!this.state.hex
     if(this.shopping)return {ops:this.ops,deal:this.state.deal,ax:c,ay:s,pitch:this.pitch}
-    return {x:clamp(x),y:clamp(y),ax:assisted?0:c,ay:assisted?0:s,pitch:this.pitch,ads:!!(this.ads||this.mouseAds),deploy:this.reload,
+    let fire=!!(this.tap||this.fire||this.mouse||k('KeyJ')),ads=!!(this.scopeToggle||this.ads||this.mouseAds||this.tapAlt)
+    if(hex&&this.person?.slot===4&&fire&&!ads){
+      ads=this.throwMode==='short'||this.throwMode==='medium'
+      fire=this.throwMode!=='short'
+    }
+    if(this.fps&&this.phase==='play')this.weaponActions?.trigger(this.sound,this.person,fire)
+    return {x:clamp(x),y:clamp(y),ax:assisted?0:c,ay:assisted?0:s,pitch:this.pitch,ads,deploy:this.reload,
       ops:this.ops,jump:!!(this.tapJump||k('Space')),walk:!!(k('ShiftLeft')||k('ShiftRight')),crouch:!!(this.crouch||k('ControlLeft')||k('ControlRight')),use:!!(this.use||k('KeyE')),
-      fire:!!(this.tap||this.fire||this.mouse||k('KeyJ')),dash:!!(this.boost||this.dash||this.mouseDash||!hex&&(k('Space')||k('ShiftLeft')||k('ShiftRight'))||k('KeyK')),
+      fire,dash:!!(this.boost||this.dash||this.mouseDash||!hex&&(k('Space')||k('ShiftLeft')||k('ShiftRight'))||k('KeyK')),
       choice:this.choice,reroll:this.reroll,deal:this.state.deal}
   }
   steer(dt){if(this.fps&&!this.state.hex)this.angle+=(Number(this.keys.has('KeyE'))-Number(this.keys.has('KeyQ')))*dt*3}
-  spent(){this.reload=0;this.ops=[];this.tapJump=this.tap=this.boost=this.inputChanged=false}
+  spent(){this.reload=0;this.ops=[];this.tapAlt=this.tapJump=this.tap=this.boost=this.inputChanged=false}
   frame(now){
     if(!this.active)return
     this.raf=requestAnimationFrame(t=>this.frame(t))
-    const dt=Math.max(.001,Math.min((now-this.prev)/1000,.18));this.meter((now-this.prev)/1000);this.prev=now
+    const dt=Math.max(.001,Math.min((now-this.prev)/1000,.18));this.prev=now
     if(!this.state||this.paused||this.phase==='result')return
     if(this.phase==='play')this.steer(dt)
     if(this.game){
@@ -340,16 +452,22 @@ export class Battle{
         this.sinceSend=this.sinceSend>=1/30?this.sinceSend%(1/30):0
       }
     }
-    this.paint(dt)
+    this.paint(dt,now)
   }
-  paint(dt){
+  paint(dt,now){
+    this.drawBattle(dt)
+    drawn(this,this.fps?this.port?.world:this.mine?.scene?.stage,now)
+  }
+  drawBattle(dt){
     if(!this.active||this.phase==='result'||this.phase==='mineShop')return
     if(!this.fps&&this.drawMine(dt))return
     if(this.phase!=='intro'&&this.phase!=='play')return
-    const args=[this.state,this.me,dt,this.angle,this.touchMode,this.pitch,!!(this.ads||this.mouseAds)]
+    const args=[this.state,this.me,dt,this.angle,this.touchMode,this.pitch,!!this.zooming()]
     if(!this.noGL){
       try{
         this.port??=new PortView(this.glCanvas,this.canvas,this.state.map,this.prefs)
+        this.port.practice=!!(this.game||this.driven)
+        this.port.route=this.route
         this.port.render(...args,false,this.game||this.driven?this.elapsed:undefined);return
       }
       catch(error){this.blocked(error)}
@@ -404,8 +522,13 @@ export class Battle{
         return
       }
       if(this.phase==='augment'&&/^Digit[123]$/.test(e.code)&&!e.repeat)this.choose(+e.code[5]-1)
+      if(this.state?.range&&Object.hasOwn(drills,e.code)&&(!this.shopping||e.code==='KeyN')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+        e.preventDefault()
+        if(!e.repeat)this.command('range:'+drills[e.code])
+        return
+      }
       if(this.state?.hex&&this.shopping){
-        if(e.code==='Enter'){e.preventDefault();this.command('ready')}
+        if(e.code==='Enter'&&!e.target?.closest?.('button[data-look]')){e.preventDefault();this.command('ready')}
         if((e.code==='KeyB'||e.code==='Escape')&&this.phase==='play'){
           store(this,false)
           if(e.code==='KeyB'&&!this.touchMode&&this.fps)captureMouse(this.canvas,{source:'resume'})
@@ -414,14 +537,23 @@ export class Battle{
       }
       if(this.phase!=='play')return
       if(this.state.hex){
+        if(e.code==='KeyZ'){e.preventDefault();if(!e.repeat)this.switchRoute();return}
         if(e.code==='KeyB'){e.preventDefault();if(!e.repeat&&canShop(this.state,this.person)){this.reset();store(this,true)}return}
         if(/^Digit[1-5]$/.test(e.code)){e.preventDefault();if(!e.repeat)this.command('slot:'+e.code[5]);return}
-        if(e.code==='KeyQ'){e.preventDefault();if(!e.repeat)this.cycle();return}
+        if(e.code==='KeyQ'){
+          e.preventDefault()
+          if(e.repeat)return
+          const p=this.person,k=this.lastSlot
+          if(p?.guns?.[k]||k===4&&Object.values(p?.bag||{}).some(Boolean))this.command('slot:'+k)
+          else this.cycle()
+          return
+        }
+        if(e.code==='KeyV'&&this.person?.slot===4){e.preventDefault();if(!e.repeat)this.cycleThrow();return}
         if(e.code==='KeyG'||e.code==='KeyX'||e.code==='KeyV'){e.preventDefault();if(!e.repeat)this.command({KeyG:'drop',KeyX:'bomb',KeyV:'burst'}[e.code]);return}
         if(!e.repeat&&e.code==='KeyE')this.command('take')
         if(!e.repeat&&e.code==='Space')this.tapJump=true
       }
-      if(e.code==='Tab'){e.preventDefault();if(!e.repeat&&!this.scoresOpen)this.leaderboard();return}
+      if(e.code==='Tab'){e.preventDefault();if(!this.state.range&&!e.repeat&&!this.scoresOpen)this.leaderboard();return}
       if(!/^(Key[WASDQERJKF]|Arrow(Up|Right|Down|Left)|Space|ShiftLeft|ShiftRight|ControlLeft|ControlRight)$/.test(e.code))return
       e.preventDefault();if(e.repeat)return
       this.keys.add(e.code);this.inputChanged=true
@@ -448,9 +580,12 @@ export class Battle{
         this.sound.play('click')
         return
       }
+      const drill=e.target.closest('[data-range]')?.dataset.range
+      if(drill&&enabled()&&this.state?.range){this.command('range:'+drill);return}
       const item=e.target.closest('[data-store]')
       if(!enabled()||!item||!this.state?.hex)return
       const cmd=item.dataset.store
+      if(cmd==='route'){this.switchRoute();return}
       if(cmd==='open'){this.reset();store(this,true);return}
       if(cmd==='close'){
         store(this,false)
@@ -466,14 +601,12 @@ export class Battle{
       if(playing()&&this.state?.hex){e.preventDefault();this.cycle(Math.sign(e.deltaY))}
     },{passive:false})
     const turn=e=>{
-      const ads=this.ads||this.mouseAds
-      const zoom=this.state?.hex?GUNS[this.person?.gun]?.zoom:0
-      const gain=(ads?zoom?.00255/zoom:.00165:.003)*(this.prefs?.look||1)
+      const gain=this.turnGain()
       if(Number.isFinite(e.movementX))this.angle+=e.movementX*gain
       if(Number.isFinite(e.movementY))this.pitch=clamp(this.pitch+(this.prefs?.invert?1:-1)*e.movementY*gain,1.15)
     }
     // Keep #fpsGuard excluded from gameplay mouse/touch input.
-    const ignoreMouse=target=>!!target?.closest?.('[data-act],[data-pad],[data-store],#fpsGuard,#kitBar,#kitPage,#noGL')
+    const ignoreMouse=target=>!!target?.closest?.('[data-act],[data-pad],[data-store],[data-range],#fpsGuard,#kitBar,#kitPage,#noGL')
     this.mouseCtrl=createMouseControl({
       el,canvas:this.canvas,playing,wantsLock:()=>this.fps,ignore:ignoreMouse,
       onButton:(button,down)=>{
@@ -482,7 +615,7 @@ export class Battle{
           if(down)this.tap=true
         }else if(button===2){
           if(down){
-            if(this.fps)this.mouseAds=true
+            if(this.fps)this.secondary(true)
             else this.mouseDash=this.boost=true
           }else{
             this.mouseAds=this.mouseDash=false
@@ -493,6 +626,9 @@ export class Battle{
       onMove:(e,locked,captured)=>{
         if(!this.fps)return
         if(locked)return turn(e)
+        // Crossing from a menu into the canvas can deliver the entire
+        // desktop pointer delta. Only a drag steers before pointer lock.
+        if(this.state?.hex&&!captured&&!(e.buttons&3))return
         if((captured||e.target===this.canvas)&&((e.buttons&3)||!e.buttons&&!this.released))turn(e)
       }
     })
@@ -532,7 +668,7 @@ export class Battle{
         this.move={x:x/n,y:y/n}
         if($('stick'))$('stick').style.transform=`translate(${x/n*27}px,${y/n*27}px)`
       }else if(this.fps&&(p.kind==='look'||p.kind==='fire')){
-        const gain=((this.ads||this.mouseAds)?.0035:.0067)*(this.prefs?.look||1)
+        const gain=this.turnGain(true)
         if(Math.abs(x)+Math.abs(y)>2)this.manual=true
         this.angle+=x*gain;this.pitch=clamp(this.pitch+(this.prefs?.invert?1:-1)*y*gain,1.15);p.x=e.clientX;p.y=e.clientY
       }
@@ -560,7 +696,7 @@ export class Battle{
       this.mouseCtrl.onMouseUp(e)
     }
     el.addEventListener('pointerdown',e=>{
-      if(!playing()||e.target.closest('[data-act],[data-store],#fpsGuard,#kitBar,#kitPage,#noGL'))return
+      if(!playing()||e.target.closest('[data-act],[data-store],[data-range],#fpsGuard,#kitBar,#kitPage,#noGL'))return
       let kind=e.target.closest('[data-pad]')?.dataset.pad
       if(e.pointerType==='mouse'){
         if(e.button!==0&&e.button!==2)return
@@ -575,11 +711,11 @@ export class Battle{
       }
       if(kind==='dash'){this.dash=true;this.boost=true}
       if(kind==='fire'){this.fire=true;this.tap=true;this.manual=false}
-      if(kind==='ads')this.ads=true
+      if(kind==='ads'){if(this.person?.slot===4)this.cycleThrow();else this.secondary(true,true)}
       if(kind==='reload')this.reload=1
       if(kind==='scan')this.reload=2
       if(kind==='switch')this.cycle()
-      if(kind==='grenade')this.command('slot:4')
+      if(kind==='grenade'){this.throwMode='long';this.command('slot:4')}
       if(kind==='jump')this.tapJump=true
       if(kind==='drop')this.command(this.state.raid.carrier===this.me?'bomb':'drop')
       if(kind==='crouch')this.crouch=true

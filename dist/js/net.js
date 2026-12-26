@@ -1,3 +1,4 @@
+import {redundantInput} from './input-wire.js'
 // Short-lived in-memory resume tickets keep mobile players in their seat after
 // a Wi-Fi handoff, without placing credentials in an invitation or shared URL.
 export class Net {
@@ -110,7 +111,7 @@ export class Net {
       }
       return false;
     }
-    if (msg.type === 'input' && !msg.input?.deploy && !(msg.input?.choice>=0) && socket.bufferedAmount > 16384) return false;
+    if (redundantInput(socket,msg,socket.bufferedAmount)) return false;
     socket.send(JSON.stringify(msg));
     return true;
   }

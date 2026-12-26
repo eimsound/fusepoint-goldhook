@@ -171,6 +171,16 @@ a.round{display:grid;place-items:center;border-radius:var(--cut)}
 #toast{position:absolute;z-index:12;bottom:12%;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;padding:11px 20px;text-align:center;font-weight:600;border:1px solid #b5b6b449;background:#111417f5;pointer-events:none;font-size:.94rem}
 #battle,#field,#mobile{touch-action:none}
 #battle{background:var(--ink)}
+#fpsMeter{
+  position:absolute;z-index:5;right:calc(150px + env(safe-area-inset-right));top:calc(23px + env(safe-area-inset-top));
+  padding:3px 7px;border-radius:5px;background:#081421bf;color:#ebf9f6;font:600 11px/1.3 system-ui;
+  font-variant-numeric:tabular-nums;pointer-events:none;white-space:nowrap
+}
+@media(max-width:1000px),(max-height:500px){
+  #fpsMeter{right:max(8px,env(safe-area-inset-right));top:calc(50px + env(safe-area-inset-top));font-size:10px;padding:2px 5px}
+  #fpsMeter span{display:none}
+  #battle:has(#fpsGuard) #fpsMeter{top:auto;bottom:calc(5px + env(safe-area-inset-bottom))}
+}
 #battle:has(#phase[hidden]){-webkit-touch-callout:none;overscroll-behavior:none}
 #battle:has(#phase:is(.augment,.result):not([hidden])){touch-action:pan-y}
 #port,#hud,#mobile{pointer-events:none}
@@ -388,13 +398,14 @@ a.round{display:grid;place-items:center;border-radius:var(--cut)}
   --ore:#ffe185;--shade:#321506;color:var(--ore)
 }
 .oreLock.stone,.oreTag.stone{--ore:#ffc0a1;--shade:#551b19}
-.oreLock.steal,.oreTag.steal{--ore:#a9ffed;--shade:#073735}
+.oreLock.lead,.oreTag.lead,.oreLock.steal,.oreTag.steal{--ore:#a9ffed;--shade:#073735}
 .oreSelf,.oreScout{
   position:absolute;top:0;left:0;white-space:nowrap;
   font:900 12px/1.2 system-ui,sans-serif;color:#4a1f0b;
-  background:linear-gradient(#fff1a9,#ffc143);border:1px solid #60260b;
+  background:linear-gradient(#fff3bd,#ffd267 55%,#ffc143);border:1px solid #542b16;
   border-radius:7px;padding:2px 7px;box-shadow:0 2px 5px #1c0914aa
 }
+.oreSelf{z-index:2;font-size:13px;box-shadow:inset 0 1px #ffffeb99,0 2px 0 #713613,0 4px 8px #1708018c}
 .oreSelf:after{
   content:"";position:absolute;top:100%;left:50%;transform:translateX(-50%);
   border:5px solid transparent;border-top-color:#ffc143
@@ -409,7 +420,10 @@ a.round{display:grid;place-items:center;border-radius:var(--cut)}
   border:2.5px solid currentColor;
   mask:repeating-conic-gradient(from 12deg,black 0 66deg,transparent 66deg 90deg)
 }
-.oreLock:after{inset:4px;border:1px solid #fff5d18c;box-shadow:0 0 8px #ffc94a55}
+.oreLock:after{inset:4px;border:1px solid #fff5d170}
+.oreLock.lead:after{border:2px dashed currentColor}
+.oreLock.steal:after{inset:22%;border-radius:3px;transform:rotate(45deg);border:2px solid currentColor}
+.oreLock.stone:after{border-radius:25%}
 .oreTag{
   z-index:2;border:1px solid currentColor;border-radius:9px;padding:2px 7px;
   font:850 clamp(11px,1vw,14px)/1.15 system-ui,sans-serif;white-space:nowrap;
@@ -422,11 +436,13 @@ a.round{display:grid;place-items:center;border-radius:var(--cut)}
 .oreWake.ruby{--ore:#ff818f}
 .oreWake.crown{--ore:#c4e4ff}
 .oreWake:before{border:2px dashed currentColor;background:#10071762}
-.oreWake:after{inset:32%;background:currentColor;clip-path:polygon(50% 0,63% 38%,100% 50%,63% 63%,50% 100%,38% 63%,0 50%,38% 38%)}
+.oreWake:after{inset:39%;border:1px solid currentColor}
 .orePull{z-index:1;box-shadow:0 0 0 2px #231110b3,inset 0 0 0 2px #231110b3}
-.orePull:before{background:conic-gradient(#fff6dc var(--reel),transparent 0),conic-gradient(#301a12 28%,#5bfba6 0 72%,#301a12 0);mask:radial-gradient(farthest-side,transparent calc(100% - 3px),black calc(100% - 2px))}
+.orePull:before{background:conic-gradient(#301a12 var(--enter),#81f6bb 0 var(--exit),#301a12 0);mask:radial-gradient(farthest-side,transparent calc(100% - 3px),black calc(100% - 2px))}
 .orePull:after{inset:-4px;background:radial-gradient(circle 4px at 50% 4px,#fffddd 80%,transparent);transform:rotate(var(--reel))}
-.orePull.ready{box-shadow:0 0 9px 3px #52ffae,inset 0 0 5px #70ffa1}
+.orePull.ready{outline:2px solid #fffde3;outline-offset:3px;box-shadow:0 0 0 4px #074231,inset 0 0 0 2px #074231}
+.orePull.late{opacity:.5}
+.orePull.late:before{background:#968994}
 .mineBar.matchBar .matchCenter{
   min-width:215px;padding:10px 16px 8px;gap:3px;color:#ffebce;
   background:linear-gradient(125deg,#5e1521fa,#9d2026fa 68%,#771823fa);
@@ -441,7 +457,7 @@ a.round{display:grid;place-items:center;border-radius:var(--cut)}
 .mineBar #winch{
   position:relative;top:auto;left:auto;transform:none;margin:3px 0 0;width:100%;height:11px;
   border-color:#2d1714;box-shadow:0 0 0 1px #ecb75d9c;
-  background:linear-gradient(90deg,#481d20 28%,#56e997 28% 72%,#481d20 72%)
+  background:linear-gradient(90deg,#481d20 var(--enter),#fff 0 calc(var(--enter) + 2px),#56e997 0 calc(var(--exit) - 2px),#fff 0 var(--exit),#481d20 0)
 }
 .mineBar #winch i{width:4px;transform:translateX(-50%);background:white;box-shadow:0 0 3px 1px #260e13}
 .mineBar .matchCenter.ready{background:linear-gradient(110deg,#114234,#167451);border-color:#90ffc3}
@@ -454,7 +470,7 @@ a.round{display:grid;place-items:center;border-radius:var(--cut)}
   .mineBar #hint,.mineBar #contract,.mineBar .matchSide span{font-size:12px}
 }
 @media(max-height:530px) and (orientation:landscape){
-  .mineBar.matchBar .matchCenter{min-width:0;padding:9px 13px 6px;gap:10px}
+  .mineBar.matchBar .matchCenter{top:-6px;min-width:0;padding:9px 13px 6px;gap:10px}
   .mineBar #hint,.mineBar #contract,.mineBar .matchSide span{font-size:12px}
   .mineBar #winch{position:absolute;top:100%;width:74%;margin-top:0}
   .oreStar{width:8px;height:8px}
@@ -639,6 +655,12 @@ a.round{display:grid;place-items:center;border-radius:var(--cut)}
 #kitList p{font-size:13px;line-height:1.55;font-weight:500;margin:2px 0;color:#f8e5d6}
 #kitList strong,#kitTip strong{color:#88f7c6;font-size:12px}
 #kitList strong:empty,#kitTip strong:empty{display:none}
+/* Long loadouts keep every equipment button and its hover/focus tooltip.
+   Repeated item names belong in the existing details panel. */
+#kitBar:has(.kitBadge:nth-of-type(5)) .kitBadge b{display:none}
+@media(min-width:1241px) and (pointer:fine){
+  #kitBar:has(.kitBadge:nth-of-type(5)) .kitBadge{min-width:35px;padding-inline:8px}
+}
 @media(max-width:1240px),(pointer:coarse){
   #kitBar .kitBadge b{display:none}
   #kitBar:has(>span)+#controlsHint{display:none}
@@ -729,6 +751,14 @@ a.round{display:grid;place-items:center;border-radius:var(--cut)}
   .pitShop .pitPerks :is(.pitSlots,.pitBid){padding:4px 6px}
 }
 @media(prefers-reduced-motion:reduce){#pitDrums.spun i{animation:none}}
+
+.mineBar #mineBrake{height:4px;width:100%;overflow:hidden;border-radius:4px;background:#18080a80}
+.mineBar #mineBrake i{height:100%;display:block;transform-origin:left;background:#83ebdf}
+#pitMarks{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+#pitMarks[hidden]{display:none}
+.pitShop #pitMarks button{background:#230f18;color:#ffedc7;box-shadow:none;border:1px solid #ffffff36;font-size:13px;min-height:32px;padding:3px 8px}
+.pitShop #pitMarks button[aria-pressed=true]{color:#361e0e;background:#ffda8a;border-color:#ffe8be}
+@media(max-height:500px){.pitShop #pitMarks button{min-height:26px;font-size:12px;padding:2px 6px}}
 </style>
 </head>
 <body data-game="mine">

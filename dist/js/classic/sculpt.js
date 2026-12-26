@@ -8,18 +8,45 @@ export const geometry=key=>decode(meshes[key])
 export function surface(key,x=1,y=1,z=1){
   const g=geometry(key).clone();g.userData={};return g.scale(x,y,z)
 }
+// Keep the painted swatches. A single interpolated highlight gives rounded
+// lacquer, polished metal and cloth different responses without an environment
+// lookup for each pixel of the mesh.
+export const keyLight={value:new THREE.Vector3(-.5,.8,.3)}
 let map,shared
 export function lacquer(){
   map??=pixels(typeof document==='undefined'?new THREE.Texture():new THREE.TextureLoader().load('data:image/png;base64,'+swatches))
   const m=new THREE.MeshBasicMaterial({map,vertexColors:true,side:THREE.DoubleSide,toneMapped:false})
   m.userData.shared=true
   m.onBeforeCompile=shader=>{
-    shader.vertexShader=shader.vertexShader.replace('#include <color_vertex>',[
-      '#include <color_vertex>','#ifdef USE_INSTANCING_COLOR',
-      'if (uv.x < .75 || uv.y < .75) vColor.rgb = color.rgb; else vMapUv = vec2(.125);','#endif'
-    ].join('\n'))
+    shader.uniforms.uKey=keyLight
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\nuniform vec3 uKey;varying vec3 vGlaze;')
+      .replace('#include <color_vertex>',`#include <color_vertex>
+        #ifdef USE_INSTANCING_COLOR
+          if(uv.x<.75||uv.y<.75)vColor.rgb=color.rgb;else vMapUv=vec2(.125);
+        #endif`)
+      .replace('#include <project_vertex>',`#include <project_vertex>
+        vec3 N=normal;
+        #ifdef USE_INSTANCING
+          mat3 M=mat3(instanceMatrix);
+          N=M*(N/vec3(max(.0001,dot(M[0],M[0])),max(.0001,dot(M[1],M[1])),max(.0001,dot(M[2],M[2]))));
+        #endif
+        N=normalize(normalMatrix*N);
+        vec3 L=mat3(viewMatrix)*uKey,V=normalize(-mvPosition.xyz);
+        float gloss=max(0.,dot(N,normalize(L+V))),rim=1.-abs(dot(N,V));
+        vGlaze=vec3(dot(N,L),gloss*gloss,rim*rim);`)
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>','#include <common>\nvarying vec3 vGlaze;')
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        vec3 enamel=diffuseColor.rgb;
+        float metal=smoothstep(.09,.37,enamel.g-enamel.b)*smoothstep(.25,.62,enamel.r);
+        float gloss=vGlaze.y*vGlaze.y;
+        gloss*=gloss;gloss*=gloss;
+        vec3 silk=mix(vec3(.69,.73,.84),vec3(1.16,1.12,1.045),smoothstep(-.55,1.,vGlaze.x));
+        diffuseColor.rgb=enamel*silk+vec3(1.,.87,.62)*gloss*(.052+.31*metal)
+          +vec3(.032,.046,.075)*vGlaze.z*max(0.,vGlaze.x+.18);`)
   }
-  m.customProgramCacheKey=()=>'party-silk'
+  m.customProgramCacheKey=()=>'party-glaze'
   return m
 }
 export function prop(key,material=shared??=lacquer()){

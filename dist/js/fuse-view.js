@@ -1,10 +1,11 @@
 // Tactical overlay drawn above the harbour.
 // Coordinates are CSS pixels. The caller owns device scaling and camera setup.
 import {W,H,mapFor,clear} from './fuse-map.js'
-import {aimTarget} from './fuse.js'
+import {aimTarget,SONAR} from './fuse.js'
+import {badge} from './fuse-calls.js'
 import {onSite} from './fuse-terrain.js'
 import {GUNS,GRENADES} from './fuse-arms.js'
-import {smokeBetween} from './fuse-round.js'
+import {smokeBetween,canReachCharge,arcPreview,POWER} from './fuse-round.js'
 
 const {sin,cos,PI,abs,hypot,max,min,round,atan2}=Math
 const TAU=PI*2,INK='#0b1119',GOLD='#aed4e0',SITE=['#edf6ff','#8ad2df']
@@ -92,10 +93,23 @@ function minimap(c,s,me,angle,x,y,w,halfFov,hud,dpi){
     }
     c.drawImage(base,0,0,fw,fh)
   }else mapBase(c,s,fw,fh,walls,low)
+  const line=hud.route?.points
+  if(line?.length){
+    c.save();c.beginPath();c.moveTo(me.x*k,me.y*k)
+    for(const q of line)c.lineTo(q.x*k,q.y*k)
+    paint(c,null,'#081d25da',4.2);paint(c,null,'#6fe7e6',1.9)
+    const turn=line[0]
+    oval(c,turn.x*k,turn.y*k,3.3,3.3,'#ffe4a4',INK,1.25)
+    c.restore()
+  }
   for(const q of s.players)if(q.team===me.team&&q.pulse){
     const {x,y,dots,until}=q.pulse
-    const age=2.6-until+s.t
-    if(age<.72)oval(c,x*k,y*k,370*k*max(0,age/.72),370*k*max(0,age/.72),null,'#82f6e5',1.4)
+    const age=SONAR.duration-until+s.t
+    if(age<.48&&!q.pulse.back){
+      c.save();c.globalAlpha=clamp(1-age/.48,0,1)
+      oval(c,x*k,y*k,SONAR.radius*k,SONAR.radius*k,null,'#82f6e5',1.4)
+      c.restore()
+    }
     for(const [tx,ty] of dots){
       if(q.pulse.back){
         const d=5+Math.sin(age*8)
@@ -106,7 +120,7 @@ function minimap(c,s,me,angle,x,y,w,halfFov,hud,dpi){
       oval(c,tx*k,ty*k,r,r,'#ffbc4455','#ffd766',1.8)
     }
   }
-  const cargo=s.raid.charge||s.raid.bomb||s.players.find(p=>p.team===me.team&&p.id===s.raid.carrier)
+  const cargo=s.raid.charge||(me.team===s.raid.attacker&&s.raid.bomb)||s.players.find(p=>p.team===me.team&&p.id===s.raid.carrier)
   if(cargo){
     const a=cargo.x*k,b=cargo.y*k
     fill(c,a-5,b-5,10,10,INK);fill(c,a-3,b-3,6,6,ALERT)
@@ -132,14 +146,14 @@ function minimap(c,s,me,angle,x,y,w,halfFov,hud,dpi){
   poly(c,CHALK,INK,1.4,8,0,-5,-5,-2,0,-5,5)
   c.restore()
 }
-function bars(c,me,w,h,touch,small,port,dock=0,classic=false){
+function bars(c,me,w,h,touch,small,port,dock=0,range=false,guide=0){
   const hp=clamp(me.hp/me.maxHp,0,1)
   const health=hp<.33?ALERT:CHALK,ammo=me.ammo<=2?ALERT:CHALK
   const k=small?.75:port?.78:clamp(w/1290,.83,1.15)
   // Sit on top of the touch buttons, wherever this screen puts them.
   const base=dock?dock+7:touch&&port?clamp(h*.22,127,176):small?10:21
   const y=touch&&port?h-base-38:h-base-48*k
-  const mobile=touch&&small
+  const mobile=touch&&!port
   const x=mobile?w/2-139*k:port?13:23,x2=mobile?w/2+4:w-(port?13:23)-147*k
   c.save();c.translate(x,y);c.scale(k,k)
   poly(c,BG,GOLD,1.35,0,0,123,0,134,11,134,48,0,48)
@@ -152,11 +166,14 @@ function bars(c,me,w,h,touch,small,port,dock=0,classic=false){
   c.restore()
   c.save();c.translate(x2,y);c.scale(k,k)
   poly(c,BG,GOLD,1.35,10,0,147,0,147,48,0,48,0,10)
-  text(c,me.guns?me.slot===3?'近战':me.slot===4?'投掷':me.burst?'三连发':'弹药':'锦鳞',14,20,13,'#c7d3e1',null,'left')
+  text(c,me.reload>0?'换弹':me.guns?me.slot===3?'近战':me.slot===4?'投掷':me.burst?'三连发':'弹药':'锦鳞',14,20,13,'#c7d3e1',null,'left')
   text(c,String(me.ammo).padStart(2,'0'),96,19,25,ammo,null,'right')
   text(c,'/ '+(me.reserve??me.mag),137,22,13,'#bdc4c4',null,'right')
   const count=me.mag||10,d=121/count
-  if(count>40){fill(c,14,37,121,3,'#495251');fill(c,14,37,121*me.ammo/count,3,ammo)}
+  if(me.reload>0){
+    fill(c,14,34,121,7,'#495251')
+    fill(c,14,34,121*clamp(1-me.reload/me.reloadMax,0,1),7,AQUA)
+  }else if(count>40){fill(c,14,37,121,3,'#495251');fill(c,14,37,121*me.ammo/count,3,ammo)}
   else for(let i=0;i<count;i++)fill(c,14+i*d,37,d-Math.min(1.5,d*.33),3,i<me.ammo?ammo:'#495251')
   c.restore()
   if(me.guns){
@@ -179,37 +196,49 @@ function bars(c,me,w,h,touch,small,port,dock=0,classic=false){
     }
     c.restore()
   }
-  if(touch||small||w<760)return
-  const help=me.guns?(w>1100?'WASD 移动    '+(classic?'右键开镜':'右键瞄准')+'    1–5 切枪    R 换弹    E 互动'+(classic?'    B 购买    空格跳    Ctrl 蹲':'    F 声呐 / 反侦    K 冲刺')+'    Tab 战况':'1–5 切枪    R 换弹    E 互动'+(classic?'':'    K 冲刺')+'    Tab 战况'):w>1030?'WASD 移动    鼠标转向    左键开火    右键开镜    J 辅助射击    空格冲刺    R 换弹    F 声呐':'WASD 移动    左键开火    右键开镜    空格冲刺    R 换弹    F 声呐'
-  c.save();c.shadowColor=INK;c.shadowBlur=4
+  if(!guide||range||touch||small||w<760)return
+  const powers=(me.canDash?'    K 冲刺':'')+(me.scan?'    F 声呐':'')
+  const help=me.guns?me.slot===4?'左键远投    右键近抛    双键中投    V 切换    切枪取消':
+    (w>1100?'WASD 移动    1–5 切枪    R 换弹    E 互动    B 购买    空格跳':'R 换弹    E 互动    B 购买')+powers+'    Tab 战况':
+    'WASD 移动    左键开火    右键开镜    空格冲刺    R 换弹    F 声呐'
+  c.save();c.globalAlpha*=guide;c.shadowColor=INK;c.shadowBlur=4
   text(c,help,w/2,h-29,w>1150?13:12,'#e1e4e2',INK)
   c.restore()
 }
-function progress(c,content,progress,x,y,color){
-  fill(c,x-93,y-14,186,33,BG)
+function progress(c,content,progress,x,y,color,span=186){
+  fill(c,x-span/2,y-14,span,33,BG)
   text(c,content,x,y,14,color)
-  fill(c,x-84,y+12,168,2,'#474c49')
-  fill(c,x-84,y+12,clamp(progress,0,1)*168,2,color)
+  const width=span-18
+  fill(c,x-width/2,y+12,width,2,'#474c49')
+  fill(c,x-width/2,y+12,clamp(progress,0,1)*width,2,color)
 }
-function events(hud,s,me){
+// One reading per received volley. Preserve the angle at impact rather
+// than following a shooter around the map or revealing them on a burn tick.
+export function combatFeedback(hud,s,me){
+  const directions=hud.directions??=[]
+  for(let i=directions.length-1;i>=0;i--)if(hud.time-directions[i].time>=.39)directions.splice(i,1)
+  let fresh=false
   for(const e of s.events||[]){
     if(e.id<=hud.last)continue
     hud.last=e.id
-    if(e.type==='fire'&&e.pid===me.id&&e.kind!=='arc'&&e.kind!=='fork')hud.fire=hud.time
-    if(e.type==='hit'&&e.owner===me.id){
-      // Combine all secondary projectiles from the same volley.
-      if(hud.time!==hud.hit){hud.amount=0;hud.head=hud.critical=false}
-      hud.hit=hud.time
-      hud.amount+=Number(String(e.text||'').replace(/[^0-9]/g,''))||0
-      hud.head||=e.head;hud.critical||=e.critical
-      const victim=s.players.find(p=>p.id===e.pid)
-      if(victim?.dead){hud.kill=hud.time;hud.name=victim.name}
+    const age=e.t==null?0:max(0,s.t-e.t),time=hud.time-age
+    if(age>.39)continue
+    if(e.type==='fire'&&e.pid===me.id&&!['arc','fork','pellet','decoy'].includes(e.kind))hud.fire=time
+    if(e.type!=='hit')continue
+    if(e.owner===me.id){
+      if(!fresh){hud.amount=0;hud.head=hud.critical=false;fresh=true}
+      hud.hit=time
+      hud.amount+=e.amount??(Number(String(e.text||'').replace(/[^0-9]/g,''))||0)
+      hud.head||=!!e.head;hud.critical||=!!e.critical
+      if(e.fatal)hud.kill=time
     }
-    if(e.type==='hit'&&e.pid===me.id){
-      hud.hurt=hud.time
-      const shooter=s.players.find(p=>p.id===e.owner)
-      hud.direction=shooter?atan2(shooter.y-me.y,shooter.x-me.x):null
-    }
+    if(e.pid!==me.id)continue
+    hud.hurt=time
+    if(e.bearing==null)continue
+    const old=directions.find(q=>cos(e.bearing-q.angle)>.92)
+    if(old){old.time=time;old.angle=e.bearing;continue}
+    if(directions.length>=3)directions.shift()
+    directions.push({time,angle:e.bearing})
   }
 }
 function objectives(c,s,me,w,h,angle,top,f,cy,pitch){
@@ -219,14 +248,14 @@ function objectives(c,s,me,w,h,angle,top,f,cy,pitch){
   if(loose){
     const a=atan2(r.bomb.y-me.y,r.bomb.x-me.x)-angle
     const delta=atan2(sin(a),cos(a)),d=round(hypot(r.bomb.x-me.x,r.bomb.y-me.y)/20)
-    hudLabel(c,(delta<-1?'◀ ':'')+'晶核 '+d+' m'+(delta>1?' ▶':''),clamp(w/2+delta*f,57,w-57),h*.47,ALERT,12)
+    hudLabel(c,(delta<-1?'◀ ':'')+'晶核 '+d+' m'+(delta>1?' ▶':''),clamp(w/2+delta*f,57,w-57),max(top+18,h*.26),ALERT,12)
   }
   for(const [i,site] of r.sites.entries()){
     if(active>=0&&i!==active)continue
     const z=active===i&&r.charge?{...site,...r.charge}:site
     const a=atan2(z.y-me.y,z.x-me.x)-angle
     const dist=hypot(z.x-me.x,z.y-me.y)
-    if(active>=0&&r.charge?dist<44&&abs((me.elev||0)-z.elev)<30:onSite(me,z))continue
+    if(active>=0&&r.charge?canReachCharge(me,r.charge,mapFor(s.map).walls):onSite(me,z))continue
     const rise=47+(z.elev||0)-(me.elev||0)
     const dx=sin(a),forward=dist*cos(a),depth=cos(pitch)*forward+sin(pitch)*rise
     const offset=depth<=0?(dx<0?-w:w):dx*dist/depth*f
@@ -249,10 +278,71 @@ function objectives(c,s,me,w,h,angle,top,f,cy,pitch){
     c.restore()
   }
   const z=r.sites.find(q=>q.plant>0&&q.plant<1)
-  const y=cy+min(76,h*.18)
-  if(active<0&&z)progress(c,z.name+' 区  正在安装',z.plant,w/2,y,GOLD)
-  else if(active>=0&&r.defuse>0)progress(c,r.sites[active].name+' 区  正在拆除',r.defuse,w/2,y,AQUA)
-  else if(active>=0&&r.winner<0)hudLabel(c,r.sites[active].name+' 区    '+r.fuse.toFixed(1)+' s',w/2,y,ALERT,compact?12:16)
+  const y=top+18,span=w<h?min(186,w-146):186
+  const x=w<h?w-span/2-15:w/2
+  if(active<0&&z)progress(c,z.name+' 区  正在安装',z.plant,x,y,GOLD,span)
+  else if(active>=0&&r.defuse>0)progress(c,r.sites[active].name+' 区  正在拆除',r.defuse,x,y,AQUA,span)
+  else if(active>=0&&r.winner<0)hudLabel(c,r.sites[active].name+' 区    '+r.fuse.toFixed(1)+' s',x,y,ALERT,compact?12:16)
+}
+// A short dotted throwing guide in local practice. In a room, only the
+// selected throw and ring progress are displayed.
+function showArc(c,s,p,hud,w,h,f,angle,pitch,cy,practice){
+  if(practice){
+    if(!hud.arc||hud.arc.until<=s.t||hud.arc.power!==p.throwPower){
+      hud.arc={until:s.t+.05,power:p.throwPower,points:arcPreview(s,{...p,angle,pitch})}
+    }
+    const eye=32+(p.elev||0)+(p.air||0)-(p.crouch||0)*10
+    const {points}=hud.arc
+    for(let i=0;i<points.length;i++){
+      const q=points[i],x=q.x-p.x,y=q.y-p.y,z=q.z-eye
+      const ahead=x*cos(angle)+y*sin(angle),d=ahead*cos(pitch)+z*sin(pitch)
+      if(d<14)continue
+      const u=w/2+(y*cos(angle)-x*sin(angle))*f/d,v=cy-(z*cos(pitch)-ahead*sin(pitch))*f/d
+      if(u<0||u>w||v<0||v>h)continue
+      const r=i===points.length-1?5:clamp(3.3-i*.08,1.65,3.3)
+      oval(c,u,v,r,r,i===points.length-1?'#ffd286':AQUA,INK,1)
+    }
+  }
+  const y=cy+clamp(h*.1,34,64)
+  hudLabel(c,POWER[p.throwPower].label+(p.pin>=1?'  松手投出':'  拉环'),w/2,y,CHALK,12)
+  fill(c,w/2-41,y+14,82,3,INK);fill(c,w/2-41,y+14,82*p.pin,3,p.pin>=1?'#ffd286':AQUA)
+}
+// The targets use the regular camera basis. Never show a label across a
+// wall or smoke. The small group plot replaces the bomb-site radar.
+function rangeOverlay(c,s,me,w,h,angle,f,cy,pitch,touch){
+  if(me.flash>.25)return
+  const r=s.range,compact=w<690||h<530,cut=compact?11:12
+  for(const q of s.players){
+    if(q===me||!clear(me,q,0,mapFor(s.map).walls)||smokeBetween(s,me,q))continue
+    const dx=q.x-me.x,dy=q.y-me.y,d=hypot(dx,dy),rise=18-me.air+me.crouch*10
+    const forward=dx*cos(angle)+dy*sin(angle),depth=forward*cos(pitch)+rise*sin(pitch)
+    if(depth<30)continue
+    const x=w/2+f*(dy*cos(angle)-dx*sin(angle))/depth
+    const y=cy-f*(rise*cos(pitch)-forward*sin(pitch))/depth-11
+    if(x<25||x>w-25||y<42||y>h-16)continue
+    const name=q.dead?'复位中':round(d/20)+' m'
+    const color=q.dead?'#9aa8b6':q.armor?AQUA:ALERT
+    fill(c,x-24,y-10,48,21,BG)
+    text(c,name,x,y-1,cut,CHALK)
+    fill(c,x-22,y+7,44,2,'#4b5869')
+    fill(c,x-22,y+7,44*q.hp/q.maxHp,2,color)
+  }
+  if(!r.marks.length||me.slot===4)return
+  const small=w<700||h<530,size=small?68:104
+  const y=w<691?153:touch&&w<830?104:small?61:78
+  if(h<y+size+140)return
+  c.save();c.translate(14+size/2,y+size/2)
+  const half=size/2
+  fill(c,-half,-half,size,size,BG)
+  for(const radius of [.17,.32,.44])oval(c,0,0,radius*size,radius*size,null,'#a7c5e638',1)
+  fill(c,-half,0,size,1,'#b8d7e744');fill(c,0,-half,1,size,'#b8d7e744')
+  for(const [i,mark] of r.marks.entries()){
+    const recent=i===r.marks.length-1,ratio=min(1.75, .46/max(.01,hypot(mark.x,mark.y)))
+    oval(c,mark.x*size*ratio,-mark.y*size*ratio,recent?3.2:2,recent?3.2:2,mark.hit?AQUA:ALERT,recent?CHALK:null,1)
+  }
+  fill(c,-half,half,size,20,BG)
+  text(c,'弹着 '+r.marks.length,0,half+10,11,AQUA)
+  c.restore()
 }
 export function renderHUD(c,state,id,w,h,angle,touch=false,dt=1/60,options={}){
   const s=state,r=s.raid,me=s.players.find(p=>p.id===id)||s.players[0]
@@ -263,82 +353,103 @@ export function renderHUD(c,state,id,w,h,angle,touch=false,dt=1/60,options={}){
     hud={time:0,key,last:-1,hit:-10,kill:-10,hurt:-10,fire:-10}
     hudCache.set(c,hud)
   }
-  hud.lastT=s.t;hud.time+=dt;events(hud,s,me)
+  hud.lastT=s.t;hud.time+=dt;combatFeedback(hud,s,me)
   const small=h<530,port=w<h
-  const cx=w/2,cy=options.cy??h/2,f=options.f??h*.79,top=small?55:port?114:88
+  const cx=w/2,cy=options.cy??h/2,f=options.f??h*.79,top=port?124:small?55:88
   const pitch=options.pitch??me.pitch??0
   const hit=.2-(hud.time-hud.hit),hurt=.36-(hud.time-hud.hurt)
   const kick=clamp(1-(hud.time-hud.fire)/.15,0,1)
   c.save();c.lineJoin=c.lineCap='round'
   if(hurt>0||me.hp/me.maxHp<.27){
-    const strength=hurt>0?hurt*1.55:.19+.06*sin(hud.time*6)
+    const strength=hurt>0?.13+hurt*.72:.145
     const g=c.createRadialGradient(cx,cy,h*.2,cx,cy,hypot(w,h)*.52)
     g.addColorStop(0,'#8e211600');g.addColorStop(1,'rgba(139,36,18,'+strength+')')
     fill(c,0,0,w,h,g)
-    if(hurt>0&&hud.direction!==null){
-      c.save();c.translate(cx,cy);c.rotate(hud.direction-angle)
-      c.beginPath();c.arc(0,0,min(w,h)*.13,-1.9,-1.24);paint(c,null,'#eb8755',4)
+    const r=min(w,h)*.143
+    for(const q of hud.directions){
+      c.save();c.translate(cx,cy);c.rotate(q.angle-angle)
+      c.globalAlpha=clamp((.39-hud.time+q.time)*4,0,1)
+      c.beginPath();c.arc(0,0,r,-1.86,-1.28);paint(c,null,INK,5.5);paint(c,null,'#ff9166',3)
+      poly(c,'#ffe3ac',INK,1.1,-5,-r-3,0,-r-10,5,-r-3)
       c.restore()
     }
   }
+  hud.route=options.watching?null:options.route
   const mw=small?100:port?109:clamp(w*.149,123,196)
-  minimap(c,s,me,angle,small?13:port?10:24,top,mw,Math.atan2(cx,f),hud,options.dpi||1)
+  if(!s.range)minimap(c,s,me,angle,small?13:port?10:24,top,mw,Math.atan2(cx,f),hud,options.dpi||1)
   if(!me.dead&&r.winner<0){
     if(me.scan&&me.echoUntil>s.t){
       const barW=small?97:118,x=small?13:port?10:24
       fill(c,x,top-3,barW,4,BG)
       fill(c,x,top-3,barW*clamp((me.echoUntil-s.t)/1.25,0,1),4,'#ff7848')
     }
-    objectives(c,s,me,w,h,angle,top,f,cy,pitch)
-    const lock=aimTarget(s,me,angle,pitch)
+    if(s.range)rangeOverlay(c,s,me,w,h,angle,f,cy,pitch,touch)
+    else objectives(c,s,me,w,h,angle,top,f,cy,pitch)
+    if(me.slot===4&&me.pin)showArc(c,s,me,hud,w,h,f,angle,pitch,cy,options.practice)
+    // The camera carries 45% of the kick. Show the remaining displacement
+    // of the bore, without moving the world or the player's mouse twice.
+    const sights=options.sights??me.ads
+    const follow=options.follow&&s.hex&&!sights&&me.slot!==4
+    const dx=follow?(me.recoilX||0)*.55:0,dy=follow?(me.recoilY||0)*.55:0
+    const lock=me.slot!==4&&aimTarget(s,me,angle+dx,pitch+dy)
+    c.save()
+    if(follow)c.translate(f*Math.tan(dx)*cos(pitch+dy),-f*Math.tan(dy))
     const color=lock?ALERT:CHALK
     // The gap of the crosshair is the cone the next shot is drawn from.
     const want=s.hex&&me.cone!=null?clamp(3+me.cone*f,4,58):6+min(1,hypot(me.vx,me.vy)/180)*2
-    hud.open=hud.open==null?want:hud.open+(want-hud.open)*(1-Math.exp(-dt*26))
+    hud.open=want
     const radius=hud.open+(s.hex?0:kick*4.2)
     for(const outline of [true,false]){
-      if(!me.ads)for(let i=0;i<4;i++){
+      if(!sights)for(let i=0;i<4;i++){
         const x=cos(i*PI/2),y=sin(i*PI/2)
         poly(c,null,outline?'#090e10c9':color,outline?3.3:1.4,cx+x*radius,cy+y*radius,cx+x*(radius+6),cy+y*(radius+6))
       }
-      oval(c,cx,cy,outline?2.2:1.45,outline?2.2:1.45,outline?INK:me.ads?'#ec582a':color)
+      oval(c,cx,cy,outline?2.2:1.45,outline?2.2:1.45,outline?INK:sights?'#ec582a':color)
     }
-    // A takedown throws the marker outwards once, so it reads without looking.
-    const down=(hud.time-hud.kill)/.34
-    if(down<1){
-      const far=9+down*(2-down)*17,size=9*(1-down*.5)
-      c.save();c.globalAlpha=1-down*down
-      for(const outline of [true,false])for(const dx of [-1,1])for(const dy of [-1,1])
-        poly(c,null,outline?'#090e10c9':ALERT,outline?5.4:3,cx+dx*far,cy+dy*far,cx+dx*(far+size),cy+dy*(far+size))
+    // One clean beat. A head hit has an upper notch, a critical hit a
+    // diamond. A takedown opens this marker instead of adding another X.
+    const down=clamp(1-(hud.time-hud.kill)/.29,0,1)
+    if(hit>0||down>0){
+      const tint=down?ALERT:hud.head?'#ffe4a3':hud.critical?ALERT:CHALK
+      const far=7+(down?11*(1-down):0),span=down?7:4.5
+      c.save();c.globalAlpha=clamp(max(hit*9,down*1.8),0,1)
+      for(const outline of [true,false]){
+        const ink=outline?INK:tint
+        for(const dx of [-1,1])for(const dy of [-1,1])
+          poly(c,null,ink,outline?4.4:down?2.7:2,cx+dx*far,cy+dy*far,cx+dx*(far+span),cy+dy*(far+span))
+        if(hud.head)poly(c,null,ink,outline?4.2:2,cx-5,cy-far-6,cx,cy-far-10,cx+5,cy-far-6)
+        else if(hud.critical)poly(c,ink,null,0,cx,cy-far-10,cx+3,cy-far-7,cx,cy-far-4,cx-3,cy-far-7)
+      }
+      if(hud.amount&&hit>0)text(c,'−'+hud.amount,cx+26,cy-18-(.2-hit)*28,13,tint,INK,'left')
       c.restore()
     }
-    if(hit>0){
-      const tint=hud.head?GOLD:hud.critical?ALERT:CHALK
-      for(const dx of [-1,1])for(const dy of [-1,1])poly(c,null,tint,2,cx+dx*6,cy+dy*6,cx+dx*11,cy+dy*11)
-      const label=(hud.head?'爆头 ':hud.critical?'暴击 ':'')+(hud.amount?'−'+hud.amount:'')
-      text(c,label,cx+22,cy-16-(.2-hit)*38,14,tint,INK,'left')
-    }
-    if(hud.time-hud.kill<.83)hudLabel(c,'击倒  '+hud.name,cx,cy-min(h*.135,69),GOLD,14)
-    if(me.reload>0)progress(c,'换弹中',1-me.reload/me.reloadMax,cx,cy+(options.dock&&small?h*.1:min(118,h*.298)),CHALK)
+    c.restore()
     if(me.dashCd>.001){
       const full=me.dashMax||2.7
       c.beginPath();c.arc(cx,cy,22,.2*PI,(.2+.6*(1-me.dashCd/full))*PI);paint(c,null,AQUA,1.6)
     }
   }
-  bars(c,me,w,h,touch,small,port,options.dock,s.classic)
+  const guide=me.dead||s.stage>1||hud.fire>=0?0:clamp((4-s.t)*2,0,1)
+  bars(c,me,w,h,touch,small,port,options.dock,!!s.range,guide)
   if(s.hex){
     let row=0
     for(const e of r.feed||[]){
-      if(e.at<s.t-5||row>=(small?2:4))continue
+      if(e.at<s.t-3||row>=(small||port?1:2))continue
       const killer=s.players.find(p=>p.id===e.k),victim=s.players.find(p=>p.id===e.v)
       if(!killer||!victim)continue
       // Falls and the blast of the core have a victim but no rival behind them.
       const label=killer===victim?victim.name+'  意外出局':killer.name+'  '+(GUNS[e.gun]?.name||GRENADES[e.gun]?.name||'技能')+(e.wall?' · 穿墙':'')+(e.head?' · 爆头  ':'  ')+victim.name
-      const y=top+row++*24
-      fill(c,w-267,y,249,22,BG)
-      text(c,label,w-25,y+11,11,killer.team===me.team?AQUA:ALERT,null,'right')
+      const y=top+row++*24+(port&&(r.planted>=0||r.sites.some(z=>z.plant>0))?39:
+        !touch&&!port?(small?30:12):0)
+      const line=port||small?killer===victim?label:killer.name+'  '+(e.head?'◇':'›')+'  '+victim.name:label
+      c.font='650 11px '+family
+      const span=min(c.measureText(line).width+18,port?w-148:256)
+      if(span<80)continue
+      fill(c,w-16-span,y,span,21,BG)
+      c.fillStyle=killer.team===me.team?AQUA:ALERT;c.textAlign='right';c.textBaseline='middle'
+      c.fillText(line,w-25,y+10.5,span-15)
     }
-    if(me.flash>0)fill(c,0,0,w,h,'rgba(235,243,249,'+min(.97,me.flash*1.8)+')')
+    if(me.flash>0)fill(c,0,0,w,h,'rgba(205,215,224,'+min(.97,me.flash*1.8)+')')
   }
   const status=[]
   if(me.singe>0)status.push('燃烧')
@@ -351,7 +462,7 @@ export function renderHUD(c,state,id,w,h,angle,touch=false,dt=1/60,options={}){
   if(me.tempo>0)status.push('节奏 ×'+me.tempo)
   if(me.dance>0)status.push('舞步 ×'+me.dance)
   if(status.length){
-    if(port||small)hudLabel(c,status.slice(0,2).join('  /  '),w-73,top+13,GOLD,11)
+    if(port||small)hudLabel(c,status.slice(0,2).join('  /  '),w-73,top+(port?83:38),GOLD,11)
     else hudLabel(c,status.join('   /   '),cx,h-69,GOLD,13)
   }
   if(r.winner>=0||me.dead){
@@ -361,5 +472,6 @@ export function renderHUD(c,state,id,w,h,angle,touch=false,dt=1/60,options={}){
     hudLabel(c,line,cx,cy,r.winner<0?CHALK:win?AQUA:ALERT,small?21:27)
     if(r.winner>=0)hudLabel(c,'一队 '+r.teams[0]+'   /   '+r.teams[1]+' 二队',cx,cy+48,CHALK,16)
   }
+  if(s.hex&&!options.watching&&!(me.flash>.25))badge(c,s,options.localId??me.id,w,h,options.steady)
   c.restore()
 }

@@ -43,7 +43,7 @@ function wall(surfaces,step){
   for(let j=0,q=0;j<ny;j++)for(let k=0;k<nx;k++){const a=j*(nx+1)+k,b=a+1,c=a+nx+1,d=c+1;idx.set((j+k)%2?[a,c,b,b,c,d]:[a,c,d,a,d,b],q);q+=6}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('loc',new THREE.BufferAttribute(pos.slice(),3));g.setAttribute('color',new THREE.BufferAttribute(col,3))
   g.setAttribute('surf',new THREE.BufferAttribute(surf,4,true));g.setIndex(new THREE.BufferAttribute(idx,1));g.computeVertexNormals()
-  const m=mesh(g,surfaces.solid({strata:true}));m.castShadow=false;return m
+  const m=mesh(g,surfaces.solid({strata:true}));m.castShadow=false;m.renderOrder=2;return m
 }
 const TIMBER=['#7a5233','#6b472c','#865b38'],IRON='#5f666c',RUST='#6e5443',RED='#b5241c'
 const under=(x,y,z)=>.62+.38*clamp(y*2+.6)
@@ -197,7 +197,7 @@ export class Cave{
     const shader=(s,o)=>new THREE.ShaderMaterial({...s,uniforms:own,transparent:true,depthWrite:false,...o})
     this.wall=wall(surfaces,low?.52:lite?.40:.32);this.props=props(surfaces,low)
     this.water=new THREE.Mesh(new THREE.PlaneGeometry(54,9),shader(WATER));this.water.rotation.x=-PI/2;this.water.position.set(0,wy(896),-1.4)
-    this.beams=new THREE.Mesh(beams(),shader(SHAFT,{blending:THREE.AdditiveBlending,side:THREE.DoubleSide}));this.beams.renderOrder=6
+    this.beams=new THREE.Mesh(beams(),shader(SHAFT,{blending:THREE.AdditiveBlending,side:THREE.DoubleSide,forceSinglePass:true}));this.beams.renderOrder=6
     const r=rng(77),n=low?120:300,at=new Float32Array(n*3),seed=new Float32Array(n*4)
     for(let i=0;i<n;i++){const s=[r(),r(),r(),r()];seed.set(s,i*4);at.set(s[3]>.9?[wx(-300+1800*r()),wy(-60),-1-r()*3]:[(r()-.5)*42,(r()-.5)*6,-3+r()*8],i*3)}
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(at,3));g.setAttribute('seed',new THREE.BufferAttribute(seed,4))
@@ -207,7 +207,7 @@ export class Cave{
     this.lampAt=[...LAMPS.map(x=>[wx(x),wy(150),.12]),[wx(TUNNELS[0].x-20),wy(TUNNELS[0].y-70),-1.6],[wx(690),wy(752),-2.6]]
     this.lanternAt=Array.from({length:20},(_,i)=>{const k=i%5;return [wx(-600+Math.floor(i/5)*600+k*150-(k===0?-40:0)),wy(-4+(k%2)*-20)+.55,-2.55-(i%3)*.12]})
     this.lights=LAMPS.slice(0,lights).map((x,i)=>{const l=new THREE.PointLight('#ffb46a',0,lights===1?22:15,1.6);l.position.set(wx(lights===1?600:lights<4?240+i*720:x),wy(LAMP_Y+34),2.1);this.group.add(l);return l})
-    this.power=lights===1?115:lights<4?78:50;this.group.add(this.wall,...this.props,this.water,this.beams,this.motes,this.lamps,this.lanterns)
+    this.power=lights===1?94:lights<4?63:44;this.group.add(this.wall,...this.props,this.water,this.beams,this.motes,this.lamps,this.lanterns)
     this.o=new THREE.Object3D();this.gust=0;this.update(0,0)
   }
   update(t,dt){
@@ -221,7 +221,7 @@ export class Cave{
     this.wall.material.color.set(look.wall)
     for(const l of this.lights)l.color.set(look.lamp)
   }
-  cheapen(){this.lights=this.lights.filter((l,i)=>{if(i%2)l.removeFromParent();else l.position.x=wx(240+i*360);return !(i%2)});this.power=78}
+  cheapen(){this.lights=this.lights.filter((l,i)=>{if(i%2)l.removeFromParent();else l.position.x=wx(240+i*360);return !(i%2)});this.power=63}
   dispose(){this.group.traverse(o=>{if(!o.geometry?.userData.shared)o.geometry?.dispose();if(o.isInstancedMesh)o.dispose()});for(const m of [this.water,this.beams,this.motes])m.material.dispose();this.group.removeFromParent()}
 }
 const DOWN=new THREE.Matrix4()

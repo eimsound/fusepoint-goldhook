@@ -1,5 +1,8 @@
 // Beat lane, role card, shouted banners and name tags. Plain DOM above the canvas, so
 // text stays sharp on every phone. The keys under the thumbs borrow the same colours.
+import {LEDGER_CSS} from './ledger.js'
+import {labels} from '../../actions.js'
+import {SEATS} from '../../acts/dance-night.js'
 import {WINDOW} from '../../acts/dance.js'
 const COLOR={J:'#6df08f',S:'#c79bff',F:'#ffb23e',L:'#5fd0ff',R:'#5fd0ff',U:'#5fd0ff',D:'#5fd0ff'}
 const NAME={J:'跳',S:'鞠躬',F:'举手',L:'向左',R:'向右',U:'向上',D:'向下'}
@@ -25,8 +28,6 @@ const CSS=`
 .dcNote{position:absolute;left:calc(17px + var(--n)/2);top:50%;width:var(--n);height:var(--n);margin:calc(var(--n)/-2) 0 0 calc(var(--n)/-2);border-radius:24%;background:var(--tint);color:#1c0c10;display:grid;place-items:center;will-change:transform,opacity;box-shadow:0 5px 14px #0008,inset 0 2px 0 #fff9,inset 0 -5px 0 #0002}
 .dcNote svg{width:62%;height:62%;margin-bottom:14%}
 .dcNote b{position:absolute;bottom:5%;left:0;right:0;text-align:center;font-size:calc(var(--n)*.22);line-height:1.1}
-.dcNote.fake{outline:3px dashed #ff8a6a;outline-offset:2px}
-.dcNote.fake:after{content:"假";position:absolute;top:-8px;right:-6px;font-size:12px;color:#ffd45c;background:#5a0f0a;border-radius:99px;padding:0 5px}
 .dcNote kbd{position:absolute;bottom:-19px;left:50%;transform:translateX(-50%);font:700 11px/16px ui-monospace,monospace;color:#ffe6bd;background:#120507d9;padding:0 6px;border-radius:4px;white-space:nowrap}
 .dcTouch .dcNote kbd{display:none}
 .dcNote.now{outline:3px solid #fff7c0;box-shadow:0 0 16px #fff0a6}
@@ -38,8 +39,11 @@ const CSS=`
 @keyframes dcPop{0%{transform:scale(.3);opacity:0}45%{transform:scale(1.18);opacity:1}100%{transform:scale(1)}}
 .dcBanner{position:absolute;left:50%;top:39%;transform:translate(-50%,-50%);text-align:center;white-space:nowrap}
 .gun .dcBanner{top:23%!important}.sky .dcBanner{top:74%!important}
-.dcBanner b{display:block;font-size:clamp(46px,9.6vmin,104px);font-weight:900;letter-spacing:.06em;line-height:1.1;color:var(--ink,#ffe9b8);-webkit-text-stroke:2px #5a0f0a;text-shadow:0 5px 0 #5a0f0a,0 10px 30px #000b}
-.dcBanner small{display:inline-block;margin-top:8px;font-size:clamp(15px,2.9vmin,24px);padding:3px 16px;border-radius:99px;background:#1a0709d9;color:#fff1d6}
+.dcBanner b{display:table;margin:auto;font-weight:850;line-height:1.2;color:var(--ink,#ffe9b8);padding:5px 14px;border-radius:12px;background:#101925f5;text-shadow:none}
+.dcBanner small{display:inline-block;white-space:pre-line;line-height:1.55;margin-top:6px;padding:7px 15px;border-radius:12px;background:#101925ef;color:#fff1d6;overflow-wrap:anywhere}
+#battle .dcRoot .dcBanner{width:max-content;max-width:min(90vw,550px)}
+#battle .dcRoot .dcBanner small{max-width:100%;text-wrap:balance}
+@media(max-height:480px){#battle .dcRoot .dcBanner small{font-size:12px;line-height:1.3}#battle .sky .dcBanner{top:66%!important}}
 .dcCard{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 5%);transform:translateX(-50%);width:min(430px,90%);display:flex;gap:15px;align-items:center;padding:13px 18px;border-radius:18px;background:#250b0df2;box-shadow:0 0 0 2px #ffc65a,0 16px 44px #000a}
 .dcCard svg{width:66px;height:66px;flex:none}
 .dcCard h3{font-size:21px;color:#ffd45c;margin:0 0 3px}.dcCard p{margin:0;font-size:14.5px;line-height:1.5;font-weight:600;color:#ffeeda}.dcCard small{font-size:12px;color:#d9ab8f;font-weight:600}
@@ -49,11 +53,31 @@ const CSS=`
 .dcTag span{display:inline-block;transform:translate(-50%,-100%)}
 .dcTag.me{color:#ffd45c}.dcTag.big{font-size:15px}.dcTag.hot span{color:#ffe27a;text-shadow:0 0 8px #ffb23e,0 1px 2px #000}
 .dcTag strong{display:table;margin:0 auto 3px;font-size:19px;line-height:1.35;padding:0 9px;border-radius:99px;background:#e0301e;color:#fff;font-weight:900;box-shadow:0 0 0 2px #ffe0a0,0 3px 8px #0009;text-shadow:none}
-.dcPuff{position:absolute;left:0;top:0;white-space:nowrap}
-.dcPuff span{display:inline-block;transform:translate(-50%,-50%);font-size:clamp(15px,2.8vmin,22px);font-weight:900;color:var(--ink);text-shadow:0 2px 0 #10220a,0 0 10px #000;animation:dcPuff 1.5s ease-out both}
-@keyframes dcPuff{0%{transform:translate(-50%,-20%) scale(.3);opacity:0}18%{transform:translate(-50%,-60%) scale(1.35);opacity:1}100%{transform:translate(-50%,-190%) scale(1);opacity:0}}
 
-
+.dcSeat{position:absolute;top:0;left:0;display:flex;align-items:center;gap:6px;white-space:nowrap;
+  padding:5px 10px;border-radius:10px;background:#171f2df2;color:#ffe0a4;border:1px solid #ffcf7f61;
+  font:700 14px/1.3 "PingFang SC",system-ui,sans-serif;box-shadow:0 4px 14px #0207154a}
+.dcSeat svg{width:18px;height:21px}
+.dcSeat.got{color:#dddfe2;border-color:#ffffff35}
+.dcSeat.got svg{display:none}
+.dcSeat.got:before{content:"✓";color:#78f2d2}
+.dcSeat.here{background:#ffd383;color:#311e10;border-color:#fff3ca}
+.dcSeat.here:before{color:#784519}
+.dcLesson{position:absolute;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border-radius:12px;
+  background:#121922ed;padding:7px 14px;display:flex;gap:10px;align-items:center;color:#f8f9f9;font-size:13px;white-space:nowrap}
+.dcLesson b{font-size:14px;color:#ffd383}
+.dcLesson.done b{color:#78f2d2}
+.dcTouch .dcLesson{bottom:max(6vh,env(safe-area-inset-bottom))}
+@media(max-width:700px) and (orientation:portrait){
+  .dcTouch .dcLesson{bottom:auto;top:174px}
+  .dcSeat{font-size:12px;padding:4px 7px;gap:4px}
+}
+@media(max-height:520px){
+  .dcSeat{font-size:11px;padding:3px 7px;gap:3px}
+  .dcSeat svg{width:12px;height:15px}
+  .dcLesson{bottom:max(8px,env(safe-area-inset-bottom));font-size:11px}
+  #battle .dcRoot:has(.dcLane.off) .dcRole{left:auto;right:max(9px,env(safe-area-inset-right))}
+}
 #mobile .dcKey{transition:background-color .12s,box-shadow .12s;background-color:color-mix(in srgb,var(--dc) 34%,#1a0d10bb)!important;border-color:var(--dc)!important;font-weight:800}
 #mobile .dcHot{background-color:var(--dc)!important;color:#1c0c10!important;box-shadow:0 0 0 7px color-mix(in srgb,var(--dc) 42%,transparent),0 0 34px var(--dc)!important;text-shadow:none!important}
 @media(max-width:760px) and (orientation:portrait){.dcRoot{--n:70px}.dcLane{top:98px;width:96%}.dcSay{top:calc(var(--n) + 140px);font-size:25px}.dcRole{top:auto;bottom:calc(env(safe-area-inset-bottom) + 218px)}.dcTag{font-size:11px}.dcTag.big{font-size:13px}.dcBanner{top:36%}.sky .dcBanner{top:60%!important}}
@@ -63,19 +87,24 @@ const FACE={
   good:'<circle cx="32" cy="32" r="27" fill="#ffd45c"/><circle cx="32" cy="32" r="27" fill="none" stroke="#5a2a0a" stroke-width="3"/><circle cx="23" cy="28" r="6.5" fill="#fff" stroke="#5a2a0a" stroke-width="2.5"/><circle cx="41" cy="28" r="6.5" fill="#fff" stroke="#5a2a0a" stroke-width="2.5"/><circle cx="25" cy="28" r="2.6" fill="#241008"/><circle cx="43" cy="28" r="2.6" fill="#241008"/><path d="M24 44q8 4 16-1" fill="none" stroke="#5a2a0a" stroke-width="3.4" stroke-linecap="round"/>',
   thief:'<circle cx="32" cy="32" r="27" fill="#ffd45c"/><circle cx="32" cy="32" r="27" fill="none" stroke="#5a2a0a" stroke-width="3"/><path d="M6 25q26-9 52 0l-2 10q-10 5-19 0l-5-4-5 4q-9 5-19 0z" fill="#241018"/><circle cx="22" cy="29.500" r="3.200" fill="#fff"/><circle cx="42" cy="29.500" r="3.200" fill="#fff"/><path d="M20 43q12 12 24 0-12 4-24 0z" fill="#a5261a" stroke="#5a2a0a" stroke-width="2.600"/><circle cx="47" cy="47" r="3" fill="#fff"/><circle cx="51" cy="42" r="2" fill="#fff"/>'
 }
+const PACKET='<svg viewBox="0 0 22 26" aria-hidden="true"><rect x="1" y="1" width="20" height="24" rx="4" fill="#cf4231"/><path d="M2 7Q11 17 20 7" stroke="#ffd484" stroke-width="1.5" fill="none"/><circle cx="11" cy="12" r="4" fill="#ffd484"/><path d="M11 10v4" stroke="#c6602c" stroke-width="1.5"/></svg>'
 const CARDS={
-  good:['你是老实人','跟着口令跳。跳错只是嫌疑。关灯后看碎屑和打嗝，油罐捡到才能抹。'],
-  thief:['你就是偷吃鬼','假口令有记号：照跳多拿分，躲开就不露馅。关灯偷菜，灯亮前回来。'],
-  any:['人人都能偷吃','关灯后谁都能去桌边吃菜。吃得最多的人，才是偷吃鬼。']
+  good:['老实人','走到桌边，按住查席。查中多得 3 分。对照两晚的脚印找偷吃鬼。'],
+  thief:['偷吃鬼','走到桌边，按住夹菜。跟人群一起走，贪吃会留下更清楚的脚印。']
 }
 const el=(tag,cls,html='')=>{const e=document.createElement(tag);e.className=cls;e.innerHTML=html;return e}
 export class Prompts{
   constructor(){
-    this.root=el('div','dcRoot card');this.style=el('style','');this.style.textContent=CSS;this.root.append(this.style)
+    this.root=el('div','dcRoot card');this.style=el('style','');this.style.textContent=CSS+LEDGER_CSS;this.root.append(this.style)
     this.lane=el('div','dcLane off','<div class="dcHit"><i></i></div>');this.hit=this.lane.querySelector('i');this.say=el('div','dcSay');this.say.hidden=true
     this.banner=el('div','dcBanner');this.banner.hidden=true;this.card=el('div','dcCard');this.card.hidden=true;this.role=el('div','dcRole');this.role.hidden=true
 
-    this.tags=new Map();this.notes=new Map();this.puffs=new Set();this.root.append(this.lane,this.say,this.banner,this.card,this.role)
+    this.seats=SEATS.map(seat=>{
+      const e=el('div','dcSeat',PACKET+'<span>'+seat.name+'</span>')
+      e.hidden=true;this.root.append(e);return e
+    })
+    this.lesson=el('div','dcLesson','<span></span><b></b>');this.lesson.hidden=true;this.root.append(this.lesson)
+    this.tags=new Map();this.notes=new Map();this.root.append(this.lane,this.say,this.banner,this.card,this.role)
     ;(document.getElementById('battle')||document.body).append(this.root);this.pads=new Map();this.findPads();this.bannerT=0;this.sayT=0;this.labels=''
   }
   // The match page rebuilds the thumb keys between phases, so look again every frame.
@@ -84,57 +113,82 @@ export class Prompts{
     this.pad=pad;this.pads.clear();this.labels='';this.touch=!!pad;this.root.classList.toggle('dcTouch',this.touch)
   }
   // ---- beat lane -------------------------------------------------------------
-  beats(moves,now,res,on,fake=''){
+  beats(moves,now,res,on,lag=0){
     this.findPads()
-    this.lane.classList.toggle('off',!on);if(this.laneW==null||this.wide!==innerWidth){this.wide=innerWidth;this.laneW=this.lane.clientWidth;this.n=this.lane.firstChild.clientWidth||70}
+    this.lane.classList.toggle('off',!on);if(this.laneW==null||this.wide!==innerWidth||this.tall!==innerHeight){this.wide=innerWidth;this.tall=innerHeight;this.laneW=this.lane.clientWidth;this.n=this.lane.firstChild.clientWidth||70}
+    this.lesson.hidden=!on
+    if(on&&this.lastLesson!==res){
+      this.lastLesson=res
+      const n=[...res].filter(q=>q!=='0').length
+      this.lesson.classList.toggle('done',n>=3)
+      this.lesson.firstChild.textContent=n>=3?'首个红包翻倍了':'跟对三拍，首个红包翻倍'
+      this.lesson.lastChild.textContent=n>=3?'✓':n+' / 3'
+    }
     const rate=Math.max(this.n*1.12/.9,(this.laneW-this.n)/3.1),keep=new Set();let hot=''
     if(on)moves.forEach(([t,code],i)=>{
       const left=t-now,done=res[i];if(left>3.4||left<-.6)return
-      const key=t.toFixed(2)+i+code+(fake[i]||'');keep.add(key);let e=this.notes.get(key)
-      if(!e){e=el('div','dcNote'+(fake[i]==='1'?' fake':''),glyph(code)+`<b>${NAME[code]}</b><kbd>${KEY[code]}</kbd>`);e.style.setProperty('--tint',COLOR[code]);this.lane.append(e);this.notes.set(key,e)}
+      const key=t.toFixed(2)+i+code;keep.add(key);let e=this.notes.get(key)
+      if(!e){e=el('div','dcNote',glyph(code)+`<b>${NAME[code]}</b><kbd>${KEY[code]}</kbd>`);e.style.setProperty('--tint',COLOR[code]);this.lane.append(e);this.notes.set(key,e)}
       const x=left>0?left*rate:done==null?left*rate*.55:0,k=done==null?1:Math.max(0,1+left*2.2+.1)
       e.style.transform=`translateX(${x.toFixed(1)}px) scale(${(done>0?1.32-.25*k:left<.5&&left>0?1.04:.94)})`+(done==='0'?` rotate(${14*(1-k)}deg) translateY(${(1-k)*40}px)`:'')
       e.style.opacity=done==null?left<0?Math.max(0,1+left*3):Math.min(1,(3.4-left)*3):k*k;e.style.filter=done==='0'?'grayscale(1)':''
-      e.classList.toggle('now',done==null&&Math.abs(left)<=WINDOW)
-      if(!hot&&done==null&&left<.62){hot=code;const s=Math.max(0,left/.62);this.hit.style.cssText=`--tint:${COLOR[code]};opacity:${1-s*.6};transform:scale(${1+s*.75})`}
+      e.classList.toggle('now',done==null&&Math.abs(left+lag)<=WINDOW)
+      if(!hot&&done==null&&left+lag>=-WINDOW&&left<.62){hot=code;const s=Math.max(0,left/.62);this.hit.style.cssText=`--tint:${COLOR[code]};opacity:${1-s*.6};transform:scale(${1+s*.75})`}
     })
     if(!hot)this.hit.style.opacity=0
     for(const [k,e] of this.notes)if(!keep.has(k)){e.remove();this.notes.delete(k)}
     if(on)this.keys(hot,true);return hot
   }
   judged(q,streak,verdict){
+    // The tile already acknowledges ordinary steps. Reserve a word for
+    // a correction or a combo milestone instead of printing every beat.
+    if((q==='2'||q==='1'&&verdict!=='稍早'&&verdict!=='稍晚')&&streak%4!==0)return
     const [text,ink]=q==='2'?['完美','#ffe27a']:q==='1'?['不错','#a9f5b8']:['哎呀','#ff8a78']
     const label=el('span','dcPop');label.style.color=ink;label.textContent=verdict||text
     this.say.replaceChildren(label)
-    if(q!=='0'&&streak>1){const combo=el('em','');combo.textContent=streak+' 连';this.say.append(combo)}
+    if(q!=='0'&&streak>1&&streak%4===0){const combo=el('em','');combo.textContent=streak+' 连';this.say.append(combo)}
     this.say.hidden=false;this.sayT=.43
   }
   // ---- thumb keys --------------------------------------------------------------
   keys(hot,dancing,mode='',mine={}){
     if(!this.touch)return
-    const label=mode==='dark'?{fire:mine.flare===0?'已照过':'照贼',dash:mine.duck?'反抹':'踮脚',jump:mine.oil?'抹油':'跳'}:mode==='vote'?{fire:'欢呼',dash:'指认',jump:'跳'}:{fire:'举手',dash:'鞠躬',jump:'跳'}
+    const [fire,dash,jump]=labels({actId:'dance',act:{step:mode,mine}})
+    const label={fire,dash,jump}
     const sig=JSON.stringify([label,hot,dancing,mode]);if(sig===this.labels)return;this.labels=sig
     for(const [code,pad] of Object.entries(PAD)){
       const k=document.querySelector(`#mobile [data-pad=${pad}]`);if(!k)continue
       if(!this.pads.has(k))this.pads.set(k,k.innerHTML)
       if(k.textContent!==label[pad])k.textContent=label[pad]
-      k.style.setProperty('--dc',mode==='vote'&&pad==='dash'?'#ff5a3c':COLOR[code]);k.classList.toggle('dcKey',dancing||!!mode);k.classList.toggle('dcHot',hot===code||mode==='vote'&&pad==='dash')
+      k.style.setProperty('--dc',mode==='vote'&&pad==='dash'?'#ff5a3c':COLOR[code]);k.classList.toggle('dcKey',dancing||!!mode);k.classList.toggle('dcHot',hot===code)
     }
     const j=document.querySelector('#mobile [data-pad=move]')
     if(j){const at={L:'0% 50%',R:'100% 50%',U:'50% 0%',D:'50% 100%'}[hot];j.style.backgroundImage=at?`radial-gradient(circle at ${at},${COLOR.L},#5fd0ff55 45%,transparent 68%)`:'';j.style.boxShadow=at?`0 0 26px ${COLOR.L}`:''}
   }
   // ---- cards and shouts -----------------------------------------------------------
-  identity(role,mates,show,front){
+  identity(role,mates,show,front,count){
     this.root.classList.toggle('card',front)
-    const key=role+mates+show;if(key===this.cardKey)return;this.cardKey=key
+    const key=role+mates+show+count;if(key===this.cardKey)return;this.cardKey=key
     const face=`<svg viewBox="0 0 64 64">${FACE[role==='good'?'good':'thief']}</svg>`,[title,text]=CARDS[role]||CARDS.good
     this.card.hidden=!show
     if(show){
       this.card.innerHTML=face+'<div><h3></h3><p></p></div>'
-      this.card.querySelector('h3').textContent=title
+      this.card.querySelector('h3').textContent='重新发牌 · '+title
       this.card.querySelector('p').textContent=text+(mates?' 同伙是'+mates+'。':'')
     }
-    this.role.hidden=show;this.role.innerHTML=face+(role==='good'?'老实人':role==='any'?'人人可偷':'偷吃鬼')
+    this.role.hidden=show;this.role.innerHTML=face
+    this.role.append(title+(mates?' · 同伙 '+mates:count>1?' · 双贼':''))
+  }
+  stations(dark,mine,project){
+    this.seats.forEach((e,i)=>{
+      e.hidden=!dark
+      if(!dark)return
+      const seat=SEATS[i],got=!!(mine.packets&(1<<i)),here=mine.zone===i
+      const [x,y]=project({x:seat.x,y:innerWidth<innerHeight?3.42:2.12,z:-5.35})
+      e.classList.toggle('got',got);e.classList.toggle('here',here)
+      e.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) translate(-50%,-100%)'
+      const label=seat.name+(mine.watch===i?' · 已查':mine.seat===i?' · '+mine.bites+'盘':'')
+      if(e.lastChild.textContent!==label)e.lastChild.textContent=label
+    })
   }
   shout(text,small='',ink='',time=1.5){
     const box=el('div','dcPop'),title=el('b','')
@@ -149,11 +203,9 @@ export class Prompts{
     e.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;e.style.opacity=alpha;e.live=true
   }
   sweepTags(){for(const [id,e] of this.tags){if(!e.live){e.remove();this.tags.delete(id)}else e.live=false}}
-  puff(text,ink,place){const e=el('div','dcPuff',`<span style="--ink:${ink}">${text}</span>`);this.root.append(e);this.puffs.add({e,place,t:1.5})}
-  tick(dt,project){
+  tick(dt){
     if(this.sayT>0&&(this.sayT-=dt)<=0)this.say.hidden=true
     if(this.bannerT>0&&(this.bannerT-=dt)<=0)this.banner.hidden=true
-    for(const p of this.puffs){p.t-=dt;if(p.t<=0){p.e.remove();this.puffs.delete(p);continue}const [x,y]=project(p.place);p.e.style.transform=`translate(${x}px,${y}px)`}
   }
   dispose(){
     this.root.remove()

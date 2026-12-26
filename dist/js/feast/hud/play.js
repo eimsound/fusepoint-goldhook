@@ -9,6 +9,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 import {SignalRail,special} from '../../play/signals.js'
 import {actSignal} from './signals.js'
 export const PHRASES=[['过年好！','laugh'],['红包拿来','smug'],['吃了没？','smile'],['你等着！','angry'],['哈哈哈哈','laugh'],['我错了','sad']]
+import {Ledger} from '../views/dance/ledger.js'
 import {steps,response} from '../actions.js'
 import {guidance} from './guidance.js'
 import {SWEEP} from '../acts/dumpling.js'
@@ -36,6 +37,7 @@ export class PlayHud{
     this.nodes={timer:$('timer'),hint:$('hint'),rank:$('rank'),personal:$('personal')}
     this.keys=Object.fromEntries([...document.querySelectorAll('#keys [data-key],#mobile [data-pad]')].map(e=>[e.dataset.key||e.dataset.pad,e]))
     if(this.act==='market')this.market=new MarketHud(this)
+    if(this.act==='dance')this.ledger=new Ledger($('hud'),b.portrait)
     if(!this.market){
       this.aimTip=el('div','actAim','<i></i>');this.aimTip.hidden=true;this.layer.append(this.aimTip)
     }
@@ -54,6 +56,7 @@ export class PlayHud{
     for(const m of [this.tags,this.marks])m.clear()
     this.layer?.remove();this.layer=null
     this.keyGlow?.classList.remove('answerNow');this.keyGlow=null
+    this.ledger=null
     this.market=this.route=this.cue=this.aimTip=this.rail=null
     delete $('hud').dataset.scene
     $('hud').classList.remove('sneak')
@@ -125,7 +128,7 @@ export class PlayHud{
     $('hud').classList.toggle('beast',this.act==='nian'&&s.act.beast===p.id)
     this.standings(s,p)
     for(const k of this.market?['dash','fire']:['dash','fire','jump']){
-      const hidden=k==='fire'&&next[1][1]==='塞嘴'||this.act==='dance'&&['dance','ready'].includes(s.act.step)
+      const hidden=k==='fire'&&next[1][1]==='塞嘴'||this.act==='dance'&&(['dance','ready'].includes(s.act.step)||s.act.step==='dark'&&k==='fire')
       const fraction=k==='jump'?(s.act.beast===p.id?s.act.jump:0):p[k+'Cd']/(p[k+'Max']||1)
       const value=hidden?0:Math.round(Math.min(1,fraction||0)*360)
       if(this.progress[k]!==value){
@@ -134,6 +137,7 @@ export class PlayHud{
         else this.keys[k]?.style.setProperty('--cooldown',value/360)
       }
     }
+    this.ledger?.update(s,p.id)
     this.market?.update(s,p)
     this.beacons(s,p)
   }

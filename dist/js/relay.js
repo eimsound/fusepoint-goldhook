@@ -38,7 +38,8 @@ function begin(s,id){
   const next=create(s.players.map(identity),{
     seed:Math.floor(rng()*4294967296),difficulty:settings.difficulty,course:settings.course,
     modes:[feast?'feast':id],acts:[id],map:mapChoice(settings.map),
-    party:true,replay:s._.avoid.includes(id),mineRounds:id==='mine'?3:undefined
+    party:true,replay:s._.avoid.includes(id),mineRounds:id==='mine'?3:undefined,
+    nianPractice:id==='nian'&&s.total===1?settings.nianPractice:undefined
   })
   // Keep the scoreboard in the scene and let the trailing player play Nian.
   const points=new Map(s.players.map(p=>[p.id,p.points]))
@@ -47,6 +48,25 @@ function begin(s,id){
   s._.game=next;s.phase=next.phase;s.players=next.players
   s._.ballots.clear()
   delete s.ballot
+}
+// Both the last scheduled game and an early stop during the next-game
+// ballot finish the same most recent result. The child's ordinary payout
+// has already been added. Apply exactly one more copy on the real roster.
+function finishRelay(s){
+  if(s._.paid)return
+  s._.paid=true
+  const solo=isGather(s.current)&&s.round===1
+  for(const p of s.players){
+    const row=s.lastModeResult.find(r=>r.id===p.id)
+    p.points+=row.gain;row.gain*=2
+    if(solo){
+      p.verdict=row.result
+      p.title=row.result>0?'达标':row.result===0?'平局':'未达标'
+    }
+  }
+  if(s.current==='dance')s.danceRecap=s._.recap
+  s._.ballots.clear();delete s.ballot
+  s.total=s.round;s.phase='result';s.left=0
 }
 function settle(s){
   const {game,pool,rng,settings,avoid}=s._
@@ -60,11 +80,7 @@ function settle(s){
     s.cleared=(s.cleared||0)+Number(s.lastModeResult.every(q=>q.result>0))
   }
   const last=s._.closing||s.round>=s.total
-  if(last)for(const row of s.lastModeResult){
-    const p=game.players.find(q=>q.id===row.id)
-    if(p)p.points+=row.gain
-    row.gain*=2
-  }
+  s._.recap=s.current==='dance'?game.act.recap:null
   const {records}=s._
   const byId=new Map(s.lastModeResult.map(r=>[r.id,r]))
   s.players=roster.map(p=>{
@@ -73,13 +89,11 @@ function settle(s){
     if(result!=null?result>0:rank===1)rec.wins++
     rec.best=Math.min(rec.best,rank)
     records.set(p.id,rec)
-    const solo=isGather(s.current)&&s.round===1&&last
-    return {...identity(p),points:p.points,score:p.score,
-      ...(solo?{verdict:result}:{}),
-      title:solo?(result>0?'达标':result===0?'平局':'未达标'):s.joint===s.round?'一起通过 '+s.cleared+' 关':rec.wins?'拿下 '+rec.wins+' 局':'最佳名次 · 第 '+rec.best+' 名'}
+    return {...identity(p),score:p.score,
+      title:s.joint===s.round?'一起通过 '+s.cleared+' 关':rec.wins?'拿下 '+rec.wins+' 局':'最佳名次 · 第 '+rec.best+' 名'}
   })
   s._.game=null
-  if(last||!pool.length){s.total=s.round;s.phase='result';s.left=0;return}
+  if(last||!pool.length)return finishRelay(s)
   // Without a vote, take a uniform draw from the remaining unused games.
   const bag=fresh(pool,avoid)
   const choices=bag.slice(),options=[]
@@ -98,6 +112,7 @@ function settle(s){
   s.phase='intermission';s.left=vote?8:3.5
 }
 export function stepRelay(s,inputs,dt,step){
+  if(s.phase==='result')return
   const {game,ballots,rng}=s._
   if(Object.values(inputs).some(input=>input?.wrap))s._.closing=true
   if(game){
@@ -106,7 +121,7 @@ export function stepRelay(s,inputs,dt,step){
     if(game.phase==='result'||game.phase==='tally'&&game.mode==='feast')settle(s)
     return
   }
-  if(s._.closing){s.phase='result';s.left=0;s.total=s.round;return}
+  if(s._.closing)return finishRelay(s)
   const {options,counts,vote}=s.ballot
   s.left=Math.max(0,s.left-dt)
   if(vote)for(const p of s.players){
@@ -126,7 +141,7 @@ export function stepRelay(s,inputs,dt,step){
 }
 export function snapshotRelay(s,viewer,snapshot){
   const {game,ballots}=s._
-  const relay={turn:s.round,total:s.total,id:s.current}
+  const relay={turn:s.round,total:s._.closing?s.round:s.total,id:s.current}
   if(game)return {...snapshot(game,viewer),relay}
   return {...s,relay,events:[],myVote:ballots.get(viewer)??-1}
 }

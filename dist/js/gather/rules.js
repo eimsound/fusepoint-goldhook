@@ -77,7 +77,9 @@ export function go(p,target,stop=.16,action={}){
 }
 export const face=(from,to)=>({x:Math.cos(bearing(from,to)),y:Math.sin(bearing(from,to))})
 export const tap=(goal,second=false)=>({goal,fire:!second,dash:second})
-export const ticked=(t,dt,when)=>t<when&&t+dt+1e-7>=when
+// Use the same tolerance at both ends. At 30 Hz the ninth second can
+// otherwise trigger both the tick ending at 8.99999999 and the next tick.
+export const ticked=(t,dt,when)=>t+1e-7<when&&t+dt+1e-7>=when
 export const seconds=n=>String(Math.max(0,Math.ceil(n-1e-6)))+' 秒'
 export function separate(list,r=1,box=[-8,8,-5,5],strength=.5){
   for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){

@@ -3,13 +3,14 @@
 // stretch of railway is a single draw call. Lamp light is baked per vertex.
 import * as THREE from '../../../../vendor/three.js'
 import {KIT,ensureKitNoise} from '../../../kit/materials.js'
+import {indexClip} from '../clip.js'
 import {commitInstances} from '../../../kit/buffer.js'
 
 export const PAT={plain:0,brick:1,paving:2,planks:3,snow:4,train:5,belt:6,lit:7,porcelain:8,ballast:9,cracked:10,hazard:11,rooftile:12,plaid:13,boost:14,lantern:15,dough:16}
 const style=(c,p='plain',r=.8,o={})=>({c,p:PAT[p],r,m:0,g:0,snow:0,...o})
 export const S={
-  paving:style('#8d857d','paving',.78,{snow:.5}),coping:style('#b9b2a6','plain',.7,{snow:.75}),brick:style('#7d4a3c','brick',.9),
-  tactile:style('#d9a42e','plain',.6,{snow:.25}),concrete:style('#7b7f88','plain',.9,{snow:.7}),snow:style('#e9f1fb','snow',.85),
+  paving:style('#aaa399','paving',.69,{snow:.36}),coping:style('#ccc2ad','plain',.63,{snow:.53}),brick:style('#66434a','brick',.88),
+  tactile:style('#eeaa3b','plain',.48,{snow:.09}),concrete:style('#7b7f88','plain',.9,{snow:.7}),snow:style('#e9f1fb','snow',.85),
   lacquer:style('#a51d1b','plain',.3,{snow:.25}),red:style('#b3231e','plain',.42),gold:style('#e2a63c','plain',.28,{m:.95}),
   green:style('#1f5a3c','train',.36,{m:.15}),yellow:style('#e6b63c','plain',.4),steel:style('#8a929b','plain',.36,{m:.85}),
   dark:style('#23262d','plain',.6,{m:.4}),black:style('#0b0d12','plain',.95),rail:style('#9aa0a8','plain',.25,{m:.95}),
@@ -40,14 +41,19 @@ if(fract(vS.w)>.3)col*=vColor.rgb;
 float snowy=vC.a;vec2 id;
 if(pat<.5){col*=.78+.42*n;gR+=(n-.5)*.22;}
 else if(pat<1.5){vec2 j=joints(uv,vec2(.66,.28),.5,id);float m=1.-smoothstep(.008,.026+px,j.x);
-  col*=.68+.62*j.y;col=mix(col,vec3(.36,.35,.37),m*.75*gFade);gH+=(1.-m)*.7*gFade;col*=.7+.55*n;snowy=.35*step(.86,j.y);}
+  col*=.8+.41*j.y;col=mix(col,vec3(.22,.2,.21),m*.52*gFade);gH+=(1.-m)*.43*gFade;col*=.81+.38*n;snowy=.24*step(.9,j.y);}
 else if(pat<2.5){vec2 j=joints(uv,vec2(1.15,1.15),.5,id);float m=1.-smoothstep(.01,.035+px,j.x),w=vnoise(vec3(P.xz*.32,4.)),rut=vnoise(vec3(P.x*2.6,P.z*.09,1.))*.65+vnoise(vec3(P.x*8.,P.z*.2,5.))*.35;
-  col*=.8+.34*j.y;col*=.76+.5*n;col=mix(col,col*.32,m*gFade);gH+=(1.-m)*.55*gFade;
-  float wet=smoothstep(.5,.66,w)*step(.6,A.y);col*=1.-.5*wet;gR=mix(gR,.07,wet);gH*=1.-wet*.85;snowy*=(1.-wet)*smoothstep(.36,.62,rut+n*.25)*1.7;}
+  // Polished wheel paths and slushy edges. Keep a warm landing plane above the blue cutting.
+  col*=.83+.14*j.y+.2*n;col*=1.-m*.39*gFade;gH+=(1.-m)*.34*gFade;
+  float wet=smoothstep(.42,.72,w+.11*(.5-rut))*step(.6,A.y),powder=smoothstep(.49,.82,rut+.16*n);
+  col*=mix(vec3(1.),vec3(.52,.65,.78),wet);gR=mix(gR,.235,wet);gH*=1.-wet*.8;
+  snowy*=(1.-wet)*powder*1.6;gE+=vL*(.15+wet*.46)*(.73+.42*rut);}
 else if(pat<3.5){vec2 j=joints(uv.yx,vec2(3.2,.38),.5,id);float m=1.-smoothstep(.006,.022+px,j.x),g=vnoise(vec3(uv.y*2.2,uv.x*26.,j.y*9.));
   col*=.62+.5*j.y+.3*g;col=mix(col,col*.25,m*gFade);gH+=g*.3+(1.-m)*.5;}
-else if(pat<4.5){float d=NOISEFN(P*.21+9.);col=mix(vec3(.27,.427,.596),vec3(.57,.70,.81),smoothstep(.28,.62,d*.55+n*.45));
-  float s=step(.988,h31(floor(P*26.)))*gFade;gE+=vec3(.7,.85,1.)*s*.24;gH=d*2.2+n*.6;snowy=0.;}
+else if(pat<4.5){float d=NOISEFN(P*.21+9.),cutting=1.-smoothstep(-3.7,-.5,P.y);
+  col=mix(vec3(.24,.41,.6),vec3(.64,.77,.91),smoothstep(.19,.78,d*.68+n*.32));
+  col*=mix(vec3(1.),vec3(.28,.45,.64),cutting);
+  float s=step(.992,h31(floor(P*26.)))*gFade;gE+=vec3(.7,.85,1.)*s*.2;gH=d*1.85+n*.39;snowy=0.;}
 else if(pat<5.5){float r=abs(fract(uv.y*5.)-.5);gH=smoothstep(.1,.3,r)*.35*gFade*step(A.y,.5);col*=.75+.4*n;
   col=mix(col,vec3(.13,.1,.08),smoothstep(.45,.8,n)*.45);gR+=n*.2;}
 else if(pat<6.5){float v=(vC.a-.5)*20.,cx=abs(fract(P.x/4.4+.5)-.5)*4.4,k=P.z+v*uTime,r=smoothstep(.02,.08,abs(fract(k*3.2)-.5)*.3);
@@ -68,7 +74,7 @@ else if(pat<14.5){float k=vL.z*.5+uTime*2.6,a=fract(k-abs(vL.x)*.42);float arrow
   col=mix(vec3(.05,.03,.03),e,arrow);gE+=e*arrow*1.6;gE+=vec3(1.,.35,.06)*.22;gR=.4;}
 else if(pat<15.5){float ribs=.72+.28*abs(sin(atan(vO.z,vO.x)*7.));gE+=col*gG*ribs*(.55+.75*pow(max(0.,dot(normalize(vNormal),normalize(vViewPosition))),1.5));col*=ribs;}
 else{vec3 q=P*6.5,i=floor(q);float s=(1.-smoothstep(.1,.17,length(fract(q)-.3-.4*vec3(h31(i),h31(i+5.),h31(i+9.)))))*step(.8,h31(i+2.))*gFade;float b=smoothstep(.38,.3,length(P.xz))*step(0.,P.y);col=mix(col,vec3(.86,.08,.07),b);col=mix(col,vec3(.12,.07,.06),s*.6);gH=n*.15;}
-float gS=snowy*smoothstep(.45,.75,normalize(vUp).y+.5*(n-.5));
+float gS=clamp(snowy*smoothstep(.45,.75,normalize(vUp).y+.5*(n-.5)),0.,1.);
 col=mix(col,mix(vec3(.35,.51,.68),vec3(.67,.78,.89),n),gS);gR=clamp(mix(gR,.85,gS),.04,1.);gM*=1.-gS;gH+=gS*.8*n;
 diffuseColor.rgb=col;`
 
@@ -138,7 +144,10 @@ export class Batch{
       if(st.p===PAT.boost)this.light.push(lx,0,lz);else this.light.push(0,0,0)
     }
     const g=geo.index
-    for(let i=0,c=g?g.count:p.count;i<c;i+=3){const a=[0,1,2].map(k=>base+(g?g.getX(i+k):i+k));if(flip)a.reverse();this.idx.push(...a)}
+    for(let i=0,c=g?g.count:p.count;i<c;i+=3){
+      const a=base+(g?g.getX(i):i),b=base+(g?g.getX(i+1):i+1),d=base+(g?g.getX(i+2):i+2)
+      this.idx.push(flip?d:a,b,flip?a:d)
+    }
     return this
   }
   // Warm pools under lamps, coloured spill from signs. Costs nothing at run time.
@@ -150,7 +159,8 @@ export class Batch{
       const x=this.pos[i],y=this.pos[i+1],z=this.pos[i+2]
       let r=0,g=0,b=0
       for(const l of near.get(cell(z))||[]){
-        const dx=l.x-x,dy=l.y-y,dz=l.z-z,d=Math.hypot(dx,dy,dz)||1;if(d>l.r)continue
+        const dx=l.x-x,dy=l.y-y,dz=l.z-z,d2=dx*dx+dy*dy+dz*dz;if(d2>l.r*l.r)continue
+        const d=Math.sqrt(d2)||1
         const f=(1-d/l.r)**2*(.3+.7*Math.max(0,(this.nor[i]*dx+this.nor[i+1]*dy+this.nor[i+2]*dz)/d))
         r+=l.c[0]*f;g+=l.c[1]*f;b+=l.c[2]*f
       }
@@ -167,18 +177,67 @@ export class Batch{
 }
 // A static world split along the track, so whatever is behind the camera is culled.
 export class World{
-  constructor(size=46){this.size=size;this.parts=new Map();this.lamps=[]}
-  at(z){const k=Math.floor(z/this.size);if(!this.parts.has(k))this.parts.set(k,new Batch());return this.parts.get(k)}
-  put(geo,at,st,o){this.at(o?.z??(at.isMatrix4?at.elements[14]:at.z||0)).put(geo,at,st,o);return this}
+  constructor(size=38){
+    this.size=size;this.parts=new Map();this.lamps=[];this.detail=false
+    this.clip=new THREE.Frustum();this.cameraMatrix=new THREE.Matrix4();this.ball=new THREE.Sphere();this.box=new THREE.Box3()
+  }
+  at(z,x=0){
+    const k=Math.floor(z/this.size)*3+(this.detail?(x<0?1:2):0)
+    if(!this.parts.has(k))this.parts.set(k,new Batch())
+    return this.parts.get(k)
+  }
+  put(geo,at,st,o){
+    const m=at.isMatrix4?at:place(at)
+    const b=this.at(o?.z??m.elements[14],m.elements[12]),first=b.idx.length
+    b.put(geo,m,st,o)
+    if(!geo.boundingBox)geo.computeBoundingBox()
+    const box=this.box.copy(geo.boundingBox).applyMatrix4(m)
+    const pieces=b.pieces??=[],last=pieces.at(-1)
+    // Pack adjacent small pieces of a single prop into one visibility test.
+    const count=b.idx.length-first
+    if(last&&last.index.count+count<1050&&last.box.intersectsBox(box)){
+      last.index.count+=count;last.box.union(box)
+    }else pieces.push({box:box.clone(),index:{count}})
+    return this
+  }
   lamp(x,y,z,color='#ffb765',power=1,r=9){const c=new THREE.Color(color);this.lamps.push({x,y,z,r,c:[c.r*power,c.g*power,c.b*power]})}
-  build(root,mat){this.tiles=[];for(const [k,b] of this.parts){const o=b.bake(this.lamps).mesh(mat);root.add(o);this.tiles.push({o,near:k*this.size,far:(k+1)*this.size})}}
-  // Fog hides everything past `reach`, so do not submit it. Only tiles near
-  // the shadow box cast shadows so far chunks do not pay shadow vertex work.
-  cull(z,reach){
+  build(root,mat){
+    this.tiles=[]
+    this.facades=[]
+    for(const mesh of root.children)if(mesh.userData.batch&&!mesh.castShadow){
+      const g=mesh.geometry;if(!g.boundingSphere)g.computeBoundingSphere()
+      this.facades.push({mesh,bounds:g.boundingSphere.clone().applyMatrix4(mesh.matrix)})
+    }
+    for(const [k,b] of this.parts){
+      const o=b.bake(this.lamps).mesh(mat);root.add(o)
+      o.geometry.computeBoundingBox()
+      // Use actual extents, not the chunk key. A gantry or a long rail can
+      // straddle a cell. Include movement of the suspended lamp in its box.
+      const detail=k%3!==0
+      for(const p of b.pieces||[])p.boundingSphere=p.box.getBoundingSphere(new THREE.Sphere())
+      const submit=b.pieces&&indexClip(o,b.pieces,detail?.35:3.8)
+      this.tiles.push({o,box:o.geometry.boundingBox.clone().expandByScalar(detail?.35:3.8),detail,submit})
+    }
+    // The immutable buffers now own these vertices. Don't keep another copy
+    // of an entire 370m railway in the temporary JS packing arrays.
+    this.parts.clear();this.lamps.length=0
+  }
+  inView(x,y,z,r){
+    this.ball.center.set(x,y,z);this.ball.radius=r
+    return this.clip.intersectsSphere(this.ball)
+  }
+  cull(z,reach,camera,clip){
+    if(clip)this.clip=clip
+    else this.clip.setFromProjectionMatrix(this.cameraMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    for(const {mesh,bounds} of this.facades){
+      mesh.visible=camera.position.distanceToSquared(bounds.center)<(reach+bounds.radius)**2
+    }
     for(const q of this.tiles){
-      const vis=q.near<z+26&&q.far>z-reach
-      q.o.visible=vis
-      q.o.castShadow=vis&&q.near<z+26&&q.far>z-42
+      const near=q.box.min.z,far=q.box.max.z
+      const vis=near<z+reach&&far>z-reach&&this.clip.intersectsBox(q.box)
+      if(vis)q.submit?.(this.clip,camera,reach)
+      q.o.visible=vis&&q.o.geometry.drawRange.count>0
+      q.o.castShadow=q.o.visible&&!q.detail&&near<z+35&&far>z-35
     }
   }
 }

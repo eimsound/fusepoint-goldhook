@@ -1,5 +1,6 @@
 // Shared input, touch controls and frame loop for the 3D party games. It has the
 // same outer interface as Battle in duel.js, so launch.js can host either one.
+import {drawn,dropMeter} from './frame-meter.js'
 import {createMouseControl,onSuppressedEvent,releaseMouse} from './mouse.js'
 const $=id=>document.getElementById(id)
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
@@ -26,12 +27,12 @@ export class BaseBattle{
     const base=$('joystick'),stick=$('stick');if(base){base.style.transform='';base.classList.remove('held')}if(stick)stick.style.transform=''
   }
   stop(){
-    cancelAnimationFrame(this.raf);this.reset()
+    dropMeter(this);cancelAnimationFrame(this.raf);this.reset()
     this.game=this.state=null;this.active=this.paused=false;this.phase='';this.lastEvent=0;this.scoresOpen=false
     this.glCanvas.hidden=true;this.teardown?.()
     for(const id of ['phase','hud','mobile']){$(id).hidden=true;$(id).innerHTML=''}
   }
-  pause(on){if(this.game){this.paused=on;this.sound.scene(on?'silent':this.phase==='play'?'play':'lobby')}this.reset()}
+  pause(on){if(on)dropMeter(this);if(this.game){this.paused=on;this.sound.scene(on?'silent':this.phase==='play'?'play':'lobby')}this.reset()}
   online(me,settings,driven=false){
     this.stop();this.me=me;this.settings=settings;this.touchMode=this.touch()||isTouch()
     this.active=true;this.elapsed=0;this.sinceSend=0;this.prev=performance.now()
@@ -109,9 +110,12 @@ export class BaseBattle{
         this.sinceSend=this.sinceSend>=1/30?this.sinceSend%(1/30):0
       }
     }
-    this.paint(dt)
+    this.paint(dt,now)
   }
-  paint(dt){if(this.active&&this.phase!=='result')this.guard(()=>this.draw(this.state,dt))}
+  paint(dt,now){
+    if(this.active&&this.phase!=='result')this.guard(()=>this.draw(this.state,dt))
+    drawn(this,this.view?.stage,now)
+  }
   // A frame that cannot be drawn ends in a friendly reload prompt, not a frozen picture.
   guard(paint){
     try{paint()}catch(err){
@@ -134,7 +138,10 @@ export class BaseBattle{
     const dead=v=>Math.abs(v)<.18?0:v,on=(...n)=>n.some(i=>g.buttons[i]?.pressed)
     const tool=this.state?.actId==='market'&&on(3)
     if(tool&&!this.pad.tool)this.useTool?.()
-    this.pad={x:dead(g.axes[0]),y:dead(g.axes[1]),fire:on(2,7),dash:on(1,5),jump:on(0)}
+    const fire=on(2,7),dash=on(1,5)
+    if(fire&&!this.pad.fire)this.onActionTap?.('j')
+    if(dash&&!this.pad.dash)this.onActionTap?.('k')
+    this.pad={x:dead(g.axes[0]),y:dead(g.axes[1]),fire,dash,jump:on(0)}
     if(tool)this.pad.tool=true
     const x=dead(g.axes[2]),y=dead(g.axes[3]);if(this.freeLook&&(x||y))this.look(x*dt*900,y*dt*700,.0034)
   }
@@ -150,9 +157,9 @@ export class BaseBattle{
       if(!/^(Key[WASDJKVQE]|Digit[1-6]|Arrow(Up|Right|Down|Left)|Space|ShiftLeft|ShiftRight)$/.test(e.code))return
       e.preventDefault();if(e.repeat)return
       this.keys.add(e.code);this.inputChanged=true
-      if(e.code==='KeyJ')this.tapFire=true
+      if(e.code==='KeyJ'){this.tapFire=true;this.onActionTap?.('j')}
       if(e.code==='Space')this.tapJump=true
-      if(e.code==='ShiftLeft'||e.code==='ShiftRight'||e.code==='KeyK')this.tapDash=true
+      if(e.code==='ShiftLeft'||e.code==='ShiftRight'||e.code==='KeyK'){this.tapDash=true;this.onActionTap?.('k')}
       if(e.code==='KeyV')this.toggleView?.()
       if(/^Digit/.test(e.code)){if(this.emote)this.emote(+e.code[5]-1);else if(+e.code[5]<3)this.deploy=+e.code[5]}
     })
@@ -168,10 +175,10 @@ export class BaseBattle{
       onButton:(button,down)=>{
         if(button===0){
           this.mouseFire=down
-          if(down)this.tapFire=true
+          if(down){this.tapFire=true;this.onActionTap?.('j')}
         }else if(button===2){
           this.mouseDash=down
-          if(down)this.tapDash=true
+          if(down){this.tapDash=true;this.onActionTap?.('k')}
         }
         this.inputChanged=true
       },
@@ -206,8 +213,8 @@ export class BaseBattle{
       const p={kind,x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY};this.holds.set(e.pointerId,p);this.inputChanged=true
       try{el.setPointerCapture(e.pointerId)}catch{}
       if(kind==='move'){this.restStick();const base=$('joystick');if(base){const r=base.getBoundingClientRect();p.hx=r.left+r.width/2;p.hy=r.top+r.height/2;base.classList.add('held');this.tow(p,e)}}
-      if(kind==='fire'){this.fire=this.tapFire=true;this.manual=false}
-      if(kind==='dash')this.dash=this.tapDash=true
+      if(kind==='fire'){this.fire=this.tapFire=true;this.manual=false;this.onActionTap?.('j')}
+      if(kind==='dash'){this.dash=this.tapDash=true;this.onActionTap?.('k')}
       if(kind==='jump')this.jump=this.tapJump=true
       if(kind.startsWith('deploy'))this.deploy=+kind.slice(6)
     })

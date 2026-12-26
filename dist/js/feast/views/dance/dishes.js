@@ -1,6 +1,6 @@
 // Eighteen cooked dishes in one draw call. A uniform per dish shrinks the food to
 // nothing while bones, tails and sauce stains grow on the plate.
-import {Bin,THREE,NOISE} from './build.js'
+import {Bin,THREE,NOISE,stageNoise} from './build.js'
 import {prop} from '../../../kit/lantern.js'
 
 const FOOD=['koiDinner','jiaozi','roast','broth','shrimp','shank','baoTray','fruit','rolls']
@@ -18,7 +18,7 @@ export class Dishes{
     this.uniforms={full:{value:this.full},lure:{value:0},rest:{value:y+.05}}
     const m=fine?new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.36,clearcoat:.55,clearcoatRoughness:.25}):new THREE.MeshStandardMaterial({vertexColors:true,roughness:.3})
     m.onBeforeCompile=sh=>{
-      Object.assign(sh.uniforms,this.uniforms)
+      Object.assign(sh.uniforms,this.uniforms);stageNoise(sh.uniforms)
       sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 extra;uniform float full[18];uniform float rest;varying vec3 vAt;varying float vFood;')
         .replace('#include <begin_vertex>',`#include <begin_vertex>
           { float f=full[int(extra.z+.5)],k=extra.w<.5?1.:extra.w<1.5?f:1.-f;vec3 base=vec3(extra.x,rest,extra.y);
@@ -28,7 +28,7 @@ export class Dishes{
         .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+(gN-.5)*.5,.08,1.);')
         .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vFood*lure;')
     }
-    this.mesh=bin.mesh('food',m);this.mesh.frustumCulled=false
+    this.mesh=bin.mesh('food',m)
     const hot=level.dishes.map((d,i)=>[...d,i]).filter(d=>HOT.has(ORDER[d[2]])),n=hot.length*7,at=new Float32Array(n*4),seed=new Float32Array(n)
     for(let i=0;i<n;i++){const d=hot[i%hot.length];at.set([d[0]+(Math.random()-.5)*.3,y+.35,d[1],d[2]],i*4);seed[i]=Math.random()}
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*3),3));g.setAttribute('spot',new THREE.BufferAttribute(at,4));g.setAttribute('seed',new THREE.BufferAttribute(seed,1))
@@ -41,10 +41,13 @@ export class Dishes{
       }`}))
     this.steam.frustumCulled=false
   }
-  // `greedy` is only ever true on the thief's own screen.
-  update(mask,dt,t,height,light,greedy){
-    if(mask)for(let i=0;i<this.full.length;i++){const to=mask[i]==='1'?1:0;this.full[i]+=(to-this.full[i])*(1-Math.exp(-dt*(to?5:9)))}
-    this.lure+=((greedy?1:0)-this.lure)*(1-Math.exp(-dt*5))
+  // The serving table stays equally inviting to everyone.
+  update(mask,dt,t,height,light,dark){
+    if(mask){
+      const fill=1-Math.exp(-dt*5),empty=1-Math.exp(-dt*9)
+      for(let i=0;i<this.full.length;i++){const to=mask[i]==='1'?1:0;this.full[i]+=(to-this.full[i])*(to?fill:empty)}
+    }
+    this.lure+=((dark?1:0)-this.lure)*(1-Math.exp(-dt*5))
     this.uniforms.lure.value=this.lure*(.55+.3*Math.sin(t*7))
     Object.assign(this.steam.material.uniforms.time,{value:t});this.steam.material.uniforms.h.value=height;this.steam.material.uniforms.light.value=light
   }

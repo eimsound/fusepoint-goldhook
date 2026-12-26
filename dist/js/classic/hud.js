@@ -4,7 +4,7 @@ import {classicEvent,classicSignal,instrument} from './status.js'
 import {MODES,CARDS} from '../sim.js'
 import {heads} from '../art/heads.js'
 import {CAST} from '../cast.js'
-import {FESTIVAL,STEAL,actionsFor,guardTower,distance,handTarget,REACH,WIND,jumpThreat,inspectTarget} from './rules.js'
+import {FESTIVAL,STEAL,actionsFor,guardTower,distance,handTarget,REACH,TOWER,WIND,MAGNET,expressRange,canSprint,jumpThreat,inspectTarget} from './rules.js'
 import {icon} from '../icons.js'
 import {TEAM,TEAM_NAME} from './decals.js'
 const $=id=>document.getElementById(id)
@@ -67,6 +67,7 @@ ${CAST.map(c=>`.pFace[data-cast="${c.id}"]{--portrait:url("data:image/png;base64
 .pCards i{width:40px;height:40px;border-radius:10px;padding:4px}.pCards svg{width:100%;height:100%;display:block}
 .touch .pCards{bottom:auto;top:62px;gap:4px}.touch .pCards i{width:27px;height:27px;padding:2px;border-radius:7px}
 .pVote{position:absolute;left:50%;top:104px;transform:translateX(-50%);width:min(95vw,590px);padding:10px;border-radius:16px;display:grid;gap:8px}
+.pSample{font-size:12px;color:#ffdc9f;text-align:center;line-height:1.3;overflow-wrap:anywhere}
 .pVote h3{margin:0;font-size:15px;text-align:center;color:var(--gold)}.pVote>div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .pVote button{display:grid;justify-items:center;gap:1px;padding:5px 2px 4px;border-radius:10px;background:#1d060999;border:1.500px solid #e0a94a44;color:#ffeed6;font-size:12px;min-height:58px}.pVote button b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pVote button small{font-size:10.500px;color:#ffb49a;line-height:1.2}
 .pVote button.on{background:#c3261a;border-color:#ffe08a}.pVote button.on small{color:#fff}.pVote .pFace{font-size:12px}
@@ -126,25 +127,24 @@ ${CAST.map(c=>`.pFace[data-cast="${c.id}"]{--portrait:url("data:image/png;base64
 const by=(s,id)=>s.players.find(p=>p.id===id)
 const leftFor=s=>s.beat?.time??0
 export class Hud{
-  constructor(){const e=this.style=document.createElement('style');e.textContent=CSS;document.head.append(e);this.clues=new Map()}
+  constructor(){const e=this.style=document.createElement('style');e.textContent=CSS;document.head.append(e)}
   intro(s,p,touch){
     const keys=actionsFor(s,p)
     const a={
-      loot:'捡红包送进金圈，每满五个多得三分',
-      bomb:'留在圈内得分，带炮时尽快传出去',
-      ball:'靠近元宵，按住蓄力，松手射门',
-      boss:s.players.length<4?'金圈引雷，红圈消灾':'合力引雷，记住谁沾了药味',
-      zone:'站进塔圈占领，守住的塔每秒得分',
-      race:'依次过门，按住压弯，松手提速',
-      rhythm:'站上鼓面，进度条进绿区时敲，金鼓双按'
+      loot:'进金圈存钱，满五包还能在外圈按聚宝送存',
+      bomb:'空手反拍，持炮甩锅，最后两秒可抢跑',
+      ball:'蓄力松开射门，传给青圈队友，接球短暂护球',
+      boss:s.players.length<4?'金圈引雷，红圈消灾':'合力引雷，靠近药雾照妖，开票时对照记录',
+      zone:'进圈占塔，驻守抓贼，倒戈后进圈按住抢修',
+      race:'依次过门，松手提速，漏门后折返借风',
+      rhythm:'进绿区敲鼓，金鼓双按，虚线圈是下一拍'
     }[s.mode]
-    const line=touch?'摇杆移动　'+keys.join('　'):'WASD 移动　左键/J '+keys[0]+'　右键/K '+keys[1]
-    this.clues.clear()
+    const line=touch?'摇杆移动　'+keys.join('　'):s.mode==='zone'?'WASD 移动　左键/J/1 驻守　右键/K/2 快攻':'WASD 移动　左键/J '+keys[0]+'　右键/K '+keys[1]
     const turn=s.relay?.turn||s.round,total=s.relay?.total||s.total
     $('phase').innerHTML=`<section class="pBrief lac"><div class="no">${icon(s.mode)}<span>第 ${turn} / ${total} 局</span></div><div><h1 class="kai">${MODES[s.mode].name}</h1><p>${a}<small>${line}</small></p></div><div class="n kai" id="count"></div><div class="role">${this.role(s,p)}</div></section>`
   }
   role(s,p){
-    if(s.mode==='boss'&&s.players.length>=4)return s.spy===p.id?'<b>你是内鬼</b>，别让年兽死。贴近亲戚再偷补':'<b>你是好人</b>，找出内鬼。药味可能被蹭上'
+    if(s.mode==='boss'&&s.players.length>=4)return s.spy===p.id?'<b>你是内鬼</b>，别让年兽死。越靠近亲戚偷补，越难露馅':'<b>你是好人</b>，找出内鬼。照妖记下同一团药雾里的人'
     if(s.mode==='boss')return '<b>这局没有内鬼</b>，满 4 人才开始找人。先集火年兽'
     if(s.teams){const n=[0,1].map(t=>s.players.filter(q=>q.team===t).length),few=n[p.team]<n[1-p.team]?(s.mode==='zone'?'　人少，但占塔更快':'　人少，但跑得更快'):n[p.team]>n[1-p.team]?'　人多，对面有补偿，别大意':'';const humans=s.players.filter(q=>q.team===p.team).every(q=>!q.bot);return `你是 <b style="color:${p.team?'#8fbcff':'#ff9a86'}">${TEAM_NAME[p.team]}</b>${s.mode==='ball'?`，往${p.team?'左':'右'}边的碗里踢`:''}${few}${s.mode==='ball'&&humans?'　留个人守碗':''}`}
     if(s.mode==='bomb')return s.holder===p.id?'<b>第一个鞭炮就在你手上！</b>':`<b>${esc(by(s,s.holder)?.name||'有人')}</b> 先拿着鞭炮，躲远点`
@@ -157,7 +157,7 @@ export class Hud{
       <div class="pMid"><div class="pClock lac kai" id="pClock">${s.teams?`<span id="pRed" class="${p.team?'':'mine'}" style="--k:#c3261a"></span>`:''}<b id="timer"></b>${s.teams?`<span id="pBlue" class="${p.team?'mine':''}" style="--k:#2a62bd"></span>`:''}</div><div class="pBar" id="pBar" role="meter" aria-label="当前进度" hidden><i></i></div><div class="pLine" id="hint"></div></div>
       <div class="pTools"><button class="lac" id="pLens" data-act="lens" title="V 切换镜头">全景</button><button class="lac" data-act="pause" aria-label="暂停">${icon('pause')}</button></div></div>
       <div class="pCards">${p.cards.map(c=>`<i class="lac" title="${CARDS[c].name}：${CARDS[c].desc}">${cardPicture(c)}</i>`).join('')}</div>
-      ${touch?'':`<div class="pKeys ${s.mode==='rhythm'?'drums':''}">${this.key('kFire',art(s,0),keys[0],tower?'左键/1':'左键')}${this.key('kDash',art(s,1),keys[1],tower?'右键/2':'右键')}</div>`}
+      ${touch?'':`<div class="pKeys ${s.mode==='rhythm'?'drums':''}">${this.key('kFire',art(s,0),keys[0],tower?'左键/J/1':'左键/J')}${this.key('kDash',art(s,1),keys[1],tower?'右键/K/2':'右键/K')}</div>`}
       <div class="pVote lac" id="pVote" hidden></div><div class="pBoard lac" id="pBoard" hidden></div>`
     this.rail=new SignalRail(h)
     this.voteKey='';this.feedback=null;this.fuseMax=0;this.touch=touch
@@ -178,8 +178,9 @@ export class Hud{
   }
   judge(text,n){this.feedback={text,n,end:performance.now()+420}}
   tick(s,p,aim){
-    const rank=s.players.filter(q=>q.score>p.score).length+1,sec=Math.ceil(s.left),clock=$('pClock');if(!clock)return
-    set($('pScore'),Math.round(p.score)+' 分');set($('pPlace'),`第 ${rank} 名`);set($('timer'),sec);clock.classList.toggle('hot',sec<=5)
+    const gap=q=>distance(q,s.zones[q.next-1])
+    const rank=s.players.filter(q=>q.score>p.score||s.mode==='race'&&q.score===p.score&&gap(q)<gap(p)).length+1,sec=Math.ceil(s.left),clock=$('pClock');if(!clock)return
+    set($('pScore'),Math.round(p.score)+' 分');set($('pPlace'),s.mode==='boss'&&s.players.length>=4&&!s.reveal?'排名保密':`第 ${rank} 名`);set($('timer'),sec);clock.classList.toggle('hot',sec<=5)
     if(s.teams){html($('pRed'),`<small>红</small>${s.teams[0]}`);html($('pBlue'),`<small>蓝</small>${s.teams[1]}`)}
     this.target=['loot','bomb'].includes(s.mode)?handTarget(s,p,Math.cos(aim)||0,Math.sin(aim)||0):null
     const line=$('hint'),feedback=this.feedback
@@ -200,13 +201,15 @@ export class Hud{
         if(names[1]==='快攻')names[1]='调兵'
       }
       for(const [i,ids] of [['kFire','fireKey'],['kDash','dashKey']].entries()){
-        const special=names[i]==='抓贼'||names[i]==='偷炮'
+        const special=names[i]==='抓贼'||names[i]==='偷炮'||names[i]==='抢修'
         if(special||!p.deployCd)cool(ids,0,1)
         else if(exists)cool(ids,p.fireCd,p.fireMax)
         else cool(ids,p.deployCd,p.deployMax)
       }
     }
+    if(s.mode==='loot'&&!p.fireCd&&expressRange(p,s.zones[0]))names[0]='隔空存'
     if(s.mode==='bomb'){
+      if(canSprint(s,p))cool(['kDash','dashKey'],0,1)
       if(s.holder===p.id)cool(['kFire','fireKey'],Math.max(0,s.passLock-s.t),.62)
       if(!s.holder)names[0]=names[1]=''
     }
@@ -223,12 +226,13 @@ export class Hud{
       el.classList.toggle('idle',!name)
       if(s.mode==='bomb')el.hidden=!name
       el.classList.toggle('intercept',!!ready[i])
-      if(key)html(key,'<kbd>'+(i?'右键':'左键')+(s.mode==='zone'?i?'/2':'/1':i?'/K':'/J')+'</kbd> '+(name||'待机'))
+      if(key)html(key,'<kbd>'+(i?'右键':'左键')+(s.mode==='zone'?i?'/K/2':'/J/1':i?'/K':'/J')+'</kbd> '+(name||'待机'))
       else set(el,name||'待机')
     }
     if(s.mode==='boss')this.vote(s,p)
     if(s.mode==='rhythm'&&s.beat){
       for(const [id,flag] of [['kFire',1],['fireKey',1],['kDash',2],['dashKey',2]]){
+        if(s.beat.finished){if($(id))$(id).hidden=true;continue}
         $(id)?.classList.toggle('cue',!!(s.beat.note&flag))
         $(id)?.classList.toggle('onBeat',Math.abs(s.beat.time)<=s.beat.perfect&&distance(p,s.zones[0])<=s.zones[0].r)
       }
@@ -238,15 +242,18 @@ export class Hud{
   opportunity(s,p,names){
     const q=this.target
     switch(s.mode){
-      case 'loot':return [!p.fireCd&&s.items.some(o=>distance(p,o)<210),!p.dashCd&&q?.bag&&!(q.magnet>.48)]
+      case 'loot':return [!p.fireCd&&(expressRange(p,s.zones[0])||s.items.some(o=>distance(p,o)<MAGNET.reach)),!p.dashCd&&q?.bag&&!(q.magnet>MAGNET.unguarded)]
       case 'bomb':{
         const h=by(s,s.holder)
-        return [h===p&&s.t>=s.passLock&&q&&!(q.parry>0),h&&h!==p&&!(s.players.length>=3&&p.id===s.thrower)&&!p.dashCd&&s.t>=s.passLock-.18&&distance(p,h)<=REACH.bomb]
+        return [h===p&&s.t>=s.passLock&&q&&!(q.parry>0),canSprint(s,p)||h&&h!==p&&!(s.players.length>=3&&p.id===s.thrower)&&!p.dashCd&&s.t>=s.passLock-.18&&distance(p,h)<=REACH.bomb]
       }
       case 'ball':return [p.charge>=.67,names[1]==='抢断'&&!p.dashCd&&!p.cut]
-      case 'zone':return [names[0]==='抓贼',names[1]==='偷炮']
+      case 'zone':return [names[0]==='抓贼'||names[0]==='抢修',names[1]==='偷炮']
       case 'race':return [p.wind>=WIND&&!(p.ribbonReadyAt>s.t),!p.dashCd&&jumpThreat(s,p)]
-      case 'boss':return [false,s.boss&&!p.dashCd&&inspectTarget(s,p)]
+      case 'boss':{
+        const nearby=s.boss&&inspectTarget(s,p)
+        return [false,!p.dashCd&&nearby&&(s.players.length<4||s.spy===p.id&&s.boss.hp<s.boss.maxHp||s.spy!==p.id&&nearby.suspect>0)]
+      }
       default:return []
     }
   }
@@ -254,10 +261,10 @@ export class Hud{
     if(s.mode==='loot'&&p.bag)return [Math.min(1,p.bag/5),p.bag>=5?'#90ffda':'#ffce54']
     if(s.mode==='zone'){
       const z=guardTower(s,p)||s.zones.find(q=>q.raider===p.id)
-      if(z)return [(z.trigger-s.t)/1.05,z.team===p.team?'#ff4a2a':'#ffe25c']
+      if(z)return [(z.trigger-s.t)/TOWER.turn,z.team===p.team?'#ff4a2a':'#ffe25c']
     }
     if(s.mode==='race'&&p.wind>0)return [p.wind||0,p.wind>=WIND?'#82ffb8':p.draft?'#96feff':'#ffe25c']
-    if(s.mode==='ball'&&p.charge)return [p.charge,p.charge>.67?'#82ff8a':'#ffe25c']
+    if(s.mode==='ball'&&p.charge)return [p.charge,p.charge>.65?'#82ff8a':'#ffe25c']
     if(s.mode==='bomb'&&s.holder){
       // Later crackers burn shorter fuses. Every new one starts as a full bar.
       if(!this.fuseMax||s.fuse>this.fuse+.2)this.fuseMax=s.fuse
@@ -268,14 +275,14 @@ export class Hud{
     if(s.mode==='rhythm'&&s.beat)return [1-leftFor(s)/s.beat.duration,Math.abs(leftFor(s))<=s.beat.perfect?'#7dff9a':'#ffb02e']
     return null
   }
-  // Everyone may count the suspicious flashes they saw. Nothing secret is used here.
+  // Only the viewer's two latest inspections are attached to their ballot.
   vote(s,p){
-    for(const q of s.players){const c=this.clues.get(q.id)||{n:0,was:0};if(q.suspect>c.was+.05)c.n++;c.was=q.suspect||0;this.clues.set(q.id,c)}
     const el=$('pVote');el.hidden=!s.voteTime&&!s.reveal||!s.spy&&s.reveal;if(el.hidden)return
     for(const id of ['kFire','kDash','fireKey','dashKey']){const key=$(id);if(key)key.hidden=true}
-    const got=q=>s.players.filter(v=>v.vote===q.id).length,key=[s.reveal,p.vote,...s.players.map(q=>this.clues.get(q.id).n+'/'+got(q))].join();if(key===this.voteKey)return;this.voteKey=key
+    const got=q=>s.players.filter(v=>v.vote===q.id).length,key=[s.reveal,p.vote,...s.players.map(got)].join();if(key===this.voteKey)return;this.voteKey=key
     el.classList.toggle('done',!!s.reveal)
-    el.innerHTML=s.reveal?this.verdict(s,p,got):`<h3>${s.bossWon?'年兽被打败了！':'年兽逃走了！'}　点名字指认内鬼</h3><div>${s.players.filter(q=>q.id!==p.id).map(q=>`<button data-act="vote:${esc(q.id)}" class="${q.id===p.vote?'on':''}">${face(q)}<b>${esc(q.name)}</b></button>`).join('')}</div>`
+    const notes=(s.samples||[]).map((group,i)=>'<small class="pSample">照妖 '+(i+1)+'　'+group.map(id=>id===p.id?'我':esc(by(s,id)?.name||'亲戚')).join('、')+'</small>').join('')
+    el.innerHTML=s.reveal?this.verdict(s,p,got):`<h3>${s.bossWon?'年兽被打败了！':'年兽逃走了！'}　点名字指认内鬼</h3>${notes}<div>${s.players.filter(q=>q.id!==p.id).map(q=>`<button data-act="vote:${esc(q.id)}" class="${q.id===p.vote?'on':''}">${face(q)}<b>${esc(q.name)}</b></button>`).join('')}</div>`
   }
   // One slim line, so the cage or the victory dance below stays in full view.
   verdict(s,p,got){const q=by(s,s.spy);return q?`<h3>${s.caught?'抓到内鬼了！':'内鬼溜了！'}</h3><div>${face(q)}<span>${esc(q.name)}</span><small>${got(q)} 票${q.id===p.id?'，就是你':p.vote===q.id?'，你投对了':p.vote?'，你冤枉好人了':''}</small></div>`:''}
@@ -291,7 +298,8 @@ export class Hud{
   }
   board(open,s,p){const b=$('pBoard');if(!b)return;b.hidden=!open;if(open)this.fill(s,p)}
   fill(s,p){
-    const rows=[...s.players].sort((a,b)=>b.points-a.points||b.score-a.score)
-    html($('pBoard'),`<h3 class="kai">排行榜 · 第 ${s.relay?.turn||s.round} / ${s.relay?.total||s.total} 局</h3><div class="pRow head"><span></span><span></span><span>名字</span><span></span><span>本局</span><b>总分</b></div>${rows.map((q,i)=>`<div class="pRow ${q.id===p.id?'me':''}"><b>${i+1}</b>${face(q)}<span class="nm">${s.teams?`<u style="color:${TEAM[q.team]}">● </u>`:''}${esc(q.name)}</span><span class="cs">${q.cards.map(cardPicture).join('')}</span><span>${Math.round(q.score)}</span><b>${q.points}</b></div>`).join('')}`)
+    const sealed=s.mode==='boss'&&s.players.length>=4&&!s.reveal
+    const rows=sealed?s.players:[...s.players].sort((a,b)=>b.points-a.points||b.score-a.score)
+    html($('pBoard'),`<h3 class="kai">排行榜 · 第 ${s.relay?.turn||s.round} / ${s.relay?.total||s.total} 局</h3><div class="pRow head"><span></span><span></span><span>名字</span><span></span><span>本局</span><b>总分</b></div>${rows.map((q,i)=>`<div class="pRow ${q.id===p.id?'me':''}"><b>${sealed?'？':i+1}</b>${face(q)}<span class="nm">${s.teams?`<u style="color:${TEAM[q.team]}">● </u>`:''}${esc(q.name)}</span><span class="cs">${q.cards.map(cardPicture).join('')}</span><span>${sealed&&q.id!==p.id?'？':Math.round(q.score)}</span><b>${q.points}</b></div>`).join('')}`)
   }
 }

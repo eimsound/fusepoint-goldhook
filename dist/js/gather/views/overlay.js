@@ -13,21 +13,31 @@ export const high=(q,y)=>atY(q,y+(q.y||0))
 export class Overlay{
   constructor(canvas,stage){
     this.canvas=canvas;this.stage=stage;this.c=canvas.getContext('2d')
-    this.vec=new THREE.Vector3()
-    this.order=[];this.paint=[];this.occupied=[]
+    this.vec=new THREE.Vector3();this.xScale=1
+    this.order=[];this.paint=[];this.occupied=[];this.reserved=[]
+    this.widths=new Map();this.commands=[];this.used=0
   }
   begin(touch){
     const {w,h}=this.stage,k=Math.min(2,globalThis.devicePixelRatio||1)
     const x=Math.round(w*k),y=Math.round(h*k)
-    if(this.canvas.width!==x||this.canvas.height!==y){
-      this.canvas.width=x;this.canvas.height=y
+    if(this.canvas.width!==x||this.canvas.height!==y||this.pixelRatio!==k){
+      this.canvas.width=x;this.canvas.height=y;this.pixelRatio=k
+      this.c.setTransform(k,0,0,k,0,0)
+      this.invalid=true
     }
-    this.touch=touch;this.w=w;this.h=h;this.c.setTransform(k,0,0,k,0,0)
+    this.touch=touch;this.w=w;this.h=h
     this.unit=clamp(Math.min(w*.00165,h*.0021),.84,1.26)
-    this.c.clearRect(0,0,w,h)
-    this.order.length=this.paint.length=this.occupied.length=0
+    this.order.length=this.paint.length=this.occupied.length=this.reserved.length=0
     this.ceiling=h<490?65:w<610?91:87
     this.foot=h<490?14:22
+  }
+  clear(force=false){
+    if(force||this.used||this.dynamic)this.c.clearRect(0,0,this.w??this.canvas.width,this.h??this.canvas.height)
+    this.used=0;this.dynamic=false
+    if(force){
+      this.pixelRatio=0;this.widths.clear()
+      this.commands.length=this.order.length=this.paint.length=this.reserved.length=0
+    }
   }
   project(q){
     const p=this.vec.set(q.x*(this.xScale||1),q.y||0,q.z).project(this.stage.camera)
@@ -36,12 +46,17 @@ export class Overlay{
   label(pt,text,options={}){
     if(text!==''&&text!=null)this.order.push({pt,text:String(text),options})
   }
+  reserve(pt,r,height=r){this.reserved.push({pt,r,height})}
   block(x,y,w,h){this.occupied.push({x,y,w,h})}
   free(x,y,w,h){
-    return !this.occupied.some(q=>Math.abs(x-q.x)<(w+q.w)*.5+2&&Math.abs(y-q.y)<(h+q.h)*.5+3)
+    for(const q of this.occupied)if(Math.abs(x-q.x)<(w+q.w)*.5+2&&Math.abs(y-q.y)<(h+q.h)*.5+3)return false
+    return true
   }
   draw(v){
     const {c,w,h}=this,u=this.unit
+    const dynamic=this.paint.length>0
+    let changed=this.invalid||dynamic||this.dynamic,count=0
+    if(dynamic)c.clearRect(0,0,w,h)
     for(const cb of this.paint){c.save();cb(c,this);c.restore()}
     const ceiling=this.ceiling,top=h<490?53:64
     this.block(w/2,ceiling/2,Math.min(w-20,h<490?220:365),ceiling)
@@ -51,6 +66,14 @@ export class Overlay{
       this.block(64,h-dy,132,dy*1.7)
       this.block(w-91,h-dy,185,dy*1.7)
     }else this.block(w/2,h-28,Math.min(438,w*.66),62)
+    // Keep the ball or kite itself clear even when it crosses the self tag.
+    for(const {pt,r,height} of this.reserved){
+      const pos=this.project(pt)
+      if(pos.behind)continue
+      const right=this.project({x:pt.x+r/this.xScale,y:pt.y,z:pt.z})
+      const d=Math.abs(right.x-pos.x)*2
+      this.block(pos.x,pos.y,d,d*height/r)
+    }
     const actor=v.actors.get(v.p.id)
     if(v.s.phase==='play'&&actor?.group.visible&&!actor.hidePin){
       const pos=actor.at
@@ -66,14 +89,21 @@ export class Overlay{
       const {edge,priority=0}=o
       let x=projected.x+(o.dx||0)*u,y=projected.y+(o.dy||0)*u
       const font=Math.round((o.size||13)*u)
-      c.font=(o.weight||700)+' '+font+'px '+FONT
-      const bw=Math.ceil(c.measureText(text).width)+font*1.22,bh=font*(o.bar==null?1.75:2.07)
+      const face=(o.weight||700)+' '+font+'px ',key=face+text
+      let bw=this.widths.get(key)
+      if(bw==null){
+        c.font=face+FONT
+        bw=Math.ceil(c.measureText(text).width)+font*1.22
+        if(this.widths.size>=384)this.widths.clear()
+        this.widths.set(key,bw)
+      }
+      const bh=font*(o.bar==null?1.75:2.07)
       const left=9+bw/2,right=w-left,lower=h-this.foot-bh*.5
       const upper=(Math.abs(x-w/2)<Math.min(182,w/2-10)?ceiling:top)+bh*.5
       const out=projected.behind||x<left||x>right||y<upper-11||y>lower+8
       if(out&&!edge)continue
-      const a=Math.atan2(y-h*.5,x-w*.5)+(projected.behind?Math.PI:0)
       const off=out&&edge
+      const a=off?Math.atan2(y-h*.5,x-w*.5)+(projected.behind?Math.PI:0):null
       if(off){
         const cx=w/2,cy=(upper+lower)/2
         const r=Math.min((cx-left)/Math.max(.001,Math.abs(Math.cos(a))),(cy-upper)/Math.max(.001,Math.abs(Math.sin(a))))
@@ -104,24 +134,44 @@ export class Overlay{
       const [tx,ty]=pick||[x,y]
       this.block(tx,ty,bw,bh)
       const bg=o.bg||PANEL,fg=o.fg||LIGHT
-      c.save()
-      if(!off&&!o.fixed&&Math.hypot(tx-x,ty-y)>bh*.72&&o.leader!==false){
-        stroke(c,[[tx,ty],[x,y]],'#11202f9c',2.5*u)
-        dot(c,x,y,2.8*u,bg)
+      const lead=!off&&!o.fixed&&o.leader!==false&&Math.hypot(tx-x,ty-y)>bh*.72
+      const lx=lead?Math.round(x):null,ly=lead?Math.round(y):null
+      const px=Math.round(tx),py=Math.round(ty)
+      const color=o.color||AMBER,bar=o.bar==null?null:Math.round((bw-font*.94)*clamp(o.bar)*this.pixelRatio)/this.pixelRatio
+      const row=this.commands[count++]??={}
+      if(row.text!==text||row.face!==face||row.bg!==bg||row.fg!==fg||row.a!==a||
+        row.px!==px||row.py!==py||row.lx!==lx||row.ly!==ly||row.bar!==bar||row.color!==color){
+        Object.assign(row,{text,face,bg,fg,a,px,py,lx,ly,bar,color,bw,bh,font})
+        changed=true
       }
-      c.translate(Math.round(tx),Math.round(ty))
-      if(off){
+    }
+    // Canvas display lists are expensive at device-pixel resolution. A static
+    // board often keeps the very same visible pixels for hundreds of frames.
+    // Project every frame, but only repaint if a displayed detail changed.
+    if(!changed&&this.used===count)return
+    this.dynamic=dynamic;this.invalid=false;this.used=count
+    if(!dynamic)c.clearRect(0,0,w,h)
+    for(let i=0;i<count;i++){
+      const {text,face,bg,fg,a,px,py,lx,ly,bar,color,bw,bh,font}=this.commands[i]
+      c.save()
+      if(lx!=null){
+        stroke(c,[[px,py],[lx,ly]],'#11202f9c',2.5*u)
+        dot(c,lx,ly,2.8*u,bg)
+      }
+      c.translate(px,py)
+      if(a!=null){
         c.save();c.rotate(a)
         c.translate(1/Math.max(Math.abs(Math.cos(a))/(bw*.47),Math.abs(Math.sin(a))/(bh*.46)),0)
         c.fillStyle=bg;c.beginPath();c.moveTo(-5*u,-7*u);c.lineTo(8*u,0);c.lineTo(-5*u,7*u);c.fill();c.restore()
       }
       box(c,-bw/2,-bh/2,bw,bh,bh*.41,bg)
-      c.textAlign='center';c.textBaseline='middle';c.fillStyle=fg
-      c.fillText(text,0,(o.bar==null?.05:-.13)*font)
-      if(o.bar!=null){
+      c.strokeStyle='#12192654';c.lineWidth=.83*u;c.stroke()
+      c.font=face+FONT;c.textAlign='center';c.textBaseline='middle';c.fillStyle=fg
+      c.fillText(text,0,(bar==null?.05:-.13)*font)
+      if(bar!=null){
         const width=bw-font*.94
         box(c,-width/2,bh*.23,width,3*u,1.5*u,'#ffffff47')
-        box(c,-width/2,bh*.23,width*clamp(o.bar),3*u,1.5*u,o.color||AMBER)
+        box(c,-width/2,bh*.23,bar,3*u,1.5*u,color)
       }
       c.restore()
     }

@@ -1,3 +1,4 @@
+import {seam} from './mine-field.js'
 // The room owns every draw, receipt and bid. Tickets never change the score
 // until leftover tickets cash out after the last round.
 export const GOODS={
@@ -18,6 +19,7 @@ export const LOTS={
 }
 const SHELF=['motor','lens','gold','guard','hammer','tempo','lantern','boots']
 const MATCH={2:'lens',3:'hammer',4:'motor',5:'gold',6:'tempo'}
+export const CONTRACTS=['gold','ruby','crown']
 const LOT_IDS=['echo','bounty','seat']
 export const equipped=(p,k)=>p.gear?.includes(k)
 export const bidPrice=shop=>shop.leader==null?7:shop.price+2
@@ -68,11 +70,17 @@ function order(s,p,cmd){
   const shop=s.shop
   if(cmd==='edit'){p.ready=false;return}
   if(p.ready||typeof cmd!=='string')return
-  if(cmd==='spin'){spin(p,s._.api);return}
+  if(cmd==='spin'){if(available(shop,p)>=3)spin(p,s._.api);return}
+  if(cmd.startsWith('mark:')){
+    const kind=cmd.slice(5)
+    if(shop.auction&&shop.lot==='bounty'&&shop.leader===p.id&&CONTRACTS.includes(kind))shop.mark=kind
+    return
+  }
   if(cmd==='done'){p.ready=true;return}
   const price=bidPrice(shop)
   if(cmd==='bid:'+price&&shop.auction&&shop.leader!==p.id&&p.tickets>=price){
     shop.leader=p.id;shop.price=price
+    if(shop.lot==='bounty')shop.mark=seam(s).orders[0]
     s.left=Math.max(s.left,Math.min(2.5,22-s.t))
     for(const q of s.players)if(q!==p)q.ready=false
     return
@@ -93,10 +101,12 @@ function shopBot(s,p){
   p._.shopAt=s.t+.55+api.rng()*.62
   if(shop.auction&&shop.leader!==p.id&&price<=p._.bidLimit&&price<=p.tickets&&s.t<15.5){
     p.ready=false
-    order(s,p,'bid:'+price);return
+    order(s,p,'bid:'+price)
+    if(shop.lot==='bounty')order(s,p,'mark:'+(equipped(p,'lens')||equipped(p,'hammer')?'ruby':equipped(p,'gold')?'gold':seam(s).orders[0]))
+    return
   }
   if(p.ready)return
-  if(!p.roll&&p.tickets>=8&&api.rng()<(rankOf(s,p)?.55:.28)){order(s,p,'spin');return}
+  if(!p.roll&&available(shop,p)>=8&&api.rng()<(rankOf(s,p)?.55:.28)){order(s,p,'spin');return}
   if(shop.auction&&s.t<4.2)return
   const options=shop.stock.filter(k=>GOODS[k].price<=available(shop,p)&&!equipped(p,k))
   if(options.length&&p.gear.length<((s.rounds===3?s.stage===2:s.stage===6)?2:1))order(s,p,'buy:'+api.pick(options))
@@ -119,7 +129,9 @@ export function tickShop(s,inputs){
         s.receipt={name:p.name,price:shop.price,lot:'echo',extra}
       }else{
         p.prize=shop.lot
+        if(p.prize==='bounty')p.contract=shop.mark||seam(s).orders[0]
         s.receipt={name:p.name,price:shop.price,lot:shop.lot}
+        if(p.contract&&p.contract!==seam(s).orders[0])s.receipt.mark=p.contract
       }
     }
     delete p.ready;delete p.roll

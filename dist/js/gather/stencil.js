@@ -91,19 +91,22 @@ export function castPiece(part,p,rotation,flip,draw,outside){
     }
   }
 }
-export function comparePapers(s,mask=new Uint16Array(SIZE)){
+export function comparePapers(s,mask=new Uint16Array(SIZE),fit){
   const f=s.field,art=stencil(s.part,s.players.length)
   mask.fill(0)
   const outside=new Set()
   let intersection=0,union=art.count
   for(const p of s.players){
+    let own=0
     castPiece(art.parts[p.i],p,f.rotation[p.i],f.flip[p.i],idx=>{
+      if(fit&&art.target[idx]===p.i+1&&!(mask[idx]&(1<<p.i)))own++
       if(!mask[idx]){
         if(art.target[idx])intersection++
         else union++
       }
       mask[idx]|=1<<p.i
     },outside)
+    if(fit)fit[p.i]=own/art.parts[p.i].dots.length
   }
   return intersection/(union+outside.size)
 }

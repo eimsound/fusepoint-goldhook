@@ -3,7 +3,7 @@ import {ornament,prop} from '../../../kit/lantern.js'
 // x runs right, z towards the camera. The stage top is y = 0.
 import {place} from '../../../kit/town.js'
 import {material} from '../../../kit/materials.js'
-import {Bin,FONT,NOISE,THREE,box,neon,orb,painted,pipe,ring,rod,setDetail,soft,turned} from './build.js'
+import {Bin,FONT,NOISE,THREE,stageNoise,box,neon,orb,painted,pipe,ring,rod,setDetail,soft,turned} from './build.js'
 
 export const CHAN={hall:0,lantern:1,ledA:2,ledB:3,bulb:4,far:5}
 const noise=(x,z)=>{const n=Math.sin(x*12.9898+z*78.233)*43758.5453;return n-Math.floor(n)}
@@ -17,52 +17,56 @@ export const surfaces=()=>({
 
 // Glass tiles, inlaid border and the beat. Everything the feet need to know is lit here.
 export function stageFloor(tile){
-  const u={beat:{value:0},power:{value:1},goal:{value:new THREE.Vector4(0,0,1,0)},goalTint:{value:new THREE.Color()},arrow:{value:new THREE.Vector2()},home:{value:new THREE.Vector4(0,0,0,0)},flash:{value:new THREE.Color(0,0,0)},time:{value:0},hue:{value:0}}
+  const u={beat:{value:0},power:{value:1},goal:{value:new THREE.Vector4(0,0,1,0)},goalTint:{value:new THREE.Color()},symbol:{value:0},accent:{value:0},arrow:{value:new THREE.Vector2()},home:{value:new THREE.Vector4(0,0,0,0)},flash:{value:new THREE.Color(0,0,0)},time:{value:0},hue:{value:0}}
   const m=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.2,metalness:.15})
   m.onBeforeCompile=sh=>{
-    Object.assign(sh.uniforms,u)
+    Object.assign(sh.uniforms,u);stageNoise(sh.uniforms)
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>','#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;')
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
-      varying vec3 vW;uniform float beat,power,time,hue;uniform vec4 goal,home;uniform vec3 goalTint,flash;uniform vec2 arrow;
+      varying vec3 vW;uniform float beat,power,time,hue,symbol,accent;uniform vec4 goal,home;uniform vec3 goalTint,flash;uniform vec2 arrow;
       float gGlass,gRough;vec3 gLight;
       ${NOISE}
-      vec3 pal(float t){return .5+.5*cos(6.2832*(t+vec3(.0,.33,.62)));}
       float sq(vec2 p,float r,float s){vec2 q=abs(p)-r;return 1.-smoothstep(-s,s,max(q.x,q.y));}`)
       .replace('#include <color_fragment>',`#include <color_fragment>
         vec2 w=vW.xz,t=vec2(w.x,w.y-.9)/${tile.toFixed(3)},cell=floor(t+.5),f=t-cell;
         float inside=step(abs(cell.x),4.5)*step(abs(cell.y),3.5),e=fwidth(t.x)*1.2+.004;
-        gGlass=inside*sq(f,.455,e);
-        float grain=fbm(vec3(w.x*1.3,1.,w.y*9.)),plank=smoothstep(.02,.0,abs(fract(w.y*1.6)-.5)-.485);
-        vec3 wood=mix(vec3(.105,.026,.018),vec3(.26,.075,.04),grain)*(1.-.6*plank);
+        gGlass=inside*sq(f,.472,e);
+        float grain=fbm(vec3(w.x*.73,1.,w.y*4.)),plank=1.-smoothstep(.455,.49,abs(fract(w.y*1.6)-.5));
+        vec3 wood=mix(vec3(.045,.014,.022),vec3(.15,.038,.028),grain)*(.66+.34*plank);
         vec2 b=abs(vec2(w.x,w.y-.9))-vec2(5.62,4.37);float edge=max(b.x,b.y),line=smoothstep(.05,.03,abs(edge-.16))+smoothstep(.022,.01,abs(edge-.34));
         float key=step(.5,fract(w.x*1.6))*step(.5,fract(w.y*1.6));line+=smoothstep(.07,.05,abs(edge-.52))*(.35+.5*key);
-        wood=mix(wood,vec3(.83,.52,.16),clamp(line,0.,1.));
-        diffuseColor.rgb=mix(mix(vec3(.02,.018,.025),wood,1.-inside),vec3(.021,.037,.061),gGlass);
-        gRough=mix(.5+.3*grain,.26+.16*fbm(vec3(w*2.5,3.)),gGlass);
-        float id=h31(vec3(cell,3.)),pulse=pow(1.-fract(beat),1.7),step2=floor(beat);
-        float wave=.5+.5*cos(length(cell)*1.25-beat*3.1416),checker=mod(cell.x+cell.y+step2,2.);
-        float amount=(.2+.62*checker*(.35+.65*pulse)+.22*wave*pulse)*power;
-        // One cool pool of light on the stage. Only the home tile and
-        // the next step use the colours of the moving notes.
-        vec3 lamp=mix(vec3(.019,.088,.14),vec3(.058,.177,.226),id);
-        amount=(.32+.11*checker+.17*pulse)*power;
-        float soft=mix(.45,1.,exp(-dot(f,f)*4.2)),rim=smoothstep(.36,.45,max(abs(f.x),abs(f.y)));
-        gLight=lamp*amount*(soft+rim*.55)*gGlass;
-        // Light spots thrown by the turning steamer lid.
-        float an=atan(w.y+1.4,w.x)*5.+time*.55,ra=length(w+vec2(0.,1.4));vec2 dot2=fract(vec2(an+floor(ra*1.05)*.37,ra*1.05))-.5;
-        gLight+=mix(vec3(1.,.8,.5),vec3(.55,.8,1.),step(.5,fract(floor(an)*.37)))*smoothstep(.17,.07,length(dot2*vec2(ra*.23,1.)))*.055*power*step(.45,h31(vec3(floor(vec2(an+floor(ra*1.05)*.37,ra*1.05)),4.)));
+        wood=mix(wood,vec3(.57,.335,.12),clamp(line,0.,1.));
+        // Bevels catch the light at the back and break into a narrow shadow
+        // at the front. The beams stay broad, leaving each target tile clean.
+        float rim=smoothstep(.403,.462,max(abs(f.x),abs(f.y)));
+        float bevel=clamp(.44-f.y-.36*f.x,.0,1.)*rim;
+        float id=h31(vec3(cell,3.)),pulse=pow(1.-fract(beat),1.7);
+        vec2 lampPos=vec2(2.86+.87*sin(time*.53),-1.3+.8*cos(time*.44));
+        vec2 delta=(vec2(abs(w.x),w.y)-lampPos)*vec2(.53,.34);
+        float pool=1.-smoothstep(.0,1.83,dot(delta,delta));
+        float soft=1.-smoothstep(.02,.45,dot(f,f));
+        float edgeLight=(.44+.44*bevel+.12*soft);
+        vec3 glass=mix(vec3(.008,.022,.052),vec3(.018,.068,.108),.3*id+.7*pool);
+        diffuseColor.rgb=mix(mix(vec3(.012,.014,.027),wood,1.-inside),glass*(1.+bevel),gGlass);
+        gRough=mix(.41+.29*grain,.272+.03*id+.14*rim,gGlass);
+        vec3 lamp=mix(vec3(.024,.107,.177),vec3(.06,.192,.252),id);
+        lamp+=mix(vec3(.245,.094,.048),vec3(.048,.14,.195),smoothstep(-2.,2.,w.x))*pool;
+        gLight=(lamp*(edgeLight+.09*pulse)+vec3(.062,.108,.136)*bevel)*gGlass*power;
         vec2 hc=vec2(home.x,(home.y-.9))/${tile.toFixed(3)};
-        if(home.w>.01&&distance(cell,floor(hc+.5))<.1){gLight=mix(gLight,vec3(1.,.66,.235)*.42,.85*home.w)*gGlass;gLight+=flash*(.5+soft)*gGlass;gLight+=vec3(1.,.66,.2)*rim*.8*home.w*gGlass;}
+        if(home.w>.01&&distance(cell,floor(hc+.5))<.1){gLight=mix(gLight,vec3(.95,.498,.136)*.47,.85*home.w)*gGlass;gLight+=flash*(.5+soft)*gGlass;gLight+=vec3(1.,.66,.2)*rim*.92*home.w*gGlass;}
         vec2 gc=vec2(goal.x,(goal.y-.9))/${tile.toFixed(3)};
         if(goal.w>.01){
           vec2 p=t-gc;float inG=step(max(abs(p.x),abs(p.y)),.5);
-          float shut=smoothstep(.05,.02,abs(max(abs(p.x),abs(p.y))-(.46+goal.z*.62)));
+          float rimPos=max(abs(p.x),abs(p.y));
+          float shut=1.-smoothstep(.017,.042,abs(rimPos-(.43-goal.z*.17)));
           float glyph=0.;
           if(dot(arrow,arrow)>.1){vec2 a=vec2(dot(p,arrow),abs(dot(p,vec2(-arrow.y,arrow.x))));
             glyph=max(smoothstep(.03,.0,abs(a.x+a.y-.2)-.075)*step(a.y,.29),smoothstep(.03,.0,abs(a.x+a.y+.02)-.05)*step(a.y,.25)*.7);}
-          else glyph=smoothstep(.03,.0,abs(length(p)-.24)-.05);
+          else if(symbol<1.5)glyph=1.-smoothstep(.034,.065,abs(length(p)-.25));
+          else if(symbol<2.5)glyph=step(abs(p.x),.27)*(1.-smoothstep(.034,.06,abs(p.y-abs(p.x)+.04)));
+          else glyph=step(abs(p.y),.26)*(1.-smoothstep(.032,.069,abs(abs(p.x)-.19)));
           gLight=mix(gLight,goalTint*.85,inG*goal.w*gGlass*(1.-goal.z*.45));
-          gLight+=(vec3(1.)*glyph*1.5*inG+goalTint*shut*2.2)*goal.w;
+          gLight+=(vec3(1.)*glyph*1.35+mix(goalTint,vec3(1.,.92,.65),accent)*shut*(.74+accent))*goal.w*inG;
         }`)
       .replace('#include <roughnessmap_fragment>','float roughnessFactor=gRough;')
       .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=gLight;')
@@ -74,15 +78,16 @@ export function stageFloor(tile){
 export function square(){
   const m=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.8})
   m.onBeforeCompile=sh=>{
+    stageNoise(sh.uniforms)
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>','#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;')
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vW;float gR,gH;\n'+NOISE)
       .replace('#include <color_fragment>',`#include <color_fragment>
         vec2 w=vW.xz,s=w*vec2(.72,1.05);s.x+=.5*mod(floor(s.y),2.);vec2 c=floor(s),f=fract(s);float id=h31(vec3(c,1.));
         float n=fbm(vec3(w*1.7,2.)),gap=min(min(f.x,1.-f.x)/.72,min(f.y,1.-f.y)/1.05),stone=smoothstep(.02,.07,gap+.03*(n-.5));
-        vec3 rock=mix(vec3(.13,.125,.14),vec3(.3,.27,.26),id*.6+n*.5);
+        vec3 rock=mix(vec3(.062,.067,.096),vec3(.165,.17,.205),id*.4+n*.55);
         float far=smoothstep(7.,17.,length(w*vec2(1.,.9))),snow=smoothstep(.62-.55*far,.78-.45*far,fbm(vec3(w*.42,7.))+.22*(1.-stone)),wet=(1.-snow)*smoothstep(.45,.65,fbm(vec3(w*.6,11.)));
-        diffuseColor.rgb=mix(mix(vec3(.045,.045,.055),rock,stone),vec3(.42,.52,.74),snow)*(1.-.45*wet);
-        gR=mix(.86,.12,wet*.85);gH=n*.25+stone*.3+snow*.8;`)
+        diffuseColor.rgb=mix(mix(vec3(.072,.065,.08),rock,stone),vec3(.42,.52,.74),snow)*(1.-.45*wet);
+        gR=mix(.86,.21,wet*.85);gH=n*.105+stone*.16+snow*.56;`)
       .replace('#include <roughnessmap_fragment>','float roughnessFactor=gR;')
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         {vec3 px=dFdx(vViewPosition),py=dFdy(vViewPosition);float hx=dFdx(gH),hy=dFdy(gH);vec3 r1=cross(py,normal),r2=cross(normal,px);float det=dot(px,r1);normal=normalize(abs(det)*normal-sign(det)*(hx*r1+hy*r2)*.12);}`)
@@ -179,7 +184,7 @@ export function strings(b){
 }
 function village(root){
   const list=[[-15.5,-7,5.2,3,.5],[-20,-13,6,3.4,.2],[-14,-19,6.5,3.6,.1],[15.5,-7,5.2,3,-.5],[20.5,-12,6,3.6,-.25],[14.5,-19,6.4,3.4,-.1],[-23,-3,5,3,1.1],[23,-3,5,3,-1.1],[0,-26,7,4.4,0],[-8,-25,5.4,3.6,.1],[8.5,-25,5.6,3.8,-.1]]
-  for(const [x,z,w,h,ry] of list)place(root,'home',x,-.55,z,ry,[w/6.4,h/2.8,1.23])
+  for(const [x,z,w,h,ry] of list)place(root,'home',x,-.55,z,ry,[w/6.4,h/2.8,1.23]).castShadow=false
 }
 function hills(){
   const p=[],c=[],index=[],n=90,a=new THREE.Color('#1b2750'),b=new THREE.Color('#6477ac')
@@ -191,11 +196,19 @@ function hills(){
 function lanterns(spots,lamp){
   const g=new Bin()
   g.put('neon',prop('silkLamp'),'#fff',0,0,0,{s:.649,extra:[CHAN.lantern,0,1.08,0]})
-  const m=new THREE.InstancedMesh(g.geometry('neon'),lamp,spots.length);m.userData.spots=spots;m.frustumCulled=false;return m
+  const m=new THREE.InstancedMesh(g.geometry('neon'),lamp,spots.length),matrix=new THREE.Matrix4()
+  spots.forEach(([x,y,z],i)=>m.setMatrixAt(i,matrix.makeTranslation(x,y,z)))
+  m.frustumCulled=false;return m
 }
 export function instanceNeon(uniforms){
   const m=neon();m.uniforms=uniforms
-  m.vertexShader=m.vertexShader.replace('normalMatrix*normal','normalMatrix*mat3(instanceMatrix)*normal').replace('vec4(position,1.)','instanceMatrix*vec4(position,1.)');return m
+  uniforms.swayTime={value:0}
+  m.vertexShader='uniform float swayTime;\n'+m.vertexShader.replace('normalMatrix*normal','normalMatrix*mat3(instanceMatrix)*normal')
+    .replace('vec4 m=modelViewMatrix*vec4(position,1.);',`vec3 p=position;
+      float phase=dot(instanceMatrix[3].xz,vec2(.77,.61));
+      p.xz+=vec2(.104*sin(1.4*swayTime+phase),.08*sin(1.1*swayTime+phase*.61))*(.35-p.y);
+      vec4 m=modelViewMatrix*instanceMatrix*vec4(p,1.);`)
+  return m
 }
 // Neighbours who came to watch. The bob lives in the vertex shader.
 function crowd(count,u){
@@ -254,5 +267,5 @@ export function buildSet({level,T,cannonAt,quality}){
   // Speaker cone: rubber surround, paper cone and a gold cap.
   const cone=new THREE.InstancedMesh(prop('woofer'),material('rubber',{color:'#ffffff',vertexColors:true,rough:.5,double:true}),cones.length);cone.frustumCulled=false
   const ball=steamerBall(),gun=cannon(cannonAt,s);root.add(lights,people,cone,ball,gun)
-  return {root,floor:floor.u,lamp:lamp.uniforms,lights,cone,cones,crowd:cu,ball,gun}
+  return {root,floor:floor.u,lamp:lamp.uniforms,lights,cone,cones,crowd:cu,people,ball,gun}
 }

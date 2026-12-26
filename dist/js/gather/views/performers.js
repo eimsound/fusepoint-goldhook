@@ -4,6 +4,7 @@ import {lightHero} from '../../play/portrait.js'
 import {mix,angleDelta,clamp,distance} from '../rules.js'
 import {TEAM,MINT,atY,high} from './overlay.js'
 
+const aimModes=new Set(['dragon','ink','volley','gifts','lids','kite','kitchen','lamps','windows'])
 const both=(T,k,l,r=l)=>{T[k+'L']=l;T[k+'R']=r}
 const step=(T,h)=>{
   const a=Math.sin(h.phase)*h.run
@@ -30,26 +31,35 @@ for(const [k,fn] of Object.entries(poses)){names[k]='gather'+k;POSES[names[k]]=f
 // or a rapid change of seats. The drawn hands, props and labels share a pose.
 export function cast(v,dt){
   const {s,p:me,actors}=v
-  const seen=new Set()
+  const frame=v.poseFrame=(v.poseFrame||0)+1
+  const age=v.lag,stamp=s.t+age
   for(const p of s.players){
     if(p.hidden)continue
-    seen.add(p.id)
     let h=actors.get(p.id)
     if(!h){h=new Hero(p.skin);actors.set(p.id,h);v.root.add(h.group)}
     // Keep the simulated transform separate. The view may seat a pawn,
     // pin it to a boat or project it onto another part of the stage.
     const local=p===me&&s.watching==null&&!v.groupPhoto,old=h.simAt,snap=!old||v.cut||distance(p,old)>6.5
-    const k=snap?1:1-Math.exp(-dt*(local?36:21)),age=v.lag
+    const k=snap?1:1-Math.exp(-dt*(local?36:21))
     const x=p.x+p.vx*age,z=p.z+p.vz*age
-    const advance=Math.min(dt,age,.05)*.58
-    h.simAt={x:snap?x:mix(old.x+advance*p.vx,x,k),z:snap?z:mix(old.z+advance*p.vz,z,k),
-      a:snap?p.a:old.a+angleDelta(old.a,p.a)*k}
-    h.at={...h.simAt,vx:p.vx,vz:p.vz,y:p.y||0,
-      size:v.config.size*(v.groupPhoto?(v.tall?1.02:1):local?v.layout.size:(s.players.length>=8?.876:.945)*(v.tall?.947:1)),ground:true,vy:0,inv:0,pose:p.pose}
+    // A fresh 30 Hz snapshot also represents a new display interval.
+    // Advancing by age alone stalls every fourth frame on a 120 Hz panel.
+    // A delayed packet may stop prediction but cannot advance it forever.
+    const advance=snap?0:clamp(stamp-old.stamp,0,Math.min(dt,.05))
+    const sim=h.simAt??={}
+    sim.x=snap?x:mix(old.x+advance*p.vx,x,k)
+    sim.z=snap?z:mix(old.z+advance*p.vz,z,k)
+    sim.a=snap?p.a:old.a+angleDelta(old.a,p.a)*k
+    sim.stamp=stamp
+    const q=h.at??={}
+    q.x=sim.x;q.z=sim.z;q.a=sim.a;q.vx=p.vx;q.vz=p.vz;q.y=p.y||0
+    q.size=v.config.size*(v.groupPhoto?(v.tall?1.02:1):local?v.layout.size:(s.players.length>=8?.876:.945)*(v.tall?.947:1))
+    q.ground=true;q.vy=q.inv=0;q.pose=p.pose
+    q.floor=q.mood=undefined;q.hide=q.noPin=q.noMark=q.noShadow=false
     h.hidePin=false
-    h.local=local
+    h.local=local;h.poseFrame=frame
   }
-  for(const [id,h] of actors)if(!seen.has(id)){h.dispose();actors.delete(id)}
+  for(const [id,h] of actors)if(h.poseFrame!==frame){h.dispose();actors.delete(id)}
 }
 export function animate(v,dt){
   const {s,p:me,stage,actors}=v
@@ -73,10 +83,17 @@ export function animate(v,dt){
     }
     if(q.noShadow)h.blob.visible=false
     const floor=q.floor??q.y
+    if(stage.quality==='low'&&floor<.32&&!q.noShadow&&s.mode!=='volley'&&s.mode!=='bridge')
+      v.props?.contacts?.actor(h.group.position.x,q.z,floor,q.size*h.visualScale)
     h.height=(q.pose==='low'?1.45:1.92)*q.size*h.visualScale
     if(!q.noMark&&s.phase!=='recap'){
-      if(theme)v.pad(atY(q,floor),q.size*.98,theme,{alpha:.78,fill:.12,thick:.047,rect:p.team===1})
-      if(local)v.pad(atY(q,floor),q.size*(theme?.78:.99),MINT,{fill:.09,thick:.057,alpha:.87,y:.051})
+      if(theme){
+        const chain=s.mode==='dragon'&&s.field.chains[p.team]
+        const middle=chain&&!local&&chain[0]!==p.i&&chain.at(-1)!==p.i
+        v.pad(atY(q,floor),q.size*.98,theme,{alpha:middle?.44:.78,fill:middle?.045:.12,thick:.047,rect:p.team===1})
+      }
+      if(local)v.pad(atY(q,floor),q.size*(theme?.825:1.04),MINT,{
+        self:true,heading:aimModes.has(s.mode)?q.a:null,fill:.069,thick:.049,alpha:.94,y:.051})
       if(local&&!q.noPin&&s.phase==='play'){
         v.tag(high(q,h.height),'我',{bg:MINT,fg:'#12342f',size:12,priority:10,dy:-11,leader:false})
       }
@@ -93,23 +110,32 @@ export function animate(v,dt){
 // bystanders aside within their station while retaining the local anchor.
 // Only the view changes. Use the same ordering at every frame rate.
 export function giveSpace(v,r=1.13,limit=.79){
-  const a=v.s.players.filter(p=>!p.hidden&&!v.at(p)?.hide)
-    .map(p=>({self:p===v.p,view:v.at(p),x:v.at(p).x,z:v.at(p).z}))
-  const k=v.layout.x
+  const a=v.cache.spacing??=[]
+  let count=0
+  for(const p of v.s.players){
+    if(p.hidden)continue
+    const q=v.at(p)
+    if(!q||q.hide)continue
+    const item=a[count++]??={}
+    item.self=p===v.p;item.view=q;item.x=q.x;item.z=q.z
+  }
+  const k=v.layout.x,limitX=limit/k
   for(let n=0;n<3;n++){
-    for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++){
+    for(let i=0;i<count;i++)for(let j=i+1;j<count;j++){
       const u=a[i],w=a[j],dx=(w.view.x-u.view.x)*k,dz=w.view.z-u.view.z
-      const d=Math.hypot(dx,dz)
-      if(d>=r)continue
-      const angle=d<.005?(i*1.23+j*2.4):Math.atan2(dz,dx)
-      const amt=(r-d)*(u.self||w.self?1:.53)
-      const move=(obj,dir)=>{
-        if(obj.self)return
-        const x=obj.view.x+Math.cos(angle)*amt*dir/k,z=obj.view.z+Math.sin(angle)*amt*dir
-        obj.view.x=clamp(x,obj.x-limit/k,obj.x+limit/k)
-        obj.view.z=clamp(z,obj.z-limit,obj.z+limit)
+      const d2=dx*dx+dz*dz
+      if(d2>=r*r)continue
+      const d=Math.sqrt(d2),amt=(r-d)*(u.self||w.self?1:.53)
+      const x=(d<.005?Math.cos(i*1.23+j*2.4):dx/d)*amt/k
+      const z=(d<.005?Math.sin(i*1.23+j*2.4):dz/d)*amt
+      if(!u.self){
+        u.view.x=clamp(u.view.x-x,u.x-limitX,u.x+limitX)
+        u.view.z=clamp(u.view.z-z,u.z-limit,u.z+limit)
       }
-      move(u,-1);move(w,1)
+      if(!w.self){
+        w.view.x=clamp(w.view.x+x,w.x-limitX,w.x+limitX)
+        w.view.z=clamp(w.view.z+z,w.z-limit,w.z+limit)
+      }
     }
   }
 }

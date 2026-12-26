@@ -1,5 +1,7 @@
 import {at,ahead,clamp,distance,fx,go,mix,near,place,pose,rowOf,walk} from '../rules.js'
+import {soloPlayer} from './solo.js'
 
+export const HOOP={pass:.87,scrape:1.42,time:.38,wind:1.7,fan:.55}
 export const VENTS=[-5,0,5].map(x=>at(x,1.5))
 export const currentHoop=f=>f.rings.find(r=>!r.hit)
 export const gustSign=s=>s.part%2?1:-1
@@ -30,7 +32,11 @@ export function flightPreview(s,steps=30){
 export const kite={
   start(s){
     const f=s.field,dir=gustSign(s)
-    f.pilot=(s.part-1)%s.players.length
+    const solo=soloPlayer(s)
+    // A single person alternates between the string and the fans, rather
+    // than getting the string only once at a full ten-person table.
+    const helpers=solo&&s.players.filter(p=>p!==solo)
+    f.pilot=!solo?(s.part-1)%s.players.length:s.part%2?solo.i:helpers[(s.part/2-1)%helpers.length].i
     f.reel=0;f.lineX=0;f.line=2.5;f.screen=0;f.wind=0;f.caught=false;f.scrape=0
     f.kite={x:0,h:2.5};f.rings=[{x:dir*(3.2+.25*s.part),h:6.5,hit:false},{x:-dir*4.6,h:2.8+.3*(s.part%3),hit:false}]
     f.fans=VENTS.map(()=>0);f.screens=VENTS.map(()=>0)
@@ -40,7 +46,7 @@ export const kite={
       else place(p,at(rowOf(j++,s.players.length-1,Math.min(3,13/(s.players.length-1))),2.4),-Math.PI/2)
     }
   },
-  critical:(s,p)=>!s.field.rings[1].hit&&(p.i===s.field.pilot||s.players.length===2),
+  critical:(s,p)=>!soloPlayer(s)&&!s.field.rings[1].hit&&(p.i===s.field.pilot||s.players.length===2),
   tick(s,keys,dt){
     const f=s.field,k=f.kite,lead=s.players[f.pilot],control=keys[f.pilot]
     walk(lead,{...control,z:0},dt,[-7,7,4.25,4.25],5.7)
@@ -55,17 +61,17 @@ export const kite={
     for(const p of s.players){
       if(p===lead)continue
       const c=keys[p.i];walk(p,c,dt,[-7.8,7.8,-.4,4],6.9)
-      const vent=near(VENTS,p,1.7),j=VENTS.indexOf(vent)
-      if(c.j&&f.caught&&ahead(p,fanPlace(f))>.25){
+      const vent=near(VENTS,p,HOOP.wind),j=VENTS.indexOf(vent)
+      if(c.J&&f.caught&&ahead(p,fanPlace(f))>.25){
         f.caught=false;f.scrape=-.45;fx(s,'join',p,0,p.i);pose(p,'fan')
       }
       if(!vent)continue
-      if(c.J&&ahead(p,fanPlace(f))>0&&f.fans[j]===0){
-        f.fans[j]=.55
+      if(c.J&&!f.rings[0].hit&&ahead(p,fanPlace(f))>0&&f.fans[j]===0){
+        f.fans[j]=HOOP.fan
         f.wind=clamp(f.wind+.52)
         fx(s,'wind',p,j,p.i);pose(p,'fan')
       }
-      if(c.k){
+      if(c.K&&f.screens[j]<=0){
         f.screen=4;f.screens[j]=4
         pose(p,'raise');fx(s,'shield',vent,j,p.i)
       }
@@ -74,14 +80,18 @@ export const kite={
     const active=currentHoop(f)
     const next=forecast(f,active?gust(s):Math.sin(s.time*1.2)*.76,dt)
     k.x=next.x;k.h=next.h
-    if(!active)return
+    if(!active){
+      f.finishedAt??=s.time
+      if(s.time-f.finishedAt>=2)s._.skip=true
+      return
+    }
     const d=Math.hypot(active.x-k.x,active.h-k.h)
-    if(d<.87){
+    if(d<HOOP.pass){
       active.hit=true;f.scrape=0;f.wind=0;s.progress++
       fx(s,'gate',at(active.x,-4),s.progress)
-    }else if(d<1.42){
+    }else if(d<HOOP.scrape){
       f.scrape+=dt
-      if(f.scrape>.38){f.caught=true;fx(s,'bump',at(k.x,-4))}
+      if(f.scrape>HOOP.time){f.caught=true;fx(s,'bump',at(k.x,-4))}
     }else f.scrape=0
   },
   bot(s,p){
@@ -96,6 +106,12 @@ export const kite={
     const pad=VENTS[(j+f.pilot+1)%3]
     const q=at(pad.x+(Math.floor(j/3)-1)*1.1,pad.z+.49)
     const focus=fanPlace(f)
+    const solo=soloPlayer(s)
+    if(solo&&solo.i!==f.pilot){
+      // Leave the first gust and the windbreak to the person at the vents.
+      if(distance(p,q)>.49)return go(p,q,.37)
+      return {goal:focus,fire:!f.caught&&!f.rings[0].hit&&f.wind>.08&&f.wind<.58}
+    }
     if(f.caught)return {x:clamp((focus.x-p.x)*.05,-.3,.3),y:-.27,goal:focus,fire:true}
     if(distance(p,q)>.49)return go(p,q,.37)
     if(f.rings[0].hit)return {goal:q,dash:f.screen<.45}

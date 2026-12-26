@@ -1,6 +1,7 @@
 // Fire, smoke, light and signals. Everything is animated on the GPU and
 // each effect is one draw call.
 import * as THREE from '../../../../vendor/three.js'
+import {commitInstances} from '../../../kit/buffer.js'
 import {CUT} from './surface.js'
 const NOISE=`float mh(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float mn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mh(i),mh(i+vec2(1,0)),f.x),mix(mh(i+vec2(0,1)),mh(i+vec2(1,1)),f.x),f.y);}`
@@ -32,9 +33,9 @@ export function flames(fires,time){
 export function smoke(list,time,color='#8f9bb8',strength=.2){
   const rows=list.flatMap(([x,y,z,s])=>Array.from({length:6},(_,i)=>[x,y,z,s,i/6,Math.random(),Math.random(),0]))
   const m=shader({uTime:time,c:{value:new THREE.Color(color)},k:{value:strength}},`attribute vec4 spot,more;uniform float uTime;varying vec2 u;varying float a,s;void main(){
-      float t=fract(uTime*.13*(1.+more.y*.3)+more.x);u=uv;s=more.y*30.;a=smoothstep(0.,.18,t)*smoothstep(1.,.45,t);
+      float t=fract(uTime*.13*(1.+more.y*.3)+more.x);u=uv;s=more.y*30.;a=smoothstep(0.,.18,t)*(1.-smoothstep(.48,1.,t));
       vec3 c=spot.xyz+vec3(t*1.7*spot.w+sin(uTime*.7+more.y*9.)*.12,t*4.2*spot.w,(more.z-.5)*.8*t);
-      vec4 v=viewMatrix*vec4(c,1.);v.xy+=position.xy*spot.w*(.5+t*2.3);gl_Position=projectionMatrix*v;}`,
+      vec4 v=viewMatrix*vec4(c,1.);v.xy+=position.xy*spot.w*(.5+t*2.3);a*=smoothstep(1.8,5.,-v.z)*(1.-smoothstep(28.,52.,-v.z));gl_Position=a<.015?vec4(2.,2.,2.,1.):projectionMatrix*v;}`,
     `uniform vec3 c;uniform float k,uTime;varying vec2 u;varying float a,s;${NOISE}
       void main(){float d=length(u-.5)*2.;float n=mn(u*4.+s+uTime*.25)*.65+mn(u*9.+s)*.35;gl_FragColor=vec4(c,smoothstep(1.,.15,d+n*.55)*a*k);${OUT}}`)
   const o=cards(rows,m,4);o.renderOrder=4;return o
@@ -42,7 +43,7 @@ export function smoke(list,time,color='#8f9bb8',strength=.2){
 // Soft halos around lamps plus one low disc of light under every loose good.
 export function halos(list,time,uMe){
   const m=shader({uTime:time,uMe},`${CUT.split('void dissolve')[0]}attribute vec4 spot;uniform float uTime;varying vec2 u;varying float a;void main(){u=uv;vec4 v=viewMatrix*vec4(spot.xyz,1.);
-      a=(.88+.12*sin(uTime*2.3+spot.x*3.+spot.z*5.))*smoothstep(2.5,6.,-v.z)*smoothstep(75.,30.,-v.z)*cutaway(spot.xyz,.6);v.xy+=position.xy*spot.w*3.1;v.z+=.4;gl_Position=projectionMatrix*v;}`,
+      a=(.88+.12*sin(uTime*2.3+spot.x*3.+spot.z*5.))*smoothstep(2.5,6.,-v.z)*smoothstep(75.,30.,-v.z)*cutaway(spot.xyz,.6);v.xy+=position.xy*spot.w*3.1;v.z+=.4;gl_Position=a<.012?vec4(2.,2.,2.,1.):projectionMatrix*v;}`,
     `varying vec2 u;varying float a;void main(){float d=length(u-.5)*2.;float f=pow(max(0.,1.-d),2.4);${glow('vec3(1.,.36,.12)','f*a*.42')}}`,add)
   return cards(list,m)
 }
@@ -56,7 +57,7 @@ export class Beacons{
   }
   begin(){this.n=0}
   put(x,y,z,r,h,color,power=1){if(this.n>=this.max)return;this.mesh.setMatrixAt(this.n,this.m.makeScale(r,h,r).setPosition(x,y,z));this.mesh.setColorAt(this.n++,this.c.set(color).multiplyScalar(power))}
-  end(){this.mesh.count=this.n;this.mesh.instanceMatrix.needsUpdate=this.mesh.instanceColor.needsUpdate=true}
+  end(){commitInstances(this.mesh,this.n)}
 }
 // Flat marks on the snow: owner rugs, goods glow, the guide arrow, footprints.
 export class Marks{
@@ -64,15 +65,9 @@ export class Marks{
     const g=new THREE.PlaneGeometry(1,1);g.rotateX(-Math.PI/2);this.kind=new THREE.InstancedBufferAttribute(new Float32Array(max*2),2);g.setAttribute('kind',this.kind)
     this.mesh=new THREE.InstancedMesh(g,shader({uTime:time},'uniform float uTime;attribute vec2 kind;varying vec2 u,k;varying vec3 c;void main(){u=uv-.5;k=kind;c=instanceColor;if(k.x>2.5&&k.x<3.5){k.y=1.-(uTime-kind.y)/14.;if(k.y<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}}gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
       `uniform float uTime;varying vec2 u,k;varying vec3 c;void main(){float r=length(u)*2.,a=0.;vec3 o=c;
-        if(k.x<.5){a=(smoothstep(1.,.96,r)*smoothstep(.86,.9,r)+smoothstep(1.,.0,r)*.22+step(abs(r-.74),.018)*.6)*(.62+.38*k.y*sin(uTime*6.));o*=1.+k.y*.8;}
+        if(k.x<.5){a=(smoothstep(1.,.96,r)*smoothstep(.86,.9,r)+smoothstep(1.,.0,r)*.22+step(abs(r-.74),.018)*.6)*k.y;o*=1.+k.y*.47;}
         else if(k.x<1.5){a=pow(max(0.,1.-r),1.6)*.75+smoothstep(.12,.0,abs(r-.62-.1*sin(uTime*3.)))*.35;a*=k.y;}
-        else if(k.x<2.5){vec2 p=u*2.;float w=0.;for(int i=0;i<3;i++){float x=p.x+.62-float(i)*.52;float d=abs(x+abs(p.y)*.62-.3);w=max(w,smoothstep(.13,.07,d)*step(abs(p.y),.62)*(.45+.55*sin(uTime*7.-float(i)*1.3)));}a=w*k.y;}
-        else if(k.x>3.5){
-          float rim=1.-smoothstep(.045,.09,abs(r-.91));
-          float sight=step(min(abs(u.x),abs(u.y)),.018)*step(.26,r)*step(r,.71);
-          a=(.29+.68*max(rim,sight))*step(r,1.);
-          o=mix(o,vec3(1.),sight*.85);
-        }
+        else if(k.x<2.5){vec2 p=u*2.;float w=0.;for(int i=0;i<3;i++){float x=p.x+.62-float(i)*.52;float d=abs(x+abs(p.y)*.62-.3);w=max(w,smoothstep(.13,.07,d)*step(abs(p.y),.62)*(.68+.25*sin(uTime*4.-float(i)*1.3)));}a=w*k.y;}
         else{vec2 p=u*2.;float d=min(length((p-vec2(.22,0.))/vec2(.5,.42)),length((p+vec2(.42,0.))/vec2(.32,.36)));a=smoothstep(1.,.7,d)*k.y*.5;}
         if(a<.004)discard;gl_FragColor=vec4(o,min(1.,a));${OUT}}`,{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),max)
     this.mesh.setColorAt(0,new THREE.Color());this.mesh.frustumCulled=false;this.mesh.renderOrder=1
@@ -94,7 +89,7 @@ export class Marks{
     this.tracks=Math.max(this.tracks,i+1);this.n=this.tracks
     this.dirty=Math.min(this.dirty,i)
   }
-  // kind: 0 rug, 1 glow, 2 arrow, 3 footprint, 4 bench impact
+  // kind: 0 rug, 1 glow, 2 arrow, 3 footprint
   put(kind,x,y,z,size,turn,color,power=1){
     if(this.n<this.max)this.write(this.n++,kind,x,y,z,size,turn,color,power)
   }

@@ -1,10 +1,12 @@
 // Each round shares the cast, spectator batches and lens. Modes own their live props.
 import * as THREE from '../../vendor/three.js'
 import {release} from '../kit/engine.js'
-import {place,commit,seeded,clock,surface} from './sculpt.js'
+import {place,commit,seeded,clock,surface,keyLight} from './sculpt.js'
 import {Ground} from './ground.js'
 import {Decal,Beam} from './decals.js'
 import {arrange} from './pieces.js'
+import {Scenery} from './visibility.js'
+import {Audience} from './audience.js'
 import {relative,costume,RELATIVES} from '../kit/relatives.js'
 import {pixels} from '../kit/library.js'
 import {S,mx,mz,near,mix,clamp} from './actors.js'
@@ -21,6 +23,9 @@ export class Arena{
     if(this.stage.sky?.material.uniforms?.stars)this.stage.sky.material.uniforms.stars.value=this.constructor.stars??1
     const lights=arrange(this,s),{ground,groundUniforms,warm,drop}=this.constructor
     this.ground=new Ground(this.stage,ground,lights,{warm,drop,uniforms:groundUniforms?.(s)})
+    if(this.audience){
+      this.ground.pending=this.stage.groundReady=Promise.all([this.ground.pending,this.audience.ready])
+    }
     this.root.add(this.ground.group)
     this.build(s)
   }
@@ -36,6 +41,8 @@ export class Arena{
       if(!groups.has(skin))groups.set(skin,[])
       groups.get(skin).push({x,y,z,ry:a-Math.PI/2,s:.52+.083*this.rng(),beat:this.rng()*6.283})
     }
+    this.scenery=new Scenery(this.root.children,this.rich?this.stage.mood.sunAt:null)
+    const matrix=new THREE.Matrix4()
     this.fans=[]
     for(const [skin,list] of groups){
       const m=costume(skin)
@@ -44,28 +51,51 @@ export class Arena{
       const mesh=new THREE.InstancedMesh(relative(skin),m,list.length)
       mesh.name='Cast / '+skin;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
       mesh.castShadow=this.stage.quality==='high'
+      mesh.frustumCulled=false;mesh.matrixAutoUpdate=false
+      for(let i=0;i<list.length;i++){
+        const p=list[i]
+        place(mesh,i,p.x,p.y,p.z,p);mesh.getMatrixAt(i,matrix)
+        p.box=this.scenery.spectator(mesh,matrix)
+      }
       this.fans.push({mesh,list});this.root.add(mesh)
     }
+    if(this.stage.renderer?.isWebGLRenderer&&this.fans.length)
+      this.audience=new Audience(this.stage,this.root,this.fans)
   }
-  tick(dt){
+  tick(dt,playing=false){
     this.cheer=Math.max(0,this.cheer-dt*.7)
-    // The background crowd moves only a few centimetres between cheers.
-    if(!this.cheer&&clock.value<this.nextHop)return
-    this.nextHop=clock.value+1/30
+    keyLight.value.set(...this.stage.mood.sunAt).normalize()
+    const view=this.scenery.compose(this.stage.camera)
+    // Frustum tests follow the lens every frame. A stationary row doesn't need
+    // a fresh matrix upload until someone hops or another seat enters the shot.
+    const animate=this.cheer>0||!(clock.value<this.nextHop)
+    if(animate)this.nextHop=clock.value+1/30
     const height=.014+.21*Math.min(1,this.cheer)
+    this.audience?.begin(playing)
     for(const {mesh,list} of this.fans){
-      for(const [i,p] of list.entries()){
-        const hop=height*Math.max(0,Math.sin(clock.value*8+p.beat))
-        place(mesh,i,p.x,p.y+hop,p.z,p)
+      let n=0,dirty=false
+      for(const p of list){
+        if(this.audience?.active){
+          const hop=animate||!p.distant?height*Math.max(0,Math.sin(clock.value*8+p.beat)):0
+          if(this.audience.distant(p,animate,hop)){p.slot=-1;continue}
+        }
+        if(!view.intersectsBox(p.box)){p.slot=-1;continue}
+        if(animate||p.slot!==n){
+          const hop=height*Math.max(0,Math.sin(clock.value*8+p.beat))
+          place(mesh,n,p.x,p.y+hop,p.z,p)
+          p.slot=n;dirty=true
+        }
+        n++
       }
-      commit(mesh,list.length)
-      if(!mesh.boundingSphere){mesh.computeBoundingSphere();mesh.boundingSphere.radius+=.5}
+      if(dirty)commit(mesh,n)
+      else{mesh.visible=n>0;mesh.count=n}
     }
+    this.audience?.end()
   }
   // Pool of identical decals for lists such as warning circles.
   pool(key,n,make){const a=this[key]??=[];while(a.length<n)a.push(make());for(let i=n;i<a.length;i++)a[i].hide();return a}
   dispose(){
-    for(const d of this.decals)d.free();this.ground.dispose();release(this.root)
+    for(const d of this.decals)d.free();this.ground.dispose();this.audience?.dispose();release(this.root)
     for(const m of this.mats)m.dispose()
   }
 }

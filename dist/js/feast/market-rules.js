@@ -7,14 +7,28 @@ export const GOODS={
 export const KINDS=['fish','bun','orange','duck','sausage','wine','cabbage','gift']
 export const EXTRA={envelope:5,gold:25,pig:15}
 export const RULE={cap:8,order:20,repeatOrder:10,orderTime:17,seat:5,pad:2.2,fire:3.7,freeze:24,ice:5,last:16,park:12.4,leave:2.3,
-  tug:1,sweep:.65,reach:1.75,benchReach:2.1,windup:.55,impact:1.35,wallTime:11}
+  tug:1,tether:3.85,sweep:.65,sweepReach:4.2,reach:1.75,benchReach:2.1,windup:.55,impact:1.35,wallTime:11,mixed:6}
 export function activeOrder(s,p){
   const order=s.act.order
   if(order&&s.t<order.end&&!order.done.includes(p.id))return order
 }
-export const BED={w:4.6,d:2.9,h:.88}
-export const worth=stack=>stack.reduce((n,kind,i)=>n+Math.min(i+1,RULE.cap)+(EXTRA[kind]||0),0)
-export const aboard=(p,tri)=>!!tri&&Math.abs(p.x-tri.x)<BED.w/2+.2&&Math.abs(p.z)<BED.d/2+.2&&p.y>BED.h-.2
+export const BED={w:4.6,d:2.9,h:.88,lip:.2,front:5.4,back:2,side:1.9,fast:4}
+export const inPath=(p,tri)=>Math.abs(tri.v)>BED.fast&&p.y<=1.2&&Math.abs(p.z)<=BED.side&&p.x-tri.x>=BED.back&&p.x-tri.x<=BED.front
+export const benchBox=b=>({x:b.x,y:b.y,z:b.z,w:b.o?.6:2,h:.62,d:b.o?2:.6,kind:'bench'})
+export const variety=stack=>new Set(stack.filter(kind=>KINDS.includes(kind))).size
+export const platter=stack=>stack.length>=4&&variety(stack)>=4?RULE.mixed:0
+export const worth=stack=>stack.reduce((n,kind,i)=>n+Math.min(i+1,RULE.cap)+(EXTRA[kind]||0),0)+platter(stack)
+// Only a duplicate ordinary good is ever expendable. Valuables and the
+// last sample of each ingredient can never be traded away inadvertently.
+export function tradeSlot(p,kind){
+  if(!kind||p.stack.length<(p.capacity??RULE.cap)||p.stack.includes(kind))return -1
+  for(let i=p.stack.length-1;i>=0;i--){
+    const k=p.stack[i]
+    if(KINDS.includes(k)&&p.stack.indexOf(k)<i)return i
+  }
+  return -1
+}
+export const aboard=(p,tri)=>!!tri&&Math.abs(p.x-tri.x)<BED.w/2+BED.lip&&Math.abs(p.z)<BED.d/2+BED.lip&&p.y>BED.h-BED.lip
 export const takeCount=(p,q)=>Math.max(0,Math.min(q.stack.length>=5?2:1,q.stack.length-1,(p.capacity??RULE.cap)-p.stack.length))
 const distance=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z)
 export function nearbyBench(s,p){
@@ -74,6 +88,10 @@ export function destination(s,p,level){
     }
     return {...near,key:'fire',icon:'fire',label:'烤火',y:1.9,color:'#ff8c31'}
   }
+  if(p.swap!=null){
+    const o=s.items?.find(q=>q.id===p.swap)
+    if(o&&o.kind===activeOrder(s,p)?.k)return {key:'order',icon:'star',label:'可换单',x:o.x,z:o.z,y:o.y+1.25,color:'#ff8d42'}
+  }
   if(n&&home)return {key:'home',icon:'home',label:'你家',x:home.x,z:home.z,y:2.2,color:'#ffcf4a'}
   if(p.bench||p.canGrab||p.snatcher||s.players?.some(q=>q.snatcher===p.id))return
   const order=activeOrder(s,p)?.k
@@ -93,5 +111,5 @@ export function destination(s,p,level){
 
 export function marketGuide(touch){
   const [move,grab,guard,tool,jump]=touch?['摇杆','揽货','护货','拿板凳','跳']:['WASD','左键','右键','中键或 F','空格']
-  return `${move} 移动，靠近自动捡，按住${grab}每次最多揽三件。跟金色箭头回自家金圈，自动交货。贴近带两件以上货的人，点${touch?'偷货':'左键'}后跟紧 1 秒。有人偷你时按${guard}弹开。板凳旁按${tool}拿起，${touch?'点砸板凳':'左键'}砸飞对手、挡路 11 秒，也可${touch?'点放下':'再按中键或 F 放下'}。冻住连按${jump}。`
+  return `${move} 走出金圈，靠近自动捡，按住${grab}每次最多揽三件。朝摊位起跳，借棚顶弹过去。四种普通货多得 6 分。满载可点换单，用重复货换指定货。跟金色箭头回家自动交货。贴近带两件以上货的人，点${touch?'偷货':'左键'}后跟紧 1 秒。有人偷你时按${guard}弹开。板凳旁按${tool}拿起，${touch?'点砸板凳':'左键'}砸飞对手、挡路 11 秒，也可${touch?'点放下':'再按中键或 F 放下'}。冻住连按${jump}。`
 }

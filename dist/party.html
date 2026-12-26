@@ -171,6 +171,16 @@ a.round{display:grid;place-items:center;border-radius:var(--cut)}
 #toast{position:absolute;z-index:12;bottom:12%;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;padding:11px 20px;text-align:center;font-weight:600;border:1px solid #b5b6b449;background:#111417f5;pointer-events:none;font-size:.94rem}
 #battle,#field,#mobile{touch-action:none}
 #battle{background:var(--ink)}
+#fpsMeter{
+  position:absolute;z-index:5;right:calc(150px + env(safe-area-inset-right));top:calc(23px + env(safe-area-inset-top));
+  padding:3px 7px;border-radius:5px;background:#081421bf;color:#ebf9f6;font:600 11px/1.3 system-ui;
+  font-variant-numeric:tabular-nums;pointer-events:none;white-space:nowrap
+}
+@media(max-width:1000px),(max-height:500px){
+  #fpsMeter{right:max(8px,env(safe-area-inset-right));top:calc(50px + env(safe-area-inset-top));font-size:10px;padding:2px 5px}
+  #fpsMeter span{display:none}
+  #battle:has(#fpsGuard) #fpsMeter{top:auto;bottom:calc(5px + env(safe-area-inset-bottom))}
+}
 #battle:has(#phase[hidden]){-webkit-touch-callout:none;overscroll-behavior:none}
 #battle:has(#phase:is(.augment,.result):not([hidden])){touch-action:pan-y}
 #port,#hud,#mobile{pointer-events:none}
@@ -584,13 +594,14 @@ body:has(#overlay:is([data-kind=door],[data-kind=profile]):not([hidden])) .scree
   --ore:#ffe185;--shade:#321506;color:var(--ore)
 }
 .oreLock.stone,.oreTag.stone{--ore:#ffc0a1;--shade:#551b19}
-.oreLock.steal,.oreTag.steal{--ore:#a9ffed;--shade:#073735}
+.oreLock.lead,.oreTag.lead,.oreLock.steal,.oreTag.steal{--ore:#a9ffed;--shade:#073735}
 .oreSelf,.oreScout{
   position:absolute;top:0;left:0;white-space:nowrap;
   font:900 12px/1.2 system-ui,sans-serif;color:#4a1f0b;
-  background:linear-gradient(#fff1a9,#ffc143);border:1px solid #60260b;
+  background:linear-gradient(#fff3bd,#ffd267 55%,#ffc143);border:1px solid #542b16;
   border-radius:7px;padding:2px 7px;box-shadow:0 2px 5px #1c0914aa
 }
+.oreSelf{z-index:2;font-size:13px;box-shadow:inset 0 1px #ffffeb99,0 2px 0 #713613,0 4px 8px #1708018c}
 .oreSelf:after{
   content:"";position:absolute;top:100%;left:50%;transform:translateX(-50%);
   border:5px solid transparent;border-top-color:#ffc143
@@ -605,7 +616,10 @@ body:has(#overlay:is([data-kind=door],[data-kind=profile]):not([hidden])) .scree
   border:2.5px solid currentColor;
   mask:repeating-conic-gradient(from 12deg,black 0 66deg,transparent 66deg 90deg)
 }
-.oreLock:after{inset:4px;border:1px solid #fff5d18c;box-shadow:0 0 8px #ffc94a55}
+.oreLock:after{inset:4px;border:1px solid #fff5d170}
+.oreLock.lead:after{border:2px dashed currentColor}
+.oreLock.steal:after{inset:22%;border-radius:3px;transform:rotate(45deg);border:2px solid currentColor}
+.oreLock.stone:after{border-radius:25%}
 .oreTag{
   z-index:2;border:1px solid currentColor;border-radius:9px;padding:2px 7px;
   font:850 clamp(11px,1vw,14px)/1.15 system-ui,sans-serif;white-space:nowrap;
@@ -618,11 +632,13 @@ body:has(#overlay:is([data-kind=door],[data-kind=profile]):not([hidden])) .scree
 .oreWake.ruby{--ore:#ff818f}
 .oreWake.crown{--ore:#c4e4ff}
 .oreWake:before{border:2px dashed currentColor;background:#10071762}
-.oreWake:after{inset:32%;background:currentColor;clip-path:polygon(50% 0,63% 38%,100% 50%,63% 63%,50% 100%,38% 63%,0 50%,38% 38%)}
+.oreWake:after{inset:39%;border:1px solid currentColor}
 .orePull{z-index:1;box-shadow:0 0 0 2px #231110b3,inset 0 0 0 2px #231110b3}
-.orePull:before{background:conic-gradient(#fff6dc var(--reel),transparent 0),conic-gradient(#301a12 28%,#5bfba6 0 72%,#301a12 0);mask:radial-gradient(farthest-side,transparent calc(100% - 3px),black calc(100% - 2px))}
+.orePull:before{background:conic-gradient(#301a12 var(--enter),#81f6bb 0 var(--exit),#301a12 0);mask:radial-gradient(farthest-side,transparent calc(100% - 3px),black calc(100% - 2px))}
 .orePull:after{inset:-4px;background:radial-gradient(circle 4px at 50% 4px,#fffddd 80%,transparent);transform:rotate(var(--reel))}
-.orePull.ready{box-shadow:0 0 9px 3px #52ffae,inset 0 0 5px #70ffa1}
+.orePull.ready{outline:2px solid #fffde3;outline-offset:3px;box-shadow:0 0 0 4px #074231,inset 0 0 0 2px #074231}
+.orePull.late{opacity:.5}
+.orePull.late:before{background:#968994}
 .mineBar.matchBar .matchCenter{
   min-width:215px;padding:10px 16px 8px;gap:3px;color:#ffebce;
   background:linear-gradient(125deg,#5e1521fa,#9d2026fa 68%,#771823fa);
@@ -637,7 +653,7 @@ body:has(#overlay:is([data-kind=door],[data-kind=profile]):not([hidden])) .scree
 .mineBar #winch{
   position:relative;top:auto;left:auto;transform:none;margin:3px 0 0;width:100%;height:11px;
   border-color:#2d1714;box-shadow:0 0 0 1px #ecb75d9c;
-  background:linear-gradient(90deg,#481d20 28%,#56e997 28% 72%,#481d20 72%)
+  background:linear-gradient(90deg,#481d20 var(--enter),#fff 0 calc(var(--enter) + 2px),#56e997 0 calc(var(--exit) - 2px),#fff 0 var(--exit),#481d20 0)
 }
 .mineBar #winch i{width:4px;transform:translateX(-50%);background:white;box-shadow:0 0 3px 1px #260e13}
 .mineBar .matchCenter.ready{background:linear-gradient(110deg,#114234,#167451);border-color:#90ffc3}
@@ -650,7 +666,7 @@ body:has(#overlay:is([data-kind=door],[data-kind=profile]):not([hidden])) .scree
   .mineBar #hint,.mineBar #contract,.mineBar .matchSide span{font-size:12px}
 }
 @media(max-height:530px) and (orientation:landscape){
-  .mineBar.matchBar .matchCenter{min-width:0;padding:9px 13px 6px;gap:10px}
+  .mineBar.matchBar .matchCenter{top:-6px;min-width:0;padding:9px 13px 6px;gap:10px}
   .mineBar #hint,.mineBar #contract,.mineBar .matchSide span{font-size:12px}
   .mineBar #winch{position:absolute;top:100%;width:74%;margin-top:0}
   .oreStar{width:8px;height:8px}
@@ -835,6 +851,12 @@ body:has(#overlay:is([data-kind=door],[data-kind=profile]):not([hidden])) .scree
 #kitList p{font-size:13px;line-height:1.55;font-weight:500;margin:2px 0;color:#f8e5d6}
 #kitList strong,#kitTip strong{color:#88f7c6;font-size:12px}
 #kitList strong:empty,#kitTip strong:empty{display:none}
+/* Long loadouts keep every equipment button and its hover/focus tooltip.
+   Repeated item names belong in the existing details panel. */
+#kitBar:has(.kitBadge:nth-of-type(5)) .kitBadge b{display:none}
+@media(min-width:1241px) and (pointer:fine){
+  #kitBar:has(.kitBadge:nth-of-type(5)) .kitBadge{min-width:35px;padding-inline:8px}
+}
 @media(max-width:1240px),(pointer:coarse){
   #kitBar .kitBadge b{display:none}
   #kitBar:has(>span)+#controlsHint{display:none}
@@ -925,6 +947,14 @@ body:has(#overlay:is([data-kind=door],[data-kind=profile]):not([hidden])) .scree
   .pitShop .pitPerks :is(.pitSlots,.pitBid){padding:4px 6px}
 }
 @media(prefers-reduced-motion:reduce){#pitDrums.spun i{animation:none}}
+
+.mineBar #mineBrake{height:4px;width:100%;overflow:hidden;border-radius:4px;background:#18080a80}
+.mineBar #mineBrake i{height:100%;display:block;transform-origin:left;background:#83ebdf}
+#pitMarks{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+#pitMarks[hidden]{display:none}
+.pitShop #pitMarks button{background:#230f18;color:#ffedc7;box-shadow:none;border:1px solid #ffffff36;font-size:13px;min-height:32px;padding:3px 8px}
+.pitShop #pitMarks button[aria-pressed=true]{color:#361e0e;background:#ffda8a;border-color:#ffe8be}
+@media(max-height:500px){.pitShop #pitMarks button{min-height:26px;font-size:12px;padding:2px 6px}}
 /* Fusepoint · graphite, brushed steel and a single cyan signal. */
 body[data-game=fuse]{--paper:#e9eff5;--muted:#a0aeba;--brass:#a5dfe6;--edge:#a5b9c83b;--panel:#171d26;--ink:#0b0e12}
 [data-game=fuse] #stage .view{filter:saturate(.33) contrast(1.06)}
@@ -1032,7 +1062,7 @@ body[data-game=fuse] #hud .matchBar #timer{white-space:nowrap}
 body[data-game=fuse] #hud .matchBar #timer.urgent{color:#ff947c}
 body[data-game=fuse] #mobile #fireKey{background:#374857bf;border-color:#c3dfea}
 @media(max-width:760px) and (orientation:portrait){
- body[data-game=fuse] #hud .matchBar .matchCenter{top:49px;padding:4px 11px;max-width:90vw}
+ body[data-game=fuse] #hud .matchBar .matchCenter{top:49px;padding:4px 11px;max-width:90vw;width:max-content}
  body[data-game=fuse] .matchBar .matchSide{max-width:56vw;flex-direction:column;gap:1px;align-items:start;font-size:11px}
  body[data-game=fuse] .matchBar .matchCenter b{max-width:82vw}
 }
@@ -1052,20 +1082,118 @@ body[data-game=fuse] #mobile #fireKey{background:#374857bf;border-color:#c3dfea}
 @media(max-width:735px) and (orientation:landscape){
  #mobile .armPad button{width:clamp(31px,calc((100vw - 320px)/6 - 4px),41px)}
 }
-#fpsGuard{position:absolute;top:calc(max(11px,env(safe-area-inset-top)) + 64px);left:50%;transform:translateX(-50%);z-index:2;display:inline-flex;align-items:center;gap:10px;max-width:min(92vw,680px);padding:5px 12px;border-radius:3px;font-size:13px;line-height:1.35;pointer-events:auto;backdrop-filter:blur(6px)}
-#fpsGuard.warn{background:#231411e8;border:1px solid #ff947c99;color:#ffe6de}
+#fpsGuard{position:absolute;top:calc(max(11px,env(safe-area-inset-top)) + 55px);right:max(16px,env(safe-area-inset-right));z-index:2;display:inline-flex;align-items:center;gap:6px;padding:2px 3px 2px 8px;border-radius:5px;font-size:11px;line-height:1.35;pointer-events:auto}
+#fpsGuard.warn{background:#181c22e8;border:1px solid #d4b59852;color:#ffe6cc}
 #fpsGuard.busy{background:#0c1119e8;border:1px solid #798ea088;color:#d6e7f2}
 #fpsGuard.ok{background:#0c1719cc;border:1px solid #6cc3a677;color:#c7f2e3;padding:3px 10px;font-size:12px;pointer-events:none}
 #fpsGuard span,.fpsInlineGuard span{display:inline-flex;align-items:center;gap:6px}
-#fpsGuard small{color:#a8c7be;font-size:12px}
 #fpsGuard button,.fpsInlineGuard button{padding:4px 10px;height:auto;min-height:28px;border:0;border-radius:3px;background:#bedde4;color:#10191f;font-size:12px;font-weight:720;pointer-events:auto;flex:none}
+#fpsGuard button{display:flex;align-items:center;gap:4px;padding:2px 6px;min-height:24px;font-size:11px}
 .fpsInlineGuard{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:6px;padding:7px 11px;border-radius:3px;font-size:13px;line-height:1.4}
 .fpsInlineGuard.warn{background:#231411cc;border:1px solid #ff947c80;color:#ffe6de}
 .fpsInlineGuard.ok{background:#0c1719cc;border:1px solid #6cc3a666;color:#c7f2e3}
 .fpsInlineGuard.busy{background:#0c1119cc;border:1px solid #798ea077;color:#d6e7f2}
 @media(max-height:600px) and (orientation:landscape){
- #fpsGuard{top:calc(max(6px,env(safe-area-inset-top)) + 44px);font-size:12px;padding:3px 9px}
+ #fpsGuard{top:calc(max(6px,env(safe-area-inset-top)) + 44px);right:max(10px,env(safe-area-inset-right))}
 }
+@media (max-width:760px) and (orientation:portrait){
+ #fpsGuard{top:auto;bottom:76px}
+}
+@media (max-width:740px) and (orientation:landscape){
+ #fpsGuard button svg{display:none}
+ #fpsGuard{font-size:10px;gap:3px;padding-left:4px}
+}
+
+/* Countertop display. Categories and purchases stay accessible while inspecting. */
+#phase.buyScreen{background:radial-gradient(ellipse at 72% 44%,#253745e8,transparent 56%),#0b1018ee}
+.armory{width:min(1280px,100%);height:min(835px,94dvh)}
+.armory nav button{font-weight:650}
+.armory nav [aria-pressed=true]{box-shadow:inset 0 -1px #9bdeed;background:linear-gradient(to top,#345361,#23343f)}
+.armBody{grid-template-columns:minmax(0,1.22fr) minmax(340px,1fr)}
+.armBody aside{background:#101b25;overflow:auto;gap:10px;padding:clamp(11px,1.85vh,20px)}
+.armCard{padding:clamp(6px,1.23vh,14px) clamp(8px,1vw,17px);transition:border-color .11s,background-color .11s}
+.armCard[data-focus=true]{border-color:#b8eff5!important;box-shadow:inset 3px 0 #9bd1e5}
+.armCard[data-focus=true]:not([data-own=true]){background:linear-gradient(125deg,#2e4655aa,#192733)}
+.armCard[aria-disabled=true]:not([data-own=true]) img{filter:drop-shadow(0 5px 4px #0006) brightness(.88)}
+.armCard[aria-disabled=true]:not([data-own=true]) small{color:#97a6b1}
+.armActions>button{font-weight:650}
+.armActions .go{background:#9ddfec}
+#itemInfo{flex:1 0 auto;min-height:0;display:flex;flex-direction:column;gap:4px}
+#turntable{isolation:isolate;position:relative;display:grid;overflow:hidden;flex:1 0 auto;min-height:105px;height:clamp(134px,25vh,293px);margin:0 0 7px;border:1px solid #ffffff12;background:radial-gradient(ellipse at 42% 30%,#3f5868,#223342 54%,#15222e 98%);border-radius:2px}
+#turntable:before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:repeating-linear-gradient(90deg,#d4edff08 0 1px,transparent 1px 32px),repeating-linear-gradient(#d4edff08 0 1px,transparent 1px 32px);mask-image:linear-gradient(160deg,black,transparent 40%,#000a)}
+#turntable.live>img,#turntable.live>.pairThumb,#turntable.live>em,#turntable:not(.live) .turnControls{display:none}
+#turntable canvas{position:absolute;inset:0;width:100%;height:calc(100% - 22px);touch-action:none;cursor:grab;filter:drop-shadow(3px 12px 7px #0006)}
+#turntable canvas:active{cursor:grabbing}
+#turntable canvas:focus-visible{outline:1px solid #b8e3ec;outline-offset:-1px}
+.turnControls{display:flex;gap:5px;align-items:center;position:absolute;right:6px;left:10px;bottom:5px;pointer-events:none}
+.turnControls small{margin-right:auto;color:#c0d6df;font-size:11px;letter-spacing:.06em}
+.turnControls button{font-size:12px;color:#d5e7f0;pointer-events:auto;padding:4px 10px;border-radius:3px;background:#101921cc;border:1px solid #7b99aa66;touch-action:manipulation}
+.turnControls button[aria-pressed=true],.turnControls button:hover{background:#aee3ec;color:#0c1920}
+.armName{display:flex;justify-content:space-between;align-items:baseline;gap:5px}
+.armName b{font:750 clamp(19px,3.3vh,29px)/1.18 system-ui,sans-serif}
+.armName strong{font-size:18px;color:#ade3ed}
+.armStats{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:7px}
+.armStats strong{white-space:nowrap;font-size:clamp(12px,1.22vw,16px)}
+.armLoad{padding-top:9px;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.armLoad small{display:inline;margin-right:12px;color:#8aafc0}
+@media(max-width:980px){
+  .armBody{grid-template-columns:minmax(0,1.35fr) minmax(270px,1fr);gap:8px}
+  .armList{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .armCard span,.armCard footer{font-size:13px}
+  .armStats{grid-template-columns:1fr 1fr}
+}
+@media(max-height:570px){
+  .armory{min-height:296px;gap:5px}
+  .armBody aside{gap:4px;padding:7px}
+  #turntable{height:clamp(82px,27vh,130px);min-height:80px;margin-bottom:2px}
+  .armName b,.armName strong{font-size:15px}
+  .turnControls button{font-size:10px;padding:2px 6px}
+  .armLoad,.armStats,.armStats strong{font-size:11px;margin-top:0}
+  .armLoad{padding-top:3px}
+  #itemInfo{gap:2px}
+  .armStats{grid-template-columns:repeat(4,auto)}
+  .armActions>div{font-size:11px}
+  .armActions>button{padding-inline:11px}
+}
+@media(max-width:600px){
+  .armory{width:100%;min-height:450px;gap:6px}
+  .armBody{gap:6px;min-height:0}
+  .armBody aside{order:-1;max-height:none;padding:6px;gap:4px}
+  .armList{grid-auto-rows:minmax(102px,1fr);min-height:115px}
+  .armList.shortList{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #turntable{height:clamp(96px,17vh,168px);min-height:87px;margin:0;grid-area:model}
+  #itemInfo{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"model label" "model about" "model numbers";gap:4px 9px}
+  .armName{grid-area:label;align-items:start;flex-direction:column;gap:0}
+  .armName b,.armName strong{font-size:14px}
+  #itemInfo>small{grid-area:about;font-size:11px;margin:0}
+  .turnControls{left:4px;right:4px;gap:4px;justify-content:center}
+  .turnControls small{display:none!important}
+  .turnControls button{font-size:11px;padding:4px 7px}
+  .armStats{display:grid;grid-area:numbers;gap:1px 4px;font-size:10px;margin:0}
+  .armStats strong{font-size:10px}
+  .armLoad{font-size:11px;padding-top:4px}
+  .armLoad small{display:none}
+  .armActions>div{font-size:11px}
+  .armory nav button{font-size:11px}
+}
+@media(max-width:600px) and (max-height:710px){
+  .armStats{display:none}
+  #turntable{height:103px}
+}
+#hud #routeKey{--radar:clamp(123px,14.9vw,196px);position:absolute;top:calc(93px + var(--radar) * var(--radar-ratio));left:24px;width:var(--radar);height:31px;border-radius:3px;background:#091622e0;color:#b1f3ed;border:1px solid #6595a076;font:700 14px system-ui;white-space:pre}
+#hud #routeKey:disabled{opacity:1;color:#ffe5a8}
+@media(orientation:portrait){
+ #hud #routeKey{--radar:109px;left:10px;top:calc(129px + var(--radar) * var(--radar-ratio));font-size:12px}
+}
+@media(max-height:529px){
+ #hud #routeKey{--radar:100px;left:13px;top:calc(59px + var(--radar) * var(--radar-ratio));font-size:12px;height:27px}
+}
+@media(min-width:981px){
+ .armList:has(>.armCard:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.armory .rangeSide{padding:10px 14px;background:#233c4a;color:#c3f3fa;font-size:14px;border:1px solid #7196a6;border-radius:3px;white-space:nowrap}
+body[data-game=fuse] #extras [data-act=range]{color:#c1f1fa}
+@media(max-width:640px){body[data-game=fuse] #extras{gap:min(6vw,25px);white-space:nowrap}.armory .rangeSide{padding:7px;font-size:12px}}
 
 /* The flat marker and the skinned contour share one exclusive player colour. */
 #hud .localPlayer{
@@ -1089,31 +1217,33 @@ body[data-game=fuse] #mobile #fireKey{background:#374857bf;border-color:#c3dfea}
   font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
   color:var(--paper);font-variant-numeric:tabular-nums;
 }
-#battle #hud :is(.matchBar,.pTop){
+/* The relay also hosts Mine and Fuse, which own their bar geometry.
+   Their HUD has no scene/arena variables and uses its own compact controls. */
+#battle #hud:where([data-scene],[data-arena]) :is(.matchBar,.pTop){
   top:var(--roof);left:var(--inset);right:max(18px,env(safe-area-inset-right));align-items:flex-start;
 }
-#battle #hud :is(.matchTools,.pTools){padding:4px;gap:4px;border-radius:16px;background:var(--panel);zoom:1}
-#battle #hud :is(.matchTools,.pTools) button{
+#battle #hud:where([data-scene],[data-arena]) :is(.matchTools,.pTools){padding:4px;gap:4px;border-radius:16px;background:var(--panel);zoom:1}
+#battle #hud:where([data-scene],[data-arena]) :is(.matchTools,.pTools) button{
   display:grid;place-items:center;align-content:center;width:var(--unit);height:var(--unit);max-height:none;
   padding:0;border:0;border-radius:12px;background:#ffffff0e;box-shadow:none;color:#fff;
   transition:scale .18s cubic-bezier(.3,.9,.4,1),background-color .16s ease;
 }
-#battle #hud :is(.matchTools,.pTools) button svg{width:20px;height:20px}
-#battle #hud :is(.matchTools,.pTools) button:hover{background:#ffffff23}
-#battle #hud :is(.matchTools,.pTools) button:active{scale:.94}
-#battle #hud :is(.matchSide,.pMe){
+#battle #hud:where([data-scene],[data-arena]) :is(.matchTools,.pTools) button svg{width:20px;height:20px}
+#battle #hud:where([data-scene],[data-arena]) :is(.matchTools,.pTools) button:hover{background:#ffffff23}
+#battle #hud:where([data-scene],[data-arena]) :is(.matchTools,.pTools) button:active{scale:.94}
+#battle #hud:where([data-scene],[data-arena]) :is(.matchSide,.pMe){
   zoom:1;display:flex;flex-direction:row;gap:9px;border:none;background:var(--panel);color:white;
   height:calc(var(--unit) + 8px);border-radius:16px;align-items:center;padding:4px 14px 4px 6px;
   text-shadow:none;box-shadow:none;white-space:nowrap;font-variant-numeric:tabular-nums;
 }
-#battle #hud :is(.matchSide,.pMe) :is(.portrait,.pFace){width:35px;height:35px;min-width:35px;font-size:15px;border:0;border-radius:50%;box-shadow:none}
+#battle #hud:where([data-scene],[data-arena]) :is(.matchSide,.pMe) :is(.portrait,.pFace){width:35px;height:35px;min-width:35px;font-size:15px;border:0;border-radius:50%;box-shadow:none}
 #battle #hud .rankBig{order:3;background:none;height:auto;color:#cfd4d7;box-shadow:none;animation:none;padding:0;min-width:auto}
 #battle #hud .rankBig b,#battle #hud .rankBig i,#battle #hud .pMe small{font-family:inherit;font-size:12px;font-weight:500;line-height:1.1;color:#d5d9db;letter-spacing:0}
 #battle #hud .rankBig b:before{content:"第 "}
-#battle #hud :is(.matchSide .mine b,.pMe b){font:700 18px/1.12 "PingFang SC",system-ui,sans-serif;animation:none;color:#fff;letter-spacing:0}
-#battle #hud .matchSide .mine small{color:white;font-size:12px}
+#battle #hud:where([data-scene],[data-arena]) :is(.matchSide .mine b,.pMe b){font:700 18px/1.12 "PingFang SC",system-ui,sans-serif;animation:none;color:#fff;letter-spacing:0}
+#battle #hud:where([data-scene],[data-arena]) .matchSide .mine small{color:white;font-size:12px}
 #battle #hud[data-scene=dance] .rankBig,#battle #hud[data-scene=rush] .rankBig{display:none}
-#battle #hud :is(.matchCenter,.pMid){
+#battle #hud:where([data-scene],[data-arena]) :is(.matchCenter,.pMid){
   display:flex;align-items:center;justify-content:center;flex-direction:column;gap:0;
   min-width:84px;max-width:min(46vw,400px);width:max-content;
   top:0;zoom:1;background:var(--panel);border:0;color:white;box-shadow:none;
@@ -1124,20 +1254,20 @@ body[data-game=fuse] #mobile #fireKey{background:#374857bf;border-color:#c3dfea}
 #battle #hud .pClock #pBlue{background:#245992}
 #battle #hud .pClock span.mine{box-shadow:inset 0 -3px 0 var(--amber)}
 #battle #hud .pClock span small{color:#fff;opacity:1}
-#battle #hud :is(.matchCenter,.pClock) #timer{
+#battle #hud:where([data-scene],[data-arena]) :is(.matchCenter,.pClock) #timer{
   font:700 23px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em;
   display:grid;align-items:center;height:var(--unit);min-width:76px;padding:0 13px;
   background:transparent;color:#fff;border:none;border-radius:0;box-shadow:none;text-shadow:none;animation:none
 }
-#battle #hud #timer.urgent,#battle #hud .pClock.hot #timer{color:#ff916e}
-#battle #hud #hint{
+#battle #hud:where([data-scene],[data-arena]) #timer.urgent,#battle #hud:where([data-scene],[data-arena]) .pClock.hot #timer{color:#ff916e}
+#battle #hud:where([data-scene],[data-arena]) #hint{
   font:600 13px/1.2 "PingFang SC",system-ui,sans-serif;
   display:flex;align-items:center;justify-content:center;gap:4px;max-width:100%;
   text-align:center;color:#fff;border:0;border-radius:0;animation:none;box-shadow:none;
   background:none;text-shadow:none;padding:0 13px 8px;margin:0;letter-spacing:0;white-space:nowrap
 }
 #battle #hud .pClock:has(span)~#hint{padding-top:6px}
-#battle #hud #hint.judged{color:var(--amber)}
+#battle #hud:where([data-scene],[data-arena]) #hint.judged{color:var(--amber)}
 #battle #hud :is(#pBar,#answerBar){width:130px;height:5px;box-shadow:none;border:0;border-radius:4px;overflow:hidden;margin:1px 11px 8px}
 #battle #hud #answerBar{position:static;background:var(--amber);width:84px}
 #battle #hud #pBar{background:#ffffff33}
@@ -1190,8 +1320,8 @@ body[data-game=fuse] #mobile #fireKey{background:#374857bf;border-color:#c3dfea}
   background:rgb(19 28 37/.84);border:0;box-shadow:inset 0 0 0 1px #fff4;
   color:white;font-family:"PingFang SC",system-ui,sans-serif;font-size:14px;font-weight:650;text-shadow:none
 }
-#battle #hud:is([data-arena],[data-scene])+#mobile #fireKey{background:#a94131ed}
-#battle #hud:is([data-arena],[data-scene])+#mobile #dashKey.drum{background:#295fa9f2}
+#battle #hud:is([data-arena],[data-scene])+#mobile button[data-pad=fire]{background:#a94131ed}
+#battle #hud:is([data-arena],[data-scene])+#mobile button[data-pad=dash].drum{background:#295fa9f2}
 #battle #hud:is([data-arena],[data-scene])+#mobile #joystick{background:#101e2e5c;box-shadow:inset 0 0 0 1px #fff7;border:0}
 #battle #hud:is([data-arena],[data-scene])+#mobile #stick{background:#f6f7f7bc;box-shadow:0 1px 4px #12213726}
 #battle #hud:is([data-arena],[data-scene])+#mobile button:is(.prompt,.answerNow,.intercept,.marketHot,.onBeat.cue){
@@ -1241,17 +1371,17 @@ body[data-game=fuse] #mobile #fireKey{background:#374857bf;border-color:#c3dfea}
 #battle .dcRoot .dcTag.hot span{background:#ffd383;color:#241d1b}
 @media (max-width:700px),(max-height:520px){
  #battle #hud:is([data-arena],[data-scene]){--inset:max(9px,env(safe-area-inset-left));--roof:max(8px,env(safe-area-inset-top));--unit:34px}
- #battle #hud :is(.matchBar,.pTop){right:max(9px,env(safe-area-inset-right))}
- #battle #hud :is(.matchSide,.pMe){gap:5px;padding:4px 8px 4px 5px;border-radius:12px}
- #battle #hud :is(.matchSide,.pMe) :is(.portrait,.pFace){width:26px;min-width:26px;height:26px;font-size:12px}
- #battle #hud :is(.matchSide .mine b,.pMe b){font-size:15px}
- #battle #hud :is(.matchTools,.pTools){gap:4px;padding:0;background:none}
- #battle #hud :is(.matchTools,.pTools) button{background:var(--panel);height:40px;width:40px}
- #battle #hud :is(.matchCenter,.pMid){min-width:54px;max-width:37vw;border-radius:12px}
- #battle #hud :is(.matchCenter,.pClock) #timer{height:32px;min-width:48px;font-size:19px;padding:0 7px}
+ #battle #hud:where([data-scene],[data-arena]) :is(.matchBar,.pTop){right:max(9px,env(safe-area-inset-right))}
+ #battle #hud:where([data-scene],[data-arena]) :is(.matchSide,.pMe){gap:5px;padding:4px 8px 4px 5px;border-radius:12px}
+ #battle #hud:where([data-scene],[data-arena]) :is(.matchSide,.pMe) :is(.portrait,.pFace){width:26px;min-width:26px;height:26px;font-size:12px}
+ #battle #hud:where([data-scene],[data-arena]) :is(.matchSide .mine b,.pMe b){font-size:15px}
+ #battle #hud:where([data-scene],[data-arena]) :is(.matchTools,.pTools){gap:4px;padding:0;background:none}
+ #battle #hud:where([data-scene],[data-arena]) :is(.matchTools,.pTools) button{background:var(--panel);height:40px;width:40px}
+ #battle #hud:where([data-scene],[data-arena]) :is(.matchCenter,.pMid){min-width:54px;max-width:37vw;border-radius:12px}
+ #battle #hud:where([data-scene],[data-arena]) :is(.matchCenter,.pClock) #timer{height:32px;min-width:48px;font-size:19px;padding:0 7px}
  #battle #hud .pClock span{min-width:32px;font-size:16px;padding-inline:5px}
  #battle #hud .pClock span small{display:none}
- #battle #hud #hint{font-size:11px;padding:1px 7px 6px;white-space:normal;max-width:36vw}
+ #battle #hud:where([data-scene],[data-arena]) #hint{font-size:11px;padding:1px 7px 6px;white-space:normal;max-width:36vw}
  #battle #hud :is(#pBar,#answerBar){max-width:28vw;margin:2px 7px 6px}
  #battle #hud .signal{font-size:12px;gap:6px;border-radius:10px;padding:4px 8px 4px 4px;top:calc(var(--roof) + 48px)}
  #battle #hud .signal b{font-size:11px;padding-inline:6px;height:21px}
@@ -1275,9 +1405,9 @@ body[data-game=fuse] #mobile #fireKey{background:#374857bf;border-color:#c3dfea}
  #battle .dcRoot .dcLane{width:94vw;top:62px}
  #battle .dcRoot .dcSay{top:128px}
  #battle .dcRoot .dcRole{top:auto;bottom:calc(env(safe-area-inset-bottom) + 174px)}
- #battle #hud .matchSide{display:grid;grid-template-columns:auto auto;gap:1px 6px}
- #battle #hud .matchSide .portrait{grid-row:1/3}
- #battle #hud .matchSide .rankBig{justify-self:start}
+ #battle #hud:where([data-scene],[data-arena]) .matchSide{display:grid;grid-template-columns:auto auto;gap:1px 6px}
+ #battle #hud:where([data-scene],[data-arena]) .matchSide .portrait{grid-row:1/3}
+ #battle #hud:where([data-scene],[data-arena]) .matchSide .rankBig{justify-self:start}
  #battle #hud .marketTemp{top:calc(var(--roof) + 106px);right:10px}
 }
 @media(max-width:360px){#battle #hud .pMe .pFace{display:none}#battle #hud .pClock span{min-width:27px}}
@@ -1777,6 +1907,30 @@ body:is([data-game=feast],[data-game=party]) #overlay[data-kind=pause] .panel>he
   #overlay[data-kind=custom] .panel:has(.gPlan)>header{padding-block:3px 9px}
   #overlay[data-kind=custom] .content:has(>.gPlan){padding-block:4px}
   #overlay[data-kind=custom] .panel:has(.gPlan) .gPlan{gap:2px}
+}
+
+/* Direct bidding has the same cap and closing bell as the two thumb keys. */
+#hud #gBids{
+  position:absolute;top:calc(var(--gtop) + 74px);left:50%;translate:-50% 0;
+  width:min(94%,526px);display:grid;grid-template-columns:repeat(13,1fr);
+  gap:3px;padding:5px;background:var(--coal);border-radius:15px
+}
+#hud #gBids[hidden],#hud:has(#gRank:not([hidden])) #gBids{display:none}
+#hud #gBids button{
+  padding:0;min-width:0;min-height:37px;border-radius:10px;border:0;
+  font:720 15px/1 system-ui;color:var(--cream);background:#ffffff12;
+  box-shadow:none;text-shadow:none
+}
+#hud #gBids button:enabled:hover{background:#ffffff35}
+#hud #gBids button:enabled[aria-pressed=true]{background:var(--honey);color:#172330}
+#hud #gBids button:disabled{opacity:.35;background:transparent}
+@media(max-width:540px){
+  #hud #gBids{gap:2px;top:calc(var(--gtop) + 77px);padding:4px}
+  #hud #gBids button{font-size:13px}
+}
+@media(max-height:510px) and (orientation:landscape){
+  #hud #gBids{top:calc(var(--gtop) + 52px);width:min(58vw,428px);padding:3px;gap:2px}
+  #hud #gBids button{min-height:27px;font-size:13px}
 }
 </style><style id="feastStyle" media="not all">/* Match screens of 《开席！》: recipe draft, film poster, running act, tally, banquet. */
 [data-game=feast]{--round:"Yuanti SC","STXinwei","YouYuan","PingFang SC","Microsoft YaHei",sans-serif;--digits:"Arial Rounded MT Bold",ui-rounded,"Yuanti SC",system-ui,sans-serif;--spicy:#e0342a;--sweet:#e8669a;--meat:#a8512c;--dough:#d09a3a}

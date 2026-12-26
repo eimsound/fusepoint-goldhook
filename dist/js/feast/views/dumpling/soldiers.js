@@ -12,7 +12,8 @@ export const RIBBON=[new THREE.Color('#ff3322'),new THREE.Color('#159cf0')]
 const MODEL=['pork','prawn','pepper','chef','porkKing','prawnKing','pepperKing']
 export const SEE=`
   vec2 lens=mix(vec2(1.5,3.6),vec2(3.,5.5),hero.w);
-  if(min(smoothstep(lens.x,lens.y,length(vViewPosition)),max(.14,clearing(-vViewPosition,vec2(.8,1.9))))<${SCREEN})discard;`
+  float viewFade=min(smoothstep(lens.x,lens.y,length(vViewPosition)),clearing(-vViewPosition,vec2(.86,1.27)));
+  if(smoothstep(.34,.66,viewFade)<${SCREEN})discard;`
 function skin(time,hero){
   const m=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.6})
   m.onBeforeCompile=sh=>{
@@ -56,10 +57,11 @@ export class Soldiers{
       for(const [name,size] of [['iA',4],['iB',2],['iTeam',3]])src.setAttribute(name,new THREE.InstancedBufferAttribute(new Float32Array(n*size),size).setUsage(THREE.DynamicDrawUsage))
       root.add(mesh);return mesh
     })
+    this.bounds=new THREE.Sphere();this.counts=new Uint16Array(MODEL.length);this.seen=new Set()
     this.m=new THREE.Matrix4();this.q=new THREE.Quaternion();this.r=new THREE.Quaternion();this.p=new THREE.Vector3();this.s=new THREE.Vector3();this.axis=new THREE.Vector3();this.up=new THREE.Vector3(0,1,0)
   }
-  update(list,mine,dt,t,eye){
-    const n=this.sets.map(()=>0),seen=new Set()
+  update(list,mine,dt,t,camera,clip){
+    const eye=camera.position,n=this.counts.fill(0),seen=this.seen;seen.clear()
     for(const u of list){
       seen.add(u.id);let o=this.all.get(u.id)
       if(!o||o.k!==u.k||o.o!==u.o||Math.hypot(u.x-o.x,u.z-o.z)>9){o={x:u.x,y:u.y,z:u.z,a:u.a,phase:u.id*1.7,run:0,squash:1,v:0,spin:0,roll:u.id*2.4,flash:0,hp:u.hp,beat:0,born:0,st:u.st};this.all.set(u.id,o)}
@@ -73,13 +75,17 @@ export class Soldiers{
       o.v+=(1-o.squash)*190*dt;o.v*=Math.exp(-dt*9);o.squash=THREE.MathUtils.clamp(o.squash+o.v*dt,.35,1.6)
       if(u.st===FLY)o.spin+=dt*(9+u.id%5);else o.spin=0
       o.beat=u.st===FIGHT?(o.beat+dt/KINDS[u.k].every)%1:0;o.flash=Math.max(0,o.flash-dt*5)
+      // Offscreen actors still interpolate, land and expire. Only skip their
+      // instances and bars, with room for spinning weapons and a frame of motion.
+      this.bounds.center.set(o.x,o.y+SCALE(o.k),o.z);this.bounds.radius=1.6+SCALE(o.k)*1.7
+      if(!clip.intersectsSphere(this.bounds))continue
       this.put(o,u.st,n,t)
       const big=u.k>3,r=KINDS[u.k].r*(big?1.45:1.5),floor=u.st===FLY||u.st===ARRIVE?Math.max(0,1-o.y*.09):1
       this.marks.put(o.x,u.st===FLY||u.st===ARRIVE?.32:o.y,o.z,r*(u.st===ARRIVE?1.9-floor*.7:1),RIBBON[u.t],u.st===ARRIVE?.4+floor*.6:floor,u.o===mine?2:1)
-      if((big||u.k===3)&&u.st!==ARRIVE&&Math.hypot(o.x-eye.x,o.z-eye.z)>8)this.bars.put(o.x,o.y+(big?4.1:2.6),o.z,big?1.7:1.1,RIBBON[u.t],Math.max(.03,o.hp))
+      if((big||u.k===3)&&u.st!==ARRIVE&&(o.hp<.99||u.o===mine)&&Math.hypot(o.x-eye.x,o.z-eye.z)>8)this.bars.put(o.x,o.y+(big?4.1:2.6),o.z,big?1.7:1.1,RIBBON[u.t],Math.max(.03,o.hp))
     }
     for(const [id,o] of this.all)if(!seen.has(id)){this.all.delete(id);this.fall(o)}
-    this.ghosts=this.ghosts.filter(o=>{o.left-=dt;if(o.left<=0)return false;o.squash=Math.max(.1,o.squash-dt*5);o.y=Math.max(0,o.y-dt*6);this.put(o,-1,n,t,Math.min(1,o.left*3));return true})
+    if(this.ghosts.length)this.ghosts=this.ghosts.filter(o=>{o.left-=dt;if(o.left<=0)return false;o.squash=Math.max(.1,o.squash-dt*5);o.y=Math.max(0,o.y-dt*6);this.put(o,-1,n,t,Math.min(1,o.left*3));return true})
     this.sets.forEach((mesh,k)=>{
       const count=n[k]
       commitInstances(mesh,count)
@@ -103,12 +109,6 @@ export class Soldiers{
     if(o.y<-1)return
     o.left=.55;o.beat=0;this.ghosts.push(o);if(this.ghosts.length>24)this.ghosts.shift()
     this.bits.burst(o.x,o.y+.5,o.z,o.k>3?16:6,o.k>3?1.7:1,['#fff3dc','#f4dcb4',['#d9666a','#ff9a5e','#e0241a'][o.k%4===3?0:(o.k>3?o.k-4:o.k)]])
-  }
-  // The closest rival in front of a shooter, only used to draw its pea.
-  target(o,range){
-    let best=range,found=null
-    for(const v of this.all.values()){if(v.t===o.t||v.st===ARRIVE)continue;const dx=v.x-o.x,dz=v.z-o.z,d=Math.hypot(dx,dz);if(d<best&&dx*Math.cos(o.a)+dz*Math.sin(o.a)>d*.8){best=d;found=v}}
-    return found
   }
   dispose(){for(const m of this.sets){m.dispose();m.geometry.dispose()}this.material.dispose()}
 }

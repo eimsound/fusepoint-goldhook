@@ -6,7 +6,10 @@ import {MOODS,release} from '../../kit/engine.js'
 import {CAST} from '../../cast.js'
 import {POSES} from '../../kit/character.js'
 import {nearSolids} from '../core.js'
-import {BALL,BAR,PIT,ROLL,barAngle,buildCourse,bunAt,gateOpen,middle,paceCourse,pose,rolling} from '../acts/rush.js'
+import {SceneClip} from './clip.js'
+import {pulse} from './tempo.js'
+import {routeCues,openLane} from './rush/telegraphs.js'
+import {BALL,BAR,PIT,ROLL,SLUMP,REFORM,barAngle,buildCourse,bunAt,middle,paceCourse,pose,rolling} from '../acts/rush.js'
 import {S,Many,orb,place,ring,soft,surface,tickSurface,tint,tube} from './rush/surface.js'
 import {batch,coach,locomotive,suitcase} from './rush/props.js'
 import {buildScenery,lastTrain} from './rush/scenery.js'
@@ -55,17 +58,22 @@ export default class RushView{
     for(const k of [-1,1])vents.push({x:k*14,y:-1,z:-367.6,n:4,w:1.2,size:1,rise:.9,color:'#8fa4cc'})
     this.steam=new Steam(this.root,vents,low?.5:1);this.back=new Backdrop(this.root,stage.tier.far,low);this.streaks=new Streaks(this.root)
     this.shade=this.blobs()
-    this.reach=Math.min(158,stage.tier.far*1.25);this.t=0;this.slide=0;this.rolls=[];this.spin=new Map();this.flat=new Map();this.lean=new Map();this.done=new Set();this.s=null
+    this.clip=new SceneClip();this.clip.draw.push((clip,camera)=>this.station(clip,camera))
+    this.reach=MOOD.far+4;this.t=0;this.slide=0;this.rolls=[];this.spin=new Map();this.flat=new Map();this.lean=new Map();this.done=new Set();this.s=null
   }
   // Soft contact shadows. They also show where a jump will land.
   blobs(){
     const g=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,fog:false,polygonOffset:true,polygonOffsetFactor:-2,
-      vertexShader:'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 u;void main(){float d=length(u);gl_FragColor=vec4(.01,.015,.05,smoothstep(1.,.2,d)*.62);}'})
+      vertexShader:'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 u;void main(){float d=length(u);gl_FragColor=vec4(.01,.015,.05,(1.-smoothstep(.06,1.,d))*.5);}'})
     const o=new Many(this.root,g,m,34,{shadow:false});o.mesh.receiveShadow=false;o.mesh.renderOrder=2;return o
   }
   floor(x,y,z){let top=PIT;nearSolids(this.course,z,.15,o=>{const h=o.y+o.h;if(h>top&&h<=y+.5&&Math.abs(x-o.x)<o.w/2+.15&&Math.abs(z-o.z)<o.d/2+.15)top=h});return top}
-  event(e,me){
+  event(e,me,age=0){
     const {x,y,z}=e,mine=e.pid===me,near=Math.abs(z-this.stage.focus.z)<26
+    if(e.type==='boom'&&e.r)this.view.cues.impact(e,e.r,{age,color:'#ff7642',y:this.floor(x,y,z)+.08})
+    if(mine&&['flat','whack','toss','boost','kick'].includes(e.type)){
+      this.view.cues.impact(e,1.18,{age,y:this.floor(x,y,z)+.08,color:['kick','boost'].includes(e.type)?'#80f1ce':'#ff7443'})
+    }
     if(e.type==='trick'&&near){
       const caught=e.move==='hitch'
       this.fx.burst(caught?'star':'confetti',x,y+.75,z,caught?.6:1.1)
@@ -80,34 +88,30 @@ export default class RushView{
   }
   update(s,me,dt){
     const play=s.phase==='play',c=this.course;c.doors=s.act?.doors||this.doors;paceCourse(c,s.difficulty||'normal')
-    const live=play?s.t:s.phase==='intro'?s.t-6:s.phase==='tally'?c.doors[1]+.6:0,closing=play&&s.t>c.doors[0]
+    const live=play?s.t:s.phase==='intro'?s.t-6:s.phase==='tally'?c.doors[1]+.6:0
     this.s=s;this.me=me
-    // Run a local clock and pull it towards the server so motion stays smooth.
-    this.t+=dt;if(Math.abs(this.t-live)>.35||s.phase==='tally')this.t=live;else this.t+=(live-this.t)*Math.min(1,dt*3)
-    const t=this.t,time=this.stage.clock,cam=this.stage.camera.position,seen=(z,back=16,ahead=this.reach)=>z<cam.z+back&&z>cam.z-ahead
-    const act=s.act||{},done=this.done=new Set(act.done||[]),away=s.phase==='tally'?s.t**2*1.9*c.m:0
-    this.world.cull(cam.z,this.reach);pose(c,t,act.fall||[]);rolling(c,Math.max(0,t),this.rolls);tickSurface(time%600)
-    this.cars.begin();this.noses.begin()
-    for(const q of c.cars)if(Math.abs(q.x)<41&&seen(q.z)){
-      this.cars.put({x:q.x,y:q.y+q.h,z:q.z,sy:q.h/3.3,sz:q.d})
-      if(q.head)this.noses.put({x:q.x+Math.sign(q.vx)*5.55,y:q.y+q.h,z:q.z,sy:q.h/3.3,sz:q.d,sx:Math.sign(q.vx)})
-    }
-    for(const [x,u] of this.trains)for(const k of [-6,6])if(seen(-u))this.cars.put({x,y:PIT+3.7,z:-u+k,ry:Math.PI/2,sz:3.2,sy:1.12})
-    this.cars.end();this.noses.end()
+    // Moving collisions are adjudicated at the end of the simulation step.
+    // Never advance the gate or a falling tile past the received pose.
+    this.t=play?s.act.poseAt??live:live
+    const act=s.act||{},done=this.done,away=s.phase==='tally'?s.t**2*1.9*c.m:0
+    done.clear();if(act.done)for(const id of act.done)done.add(id)
+    const reverse=play&&done.has(me)
+    const t=this.t,time=this.stage.clock,cam=this.stage.camera.position,seen=(z,back=16,ahead=this.reach)=>z<cam.z+(reverse?ahead:back)&&z>cam.z-ahead
+    pose(c,t,act.fall||[]);rolling(c,Math.max(0,t),this.rolls);tickSurface(time%600)
     this.boxes.begin();c.boxes.forEach((q,i)=>{if(q.y>-1.2&&seen(q.z))this.boxes.put({x:q.x,y:q.y,z:q.z},COATS[i%6])});this.boxes.end()
-    this.tiles.begin();for(const q of c.tiles)if(q.y>-12&&seen(q.z)){const k=q.drop>0&&q.drop<.8,w=k?Math.sin(time*60+q.i)*.035:0;this.tiles.put({x:q.x+w,y:q.y+(k?Math.sin(time*47)*.02:0),z:q.z,rz:q.drop>.8&&q.drop<3?(q.drop-.8)*(q.i%2?.35:-.35):w*.3,rx:q.drop>.8&&q.drop<3?(q.drop-.8)*.3:0},k?HOT:CALM)}this.tiles.end()
+    this.tiles.begin();for(const q of c.tiles)if(q.y>-12&&seen(q.z)){const k=q.drop>0&&q.drop<SLUMP,w=k?Math.sin(time*23+q.i)*.016:0;this.tiles.put({x:q.x+w,y:q.y+(k?Math.sin(time*23)*.012:0),z:q.z,rz:q.drop>SLUMP&&q.drop<REFORM?(q.drop-SLUMP)*(q.i%2?.35:-.35):w*.3,rx:q.drop>SLUMP&&q.drop<REFORM?(q.drop-SLUMP)*.3:0},k?HOT:CALM)}this.tiles.end()
     this.gates.begin();this.lights.begin()
-    for(const row of c.gates)for(const q of row.doors)if(seen(q.z)){if(q.y>-1.95)this.gates.put({x:q.x,y:q.y,z:q.z});const soon=gateOpen(q,t)&&!gateOpen(q,t+.6);if(q.z<this.stage.focus.z-1.2)this.lights.put({x:q.x,y:2.5,z:q.z},gateOpen(q,t)?soon&&Math.sin(time*26)>0?RED:GREEN:RED)}
+    for(const row of c.gates)for(const q of row.doors)if(seen(q.z)){if(q.y>-1.95)this.gates.put({x:q.x,y:q.y,z:q.z});if(q.z<this.stage.focus.z-1.2)this.lights.put({x:q.x,y:2.5,z:q.z},openLane(q,t)==='open'?GREEN:RED)}
     this.gates.end();this.lights.end()
     this.sticks.begin();for(const q of c.sweeps)if(seen(q.z))for(let i=0;i<q.arms;i++)for(const k of [-1,1]){const g=barAngle(q,t)+i*Math.PI*2/q.arms;this.sticks.put({x:q.x+Math.sin(g)*k*.16,y:BAR.y+k*.03,z:q.z-Math.cos(g)*k*.16,ry:-g-k*.012,sx:q.len+.25})}this.sticks.end()
     const bun=bunAt(c,t);this.bun.position.set(bun.x,bun.y,bun.z);this.bun.rotation.z=-bun.x*.09;this.bun.visible=seen(bun.z)
     this.shade.begin();this.balls.begin()
     const ballAt=(id,x,y,z,r,color)=>{
-      if(!seen(z,14,120))return
+      if(!seen(z,14))return
       const o=this.spin.get(id)||{x,y,z,q:new THREE.Quaternion()};this.spin.set(id,o)
-      const far=Math.abs(o.x-x)+Math.abs(o.z-z)>4,f=far?1:1-Math.exp(-dt*18),nx=mix(o.x,x,f),nz=mix(o.z,z,f),dx=nx-o.x,dz=nz-o.z,d=Math.hypot(dx,dz)
+      const far=Math.abs(o.x-x)+Math.abs(o.z-z)>4,nx=x,nz=z,dx=nx-o.x,dz=nz-o.z,d=Math.hypot(dx,dz)
       if(d>1e-4&&!far){axis.set(dz/d,0,-dx/d);o.q.premultiply(q1.setFromAxisAngle(axis,d/r))}
-      o.x=nx;o.z=nz;o.y=far?y:mix(o.y,y,1-Math.exp(-dt*26))
+      o.x=nx;o.z=nz;o.y=y
       // A ball rolling between the camera and the player shrinks out of the way; its shadow keeps the full size.
       const eye=this.stage.focus,span=cam.z-eye.z,f0=(nz-eye.z)/span,hides=span>2&&nz>eye.z+1.6&&f0<1.3&&Math.abs(nx-mix(eye.x,cam.x,f0))<r+.9
       o.k=mix(o.k??(hides?.2:1),hides?.2:1,1-Math.exp(-dt*14))
@@ -118,12 +122,10 @@ export default class RushView{
     for(const q of this.rolls)if(q.y>PIT-1)ballAt('r'+q.id,q.x,q.y,q.z,ROLL.r,PINK)
     for(const [i,q] of (act.balls||[]).entries())if(q.y>-20)ballAt('b'+i,q.x,q.y,q.z,BALL,WHITE);else this.spin.delete('b'+i)
     if(this.spin.size>60)this.spin.clear()
+    if(play)routeCues(this,s,s.players.find(p=>p.id===me),t,bun)
     this.balls.end();this.riders(s,me,dt,time,away);this.shade.end()
-    this.folk.begin();for(const q of this.crowd)if(seen(q.z,12,90)){const hop=Math.abs(Math.sin(time*(4+q.k*3)+q.k*20))*.24*q.s;one.compose(pos.set(q.x,q.y+hop,q.z),q1.setFromAxisAngle(UP,q.x>0?Math.PI+q.k-.5:q.k-.5),scl.set(q.s,q.s*(1+hop*.3),q.s));this.folk.put(one,COATS[Math.floor(q.k*5.99)])}this.folk.end()
     const T=c.train,x=T.x+away;this.train.position.x=x;this.leaves[0].position.set(-(T.half+2),0,1.93);this.leaves[1].position.set(T.half+2,0,1.93)
-    this.engine.begin();if(seen(-370,40,150))this.engine.put({x:x+c.m*37.2,y:.05,z:-370.7,sx:c.m>0?-1:1});this.engine.end()
-    const left=Math.ceil(s.left);this.clock.show(s.phase==='tally'?'发车了　拜拜':play?closing?'关门倒计时　'+left:'还剩　'+left+'　秒':'正在检票',closing)
-    this.steam.update(time,x);this.back.update(cam);
+    this.steam.update(time,x)
     const h=this.view.heroes.get(me)?.at,v=h?Math.hypot(h.vx,h.vz):0,racing=play&&!done.has(me)
     const fly=s.phase==='intro'&&s.t<3.4?.8:0;this.streaks.update(dt,time,fly||(racing?clamp((v-10)/9,0,.4):0),racing&&v>12?.45:0,this.stage.w/this.stage.h)
     // Near an edge the lens slides inwards, so flags and lamp posts stay beside the runner.
@@ -134,6 +136,27 @@ export default class RushView{
     this.slide+=(clamp(lean+lead,-shoulder,shoulder)-this.slide)*(1-Math.exp(-dt*5))
     const speed=racing?clamp((v-9)/8,0,1):0
     this.speed=(this.speed||0)+(speed-(this.speed||0))*(1-Math.exp(-dt*4))
+  }
+  // Submit scenery after the final camera pose, including a reversed view
+  // from the last car. The camera turn and the train it reveals share a frame.
+  station(clip,camera){
+    const c=this.course,time=this.stage.clock,cam=camera.position,x=this.train.position.x
+    const seen=(z,pad)=>Math.abs(z-cam.z)<this.reach+pad
+    this.world.cull(cam.z,this.reach,camera,clip);this.back.update(cam)
+    this.cars.begin();this.noses.begin()
+    for(const q of c.cars)if(Math.abs(q.x)<41&&seen(q.z,8)&&this.world.inView(q.x,q.y+q.h*.5,q.z,8)){
+      this.cars.put({x:q.x,y:q.y+q.h,z:q.z,sy:q.h/3.3,sz:q.d})
+      if(q.head)this.noses.put({x:q.x+Math.sign(q.vx)*5.55,y:q.y+q.h,z:q.z,sy:q.h/3.3,sz:q.d,sx:Math.sign(q.vx)})
+    }
+    for(const [x,u] of this.trains)for(const k of [-6,6])if(seen(-u+k,9)&&this.world.inView(x,PIT+2,-u+k,9))this.cars.put({x,y:PIT+3.7,z:-u+k,ry:Math.PI/2,sz:3.2,sy:1.12})
+    this.cars.end();this.noses.end()
+    this.folk.begin();for(const q of this.crowd)if(seen(q.z,2)&&this.world.inView(q.x,q.y+1,q.z,2)){const hop=Math.abs(Math.sin(time*(4+q.k*3)+q.k*20))*.24*q.s;one.compose(pos.set(q.x,q.y+hop,q.z),q1.setFromAxisAngle(UP,q.x>0?Math.PI+q.k-.5:q.k-.5),scl.set(q.s,q.s*(1+hop*.3),q.s));this.folk.put(one,COATS[Math.floor(q.k*5.99)])}this.folk.end()
+    this.train.visible=seen(-370,15)
+    if(this.train.visible){
+      const s=this.s,play=s.phase==='play',closing=play&&s.t>c.doors[0],left=Math.ceil(s.left)
+      this.clock.show(s.phase==='tally'?'发车了　拜拜':play?closing?'关门倒计时　'+left:'还剩　'+left+'　秒':'正在检票',closing)
+    }
+    this.engine.begin();if(this.train.visible&&this.world.inView(x+c.m*37.2,3,-370.7,14))this.engine.put({x:x+c.m*37.2,y:.05,z:-370.7,sx:c.m>0?-1:1});this.engine.end()
   }
   riders(s,me,dt,time,away){
     const gunner=this.done.has(me)&&s.phase==='play';this.cases.begin();this.flames.begin();this.marks.begin()
@@ -170,9 +193,9 @@ export default class RushView{
       b.rotation.order='YXZ';b.rotation.x=-k.roll;b.rotation.z=k.pitch*.7+(dash?1.02:p.hitch?.32:p.rider?-.16:0);b.position.y+=(dash?.02:.2)+buzz*1.4
       one.compose(pos.set(at.x,at.y+buzz,at.z),q1.setFromEuler(eu.set(-k.roll*.55,-at.a,k.pitch*.8+buzz*2,'YXZ')),scl.setScalar(size))
       if(h.group.visible)this.cases.put(one,this.coat(p))
-      if(v>12&&p.ground||v>13.5){
-        const f=.8+Math.random()*.6;for(const w of [-1,1]){two.copy(one).multiply(place({x:-.55,y:.3,z:w*.2,sx:f*clamp((v-10)/5,.6,1.5),sy:.8,sz:.8}));this.flames.put(two)}
-        if(Math.random()<.5)this.fx.burst('dust',at.x-Math.cos(at.a),at.y+.1,at.z-Math.sin(at.a),.5)
+      if(h.group.visible&&(v>12&&p.ground||v>13.5)){
+        const f=1.06+.19*Math.sin(time*24+p.skin)+.08*Math.sin(time*39);for(const w of [-1,1]){two.copy(one).multiply(place({x:-.55,y:.3,z:w*.2,sx:f*clamp((v-10)/5,.6,1.5),sy:.8,sz:.8}));this.flames.put(two)}
+        if(pulse(time,dt,p.id===me?24:this.stage.pressure?6:12,p.skin*.12))this.fx.burst('dust',at.x-Math.cos(at.a),at.y+.1,at.z-Math.sin(at.a),.5)
       }
     }
     for(const bag of s.shots){
@@ -198,10 +221,10 @@ export default class RushView{
     // Keep the landing visible on the way down. Scale the look-ahead by
     // speed instead of pulsing the FOV each time a belt or a boost is hit.
     const c=Math.cos(yaw),n=Math.sin(yaw),gain=this.speed||0
-    const d=(tall?7.8:6.62)+gain*.8,up=(tall?5.65:4.55)+gain*.85
-    const base=Math.max(p.y,-.35)*.55,lead=(tall?6.8:5.55)+gain*1.1
+    const d=(tall?7.8:6.62)+gain*.8,up=(tall?5.65:4.85)+gain*.85
+    const base=Math.max(p.y,-.35)*.55,lead=(tall?6.04:4.84)+gain*.85
     const eye=new THREE.Vector3(p.x-c*d+this.slide,base+up,p.z-n*d)
-    const look=new THREE.Vector3(p.x+c*lead+this.slide,base+.36,p.z+n*lead)
+    const look=new THREE.Vector3(p.x+c*lead+this.slide,base+.14,p.z+n*lead)
     return {eye,look,direct:true,fov:tall?64:55}
   }
   dispose(){

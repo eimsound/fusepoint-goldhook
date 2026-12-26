@@ -1,6 +1,14 @@
 // Geometry bins: hundreds of coloured parts become one mesh per surface.
 import * as THREE from '../../../../vendor/three.js'
-import {NOISE} from '../../../kit/materials.js'
+import {KIT,ensureKitNoise} from '../../../kit/materials.js'
+
+export function stageNoise(uniforms){
+  ensureKitNoise();uniforms.stageNoise=KIT.noise
+}
+const NOISE=`uniform highp sampler3D stageNoise;
+float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+float fbm(vec3 p){return texture(stageNoise,p*.17).r;}
+float vnoise(vec3 p){return texture(stageNoise,p*.16).g;}`
 
 const matrix=new THREE.Matrix4(),turn=new THREE.Euler(),quat=new THREE.Quaternion(),pos=new THREE.Vector3(),size=new THREE.Vector3(),tone=new THREE.Color(),tone2=new THREE.Color()
 // Small screens cannot resolve smooth silhouettes, so round parts lose segments there.

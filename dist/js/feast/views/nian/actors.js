@@ -6,6 +6,8 @@ import * as THREE from '../../../../vendor/three.js'
 import {NOISE,material} from '../../../kit/materials.js'
 import {CAST} from '../../../cast.js'
 import {Parts} from './sculpt.js'
+import {commitInstances,uploadUsed} from '../../../kit/buffer.js'
+import {pulse} from '../tempo.js'
 
 const TAU=Math.PI*2,cyl=(a,b,h,n=12)=>new THREE.CylinderGeometry(a,b,h,n),ball=(r,n=12)=>new THREE.SphereGeometry(r,n,Math.ceil(n*.7)),GOLD='#f3b642'
 const WHITE=new THREE.Color(1,1,1),AMBER=new THREE.Color('#ffac49')
@@ -18,7 +20,7 @@ class Batch{
   }
   begin(){this.n=0}
   add(matrix,color,info){if(this.n>=this.max)return;this.mesh.setMatrixAt(this.n,matrix);if(color)this.mesh.setColorAt(this.n,color);if(info)this.info.setXYZW(this.n,...info);this.n++}
-  end(){this.mesh.count=this.n;if(!this.n)return;this.mesh.instanceMatrix.needsUpdate=true;if(this.mesh.instanceColor)this.mesh.instanceColor.needsUpdate=true;if(this.info)this.info.needsUpdate=true}
+  end(){commitInstances(this.mesh,this.n);if(this.info)uploadUsed(this.info,this.n)}
   dispose(){this.mesh.geometry.dispose();if(!this.mesh.material.userData.shared)this.mesh.material.dispose();this.mesh.dispose();this.mesh.removeFromParent()}
 }
 const PART={fuse:()=>prop('wick').clone(),powder:()=>prop('powder').clone(),tube:()=>prop('fireTube').clone()}
@@ -26,7 +28,7 @@ const LANTERN=new Float32Array([0,-.42,.16,-.42,.2,-.36,.38,-.24,.46,-.02,.45,.1
 
 export class Actors{
   constructor(scene,quality,fx){
-    this.scene=scene;this.fx=fx;this.o=new THREE.Object3D();this.m=new THREE.Matrix4();this.v=new THREE.Vector3();this.c=new THREE.Color();this.last=new Map();this.time={value:0}
+    this.scene=scene;this.fx=fx;this.seen=new Set();this.low=quality==='low';this.o=new THREE.Object3D();this.m=new THREE.Matrix4();this.v=new THREE.Vector3();this.c=new THREE.Color();this.last=new Map();this.time={value:0}
     const bright=this.bright=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.42,metalness:.1});bright.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*.42+max(vec3(0.),vColor.rgb-1.)*1.5;')};bright.userData.shared=true
     this.parts=Object.fromEntries(Object.entries(PART).map(([k,f])=>[k,new Batch(scene,f(),bright,70,{shadow:true})]))
     this.rockets=new Batch(scene,model('skyrocket').clone(),bright,60)
@@ -107,21 +109,28 @@ export class Actors{
     if(big){this.flight={t:0};return}
     for(let i=0;i<16;i++){const [x,z]=this.grid[i%25];this.missiles.push({t:-i*.018,T:.75-i*.012,x,z,a:Math.random()*TAU,h:8+Math.random()*7,w:2+Math.random()*4})}
   }
-  begin(t){this.time.value=t;for(const b of this.batches)b.begin()}
+  begin(t,dt,pressure){
+    this.time.value=t
+    this.emit=pulse(t-dt,dt,this.low||pressure?22:30)
+    for(const b of this.batches)b.begin()
+  }
   end(){for(const b of this.batches)b.end()}
-  // Shared goods and rockets come from the kit; here they are drawn in batches.
+  // Read each launch point directly. Repeated renders of the same network
+  // snapshot must not add another trail at the same position.
   borrow(view,state,dt){
-    const o=this.o,eye=view.eye;for(const it of state.items){const g=view.items.get(it.id);if(!g)continue;g.visible=false;if(Math.hypot(it.x-eye.x,it.y-eye.y,it.z-eye.z)<3)continue;const k=.95+Math.sin(this.time.value*3+it.id)*.06;o.position.set(it.x,it.y+.12+Math.sin(this.time.value*2.6+it.id)*.08,it.z);o.rotation.set(.18,this.time.value*1.4+it.id,0);o.scale.setScalar(1.25*k);o.updateMatrix();this.parts[it.kind]?.add(o.matrix);if(it.y>.6)this.fx.fire.emit(it.x,it.y+.7,it.z,0,.5,0,'#ffd27a',1.6,.5,.16,{});else if(Math.random()<dt*.9)this.fx.fire.emit(it.x+Math.random()*.4-.2,it.y+.6,it.z+Math.random()*.4-.2,0,.7,0,'#fff0b0',2.2,.5,.2,{})}
+    const o=this.o,eye=view.eye;for(const it of state.items){if(Math.hypot(it.x-eye.x,it.y-eye.y,it.z-eye.z)<3)continue;const k=.95+Math.sin(this.time.value*3+it.id)*.06;o.position.set(it.x,it.y+.12+Math.sin(this.time.value*2.6+it.id)*.08,it.z);o.rotation.set(.18,this.time.value*1.4+it.id,0);o.scale.setScalar(1.25*k);o.updateMatrix();this.parts[it.kind]?.add(o.matrix);if(it.y>.6&&this.emit)this.fx.fire.emit(it.x,it.y+.7,it.z,0,.5,0,'#ffd27a',1.6,.5,.16,{});else if(it.y<=.6&&Math.random()<dt*.9)this.fx.fire.emit(it.x+Math.random()*.4-.2,it.y+.6,it.z+Math.random()*.4-.2,0,.7,0,'#fff0b0',2.2,.5,.2,{})}
     for(const p of state.players){const h=view.heroes.get(p.id);if(!h)continue;h.pile.forEach((g,i)=>{if(!g.isObject3D)return;g.visible=false;g.updateWorldMatrix(true,false);if(h.group.visible)this.parts[p.stack[i]]?.add(g.matrixWorld)})}
-    const seen=new Set();for(const s of state.shots){
-      const g=view.shots.get(s.id);if(!g)continue;g.visible=false;seen.add(s.id);const was=this.last.get(s.id),q=was||{x:s.x-Math.cos(s.a),y:s.y,z:s.z-Math.sin(s.a),p:0};const dx=s.x-q.x,dy=s.y-q.y,dz=s.z-q.z,flatly=Math.hypot(dx,dz);if(flatly>.01)q.p=Math.atan2(dy,flatly)
+    const seen=this.seen;seen.clear()
+    for(const s of state.shots){
+      seen.add(s.id);const was=this.last.get(s.id),q=was||{x:s.x-Math.cos(s.a),y:s.y,z:s.z-Math.sin(s.a),p:0};const dx=s.x-q.x,dy=s.y-q.y,dz=s.z-q.z,flatly=Math.hypot(dx,dz);if(flatly>.01)q.p=Math.atan2(dy,flatly)
       o.position.set(s.x,s.y,s.z);o.rotation.set(0,-s.a,q.p,'YXZ');o.scale.setScalar(1.15);o.updateMatrix();o.rotation.order='XYZ';this.rockets.add(o.matrix)
-      for(let i=0;i<3;i++){const f=i/3;this.fx.fire.emit(q.x+dx*f,q.y+dy*f,q.z+dz*f,-Math.cos(s.a)*2+Math.random()-.5,Math.random()-.5,-Math.sin(s.a)*2+Math.random()-.5,i%2?'#ffd27a':'#ff7a2e',2.2,.3,.2,{gravity:2})}
-      this.last.set(s.id,{x:s.x,y:s.y,z:s.z,p:q.p})
+      const count=Math.min(7,Math.ceil(Math.sqrt(dx*dx+dy*dy+dz*dz)*3))
+      for(let i=0;i<count;i++){const f=i/count;this.fx.fire.emit(q.x+dx*f,q.y+dy*f,q.z+dz*f,-Math.cos(s.a)*2+Math.random()-.5,Math.random()-.5,-Math.sin(s.a)*2+Math.random()-.5,i%2?'#ffd27a':'#ff7a2e',2.2,.3,.2,{gravity:2})}
+      q.x=s.x;q.y=s.y;q.z=s.z;if(!was)this.last.set(s.id,q)
     }
     for(const id of this.last.keys())if(!seen.has(id))this.last.delete(id)
   }
-  lob(l){const k=Math.min(1,l.t/l.T),x=l.fx+(l.x-l.fx)*k,z=l.fz+(l.z-l.fz)*k,y=2.9*(1-k)+Math.sin(k*Math.PI)*4.2+.3*k;this.o.position.set(x,y,z);this.o.rotation.set(l.t*7,l.t*5,0);this.o.scale.setScalar(1);this.o.updateMatrix();this.balls.add(this.o.matrix);for(let i=0;i<4;i++)this.fx.fire.emit(x+Math.random()*.6-.3,y+Math.random()*.6-.3,z+Math.random()*.6-.3,Math.random()*2-1,1.4,Math.random()*2-1,i%2?'#ffb54a':'#ff5320',2,.5,.5,{gravity:-1});if(Math.random()<.5)this.fx.puff(x,y,z,1,.3,'#3c2f38',{size:.8,life:.8,up:.5})}
+  lob(l,age=0){const t=l.t+age,k=Math.min(1,t/l.T),x=l.fx+(l.x-l.fx)*k,z=l.fz+(l.z-l.fz)*k,y=2.9*(1-k)+Math.sin(k*Math.PI)*4.2+.3*k;this.o.position.set(x,y,z);this.o.rotation.set(t*7,t*5,0);this.o.scale.setScalar(1);this.o.updateMatrix();this.balls.add(this.o.matrix);if(!this.emit)return;for(let i=0;i<4;i++)this.fx.fire.emit(x+Math.random()*.6-.3,y+Math.random()*.6-.3,z+Math.random()*.6-.3,Math.random()*2-1,1.4,Math.random()*2-1,i%2?'#ffb54a':'#ff5320',2,.5,.5,{gravity:-1});if(Math.random()<.5)this.fx.puff(x,y,z,1,.3,'#3c2f38',{size:.8,life:.8,up:.5})}
   ghost(at,p,flash,own=false){
     const o=this.o,speed=Math.hypot(at.vx||0,at.vz||0),tint=this.tint(p.skin)
     const info=[p.skin*.37,flash,speed,0]
@@ -134,7 +143,7 @@ export class Actors{
       u.localInfo.value.fromArray(info);u.localTint.value.copy(tint)
     }
     this.ghosts.add(o.matrix,tint,info)
-    if(Math.random()<.35)this.fx.fire.emit(at.x,at.y+.1,at.z,Math.random()-.5,-.3,Math.random()-.5,Math.random()<.5?'#7fe3ff':'#ffb866',1.3,.8,.2,{})
+    if(this.emit&&Math.random()<.45)this.fx.fire.emit(at.x,at.y+.1,at.z,Math.random()-.5,-.3,Math.random()-.5,Math.random()<.5?'#7fe3ff':'#ffb866',1.3,.8,.2,{})
   }
   lamp(l,skin){const o=this.o;o.position.set(l.x,0,l.z);o.rotation.set(0,1,0);o.scale.setScalar(1);o.updateMatrix();this.lamps.add(o.matrix);this.beams.add(o.matrix,this.tint(skin).lerp(new THREE.Color('#ffd58a'),.45))}
   badge(type,x,y,z,size,value,max=0,flash=0){this.m.makeScale(size,size,size).setPosition(x,y,z);this.badges.add(this.m,null,[type,value,max,flash])}
@@ -142,11 +151,11 @@ export class Actors{
     const o=this.o,full=act.super?0:Math.round(25*Math.min(1,act.load/act.need));for(let i=0;i<full;i++){const [x,z]=this.grid[i];o.position.set(x,2.3+(act.fuse>0?Math.sin(this.time.value*60+i)*.02:0),z);o.rotation.set(z*.12,0,-x*.12);o.scale.setScalar(1);o.updateMatrix();this.shells.add(o.matrix)}
     const want=act.super?.12+.88*act.load/act.need:0;this.rise+=(want-this.rise)*(1-Math.exp(-dt*5));const g=this.grand
     if(this.flight){
-      const f=this.flight;f.t+=dt;const k=Math.min(1,f.t/.75),up=k<.5?k*2:1,down=Math.max(0,k*2-1),y=2+up*15-(down*down)*14.5;g.visible=k<1;g.position.set(target.x*down,y,target.z*down);g.rotation.z=down>0?-Math.PI*Math.min(1,down*3):0;for(let i=0;i<14;i++)this.fx.fire.emit(g.position.x+Math.random()-.5,y+(down>0?3:0),g.position.z+Math.random()-.5,Math.random()*4-2,down>0?4:-6,Math.random()*4-2,i%2?'#ffe08a':'#ff6a2a',2.6,.7,.7,{});this.fx.puff(g.position.x,y,g.position.z,1,1,'#8b8494',{size:1.6,life:1.6});if(k>=1){this.flight=null;this.rise=0}
+      const f=this.flight;f.t+=dt;const k=Math.min(1,f.t/.75),up=k<.5?k*2:1,down=Math.max(0,k*2-1),y=2+up*15-(down*down)*14.5;g.visible=k<1;g.position.set(target.x*down,y,target.z*down);g.rotation.z=down>0?-Math.PI*Math.min(1,down*3):0;if(this.emit){for(let i=0;i<14;i++)this.fx.fire.emit(g.position.x+Math.random()-.5,y+(down>0?3:0),g.position.z+Math.random()-.5,Math.random()*4-2,down>0?4:-6,Math.random()*4-2,i%2?'#ffe08a':'#ff6a2a',2.6,.7,.7,{});this.fx.puff(g.position.x,y,g.position.z,1,1,'#8b8494',{size:1.6,life:1.6})}if(k>=1){this.flight=null;this.rise=0}
     }else{g.visible=this.rise>.03;g.rotation.z=0;g.position.set(act.fuse>0?Math.sin(this.time.value*70)*.05:0,-2.55+this.rise*4.5,0);g.rotation.y=this.time.value*.5}
-    if(act.fuse>0)for(let i=0;i<5;i++){const a=Math.random()*TAU;this.fx.fire.emit(Math.cos(a)*.9,2.3,Math.sin(a)*.9,Math.cos(a)*4,5+Math.random()*4,Math.sin(a)*4,i%2?'#fff0b0':'#ffa23a',2.6,.55,.24,{gravity:12})}
-    this.missiles=this.missiles.filter(m=>{
-      m.t+=dt;if(m.t<0)return true;const k=Math.min(1,m.t/m.T),cx=Math.cos(m.a)*m.w+target.x*.4,cz=Math.sin(m.a)*m.w+target.z*.4,ty=(target.y||0)+2;for(let i=0;i<5;i++){const s=Math.max(0,k-i*.018),r=1-s;this.fx.fire.emit(r*r*m.x+2*r*s*cx+s*s*target.x,r*r*2.3+2*r*s*m.h*1.6+s*s*ty,r*r*m.z+2*r*s*cz+s*s*target.z,Math.random()-.5,Math.random()-.5,Math.random()-.5,i%2?'#ffe3a0':'#ff8a3a',2.6,.42,.36,{})}
+    if(this.emit&&act.fuse>0)for(let i=0;i<5;i++){const a=Math.random()*TAU;this.fx.fire.emit(Math.cos(a)*.9,2.3,Math.sin(a)*.9,Math.cos(a)*4,5+Math.random()*4,Math.sin(a)*4,i%2?'#fff0b0':'#ffa23a',2.6,.55,.24,{gravity:12})}
+    if(this.missiles.length)this.missiles=this.missiles.filter(m=>{
+      m.t+=dt;if(m.t<0||!this.emit&&m.t<m.T)return true;const k=Math.min(1,m.t/m.T),cx=Math.cos(m.a)*m.w+target.x*.4,cz=Math.sin(m.a)*m.w+target.z*.4,ty=(target.y||0)+2;for(let i=0;i<5;i++){const s=Math.max(0,k-i*.018),r=1-s;this.fx.fire.emit(r*r*m.x+2*r*s*cx+s*s*target.x,r*r*2.3+2*r*s*m.h*1.6+s*s*ty,r*r*m.z+2*r*s*cz+s*s*target.z,Math.random()-.5,Math.random()-.5,Math.random()-.5,i%2?'#ffe3a0':'#ff8a3a',2.6,.42,.36,{})}
       return k<1
     })
   }

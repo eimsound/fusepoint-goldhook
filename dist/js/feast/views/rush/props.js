@@ -15,7 +15,7 @@ export const coneGeo=n=>once('cone'+n,()=>new THREE.ConeGeometry(1,1,n))
 export function lampPost(W,x,y,z,side=1){
   const f=frame(W,{x,y,z,ry:side>0?Math.PI:0})
   f(prop('lampPost'),{},S.white)
-  W.lamp(x+(side>0?-1.15:1.15),y+4.3,z,'#ffb45e',1.25,11.5)
+  W.lamp(x+(side>0?-1.15:1.15),y+4.3,z,'#ffad58',1.83,12)
 }
 export function lanternString(W,z,x0,x1,y,n=7){
   for(let i=0;i<n;i++){
@@ -37,7 +37,7 @@ export function luggagePile(W,x,y,z,seed=0,ry=0){
   const hues=['#c5362b','#2f6fb0','#e6a233','#3b8c65','#7a4aa8','#c9517f','#d9d2c4','#4a4f5c']
   const hard=(a,b,c,w,h,d,k)=>f(prop('valise'),{x:a,y:b,z:c,ry:(rnd(k+9)-.5)*.5,sx:w,sy:h/.54,sz:d/.68},tint(S.white,hues[Math.floor(rnd(k)*hues.length)]))
 
-  const sack=(a,b,c,w,h,d,k)=>f(soft(w,h,d,.2,3),{x:a,y:b+h/2,z:c,ry:(rnd(k+4)-.5)*.6},S.plaid)
+  const sack=(a,b,c,w,h,d,k)=>f(soft(w,h,d,.2,1),{x:a,y:b+h/2,z:c,ry:(rnd(k+4)-.5)*.6},S.plaid)
   sack(-.9,0,0,1.3,.9,1,1);hard(.45,0,.1,1.2,.7,.9,2);sack(1.6,0,-.2,1.1,.75,.9,3);hard(-.5,.9,0,1,.5,.75,4);sack(.6,.7,0,1.2,.7,.85,5);hard(.1,1.4,0,.9,.45,.65,6);hard(1.5,.75,-.1,.8,.6,.7,7)
   f(orb(.26,14,10),{x:.1,y:2.08},tint(S.lacquer,'#d8552e'));f(tube(.12,.03,.18,8),{x:.1,y:2.36},S.gold)
 }

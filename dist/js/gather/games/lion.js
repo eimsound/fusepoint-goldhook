@@ -1,5 +1,6 @@
 import {at,clamp,distance,duo,fx,mix,place,pose} from '../rules.js'
 import {laneView,laneKeys} from './lanes.js'
+import {soloPlayer} from './solo.js'
 export const POLES=[0,-1.8,1.15,-1.6,1.7,-1,1.75,0].map((x,i)=>at(x,8-i*3))
 export function jumpTo(q){
   return Math.min(7,q.pole+(q.far?2:1))
@@ -7,6 +8,10 @@ export function jumpTo(q){
 export function rightIsFar(q){
   return q.pole<6&&POLES[q.pole+2].x>=POLES[q.pole+1].x
 }
+export const tolerance=q=>q.far?.092:.155
+export const landingZ=(q,error)=>POLES[jumpTo(q)].z-error*5
+export const jumpSeconds=q=>q.far?1.04:.8
+export const reachLedge=q=>q.state==='air'&&!q.grip&&q.age>=jumpSeconds(q)-.28&&Math.abs(q.error)>tolerance(q)&&Math.abs(q.error)<tolerance(q)+.18
 export function strength(q){return distance(POLES[q.pole],POLES[jumpTo(q)])/8.8}
 export const lionHead=(q,p)=>p.side===q.head
 function put(q,ps){
@@ -17,7 +22,7 @@ function put(q,ps){
   }
 }
 function reset(q){
-  Object.assign(q,POLES[q.pole],{state:'ready',far:false,marked:false,charge:0,cancel:false,y:0,age:0})
+  Object.assign(q,POLES[q.pole],{state:'ready',far:false,marked:false,charge:0,draining:false,grip:false,cancel:false,y:0,age:0})
 }
 function land(s,q,p){
   q.pole=q.to
@@ -36,7 +41,7 @@ export const lion={
       reset(q);put(q,pair);return q
     })
   },
-  critical:(s,p)=>s.field.lions[p.pair].state!=='finish',
+  critical:(s,p)=>!soloPlayer(s)&&s.field.lions[p.pair].state!=='finish',
   tick(s,keys,dt){
     laneKeys(s,keys)
     const f=s.field
@@ -47,10 +52,16 @@ export const lion={
       switch(q.state){
         case 'ready':{
           if(!q.marked&&Math.abs(a.x)>.25)q.far=q.pole<6&&(a.x>0)===rightIsFar(q)
-          if(a.k){q.marked=false;q.charge=0;q.cancel=b.J}
-          else if(a.j){q.marked=true;fx(s,'call',POLES[jumpTo(q)],q.pole,head.i);pose(head,'bend')}
-          if(b.k){q.charge=0;q.cancel=true}
-          if(b.J&&q.marked&&!q.cancel)q.charge=clamp(q.charge+dt*.66)
+          if(a.k){q.marked=false;q.charge=0;q.draining=false;q.cancel=b.J}
+          else if(a.j&&!q.marked){q.marked=true;fx(s,'call',POLES[jumpTo(q)],q.pole,head.i);pose(head,'bend')}
+          if(b.k){q.charge=0;q.draining=false;q.cancel=true}
+          // A held pulse crosses the good band again on its way down.
+          // Reflect the fractional overshoot rather than losing a frame.
+          if(b.J&&q.marked&&!q.cancel){
+            q.charge+=dt*(q.draining?-.66:.66)
+            if(q.charge>=1){q.charge=2-q.charge;q.draining=true}
+            else if(q.charge<=0){q.charge=-q.charge;q.draining=false}
+          }
           if(b.upJ&&q.marked&&q.charge>0&&!q.cancel){
             q.to=jumpTo(q)
             q.error=q.charge-strength(q)
@@ -61,15 +72,16 @@ export const lion={
           break
         }
         case 'air':{
-          const t=clamp(q.age/(q.far?1.04:.8)),a=POLES[q.pole],b=POLES[q.to]
-          q.x=mix(a.x,b.x,t);q.z=mix(a.z,b.z-q.error*5,t)
+          const t=clamp(q.age/jumpSeconds(q)),a=POLES[q.pole],b=POLES[q.to]
+          if(keys[head.i].k&&reachLedge(q))q.grip=true
+          q.x=mix(a.x,b.x,t);q.z=mix(a.z,landingZ(q,q.error),t)
           q.y=Math.sin(t*Math.PI)*(q.far?2.9:2.2)
           if(t>=1){
-            const eps=q.far?.092:.155
+            const eps=tolerance(q)
             if(Math.abs(q.error)<=eps)land(s,q,head)
             else{
-              q.state=Math.abs(q.error)<eps+.18?'edge':'fall';q.age=0
-              fx(s,'bump',q,0,head.i)
+              q.state=q.grip?'caught':Math.abs(q.error)<eps+.18?'edge':'fall';q.age=0
+              fx(s,q.grip?'hold':'bump',q,0,head.i)
             }
           }
           break

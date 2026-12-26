@@ -1,7 +1,7 @@
 import {icon} from './icons.js'
 import {RUNES} from './runes.js'
-import {INTRO_TIME,MINE_TIME,SEAMS,seam} from './mine-field.js'
-import {GOODS,available,bidPrice} from './mine-shop.js'
+import {INTRO_TIME,MINE_TIME,SEAMS,seam,ORE} from './mine-field.js'
+import {GOODS,available,bidPrice,CONTRACTS} from './mine-shop.js'
 import {kitButton} from './mine-kit.js'
 
 const $=id=>document.getElementById(id)
@@ -26,8 +26,8 @@ const trolley=`<svg class="pitCart" viewBox="0 0 116 76" aria-hidden="true">
 export function arrival(s,p,esc,touch){
   const profile=seam(s),job=s.mine.jobs?.find(j=>j.ids.includes(p.id))
   const peers=job?.ids.filter(id=>id!==p.id).map(id=>esc(s.players.find(q=>q.id===id).name))
-  const line=job?(peers.length?'和 '+peers.join('、')+' 合抓':'独自抓回')+' '+job.goal+' 件，每人 +35 分':profile.tip
-  const guide=touch?'按下钩，松手，进绿区再按一次':'A / D 移车 · 左键或 J 下钩 · 绿区再按一次'
+  const line=job?(peers.length?'和 '+peers.join('、')+' 合抓':'独自抓回')+' '+job.goal+' 件，有入库的矿工各得 35 分':profile.tip
+  const guide=touch?'空钩按住稳钩，点下钩。松手后进绿区再点一次。':'A / D 移车 · 按住 K 稳钩 · J 下钩，进绿区再按'
   const receipt=s.receipt
   return `<section class="pitEntry" style="--accent:${accents[Math.max(0,SEAMS.indexOf(seam(s)))]};--ride:${INTRO_TIME}s;--stop:${(s.stage-.5)/s.rounds*100}%">
     <div class="pitShade"></div>
@@ -37,12 +37,15 @@ export function arrival(s,p,esc,touch){
       <strong>${line}</strong>
       <div class="pitRoute"><div class="pitRail">${Array.from({length:s.rounds},(_,i)=>`<i class="${s.stage>i?'past':''}"></i>`).join('')}</div>${trolley}</div>
       <p>${s.stage===1?guide:'海克斯　'+runes(p)+(p.gear.length?'<br>装备　'+kit(p):'')}</p>
-      ${receipt?`<small class="pitReceipt">${esc(receipt.name)} 用 ${receipt.price} 票拍下${receipt.lot==='bounty'?'下轮悬赏':receipt.lot==='seat'?'优先矿位':'回声钩和'+(GOODS[receipt.extra]?.name||'装备')}</small>`:''}
+      ${receipt?`<small class="pitReceipt">${esc(receipt.name)} 用 ${receipt.price} 票拍下${receipt.lot==='bounty'?ORE[receipt.mark||profile.orders[0]].name+'悬赏':receipt.lot==='seat'?'优先矿位':'回声钩和'+(GOODS[receipt.extra]?.name||'装备')}</small>`:''}
       <b id="count"></b>
     </div>
   </section>`
 }
 
+export function miningReceipt(p){
+  return '上轮 '+p.lastOre+' 矿分 · '+(p.lastPlace?'第 '+p.lastPlace+' 名 +'+p.lastIncome:'未计名次')+' · 累计 '+p.score+' 分'
+}
 export function shopPage(s,p){
   const shop=s.shop
   const cards=shop.stock.map((id,i)=>{
@@ -55,13 +58,14 @@ export function shopPage(s,p){
     <header><div><small>第 ${s.stage}/${s.rounds} 轮 · ${seam(s).name}</small><h1>矿道商店</h1></div>
       <div class="pitWallet"><strong id="wallet"></strong><span id="cashNote"></span></div>
       <b id="count"></b><button data-act="pause" aria-label="暂停">${icon('pause',19)}</button></header>
-    <div class="pitInfo"><span>上轮 +${p.lastIncome} 分　·　累计 ${p.score} 分</span><span>海克斯　${runes(p)}</span>${kitButton()}</div>
+    <div class="pitInfo"><span>${miningReceipt(p)}</span><span>海克斯　${runes(p)}</span>${kitButton()}</div>
     <div class="pitShelf">${cards}</div>
     <div class="pitPerks">
       <div class="pitSlots"><div><b>幸运转轮</b><span>花 3 票搏一次 · 两颗星 6 票，三连 10 票，三颗星 16 票，其余空手</span></div>
         <div id="pitDrums"><i>?</i><i>?</i><i>?</i></div>
         <button id="pitSpin" data-mshop="spin">花 3 票转</button></div>
-      ${shop.auction?`<div class="pitBid"><div><b>竞拍 · ${(shop.lot==='bounty'?'下轮指定悬赏':shop.lot==='seat'?'下轮优先矿位':'回声钩 + 随机装备')}</b><span>${shop.lot==='bounty'?'赢家指定下轮悬赏，抓到多 8 分':shop.lot==='seat'?'赢家下轮停在富矿上方':'每两钩加一支 50% 副钩'} · 仅赢家付款</span><em id="bidLead"></em></div>
+      ${shop.auction?`<div class="pitBid"><div><b>竞拍 · ${(shop.lot==='bounty'?'下轮指定悬赏':shop.lot==='seat'?'下轮优先矿位':'回声钩 + 随机装备')}</b><span>${shop.lot==='bounty'?'领先时选矿，赢后每件 +8':shop.lot==='seat'?'赢家下轮停在富矿上方':'每两钩加一支 50% 副钩'} · 仅赢家付款</span><em id="bidLead"></em>
+          ${shop.lot==='bounty'?`<div id="pitMarks" role="group" aria-label="指定悬赏" hidden>${CONTRACTS.map(k=>`<button data-mshop="mark:${k}" data-mark="${k}" aria-pressed="false">${ORE[k].name}</button>`).join('')}</div>`:''}</div>
         <button id="pitBid" data-mshop=""></button></div>`:
       `<div class="pitPreview">${icon('mine',28)}<div><b>${seam(s).name}</b><span>${seam(s).tip}</span></div></div>`}
     </div>
@@ -87,7 +91,7 @@ export function updateShop(view,s,p){
     view.sound.play(p.roll.prize===16?'bank':'score')
   }
   set('pitSpin',p.roll?(p.roll.prize?('+'+p.roll.prize+' 票'):'空手'):'花 3 票转')
-  $('pitSpin').disabled=!!p.roll||p.ready||p.tickets<3
+  $('pitSpin').disabled=!!p.roll||p.ready||coins<3
   if(shop.auction){
     const price=bidPrice(shop),btn=$('pitBid')
     const leader=s.players.find(q=>q.id===shop.leader)
@@ -95,9 +99,17 @@ export function updateShop(view,s,p){
     set('pitBid',owned?'领先中':'出价 '+price+' 票')
     btn.disabled=owned||p.ready||coins<price
     btn.dataset.mshop='bid:'+price
+    if(shop.lot==='bounty'){
+      const row=$('pitMarks')
+      row.hidden=!owned
+      for(const option of row.children){
+        option.disabled=p.ready
+        option.setAttribute('aria-pressed',String(option.dataset.mark===shop.mark))
+      }
+    }
   }
   set('bag','装备 '+p.gear.length+'/2　·　'+ready+'/'+s.players.length+' 人就绪')
-  set('pitNote',p.ready?'等待其他矿工，可返回修改':'装备仅本轮有效，余票保留。再次点按可退货。')
+  set('pitNote',p.ready?'等待其他矿工，可返回修改':'再点可退货。余票每 2 张换 1 分，终局最多 10 分。')
   set('pitGo',p.ready?'继续选购':'准备开挖')
   $('pitGo').dataset.mshop=p.ready?'edit':'done'
 }

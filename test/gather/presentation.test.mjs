@@ -12,8 +12,13 @@ import {GRADES} from '../../dist/js/play/focus.js'
 import {actionState,outcome} from '../../dist/js/gather/controls.js'
 import {gatherGuide} from '../../dist/js/gather/guide.js'
 import {VIEWS} from '../../dist/js/gather/views/index.js'
+import {Telegraphs} from '../../dist/js/play/telegraph.js'
 import {layout,moveCamera} from '../../dist/js/gather/views/camera.js'
 import {cast,animate} from '../../dist/js/gather/views/performers.js'
+import {sackSpot,SCALE} from '../../dist/js/gather/games/weigh.js'
+import {tileSpot} from '../../dist/js/gather/games/couplet.js'
+import {PRINT,tile} from '../../dist/js/gather/games/print.js'
+import {choices,BOOTH} from '../../dist/js/gather/games/minds.js'
 import {game,snap,seats} from './helpers.mjs'
 
 test('the cabinet, the GLB and all indexed game meshes describe the same festival workshop',()=>{
@@ -77,7 +82,7 @@ function scene(mode){
   const config=SETS[mode]
   const stage={camera:new PerspectiveCamera(36,1,.5,180),mood:config.mood,sun:{color:new Color()},
     hemi:{},focus:new Vector3(),scene:{fog:{}}}
-  return {stage,config,arm:new Vector3(),to:new Vector3(),look:new Vector3(),root:new Group(),actors:new Map(),
+  return {stage,config,cues:new Telegraphs(new Group()),arm:new Vector3(),to:new Vector3(),look:new Vector3(),root:new Group(),actors:new Map(),
     land:{offset:{}},dt:1/30,lag:0,cache:{},prop:noop,link:noop,pad:noop,paint:noop,glow:noop,
     shade:noop,sheet:noop,rod:noop,extra:()=>({update:noop}),tag:noop,goal:noop,
     at(p){return this.ps[typeof p==='number'?p:p.i]}}
@@ -94,7 +99,13 @@ test('edge movement and compressed prop layouts keep the actual player inside th
         const aspect=w/h,tall=aspect<.85,sizes=layout(s,p,aspect)
         const ps=s.players.map(a=>a.hidden?null:{...a,y:a.y||0,size:v.config.size*(a===p?sizes.size:.94)})
         Object.assign(v,{p,s,ps,layout:sizes,tall,f:s.field,now:s.time,snap:true,t:s.t})
+        v.cues.begin(sizes.x)
         VIEWS[id](v)
+        v.cues.end(v.dt)
+        assert.ok(v.cues.n<v.cues.capacity,id+' gameplay cue capacity')
+        for(const a of Object.values(v.cues.geometry.attributes)){
+          if(a.isInstancedBufferAttribute)assert.ok(a.array.subarray(0,a.itemSize*v.cues.n).every(Number.isFinite),id+' cue geometry')
+        }
         const actor=v.at(p),camera=v.stage.camera
         assert.ok(actor&&!actor.hide,id)
         camera.aspect=aspect;moveCamera(v,1/30)
@@ -105,6 +116,30 @@ test('edge movement and compressed prop layouts keep the actual player inside th
         }
       }
     }
+  }
+})
+
+test('the lens includes the outer puzzle, weighing and vote edges including in the in-app browser',()=>{
+  const targets={
+    couplet:()=>[0,5].map(j=>[tileSpot(j,6).x,5.01,.25,1.04]),
+    weigh:()=>[0,5].map(j=>[sackSpot(j).x,3.1,.08,SCALE.bag]),
+    print:()=>[6,8].map(j=>[tile(j).x,tile(j).z+PRINT.d/2,.11,PRINT.w/2]),
+    minds:()=>choices.map(q=>[q.x,q.z+BOOTH.offset+BOOTH.z,.079,BOOTH.x]),
+    thread:({players})=>players.map(q=>[q.x,q.z,2.69,0,.79])
+  }
+  for(const [id,get] of Object.entries(targets)){
+    const v=scene(id),s=snap(game(id,6),0),p=s.players[0]
+    for(const [w,h] of [[798,751],[900,900],[390,844],[768,1024],[1366,768],[844,390]]){
+      const aspect=w/h,camera=v.stage.camera
+      const ps=s.players.map(a=>({...a,y:0,size:1}))
+      Object.assign(v,{p,s,ps,tall:aspect<.85,f:s.field,layout:layout(s,p,aspect),snap:true})
+      camera.aspect=aspect;moveCamera(v,1/30)
+      for(const [x,z,y,half,unscaled=0] of get(s))for(const sign of [-1,1]){
+        const point=new Vector3((x+sign*half)*v.layout.x+sign*unscaled,y,z).project(camera)
+        assert.ok(Math.abs(point.x)<.985,[id,w,h,point.x].join(' '))
+      }
+    }
+    v.cues.dispose()
   }
 })
 

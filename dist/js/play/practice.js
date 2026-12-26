@@ -29,7 +29,7 @@ export function practiceState(room){
 
 // A local controller and its simulation share a frame clock. Sample just
 // before stepping and consume a tap once, even when catching up several ticks.
-export function practiceFrame(room,dt,enabled){
+export function practiceFrame(room,dt,enabled,now){
   const {game,me}=room
   if(room.paused||!game||game.phase==='result')return
   if(enabled&&room.child?.phase==='play')room.child.steer(dt)
@@ -49,6 +49,6 @@ export function practiceFrame(room,dt,enabled){
   if(moved)room.accept(practiceState(room))
   if(room.child?.active){
     room.child.elapsed=room.elapsed
-    room.child.paint(dt)
+    room.child.paint(dt,now)
   }
 }

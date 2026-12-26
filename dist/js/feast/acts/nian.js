@@ -6,16 +6,16 @@
 //   long · dir its locked aim · combo · ring,ringTo,cx,cz · load,need,fuse,super · lobs,
 //   burn,waves hazards · lamps fallen villagers · broken and worn scenery ids · lives · over
 //   phase, loot, lure, pay
-import {canStuff} from '../actions.js'
+import {canStuff,canRecover} from '../actions.js'
 import {TUNE,clamp,flat,unit} from '../core.js'
 
 const TAU=Math.PI*2
 export const NIAN={
   size:3.5,mass:60,morph:2.2,speed:.95,
   brace:.52,charge:.72,chargeSpeed:17.5,chargeCd:3.4,
-  inhale:.74,roarRange:7.6,roarCd:1.9,spit:.36,lobTime:.95,lobSize:2.3,
-  leap:14.6,poundCd:4.2,wave:6.4,waveSpeed:13,core:2.7,
-  hearts:4,revive:1.6,rage:20,combo:2.7,outro:4,
+  inhale:.74,roarRange:7.6,roarDot:.3,roarCore:2.2,roarCd:1.9,spit:.36,lobTime:.95,lobSize:2.3,
+  leap:14.6,poundCd:4.2,wave:6.4,waveSpeed:13,core:2.7,waveBack:.3,waveFront:.2,coverDistance:3.2,
+  hearts:4,revive:1.6,rescue:2,burn:1.35,burnTime:2.4,load:3.9,feed:8,rage:20,combo:2.7,outro:4,
   // Health gates. 66% climbs the gate, 33% steals parts, 25% (or 20s) is rage.
   gate:.66,steal:.33,fury:.25,perch:7.2,lure:5.4,coverHits:2,
   // By number of villagers, tuned by simulation: damage needed, whole-village
@@ -28,7 +28,14 @@ export const NIAN={
 }
 export const COVER=new Set(['drum','lion','pillar','tower','censer','stall','jars','crates','snowman','battery','post'])
 export const PARTS=['fuse','powder','tube']
-const DAIS=3.9
+export const roarRadius=a=>NIAN.roarRange*(a.rage?1.2:1)
+export const waveRadius=a=>NIAN.wave*(a.rage?1.25:1)
+export const coverIntact=(o,a)=>COVER.has(o.kind)&&o.h>=1.05&&!a.worn?.includes(o.id)&&!a.broken?.includes(o.id)
+export const chargeReach=(b,p)=>TUNE.radius*(b.size+p.size)+TUNE.dashMargin
+export function inRoar(b,q,range){
+  const d=flat(b,q),dot=((q.x-b.x)*Math.cos(b.a)+(q.z-b.z)*Math.sin(b.a))/(d||1)
+  return d<range&&(dot>NIAN.roarDot||d<NIAN.roarCore)
+}
 const SKILL={easy:{see:.35,fire:.05,wit:.6},normal:{see:.55,fire:.085,wit:.8},hard:{see:.75,fire:.13,wit:1}}
 
 // The comeback role. Only the lowest total plays the beast. Ties go to a human.
@@ -41,7 +48,8 @@ export function pickBeast(players,rng){
 const beastOf=s=>s.players.find(p=>p.id===s.act.beast)
 const villagers=s=>s.players.filter(p=>p.id!==s.act.beast)
 const standing=s=>villagers(s).filter(p=>!p.down)
-const go=(a,h,move,ml=0)=>{delete a.snack;a.move=move;a.mt=0;a.ml=ml;h.threat++}
+const go=(a,h,move,ml=0)=>{delete a.snack;delete a.recover;a.move=move;a.mt=0;a.ml=ml;h.threat++}
+const soloHunt=(s,b)=>!b.bot&&s.players.every(p=>p===b||p.bot)
 const ringAt=a=>({x:a.cx||0,z:a.cz||0})
 const ringDist=(p,a)=>Math.hypot(p.x-(a.cx||0),p.z-(a.cz||0))
 
@@ -95,11 +103,11 @@ function rayBox(ax,az,bx,bz,o){
   return t0>0.02&&t0<0.98?t0:null
 }
 function shelter(s,ax,az,bx,bz){
-  const worn=s.act.worn||[],len=Math.hypot(bx-ax,bz-az)
+  const len=Math.hypot(bx-ax,bz-az)
   if(len<1.1)return null
   let hit=null,best=1
   for(const o of s._.level.solids){
-    if(!COVER.has(o.kind)||o.h<1.05||worn.includes(o.id))continue
+    if(!coverIntact(o,s.act))continue
     const t=rayBox(ax,az,bx,bz,o)
     if(t!=null&&t<best){best=t;hit=o}
   }
@@ -313,9 +321,9 @@ function choke(s,api,b){
   }
 }
 function roar(s,api,b){
-  const a=s.act,range=NIAN.roarRange*(a.rage?1.2:1)
-  api.fx('roar',{x:b.x+Math.cos(b.a)*2,y:3,z:b.z+Math.sin(b.a)*2},{a:b.a,r:range})
-  const inside=q=>{const d=flat(b,q),dot=((q.x-b.x)*Math.cos(b.a)+(q.z-b.z)*Math.sin(b.a))/(d||1);return d<range&&(dot>.3||d<2.2)}
+  const a=s.act,range=roarRadius(a)
+  api.fx('roar',{x:b.x+Math.cos(b.a)*2,y:3,z:b.z+Math.sin(b.a)*2},{a:b.a,r:range,at:s.t})
+  const inside=q=>inRoar(b,q,range)
   const walls=[]
   for(const q of s.players){
     if(q===b||!inside(q))continue
@@ -330,8 +338,8 @@ function roar(s,api,b){
 }
 function pound(s,api,b){
   const a=s.act,h=s._.act
-  a.waves.push({id:++s._.seq,x:b.x,z:b.z,r:1.2,R:NIAN.wave*(a.rage?1.25:1)})
-  api.fx('pound',b);smashNear(s,api,b.x,b.z,4.2,b)
+  a.waves.push({id:++s._.seq,x:b.x,z:b.z,r:1.2,R:waveRadius(a)})
+  api.fx('pound',b,{at:s.t});smashNear(s,api,b.x,b.z,4.2,b)
   for(const v of standing(s)){
     const d=flat(b,v),[dx,dz]=unit(v.x-b.x,v.z-b.z,b.a)
     if(v._.hung&&d<6){v.inv=0;api.fx('spike',v,{who:v.id});hurt(s,api,v,NIAN.hearts,dx,dz)}
@@ -357,7 +365,8 @@ function brain(s,api,b,dt){
   const pressed=key=>{const on=!!k[key];if(on&&!h.keys[key])h.want={key,t:.3};h.keys[key]=on}
   pressed('dash');pressed('jump');m.coyote=0
   if((h.want.t-=dt)<0)h.want.key=''
-  h.poundCd=Math.max(0,h.poundCd-dt);a.jump=+(h.poundCd/NIAN.poundCd).toFixed(2)
+  h.poundCd=Math.max(0,h.poundCd-dt);a.jump=+(h.poundCd/(h.poundMax||NIAN.poundCd)).toFixed(2)
+  if(a.smother<=s.t)delete a.smother
   h.lock=Math.max(0,h.lock-dt)
   if((h.comboT-=dt)<=0)a.combo=0
   h.dazzle=Math.max(0,h.dazzle-dt)
@@ -375,9 +384,14 @@ function brain(s,api,b,dt){
       const moved=Math.hypot(b.x-h.px,b.z-h.pz)
       if(a.mt>.1&&moved<NIAN.chargeSpeed*dt*.45){
         const nose={x:b.x+m.dx*2.2,z:b.z+m.dz*2.2}
-        if(Math.hypot(nose.x,nose.z)<2.9)rob(s,api,3+Math.ceil(vs.length/2))
+        const battery=Math.hypot(nose.x,nose.z)<2.9,intercept=battery&&a.fuse>0
+        if(battery)rob(s,api,3+Math.ceil(vs.length/2))
         api.fx('crunch',{x:nose.x,y:2,z:nose.z});b.vx=-m.dx*5;b.vz=-m.dz*5
-        stun(s,api,b,1,'年兽一头撞晕了，快上')
+        if(intercept){
+          // A well-timed intercept avoids the stun from an ordinary wall.
+          b.dash=0;b.inv=Math.max(b.inv,.45);go(a,h,'skid',.28)
+          a.smother=s.t+1.05;api.stat(b,'snuffed')
+        }else stun(s,api,b,1,'年兽一头撞晕了，快上')
       }
     }
   }else if(a.move==='brace'){
@@ -406,7 +420,20 @@ function brain(s,api,b,dt){
     else if(b.y<3)a.fall=b.vy<0?1:0
   }else if(a.move==='air'){
     b.tumble=1;b.vy+=TUNE.gravity*.46*dt
-    if(a.mt>.2&&(b.ground||h.vy<-2&&b.vy>=0)){b.vy=0;h.lock=rest(s);api.fx('thud',b);stun(s,api,b,.6)}
+    // Spend the next stomp to break a fall. A villager who has already
+    // landed a dunk wins the exchange before this window is evaluated.
+    if(h.want.key==='jump'&&h.poundCd<=0&&canRecover(s,b)){
+      h.want.key='';a.recover=true
+      h.poundMax=h.poundCd=NIAN.poundCd*cool*.75;a.jump=1
+    }
+    if(a.mt>.2&&(b.ground||h.vy<-2&&b.vy>=0)){
+      b.vy=0;h.lock=rest(s);api.fx('thud',b)
+      if(a.recover){
+        b.tumble=0;b.inv=Math.max(b.inv,.4)
+        go(a,h,'land',.22)
+        api.fx('trick',b,{move:'recover',pid:b.id});api.stat(b,'recoveries')
+      }else stun(s,api,b,.6)
+    }
   }else if(a.move==='dunk')dunk(s,api,b,dt)
   else if(a.move==='stun'){if(b.tumble<=0)go(a,h,'')}
   else if(a.move==='howl'){
@@ -422,7 +449,7 @@ function brain(s,api,b,dt){
       h.want.key='';a.dir=heading();go(a,h,'brace',NIAN.brace*(a.rage?.85:1))
       b.dashMax=b.dashCd=NIAN.chargeCd*Math.min(1,m.mods.cool)*cool;api.fx('brace',b)
     }else if(h.want.key==='jump'&&h.poundCd<=0&&b.ground){
-      h.want.key='';h.poundCd=NIAN.poundCd*cool;go(a,h,'crouch',.2)
+      h.want.key='';h.poundMax=h.poundCd=NIAN.poundCd*cool;go(a,h,'crouch',.2)
     }
   }
   h.vy=b.vy;h.px=b.x;h.pz=b.z
@@ -489,38 +516,42 @@ function battery(s,api,dt){
   }
   h.loadT-=dt
   for(const p of standing(s)){
-    if(h.loadT>0||a.load>=a.need||!p.stack.length||p.tumble>0||Math.hypot(p.x,p.z)>(p._.feedUntil>s.t?8:DAIS))continue
+    if(h.loadT>0||a.load>=a.need||!p.stack.length||p.tumble>0||Math.hypot(p.x,p.z)>(p._.feedUntil>s.t?NIAN.feed:NIAN.load))continue
     p._.feedUntil=0
     p.stack.pop();a.load++;h.loadT=.09;h.crew.set(p.id,(h.crew.get(p.id)||0)+1)
     points(s,api,p,2,'装弹');api.fx('load',{x:0,y:2.2,z:0},{who:p.id,n:a.load,fx:p.x,fz:p.z})
-    if(a.load>=a.need){a.fuse=a.super?2.2:1.5;api.fx('fuse',{x:0,y:2.4,z:0});api.say(a.super?'超级烟花点着了，全都趴下！':'装满了，点火！',{x:0,z:0})}
+    if(a.load>=a.need){
+      const firstLesson=s.difficulty==='easy'&&!a.shots&&soloHunt(s,beastOf(s))
+      a.fuse=a.super?2.2:firstLesson?2.4:1.5
+      api.fx('fuse',{x:0,y:2.4,z:0});api.say(a.super?'超级烟花点着了，全都趴下！':'装满了，点火！',{x:0,z:0})
+    }
   }
 }
 function hazards(s,api,dt){
   const a=s.act,b=beastOf(s),vs=standing(s)
   a.lobs=a.lobs.filter(l=>{
     l.t+=dt;if(l.t<l.T)return true
-    api.fx('blast',{x:l.x,y:.6,z:l.z});smashNear(s,api,l.x,l.z,1.8,b)
+    api.fx('blast',{x:l.x,y:.6,z:l.z},{at:s.t});smashNear(s,api,l.x,l.z,1.8,b)
     const walls=[]
     for(const v of vs){const d=flat(v,l);if(d<NIAN.lobSize&&v.y<2.6){const wall=shelter(s,l.x,l.z,v.x,v.z);if(wall){walls.push(wall);continue}const [dx,dz]=unit(v.x-l.x,v.z-l.z,s.t);hurt(s,api,v,1,dx,dz,{force:9,lift:8})}}
     wear(s,api,walls)
-    if(a.burn.length<7)a.burn.push({id:l.id,x:l.x,z:l.z,t:2.4})
+    if(a.burn.length<7)a.burn.push({id:l.id,x:l.x,z:l.z,t:NIAN.burnTime})
     return false
   })
   a.burn=a.burn.filter(f=>{
-    for(const v of vs)if(flat(v,f)<1.35&&v.y<.7){const [dx,dz]=unit(v.x-f.x,v.z-f.z,v.a);hurt(s,api,v,1,dx,dz,{force:7,lift:9,tumble:.4})}
+    for(const v of vs)if(flat(v,f)<NIAN.burn&&v.y<.7){const [dx,dz]=unit(v.x-f.x,v.z-f.z,v.a);hurt(s,api,v,1,dx,dz,{force:7,lift:9,tumble:.4})}
     return (f.t-=dt)>0
   })
   a.waves=a.waves.filter(w=>{
-    const from=w.r;w.r+=NIAN.waveSpeed*dt
+    const from=w.r;w.from=from;w.r+=NIAN.waveSpeed*dt
     const h=s._.act,mem=h.waves[w.id]??={seen:[],walls:[]}
     // The wave hugs the ground, so a well-timed hop clears it.
     // Judge every villager against the cover as it stood for this wave, then wear it once when the wave ends.
-    for(const v of vs){const d=flat(v,w);if(d>=from-.3&&d<w.r+.2&&v.ground&&v.y<1){
+    for(const v of vs){const d=flat(v,w);if(d>=from-NIAN.waveBack&&d<w.r+NIAN.waveFront&&v.ground&&v.y<1){
       if(mem.seen.includes(v.id))continue
       mem.seen.push(v.id)
       const wall=shelter(s,w.x,w.z,v.x,v.z)
-      if(wall&&flat(v,wall)<3.2){if(!mem.walls.includes(wall.id))mem.walls.push(wall.id);continue}
+      if(wall&&flat(v,wall)<NIAN.coverDistance){if(!mem.walls.includes(wall.id))mem.walls.push(wall.id);continue}
       const [dx,dz]=unit(v.x-w.x,v.z-w.z);hurt(s,api,v,1,dx,dz,{force:9,lift:10})
     }}
     if(w.r<w.R)return true
@@ -583,7 +614,7 @@ function haunt(s,api,g,b,dt){
 function lamps(s,api,dt){
   const a=s.act
   for(const l of [...a.lamps]){
-    let helpers=standing(s).filter(p=>p.tumble<=0&&flat(p,l)<2)
+    let helpers=standing(s).filter(p=>p.tumble<=0&&flat(p,l)<NIAN.rescue)
     l.k=helpers.length?l.k+dt/NIAN.revive*(1+.5*(helpers.length-1)):Math.max(0,l.k-dt*.2)
     if(l.k>=1)rise(s,api,s.players.find(p=>p.id===l.id),2,helpers[0])
   }
@@ -631,7 +662,9 @@ function escape(s,p,m){
   return null
 }
 function villagerBot(s,api,p){
-  const a=s.act,m=p._.brain,b=beastOf(s),rng=api.rng,skill=SKILL[s.difficulty==='easy'?'normal':s.difficulty],d=flat(p,b),[bx,bz]=unit(b.x-p.x,b.z-p.z)
+  const a=s.act,m=p._.brain,b=beastOf(s),rng=api.rng,solo=soloHunt(s,b)
+  const skill=SKILL[s.difficulty==='easy'&&!solo?'normal':s.difficulty],d=flat(p,b),[bx,bz]=unit(b.x-p.x,b.z-p.z)
+  if(solo&&s.difficulty!=='hard'&&s.t<NIAN.morph+(s.difficulty==='easy'?1.1:.25)+p.skin%4*.2)return {}
   const wave=a.waves.find(w=>{const g=flat(p,w)-w.r;return g>0&&g<1.9}),hop=!!wave&&m.alert&&p.ground
   if(a.over){m.party=(m.party||rng()*9)+.05;return {x:Math.cos(m.party),y:Math.sin(m.party),jump:rng()<.06,fire:rng()<.03}}
   const c=ringAt(a),r=ringDist(p,a)
@@ -708,7 +741,8 @@ export default {
     return {w:52,d:52,floor:0,solids:solidLayout(rng),spawns,cx,cz}
   },
   start(s,api){
-    const b=pickBeast(s.players,api.rng),n=s.players.length-1,a=s.act
+    const practice=s._.villagerPractice&&s.players.length>1&&s.players.filter(p=>!p.bot).length===1
+    const b=pickBeast(practice?s.players.filter(p=>p.bot):s.players,api.rng),n=s.players.length-1,a=s.act
     const cx=s._.level.cx||0,cz=s._.level.cz||0
     Object.assign(a,{beast:b.id,max:NIAN.health[n],hp:NIAN.health[n],morph:0,move:'morph',mt:0,ml:NIAN.morph,dir:Math.PI/2,combo:0,jump:0,lit:0,fall:0,
       ring:NIAN.rings[0],ringTo:NIAN.rings[0],cx,cz,load:0,need:5+n*2,fuse:0,shots:0,super:false,spent:false,rage:false,phase:0,loot:0,lure:0,
@@ -825,7 +859,7 @@ export default {
       return true
     }
     p.fireMax=1.25*p._.mods.fireCd
-    if(p.stack.length&&Math.hypot(p.x,p.z)<=8&&a.load<a.need&&!a.fuse){
+    if(p.stack.length&&Math.hypot(p.x,p.z)<=NIAN.feed&&a.load<a.need&&!a.fuse){
       p._.feedUntil=s.t+.6;p.fireCd=.42
       return true
     }
@@ -874,9 +908,10 @@ export default {
     if(a.snack===p.id)return '塞进去了，快跑开防它吐回来！'
     if(canStuff(s,p))return '它吸气了！点塞嘴喂它一份炮料'
     if(p.id===a.beast&&a.move==='inhale')return '提防塞嘴！留着冲撞能吐回去'
-    if(p.id===a.beast)return a.morph<1?'你垫底了，恭喜变年兽':a.move==='perch'?'喷火，别让他们靠近':a.loot>0?'带着零件跑，别被追上':a.move==='stun'||a.move==='air'?'晕了，等一下':a.fuse>0?'快去踩灭炮台引线':a.rage?'暴怒！拆了超级烟花':a.load>a.need*.6?'炮台快满了，去撞它':'近吼远喷，冲撞碾人'
+    if(canRecover(s,p))return '落地前按受身，免去眩晕'
+    if(p.id===a.beast)return a.morph<1?'你正变成年兽，留意炮台':a.move==='perch'?'喷火，别让他们靠近':a.loot>0?'带着零件跑，别被追上':a.move==='stun'||a.move==='air'?'晕了，等一下':a.fuse>0?'快去踩灭炮台引线':a.rage?'暴怒！拆了超级烟花':a.load>a.need*.6?'炮台快满了，去撞它':'近吼远喷，冲撞碾人'
     if(p.down)return '你是灯笼鬼，靠近年兽晃眼'
-    if(a.morph<1)return '垫底的要变年兽了'
+    if(a.morph<1)return '年兽要现身了，捡零件装炮'
     if(ringDist(p,a)>a.ring-1||a.ringTo<a.ring&&ringDist(p,a)>a.ringTo)return '快进鞭炮圈'
     if(a.move==='perch')return '站到年兽底下，把它引下来'
     if(a.loot>0)return '追上它，把零件打下来'

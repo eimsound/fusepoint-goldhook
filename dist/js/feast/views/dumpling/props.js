@@ -1,6 +1,7 @@
 // Moving scenery: crumbs, peas, soup balls, stove flags, grandma's chopsticks and
 // the golden dumpling.
 import * as THREE from '../../../../vendor/three.js'
+import {commitInstances} from '../../../kit/buffer.js'
 import {glow,material} from '../../../kit/materials.js'
 import {PLATES,STOVES,TURN} from '../../acts/dumpling.js'
 import {Parts,ball,fuse,place,rod,slab,tint,tube} from './geo.js'
@@ -11,8 +12,9 @@ const TAU=Math.PI*2
 // Every loose crumb and projectile is one instanced ball with its own colour.
 export class Bits{
   constructor(root,max=170){
-    this.max=max;this.list=[];this.mesh=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),new THREE.MeshStandardMaterial({roughness:.38}),max)
+    this.max=max;this.list=[];this.pending=[];this.bounds=new THREE.Sphere();this.mesh=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),new THREE.MeshStandardMaterial({roughness:.38}),max)
     this.mesh.frustumCulled=false;this.mesh.count=0;this.mesh.setColorAt(0,new THREE.Color('#fff'));this.m=new THREE.Matrix4();root.add(this.mesh)
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage)
   }
   burst(x,y,z,n,power,colors,push=[0,0,0]){
     for(let i=0;i<n;i++){
@@ -24,16 +26,39 @@ export class Bits{
   lob(a,b,time,r,color,done,high=0){
     const g=high*8/(time*time);this.add({x:a[0],y:a[1],z:a[2],vx:(b[0]-a[0])/time,vy:(b[1]-a[1])/time+g*time/2,vz:(b[2]-a[2])/time,g,r,life:time,color:new THREE.Color(color),done,keep:true})
   }
-  add(o){o.age=0;if(this.list.length>=this.max)this.list.shift();this.list.push(o)}
-  update(dt){
-    this.list=this.list.filter(o=>{
-      o.age+=dt;if(o.age>=o.life){o.done?.();return false}
-      o.vy-=o.g*dt;o.x+=o.vx*dt;o.y+=o.vy*dt;o.z+=o.vz*dt
+  add(o){
+    if(this.list.length>=this.max){
+      const expendable=this.list.findIndex(p=>!p.keep)
+      if(expendable<0)return
+      this.list.splice(expendable,1)
+    }
+    o.age=0;this.list.push(o)
+  }
+  update(dt,clip){
+    let live=0
+    for(const o of this.list){
+      o.age+=dt
+      if(o.age>=o.life){if(o.done)this.pending.push(o.done);continue}
+      // Integrate constant gravity exactly so the soup arc is identical at
+      // 30, 60 and 120 Hz. Keep advancing off-screen launches until impact.
+      o.x+=o.vx*dt;o.y+=(o.vy-.5*o.g*dt)*dt;o.z+=o.vz*dt;o.vy-=o.g*dt
       if(o.bounce&&o.y<o.r&&o.vy<0&&Math.abs(o.x)<32&&Math.abs(o.z)<20){o.y=o.r;o.vy*=-.35;o.vx*=.5;o.vz*=.5}
-      return true
-    })
-    this.list.forEach((o,i)=>{const s=o.r*(o.keep?1:Math.min(1,(o.life-o.age)*4));this.m.makeScale(s,s*(o.keep?1:.8),s).setPosition(o.x,o.y,o.z);this.mesh.setMatrixAt(i,this.m);this.mesh.setColorAt(i,o.color)})
-    this.mesh.count=this.list.length;this.mesh.instanceMatrix.needsUpdate=true;if(this.mesh.instanceColor)this.mesh.instanceColor.needsUpdate=true
+      this.list[live++]=o
+    }
+    // A landing can spawn its own splashes. Finish compaction first, so
+    // those new particles survive instead of being lost in Array.filter().
+    this.list.length=live
+    for(const done of this.pending)done()
+    this.pending.length=0
+    let n=0
+    for(const o of this.list){
+      this.bounds.center.set(o.x,o.y,o.z);this.bounds.radius=o.r
+      if(clip&&!clip.intersectsSphere(this.bounds))continue
+      const s=o.r*(o.keep?1:Math.min(1,(o.life-o.age)*4))
+      this.m.makeScale(s,s*(o.keep?1:.8),s).setPosition(o.x,o.y,o.z)
+      this.mesh.setMatrixAt(n,this.m);this.mesh.setColorAt(n++,o.color)
+    }
+    commitInstances(this.mesh,n)
   }
   dispose(){this.mesh.material.dispose()}
 }

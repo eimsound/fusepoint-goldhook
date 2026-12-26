@@ -26,7 +26,7 @@ class Sprites{
         void main(){q=position.xy;c=vec4(tone.rgb,at.w);k=floor(tone.a);s=fract(tone.a)*1.02;float size=to.w;vec3 p;
           // Paper and smoke right on the lens would cover the whole screen.
           float gap=distance(at.xyz,cameraPosition);if(k==0.)c.a*=smoothstep(.4,3.2,gap);else if(k==4.||k==6.){float near=smoothstep(.4,3.4,gap);c.a*=near;size*=mix(.3,1.,near);}else if(k==5.||k==2.)c.a*=smoothstep(.1,.1+size*1.5,gap);
-          if(k==1.){vec3 d=to.xyz-at.xyz;vec3 mid=mix(at.xyz,to.xyz,q.y*.5+.5);vec3 side=normalize(cross(d,cameraPosition-mid)+1e-6);gap=distance(mid,cameraPosition);c.a*=smoothstep(.3,1.1,gap);p=mid+side*min(size,.0015+gap*.0045)*q.x;}
+          if(k==1.){vec3 d=to.xyz-at.xyz;vec3 mid=mix(at.xyz,to.xyz,q.y*.5+.5);vec3 side=normalize(cross(d,cameraPosition-mid)+1e-6);gap=distance(mid,cameraPosition);c.a*=smoothstep(.3,1.1,gap);p=mid+side*min(size,.0015+gap*.0045)*(.78+.22*q.y)*q.x;}
           else if(k==3.)p=at.xyz+vec3(q.x,0.,q.y)*size;
           else{float a=to.x;vec2 r=mat2(cos(a),-sin(a),sin(a),cos(a))*q*vec2(1.,k==4.?abs(cos(to.y))*.9+.1:1.);
             p=at.xyz+(vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0])*r.x+vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1])*r.y)*size;}
@@ -72,7 +72,9 @@ export function groundLevel(x,y,z,id){
 }
 const D=new THREE.Vector3(),HOLES=48,CASES=20,PAPER=['#ff4a2a','#ffc23a','#ff8a2a','#ffe9b0','#ff5a7a'].map(c=>new THREE.Color(c))
 export class Effects{
-  constructor(scene,shared,lamps,{rain=1}={}){
+  constructor(scene,shared,lamps,{rain=1,low=false,lean=false}={}){
+    this.low=low;this.limit=low?128:lean?256:420
+    this.free=[];this.groundPin=new THREE.Matrix4();this.tint=new THREE.Color()
     this.scene=scene;this.shared=shared;this.junk=[];this.live=[];this.fuse=[];this.sprites=new Sprites(scene,shared);this.age=0;this.boom=0;this.lamps=lamps.filter(l=>l.kind!=='string')
     this.holes(scene);this.brass(scene,shared);this.weather(scene,shared,rain);this.bubble(scene,shared);this.blob(scene);this.cones(scene,shared)
   }
@@ -128,22 +130,32 @@ export class Effects{
   }
   // One moving particle. drag and gravity in metres.
   spark(kind,x,y,z,vx,vy,vz,life,size,color,{grow=0,gravity=0,drag=0,stretch=0,alpha=1,spin=0,floor=0}={}){
-    if(this.live.length>900)this.live.shift();this.live.push({kind,x,y,z,vx,vy,vz,t:0,life,size,c:color,grow,gravity,drag,stretch,alpha,spin,floor,a:random()*6.3,seed:random()})
+    if(this.live.length>=this.limit)return
+    const p=this.free.pop()||{}
+    p.kind=kind;p.x=x;p.y=y;p.z=z;p.vx=vx;p.vy=vy;p.vz=vz;p.t=0
+    p.life=life;p.size=size;p.c=color;p.grow=grow;p.gravity=gravity;p.drag=drag
+    p.stretch=stretch;p.alpha=alpha;p.spin=spin;p.floor=floor;p.a=random()*6.3;p.seed=random()
+    this.live.push(p)
   }
   light(x,y,z,power){const b=this.shared.uBlast.value;if(power>=b.w)b.set(x,y,z,power)}
   // A shot: from the visible muzzle to the simulated hit point.
-  shot(from,to,{color=[3.4,1.9,.7],self=false,body=false,lance=false}={}){
+  shot(from,to,{color=[3.4,1.9,.7],self=false,body=false,side=false,lance=false,age=0}={}){
     const d=to.map((v,i)=>v-from[i]),L=hypot(...d)||1,n=d.map(v=>v/L)
-    this.fuse.push({from,to:self||L<2?to:to,t:0,life:lance?.22:.085,color,wide:lance?.035:self?.014:.02,lance,L})
-    for(let i=0;i<3;i++)this.spark(2,from[0]+n[0]*(.06+i*.09),from[1]+n[1]*(.06+i*.09),from[2]+n[2]*(.06+i*.09),0,0,0,.045+random()*.02,(self?.085:.2)*(1-i*.24),[7,3.6,1.2],{alpha:1})
-    this.spark(5,...from,0,0,0,.07,self?.3:.8,[2.2,1.1,.35])
-    if(!self)this.spark(0,from[0]+n[0]*.2,from[1],from[2]+n[2]*.2,n[0]*1.2,.5,n[2]*1.2,.5,.12,[.2,.2,.21],{grow:.6,alpha:.3})
-    this.light(...from,self?1.1:.8);if(!body)this.impact(to,n)
+    const life=lance?.14:side?.062:.091
+    if(age<life)this.fuse.push({from,to,t:age,life,color,wide:lance?.031:side?.012:self?.014:.021,lance,L})
+    if(!side&&age<.071){
+      const count=this.low?1:2,hot=1-age/.071
+      for(let i=0;i<count;i++)this.spark(2,from[0]+n[0]*(.06+i*.09),from[1]+n[1]*(.06+i*.09),from[2]+n[2]*(.06+i*.09),0,0,0,.047+random()*.019,(self?.045:.126)*(1-i*.27),[4,2.6,.84],{alpha:hot*(self?.71:1)})
+      this.spark(5,...from,0,0,0,.056,self?.126:.42,[1.85,1,.35],{alpha:hot*(self?.34:.7)})
+      if(!self&&!this.low)this.spark(0,from[0]+n[0]*.2,from[1],from[2]+n[2]*.2,n[0]*1.2,.5,n[2]*1.2,.29,.09,[.2,.2,.21],{grow:.34,alpha:.21})
+      this.light(...from,hot*(self?.36:.57))
+    }
+    if(!body&&age<.15)this.impact(to,n)
   }
   impact(p,dir){
     const n=surfaceAt(...p,this.shared.mapId?.value);if(!n)return
     const at=p.map((v,i)=>v+n[i]*.02),wet=n[1]>.5,floor=this.ground(...at)
-    for(let i=0;i<(wet?5:9);i++){const s=2+random()*5,r=[n[0]-dir[0]*.35+(random()-.5)*1.3,n[1]-dir[1]*.35+random()*.8,n[2]-dir[2]*.35+(random()-.5)*1.3];this.spark(1,...at,r[0]*s,r[1]*s,r[2]*s,.12+random()*.25,.008,[4.5,2.4,.8],{gravity:9,stretch:.022,floor})}
+    for(let i=0;i<(this.low?2:wet?4:6);i++){const s=2+random()*5,r=[n[0]-dir[0]*.35+(random()-.5)*1.3,n[1]-dir[1]*.35+random()*.8,n[2]-dir[2]*.35+(random()-.5)*1.3];this.spark(1,...at,r[0]*s,r[1]*s,r[2]*s,.12+random()*.25,.008,[4.5,2.4,.8],{gravity:9,stretch:.022,floor})}
     this.spark(0,...at,n[0]*.8,n[1]*.8+.3,n[2]*.8,.7,.08,wet?[.3,.33,.36]:[.24,.21,.18],{grow:.6,alpha:.36,drag:2});this.spark(5,...at,0,0,0,.09,.45,[3,1.5,.5])
     if(wet)for(let i=0;i<7;i++)this.spark(6,...at,(random()-.5)*2.2,1.5+random()*2.4,(random()-.5)*2.2,.42,.014,[.35,.42,.5],{gravity:9.8,floor})
     const m=new THREE.Matrix4(),q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),new THREE.Vector3(...n)),z=.11+random()*.05
@@ -155,27 +167,28 @@ export class Effects{
   }
   // A pane goes in bright flakes, sheet metal and boards in dull chunks.
   shards(x,y,z,glass){
-    const floor=this.ground(x,y,z),n=glass?46:22
+    const floor=this.ground(x,y,z),n=this.low?8:glass?23:13
     for(let i=0;i<n;i++){const c=glass?[1.5,1.9,2.1]:[.42,.43,.42],k=.7+random()*.5;this.spark(4,x+(random()-.5)*1.3,y+(random()-.5)*1.3,z+(random()-.5)*1.3,(random()-.5)*2.6,random()*1.6,(random()-.5)*2.6,.8+random()*.6,glass?.02+random()*.03:.04+random()*.06,c.map(v=>v*k),{gravity:9,drag:.8,spin:14,floor})}
     for(let i=0;i<3;i++)this.spark(0,x+(random()-.5),y+(random()-.5),z+(random()-.5),(random()-.5)*.6,.2,(random()-.5)*.6,.7,.2,[.3,.32,.33],{grow:.5,alpha:.22,drag:1.5})
   }
   // Hits puff confetti instead of blood; headshots throw gold.
   body(x,y,z,head,strong){
-    const n=head?16:8,floor=this.ground(x,y,z);for(let i=0;i<n;i++){const c=PAPER[Math.floor(random()*5)],k=head?1.25:.9;this.spark(4,x,y,z,(random()-.5)*4.5,1+random()*3.4,(random()-.5)*4.5,.6+random()*.5,.026+random()*.02,[c.r*k,c.g*k,c.b*k],{gravity:5,drag:2.2,spin:12,floor})}
-    this.spark(2,x,y,z,0,0,0,.07,head?.5:.3,head?[6,4,1.4]:[4,2.2,1]);if(head||strong)this.spark(5,x,y,z,0,0,0,.14,.9,[2.6,1.7,.5])
+    const n=this.low?3:head?7:4,floor=this.ground(x,y,z);for(let i=0;i<n;i++){const c=PAPER[head?1:3],k=head?1.13:.82;this.spark(4,x,y,z,(random()-.5)*4.5,1+random()*3.4,(random()-.5)*4.5,.23+random()*.18,.021+random()*.02,[c.r*k,c.g*k,c.b*k],{gravity:5,drag:2.2,spin:12,floor})}
+    this.spark(2,x,y,z,0,0,0,.064,head?.36:.24,head?[6,4,1.4]:[4,2.2,1])
+    if(head||strong)this.spark(5,x,y,z,0,0,0,.114,.65,[2.6,1.7,.5],{alpha:.64})
   }
   party(x,y,z,n=46,power=1){
     const floor=this.ground(x,y,z)
     for(let i=0;i<n;i++){const c=PAPER[Math.floor(random()*5)],a=random()*2*PI,s=(1+random()*4)*power;this.spark(4,x,y,z,cos(a)*s*.7,2+random()*4.6*power,sin(a)*s*.7,1.1+random()*.9,.03+random()*.03,[c.r,c.g,c.b],{gravity:4.6,drag:1.7,spin:10,floor})}
-    for(let i=0;i<14;i++){const a=random()*2*PI,s=2+random()*5;this.spark(1,x,y,z,cos(a)*s,random()*5,sin(a)*s,.3+random()*.3,.006,[5,3,1],{gravity:8,stretch:.03,floor})}
+    for(let i=0;i<(this.low?3:7);i++){const a=random()*2*PI,s=2+random()*5;this.spark(1,x,y,z,cos(a)*s,random()*5,sin(a)*s,.3+random()*.3,.006,[5,3,1],{gravity:8,stretch:.03,floor})}
     this.spark(5,x,y,z,0,0,0,.2,1.6*power,[3,1.7,.6]);for(let i=0;i<4;i++)this.spark(0,x+(random()-.5)*.6,(y+floor)*.5,z+(random()-.5)*.6,(random()-.5)*.8,.3+random()*.4,(random()-.5)*.8,.8,.24,[.2,.18,.18],{grow:.5,alpha:.3,drag:1.5})
   }
   burst(x,y,z,r=3){
     const floor=this.ground(x,y,z)
-    this.light(x,y+.8,z,4.5);this.boom=1;this.spark(3,x,floor+.06,z,0,0,0,.45,.4,[3,1.5,.5],{grow:r*2.4});this.spark(2,x,y+.5,z,0,0,0,.11,r*.55,[6,3,1]);this.spark(5,x,y+.5,z,0,0,0,.2,r*.95,[1.7,.75,.24])
-    for(let i=0;i<16;i++){const a=random()*2*PI,s=random()*r*.9;this.spark(0,x+cos(a)*.3,y+.3,z+sin(a)*.3,cos(a)*s,1+random()*2,sin(a)*s,1.2+random()*.8,.4,i<6?[1.2,.42,.12]:[.17,.16,.16],{grow:.8,alpha:.5,drag:2.2})}
-    for(let i=0;i<34;i++){const a=random()*2*PI,s=4+random()*8;this.spark(1,x,y+.4,z,cos(a)*s,2+random()*7,sin(a)*s,.4+random()*.5,.0075,[6,3,.9],{gravity:9,stretch:.03,floor})}
-    this.party(x,y+.5,z,40,1.3)
+    this.light(x,y+.8,z,min(r,3));this.boom=r>=5?.58:.11;this.spark(2,x,y+.5,z,0,0,0,.11,r*.55,[6,3,1]);this.spark(5,x,y+.5,z,0,0,0,.2,r*.95,[1.7,.75,.24])
+    for(let i=0;i<(this.low?3:7);i++){const a=random()*2*PI,s=random()*r*.9;this.spark(0,x+cos(a)*.3,y+.3,z+sin(a)*.3,cos(a)*s,1+random()*2,sin(a)*s,.51+random()*.33,.29,i<3?[1.2,.42,.12]:[.17,.16,.16],{grow:.57,alpha:.38,drag:2.2})}
+    for(let i=0;i<(this.low?8:18);i++){const a=random()*2*PI,s=4+random()*8;this.spark(1,x,y+.4,z,cos(a)*s,2+random()*7,sin(a)*s,.4+random()*.5,.0075,[6,3,.9],{gravity:9,stretch:.03,floor})}
+    if(r>=5)this.party(x,y+.5,z,26,1.18)
   }
   // Objective settled: shells rise from the pad and open over the yard.
   salute(x,y,z,win){for(let i=0;i<7;i++)this.fuse.push({rocket:true,y,x:x+(random()-.5)*3,z:z+(random()-.5)*3,h:9+random()*6,t:-i*.24,life:.75,c:win?PAPER[i%5]:PAPER[2]})}
@@ -188,27 +201,39 @@ export class Effects{
   update(dt,now){
     const s=this.sprites,blast=this.shared.uBlast.value;this.age+=dt;blast.w*=Math.exp(-dt*17);if(blast.w<.01)blast.w=0;this.boom*=Math.exp(-dt*5);s.begin()
     for(const l of this.lamps){const c=l.hue??=new THREE.Color(l.color),k=l.kind==='mast'?1.15:l.kind==='site'?0:.7;if(k)s.put(5,l.x,l.y,l.z,.5,0,0,0,k*(1+.03*sin(now*9+l.x)),c.r*1.1,c.g*1.1,c.b*1.1)}
-    const next=[]
+    let length=0
     for(const p of this.live){
-      p.t+=dt;if(p.t>=p.life)continue
+      p.t+=dt;if(p.t>=p.life){this.free.push(p);continue}
       const k=p.t/p.life,g=Math.exp(-p.drag*dt);p.vx*=g;p.vz*=g;p.vy=p.vy*g-p.gravity*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;if(p.gravity&&p.y<p.floor+.02){p.y=p.floor+.02;p.vy*=-.28;p.vx*=.5;p.vz*=.5}
       const a=p.alpha*(p.kind===0?min(1,k*8)*(1-k)**1.4:p.kind===4?min(1,(1-k)*4):1-k*k),size=p.size+p.grow*(1-(1-k)**2)
       if(p.kind===1){const l=p.stretch;s.put(1,p.x-p.vx*l,p.y-p.vy*l,p.z-p.vz*l,a,p.x,p.y,p.z,size,...p.c,p.seed)}else s.put(p.kind,p.x,p.y,p.z,a,p.a+p.spin*p.t*.4,p.spin*p.t+p.seed*6,0,size,...p.c,p.seed)
-      next.push(p)
+      this.live[length++]=p
     }
-    this.live=next
-    this.fuse=this.fuse.filter(f=>{
-      f.t+=dt;if(f.t<0)return true
+    this.live.length=length
+    length=0
+    for(const f of this.fuse){
+      if(f.rocket)f.t+=dt
+      if(f.t<0){this.fuse[length++]=f;continue}
       if(f.rocket){
-        const k=min(1,f.t/f.life),y=f.y+f.h*(1-(1-k)**2);if(k<1){this.spark(6,f.x,y,f.z,(random()-.5)*.4,-1,(random()-.5)*.4,.35,.04,[4,2.2,.8]);return true}
+        const k=min(1,f.t/f.life),y=f.y+f.h*(1-(1-k)**2)
+        if(k<1){
+          if(Math.floor(f.t*45)!==Math.floor((f.t-dt)*45))this.spark(6,f.x,y,f.z,(random()-.5)*.4,-1,(random()-.5)*.4,.35,.04,[4,2.2,.8])
+          this.fuse[length++]=f;continue
+        }
         const c=f.c;for(let i=0;i<56;i++){const u=random()*2-1,a=random()*2*PI,q=Math.sqrt(1-u*u),v=5.5+random()*1.5;this.spark(1,f.x,y,f.z,cos(a)*q*v,u*v,sin(a)*q*v,.8+random()*.6,.028,[c.r*4.5,c.g*4.5,c.b*4.5],{gravity:3.2,drag:1.2,stretch:.06})}
-        this.spark(5,f.x,y,f.z,0,0,0,.25,4,[c.r*2,c.g*2,c.b*2]);this.light(f.x,f.y+4,f.z,1.6);return false
+        this.spark(5,f.x,y,f.z,0,0,0,.25,4,[c.r*2,c.g*2,c.b*2]);this.light(f.x,f.y+4,f.z,1.6);continue
       }
-      const k=f.t/f.life;if(k>=1)return false
-      // Bullets read as a short streak racing to the target; beams stay whole and thin out.
-      const [a,b]=f.lance?[0,1]:[max(0,k*1.25-.45),min(1,k*1.25+.12)],p=f.from.map((v,i)=>v+(f.to[i]-v)*a),q=f.from.map((v,i)=>v+(f.to[i]-v)*b)
-      s.put(1,...p,(1-k)*1.1,...q,f.wide*(f.lance?1-k*.6:1),...f.color);return true
-    })
+      const k=f.t/f.life;if(k>=1)continue
+      // Hitscan resolves on this tick. The leading end is already at
+      // contact; only the tail catches up. Energy arcs hold both ends.
+      const a=f.lance?0:k*(1.35-.35*k)
+      const p=f.from,q=f.to
+      s.put(1,p[0]+(q[0]-p[0])*a,p[1]+(q[1]-p[1])*a,p[2]+(q[2]-p[2])*a,
+        (1-k)*.93,q[0],q[1],q[2],f.wide*(1-k*.5),f.color[0],f.color[1],f.color[2])
+      f.t+=dt
+      this.fuse[length++]=f
+    }
+    this.fuse.length=length
     this.extra?.(s,now);s.end()
     const m=this.shellMatrix??=new THREE.Matrix4(),e=this.shellAngle??=new THREE.Euler()
     let count=0
@@ -223,20 +248,19 @@ export class Effects{
   }
   // Per-frame operator dressing: contact shadows, bubbles, flames.
   dress(list,me,now){
-    const m=new THREE.Matrix4(),c=new THREE.Color();let n=0,k=0
-    for(const {q,color} of list){
+    const m=this.groundPin,c=this.tint
+    const tick=Math.floor(now*60),emit=this.lastDress!==tick
+    this.lastDress=tick
+    let n=0,k=0
+    for(const {q,color,close} of list){
       if(q.dead)continue;const x=q.x*U,z=q.y*U,y=(q.elev||0)*U,g=q.giant||1,self=q.id===me
       if(!self&&n<12)this.foot.setMatrixAt(n++,m.makeScale(.62*g,1,.62*g).setPosition(x,y+.012,z))
-      if(!self&&(q.shield>0||q.inv>0)&&k<12){this.bub.setMatrixAt(k,m.makeScale(.86*g,1.17*g,.86*g).setPosition(x,y+1.04*g,z));this.bub.setColorAt(k++,q.inv>0?c.setRGB(1.6,1.35,.7):c.set(color).multiplyScalar(1.5))}
-      if(q.burn>0&&!self&&random()<.6)this.spark(0,x+(random()-.5)*.5,y+.5+random()*1.2,z+(random()-.5)*.5,0,1.6,0,.5,.14,[2.6,.9,.18],{grow:.16,alpha:.8})
-      if(q.rush>0&&!self&&hypot(q.vx,q.vy)>60&&random()<.4)this.spark(6,x,y+.1,z,(random()-.5),.8,(random()-.5),.5,.03,[2.4,1.7,.4])
+      if(!self&&!close&&(q.shield>0||q.inv>0)&&k<12){this.bub.setMatrixAt(k,m.makeScale(.86*g,1.17*g,.86*g).setPosition(x,y+1.04*g,z));this.bub.setColorAt(k++,q.inv>0?c.setRGB(1.6,1.35,.7):c.set(color).multiplyScalar(1.5))}
+      if(emit&&q.burn>0&&!self&&random()<.6)this.spark(0,x+(random()-.5)*.5,y+.5+random()*1.2,z+(random()-.5)*.5,0,1.6,0,.5,.14,[2.6,.9,.18],{grow:.16,alpha:.8})
+      if(emit&&q.rush>0&&!self&&hypot(q.vx,q.vy)>60&&random()<.4)this.spark(6,x,y+.1,z,(random()-.5),.8,(random()-.5),.5,.03,[2.4,1.7,.4])
     }
     commitInstances(this.foot,n);commitInstances(this.bub,k)
   }
-  trail(t,now){
-    const x=t.x*U,y=(t.elev||0)*U,z=t.y*U,X=t.tx*U,Z=t.ty*U,L=hypot(X-x,Z-z),n=min(9,Math.ceil(L*1.4)),a=min(1,t.ttl*2)
-    for(let i=0;i<=n;i++){const k=i/max(1,n),w=now*3+i*1.7;this.sprites.put(5,x+(X-x)*k,y+.16,z+(Z-z)*k,.8*a,0,0,0,.42+sin(w*2)*.06,2.2,.8,.16);if(random()<.12)this.spark(0,x+(X-x)*k,y+.1,z+(Z-z)*k,(random()-.5)*.3,1.2,(random()-.5)*.3,.55,.13,[2.4,.85,.16],{grow:.16,alpha:.8})}
-  }
-  clear(){this.live=[];this.fuse=[];this.shells=[];this.hole.count=0;this.at=0;this.shared.uBlast.value.w=0}
+  clear(){this.lastDress=-1;this.free.push(...this.live);this.live.length=this.fuse.length=this.shells.length=0;this.hole.count=0;this.at=0;this.shared.uBlast.value.w=0;this.boom=0}
   dispose(){for(const o of this.junk)o.dispose();for(const o of [this.hole,this.case,this.bub,this.foot,this.cone])o.dispose();this.sprites.dispose()}
 }

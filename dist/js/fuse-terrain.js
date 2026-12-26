@@ -145,14 +145,15 @@ export const DISTRICTS=Object.fromEntries(Object.entries(SURVEYS).map(([id,d])=>
 // ---- Doors and things that break ---------------------------------------------
 // One solid per map serves every room, so each tick first puts the doors and the
 // broken panes of its own match in place.
-const SWING=8,NOTHING={doors:[],broken:[]}
+export const DOOR_STEPS=8
+const NOTHING={doors:[],broken:[]}
 function leaf(t,n,f){
-  const step=Math.round(f*SWING),known=t.leaves[n][step+SWING];if(known)return known
-  const d=t.doors[n],a=step/SWING*d.turn,yaw=d.yaw+a,c=cos(a),s=sin(a),rx=d.c[0]-d.x,rz=d.c[2]-d.z
+  const step=Math.round(f*DOOR_STEPS),known=t.leaves[n][step+DOOR_STEPS];if(known)return known
+  const d=t.doors[n],a=step/DOOR_STEPS*d.turn,yaw=d.yaw+a,c=cos(a),s=sin(a),rx=d.c[0]-d.x,rz=d.c[2]-d.z
   const mx=d.x+rx*c+rz*s,mz=d.z-rx*s+rz*c,cy=cos(yaw),sy=sin(yaw),v=[]
   for(let i=0;i<8;i++){const x=(i&1?1:-1)*d.h[0],y=(i&2?1:-1)*d.h[1],z=(i&4?1:-1)*d.h[2];v.push([mx+x*cy+z*sy,d.c[1]+y,mz-x*sy+z*cy])}
   const tri=[];for(const [p,q,r,o] of [[0,4,6,2],[1,3,7,5],[0,1,5,4],[2,6,7,3],[0,2,3,1],[4,5,7,6]])tri.push(...v[p],...v[q],...v[r],...v[p],...v[r],...v[o])
-  return t.leaves[n][step+SWING]=new Solid(new Float32Array(tri),new Uint8Array(12).fill(15),new Uint8Array(12).fill(d.mat))
+  return t.leaves[n][step+DOOR_STEPS]=new Solid(new Float32Array(tri),new Uint8Array(12).fill(15),new Uint8Array(12).fill(d.mat))
 }
 export function arrange(t,raid){
   if(!t?.solid)return
@@ -316,8 +317,9 @@ export function onSite(p,z){
 export function spawnAim(t,p,site){
   const go=wayPoint(t,p,site),base=atan2(go.y-p.y,go.x-p.x)
   let best=base,score=-1e9
-  for(let i=-8;i<=8;i++){
-    const a=base+i*PI/12,d=terrainRay(t,p.x,p.y,cos(a),sin(a),0,p.elev,600).d,f=d+260*cos(a-base)
+  // A long sightline down a different street is a poor first step.
+  for(let i=-4;i<=4;i++){
+    const a=base+i*PI/24,d=terrainRay(t,p.x,p.y,cos(a),sin(a),0,p.elev,115).d,f=min(d,110)+370*cos(a-base)
     if(f>score){best=a;score=f}
   }
   return best

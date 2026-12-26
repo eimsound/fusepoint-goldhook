@@ -2,10 +2,10 @@
 // rubble and coins are real lit geometry that falls and tumbles.
 import * as THREE from '../../vendor/three.js'
 import {commitInstances,uploadUsed} from '../kit/buffer.js'
-import {clamp,rng} from './space.js'
-import {Build,boulder,box,cyl} from './build.js'
+import {clamp} from './space.js'
+import {Build,boulder} from './build.js'
 import {ROCK,GOLD} from './surface.js'
-const {sin,cos,PI,random,hypot,min,max}=Math
+const {sin,cos,PI,random,hypot,min}=Math
 const SPARK=0,GLOWS=1,SMOKE=2,RING=3,DROP=4,STAR=5,FLAME=6,MAX=900
 const VERT=`attribute vec4 at,go,tone,form;varying vec2 u;varying vec4 c;varying vec4 f;
 void main(){u=position.xy*2.;c=tone;f=form;vec4 p=viewMatrix*vec4(at.xyz,1.);vec2 q=position.xy*at.w*2.;
@@ -33,7 +33,7 @@ export class Fx{
     this.low=low;const quad=new THREE.PlaneGeometry(1,1),g=new THREE.InstancedBufferGeometry();g.index=quad.index;g.setAttribute('position',quad.attributes.position);this.buf={}
     for(const k of ['at','go','tone','form']){const a=new THREE.InstancedBufferAttribute(new Float32Array(MAX*4),4);a.setUsage(THREE.DynamicDrawUsage);g.setAttribute(k,a);this.buf[k]=a}
     this.mesh=new THREE.Mesh(g,new THREE.ShaderMaterial({vertexShader:VERT,fragmentShader:FRAG,uniforms:{tSheet:{value:surfaces.sheet.texture}},transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,blendEquation:THREE.AddEquation}))
-    this.mesh.frustumCulled=false;this.mesh.renderOrder=8;scene.add(this.mesh);this.list=[];this.solid=[]
+    this.mesh.frustumCulled=false;this.mesh.renderOrder=8;scene.add(this.mesh);this.list=[];this.solid=[];this.plumes=[]
     const chip=new Build(3).add(boulder(7,12,{x:1.2,y:.8,z:.7,soft:.05}),{color:'#fff',kind:ROCK,rough:.8}).geometry(),coin=new Build(4);
     // Round coin, square hole.
     const s=new THREE.Shape();s.absarc(0,0,1,0,2*PI);const h=new THREE.Path();h.moveTo(-.3,-.3);h.lineTo(-.3,.3);h.lineTo(.3,.3);h.lineTo(.3,-.3);h.closePath();s.holes.push(h)
@@ -42,18 +42,25 @@ export class Fx{
     for(const q of [this.chips,this.coins]){q.frustumCulled=false;q.castShadow=!low;q.count=0;q.setColorAt(0,new THREE.Color());q.instanceMatrix.setUsage(THREE.DynamicDrawUsage);q.instanceColor.setUsage(THREE.DynamicDrawUsage);scene.add(q)}
     this.o=new THREE.Object3D()
   }
-  add(p){if(this.list.length>=MAX)this.list.shift();this.list.push({z:.6,vx:0,vy:0,vz:0,g:0,drag:0,age:0,life:.5,size:.1,grow:0,kind:SPARK,rot:0,spin:0,a:1,c:FIRE[1],delay:0,...p})}
-  many(n,f){n=Math.ceil(n*(this.low?.6:1));for(let i=0;i<n;i++)this.add(f(i))}
+  add(p){if(this.list.length>=(this.low?135:MAX))return;this.list.push({z:.6,vx:0,vy:0,vz:0,g:0,drag:0,age:0,life:.5,size:.1,grow:0,kind:SPARK,rot:0,spin:0,a:1,c:FIRE[1],delay:0,...p})}
+  many(n,f){n=Math.ceil(n*(this.low?.31:.68));for(let i=0;i<n;i++)this.add(f(i))}
   throwSolid(kind,n,x,y,z,colors,{speed=4,up=3,size=.08,life=1.5,to}={}){
-    n=Math.ceil(n*(this.low?.6:1));for(let i=0;i<n;i++){const a=random()*2*PI,s=speed*(.3+random()*.7);if(this.solid.length>=280)this.solid.shift();this.solid.push({kind,x:x+cos(a)*.2,y:y+sin(a)*.2,z:z+random()*.3,vx:cos(a)*s,vy:sin(a)*s*.7+up*(.4+random()*.8),vz:random()*2.2,rx:random()*6,ry:random()*6,sx:(random()-.5)*16,sy:(random()-.5)*16,size:size*(.6+random()*.8),age:-i*.006,life:life*(.7+random()*.5),c:new THREE.Color(colors[i%colors.length]),to})}
+    n=Math.ceil(n*(this.low?.31:.68));for(let i=0;i<n;i++){const a=random()*2*PI,s=speed*(.3+random()*.7);if(this.solid.length>=(this.low?66:180))break;this.solid.push({kind,x:x+cos(a)*.2,y:y+sin(a)*.2,z:z+random()*.3,vx:cos(a)*s,vy:sin(a)*s*.7+up*(.4+random()*.8),vz:random()*2.2,rx:random()*6,ry:random()*6,sx:(random()-.5)*16,sy:(random()-.5)*16,size:size*(.6+random()*.8),age:-i*.006,life:life*(.7+random()*.5),c:new THREE.Color(colors[i%colors.length]),to})}
   }
   // Each recipe is one readable beat of feedback.
   catch(x,y,kind,mine){
     const p=mine?1:.45,c=TINT[kind],hot=col(c[2],kind==='rock'?1:2.6);this.many(16*p,()=>{const a=random()*2*PI,s=3+random()*6;return {x,y,z:.7,vx:cos(a)*s,vy:sin(a)*s+1,g:9,size:.03,life:.28+random()*.25,rot:.55,c:kind==='rock'?FIRE[2]:hot}})
-    this.add({kind:RING,x,y,size:.2,grow:mine?4.4:2.2,life:mine?.28:.2,a:mine?.7:.35,c:hot});this.add({kind:STAR,x,y,z:.9,size:mine?.75:.45,grow:-1,life:.24,rot:random(),c:col('#fff3cf',2)})
+    this.add({kind:STAR,x,y,z:.9,size:mine?.75:.45,grow:-1,life:.24,rot:random(),c:col('#fff3cf',2)})
     this.throwSolid('chip',mine?10:5,x,y,.1,TINT.dirt,{speed:2.6,up:2,size:.07});this.dust(x,y,mine?5:3,.35)
   }
-  dust(x,y,n=5,size=.4,c='#8a7461'){const k=col(c,.5);this.many(n,()=>({kind:SMOKE,x:x+(random()-.5)*.4,y:y+(random()-.5)*.3,z:.3,vx:(random()-.5)*1.6,vy:random()*.9,drag:2,size:size*(.6+random()*.6),grow:.9,life:.7+random()*.5,rot:random()*6,spin:random()-.5,a:.42,c:k,s:random(),q:random()}))}
+  dust(x,y,n=5,size=.4,c='#8a7461'){
+    // Several hooks can reach the same cart on a single snapshot. Keep
+    // each catch and its fare, but give this spot just one puff of dust.
+    if(this.plumes.some(q=>hypot(q.x-x,q.y-y)<.78))return
+    this.plumes.push({x,y,left:.27})
+    const k=col(c,.5)
+    this.many(n,()=>({kind:SMOKE,x:x+(random()-.5)*.4,y:y+(random()-.5)*.3,z:.3,vx:(random()-.5)*1.6,vy:random()*.9,drag:2,size:size*(.6+random()*.6),grow:.68,life:.47+random()*.3,rot:random()*6,spin:random()-.5,a:.37,c:k,s:random(),q:random()}))
+  }
   crumbs(x,y,n=3){this.throwSolid('chip',n,x,y,-.1,TINT.dirt,{speed:.6,up:0,size:.045,life:1.2})}
   bank(x,y,kind,mine,value=11){
     const rich=clamp(value/40,.2,1.2),p=mine?1:.45
@@ -67,9 +74,9 @@ export class Fx{
     this.add({kind:RING,x,y,z:.8,size:.25,grow:7,life:.36,c:c[0]});this.add({kind:STAR,x,y,z:1,size:1.5,grow:-2,life:.3,rot:.4,c:col('#fff',2)})
   }
   boom(x,y,size=1,colors=TINT.dirt){
-    this.add({kind:GLOWS,x,y,z:.9,size:1.2*size,grow:2,life:.12,a:.8,c:col('#ffc271',1)});this.add({kind:RING,x,y,z:.7,size:.3*size,grow:9*size,life:.3,a:.5,c:col('#ffb35a',1.4)})
+    this.add({kind:GLOWS,x,y,z:.9,size:1.2*size,grow:2,life:.12,a:.8,c:col('#ffc271',1)});this.add({kind:RING,x,y,z:.7,size:.3*size,grow:4*size,life:.18,a:.34,c:col('#ffb35a',1.4)})
     this.many(12*size,()=>{const a=random()*2*PI,s=random()*2.6*size;return {kind:FLAME,x:x+cos(a)*.15,y:y+sin(a)*.15,z:.7+random()*.3,vx:cos(a)*s*1.5,vy:sin(a)*s*1.5+.8,drag:4,size:(.34+random()*.4)*size,grow:1.3,life:.3+random()*.26,rot:random()*6,spin:random()*2-1,c:FIRE[1],s:random(),q:random()}})
-    this.many(13*size,()=>{const a=random()*2*PI,s=(1+random()*3)*size;return {kind:SMOKE,x,y,z:.4,vx:cos(a)*s,vy:sin(a)*s+.7,drag:3.2,size:(.35+random()*.4)*size,grow:1.1,life:.8+random()*.7,delay:.05,rot:random()*6,spin:random()-.5,a:.75,c:col('#4a4039',.62),s:random(),q:random()}})
+    this.many(13*size,()=>{const a=random()*2*PI,s=(1+random()*3)*size;return {kind:SMOKE,x,y,z:.4,vx:cos(a)*s,vy:sin(a)*s+.7,drag:3.2,size:(.35+random()*.4)*size,grow:1.1,life:.51+random()*.28,delay:.05,rot:random()*6,spin:random()-.5,a:.51,c:col('#4a4039',.62),s:random(),q:random()}})
     this.many(24*size,()=>{const a=random()*2*PI,s=(4+random()*9)*size;return {x,y,z:.8,vx:cos(a)*s,vy:sin(a)*s+2,g:11,size:.04,rot:.5,life:.35+random()*.4,c:FIRE[random()*4|0]}});this.throwSolid('chip',16*size,x,y,.4,colors,{speed:6*size,up:4,size:.12})
   }
   tears(x,y,s=1){for(const k of [-1,1])this.add({kind:DROP,x:x+k*.16,y,z:1.1,vx:k*(1.3+random()*.9),vy:2.2+random()*.9,g:9,size:.05*s,rot:.12,life:.55,c:col('#8fd6ff',.95)})}
@@ -77,18 +84,28 @@ export class Fx{
   puff(x,y,c='#d9d2c8',n=3){this.many(n,()=>({kind:SMOKE,x:x+(random()-.5)*.2,y,z:.9,vx:(random()-.5)*.6,vy:.7+random()*.6,drag:.8,size:.12+random()*.1,grow:.45,life:.7+random()*.4,rot:random()*6,a:.5,c:col(c,.5),s:random(),q:random()}))}
   scrape(x,y,dir=1){this.add({x,y,z:.8,vx:-dir*(2+random()*4),vy:1+random()*2.5,g:9,size:.024,rot:.5,life:.22+random()*.16,c:FIRE[random()*3|0]})}
   glint(x,y,c='#fff2cf'){this.add({kind:STAR,x,y,z:.85,size:.24+random()*.2,grow:-.12,life:.42,rot:random()*.6,spin:1.6,c:col(c,1.9)})}
-  glow(x,y,size,color,a=1,life=.05,z=.7){this.add({kind:GLOWS,x,y,z,size,life,a,c:color,flat:true})}
+  // Continuous emitters supply exactly one sample per render. A fixed
+  // lifetime used to stack twice as much light on a 120 Hz monitor.
+  glow(x,y,size,color,a=1,z=.7){this.add({kind:GLOWS,x,y,z,size,a,c:color,flat:true,single:true})}
   update(dt){
-    const {at,go,tone,form}=this.buf;let n=0;const keep=[]
+    if(this.plumes.length)this.plumes=this.plumes.filter(p=>(p.left-=dt)>0)
+    const {at,go,tone,form}=this.buf;let n=0,live=0
     for(const p of this.list){
-      if(p.delay>0){p.delay-=dt;keep.push(p);continue}
+      if(p.delay>0){p.delay-=dt;this.list[live++]=p;continue}
       if(p.age>=p.life&&p.shown)continue
-      p.shown=true;const f=clamp(p.age/p.life);p.age+=dt;keep.push(p);p.vy-=p.g*dt;if(p.drag){const k=Math.exp(-p.drag*dt);p.vx*=k;p.vy*=k}p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt
+      p.shown=true;const f=clamp(p.age/p.life);p.age+=dt
+      if(!p.single&&p.age<p.life)this.list[live++]=p
+      p.vy-=p.g*dt
+      if(p.drag){const k=Math.exp(-p.drag*dt);p.vx*=k;p.vy*=k}
+      p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt
       const size=p.size+p.grow*(p.kind===RING?p.age*(1.25-f*.5):p.age);if(size<=0)continue
-      const fade=p.flat?1:p.kind===SMOKE?min(1,f*7)*(1-f)*(1-f*.3):p.kind===RING?1-f*f:p.kind===DROP?1-f*f*f:1-f*f,i=n*4;n++
-      at.array.set([p.x,p.y,p.z,size],i);go.array.set([p.vx,p.vy,p.vz,0],i);tone.array.set([p.c.r,p.c.g,p.c.b,p.a*fade],i);form.array.set([p.kind,p.rot+p.spin*p.age,p.s||0,p.q||0],i)
+      const fade=p.flat?1:p.kind===SMOKE?min(1,f*7)*(1-f)*(1-f*.3):p.kind===RING?1-f*f:p.kind===DROP?1-f*f*f:1-f*f,i=n++
+      at.setXYZW(i,p.x,p.y,p.z,size);go.setXYZW(i,p.vx,p.vy,p.vz,0)
+      tone.setXYZW(i,p.c.r,p.c.g,p.c.b,p.a*fade);form.setXYZW(i,p.kind,p.rot+p.spin*p.age,p.s||0,p.q||0)
     }
-    this.list=keep.filter(p=>p.delay>0||p.age<p.life||!p.shown);this.mesh.geometry.instanceCount=n;this.mesh.visible=n>0;for(const k in this.buf)uploadUsed(this.buf[k],n)
+    this.list.length=live
+    this.mesh.geometry.instanceCount=n;this.mesh.visible=n>0
+    for(const k in this.buf)uploadUsed(this.buf[k],n)
     let a=0,b=0;const o=this.o
     this.solid=this.solid.filter(p=>{
       p.age+=dt;if(p.age<0)return true;if(p.age>p.life)return false
@@ -97,7 +114,7 @@ export class Fx{
     })
     commitInstances(this.chips,a);commitInstances(this.coins,b)
   }
-  clear(){this.list.length=this.solid.length=0}
+  clear(){this.list.length=this.solid.length=this.plumes.length=0}
   dispose(){for(const m of [this.mesh,this.chips,this.coins]){m.geometry.dispose();m.dispose?.();m.removeFromParent()}this.mesh.material.dispose()}
 }
 const WHITE=new THREE.Color('#fff')

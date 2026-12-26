@@ -18,6 +18,17 @@ const NARROW={
   dragon:[1,10.69,1.22],auction:[.814,12.3,1.29],harvest:[.78,13.45,1.41],
   gifts:[1,10.22,1.3],stalls:[.697,11.1,1.38],windows:[.74,11.9,1.32]
 }
+// A fixed board must keep both ends readable, even when it is the near
+// edge that is widest in projection. Each row gives half width, the
+// downstage z and the elevation of the outermost gameplay landmark.
+const EDGES={
+  minds:[8.06,2.15,.1],mime:[7.39,5.06,.2],
+  couplet:[7.72,5.08,.26],weigh:[8.38,3.1,.38],print:[6.71,5.02,.21],
+  kitchen:[8.25,3.34,1.15],leaks:[8.28,3.13,1.9],tracks:[8.23,5.81,.25],lids:[9.28,.87,1.15],
+  ink:[7.56,6.09,.36],volley:[8.91,5.36,.17],bridge:[6.44,3.97,.33],
+  auction:[7.22,1.8,1.28],stalls:[8.2,1.05,.42],windows:[8.23,1.35,.28]
+}
+const halfLens=aspect=>Math.tan((aspect<.83?50:36)*Math.PI/360)
 export function layout(s,p,aspect){
   if(aspect>=.85)return {x:1,size:1}
   if(s.mode==='fog'&&s.field.guide===p.i)return {x:.73,width:15.32,size:1.23}
@@ -38,14 +49,30 @@ export function framing(s,p,aspect){
       span*=1+retreat*(tall?.23:.064)
       break
     }
-    case 'minds':z=.19;y=.38;lead=tall?.14:.02;break
-    case 'mime':z=.45;lead=tall?.19:.0;break
-    case 'thread':z=0;lead=tall?.18:.12;break
+    case 'minds':
+      // Keep the two outside answer edges visible during an anonymous vote.
+      z=.19;y=.38;lead=0;span=Math.max(span,(tall?12.44:18.86)/aspect);break
+    case 'mime':z=.68;lead=0;span=Math.max(span,(tall?12.97:18.23)/aspect);break
+    case 'thread':{
+      // Players read each other's cards. Include their tilted corners,
+      // especially those on the near side of the starting ellipse.
+      z=.54;lead=0;y=1.23
+      const lens=halfLens(aspect)
+      const sin=Math.sin(tilt),cos=Math.cos(tilt)
+      span=Math.max(span,(tall?13.38:17.74)/aspect)
+      for(const q of s.players){
+        const above=(q===p?(tall?3.98:3.26):2.69)-y
+        const depth=above*sin+(q.z-z)*cos+.12
+        const radius=(Math.abs(q.x)*mobile.x+.89)/(.957*aspect)
+        span=Math.max(span,2*(radius+lens*depth))
+      }
+      break
+    }
     case 'seats':z=.25;lead=tall?.11:0;if(n<6)span*=.9;break
     case 'carry':{
       const q=f.tables[p.pair]
       x=q.x+([0,.6,1.67,.37][q.gates]||0)
-      z=q.z-(q.gates<2?2.58:1.26);lead=0;y=.71;break
+      z=q.z-(q.gates<2?1.74:1.26);lead=0;y=.83;break
     }
     case 'lion':{
       const q=f.lions[p.pair]
@@ -59,7 +86,13 @@ export function framing(s,p,aspect){
     case 'snowball':{
       const b=f.ball
       if(f.done){x=0;z=-9.37;lead=0;tilt=.601;span=Math.max(12.9,12.75/aspect);y=1.18;break}
-      x=mix(b.x,p.x,.36);z=mix(b.z,p.z,.34)-1.62;lead=0;break
+      // Pull back as the pusher outruns the ball. Centre the two together
+      // rather than leaving a new player following an off-screen arrow.
+      const spread=clamp((Math.hypot(b.x-p.x,b.z-p.z)-4)/8)
+      x=mix(b.x,p.x,.36+.14*spread);z=mix(b.z,p.z,.34+.16*spread)-1.62*(1-spread)
+      tilt+=spread*.21
+      span=Math.max(span,Math.abs(b.z-p.z)*1.25+7.8,(Math.abs(b.x-p.x)*1.33+6.8)/aspect)
+      lead=0;break
     }
     case 'fog':
       if(p.i===f.guide){
@@ -69,13 +102,13 @@ export function framing(s,p,aspect){
       }
       else{lead=1;z=p.z;tilt=1.02}
       break
-    case 'couplet':z=.24;y=.45;lead=tall?.025:.02;break
+    case 'couplet':z=.51;y=.45;lead=0;break
     case 'shadow':
       z=-.84;y=tall?3.65:4.71;lead=0
-      if(!tall){span=Math.max(18.52,18.5/aspect);tilt=.435}
+      if(!tall){span=Math.max(19.22,18.5/aspect);tilt=.435;y=5.13}
       break
-    case 'weigh':z=.1;y=.62;lead=tall?.16:.06;break
-    case 'print':z=.51;y=.18;lead=tall?.15:0;tilt=.97;break
+    case 'weigh':z=.21;y=.71;lead=0;break
+    case 'print':z=.53;y=.24;lead=0;tilt=1.06;break
     case 'kitchen':z=.11;lead=tall?.71:.16;break
     case 'leaks':z=.18;lead=tall?.7:.14;break
     case 'tracks':z=.35;y=.37;lead=tall?.24:.08;break
@@ -84,7 +117,10 @@ export function framing(s,p,aspect){
       if(s.progress>=6){lead=0;span=Math.max(15.25,15.62/aspect);tilt=.58;y=1.67;z=.4}
       else{
         lead=tall?.74:.48;z=f.target.z*.27
-        if(!f.wall)tilt=.92
+        if(!f.wall){
+          tilt=.92
+          if(!tall&&n>=6){lead=.29;y=1.12;span=Math.max(span,16.37)}
+        }
         if(!tall&&f.detour)span=Math.max(span,16.42)
       }
       break
@@ -103,7 +139,21 @@ export function framing(s,p,aspect){
       break
     }
     case 'bridge':lead=tall?.09:0;z=.67;break
-    case 'dragon':lead=tall?.81:.67;z=-.08;break
+    case 'dragon':{
+      const tail=s.players[f.chains[1-p.team].at(-1)]
+      // When the two chains fold together, the flags and mouths need
+      // the pixels more than the unoccupied courtyard. Follow the local
+      // player and the contested tail, widening as the chains spread.
+      let spread=0
+      for(const a of s.players)spread=Math.max(spread,Math.abs(a.x-p.x),Math.abs(a.z-p.z)*1.17)
+      const tight=clamp((10-spread)/4.5)
+      x=tail.x;z=tail.z
+      const wide=Math.max(span,tall?11.68/aspect:15.42)
+      span=mix(wide,Math.max(11.54,(tall?9.79:11.91)/aspect),tight)
+      tilt+=tight*.113
+      lead=tall?.82:.69
+      break
+    }
     case 'auction':lead=0;y=1.1;z=.55;break
     case 'harvest':lead=tall?.13:.02;break
     case 'gifts':lead=tall?.57:.085;z=.24;break
@@ -124,6 +174,18 @@ export function framing(s,p,aspect){
     const margin=Math.min(span*.42,span*aspect*.36/mobile.x)
     x=clamp(x,p.x-margin,p.x+margin)
     z=clamp(z,p.z-span*.295,p.z+span*.23)
+  }
+  const edge=EDGES[s.mode]
+  if(edge&&!overview){
+    const [half,front,top]=edge
+    const wide=half*mobile.x+(1-mobile.x)*.7
+    const near=Math.max(0,(front-z)*Math.cos(tilt)+(top-y)*Math.sin(tilt))
+    // Hold the board steady in a square window. On wider screens there
+    // is still enough room to follow the actor across the same board.
+    const distance=near*halfLens(aspect)
+    span=Math.max(span,2*(wide/(aspect*.94)+distance))
+    const travel=Math.max(0,((span*.5-distance)*aspect*.94-wide)/mobile.x)
+    x=clamp(x,-travel,travel)
   }
   return {x:x*mobile.x,y,z,tilt,span}
 }
@@ -156,7 +218,10 @@ export function moveCamera(v,dt){
   v.look.lerp(v.to.set(q.x,q.y,q.z),rate)
   const lens=c.aspect<.83?50:36
   const dist=Math.min(40,span/(2*Math.tan(lens*Math.PI/360)))
-  v.arm.lerp(v.to.set(0,Math.sin(tilt)*dist,Math.cos(tilt)*dist),rate)
+  // Dolly slower than the pan during a close chase. A direction change
+  // should never make the lens pump with every movement of the dragon.
+  const lensRate=v.s.mode==='dragon'&&!snap?1-Math.exp(-dt*3.7):rate
+  v.arm.lerp(v.to.set(0,Math.sin(tilt)*dist,Math.cos(tilt)*dist),lensRate)
   c.fov=mix(c.fov,Math.atan(span/(dist*2))*360/Math.PI,rate)
   containActor(v,c)
   c.position.copy(v.look).add(v.arm)
@@ -165,7 +230,9 @@ export function moveCamera(v,dt){
   const actor=v.at(v.p)
   stage.focus.set(actor.x*v.layout.x,0,actor.z)
   // Fog should separate background scenery, never the playing surface.
-  stage.scene.fog.near=Math.max(stage.mood.near,dist+4)
-  stage.scene.fog.far=Math.max(stage.mood.far,stage.scene.fog.near+20)
+  // The shared fog has a low pool starting at 35% of fogNear. Keep that
+  // pool behind the actors, including a portrait view of the full board.
+  stage.scene.fog.near=Math.max(stage.mood.near,(v.arm.length()+.5)*2.34)
+  stage.scene.fog.far=Math.max(stage.mood.far,stage.scene.fog.near+22)
   v.snap=false
 }

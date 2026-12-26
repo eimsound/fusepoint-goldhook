@@ -4,6 +4,8 @@ import {Harbour,pickTier} from './engine.js'
 import {U} from './surface.js'
 import {Cast} from '../fuse-gl.js'
 import {SITES} from '../fuse-map.js'
+import {GUNS} from '../fuse-arms.js'
+const SHOW=['ak','m4s','p90','mp9','awp','deagle','mp7','usp']
 
 const {PI,sin,cos,min,max,hypot,atan2,exp}=Math
 const LOOP=15,BANG=8,WAKE=10.4,FUSE=8,PAD=SITES[1],STEP=1/30
@@ -20,7 +22,11 @@ export function crew(t){
     list.push({id:'r'+i,skin,team:i%2,x:PAD.x+cos(a)*r,y:PAD.y+sin(a)*r,angle:joy?atan2(-sin(a)-.1,-cos(a)-1.3):a-PI/2,vx:joy||down?0:sin(a)*pace*r,vy:joy||down?0:-cos(a)*pace*r,pitch:0,dead:down?1:0})
   })
   WATCH.forEach(([x,z,skin,team],i)=>list.push({id:'w'+i,skin,team,x:PAD.x+x/U,y:PAD.y+z/U,angle:atan2(-z,-x),vx:0,vy:0,pitch:.02+.04*sin(t+i),dead:0}))
-  for(const p of list)Object.assign(p,{hp:100,maxHp:100,reload:0,dashing:0,shield:0,inv:0,burn:0,rush:0,giant:1})
+  for(const [i,p] of list.entries()){
+    const gun=SHOW[i],w=GUNS[gun]
+    Object.assign(p,{gun,slot:w.slot,ammo:w.mag,mag:w.mag,reloadMax:w.reload,armor:100,kit:i===5,
+      guns:{[w.slot]:{id:gun}},hp:100,maxHp:100,reload:0,dashing:0,shield:0,inv:0,burn:0,rush:0,giant:1})
+  }
   return list
 }
 class Backdrop{

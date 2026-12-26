@@ -161,6 +161,7 @@ test('partner orders pair opposite ranks, share the award once and count only ac
     p.hooks=[{mode:'reel',x:p.x,y:RAIL+1,ratio:1,cargo:{k},value:ORE[k].value}]
     step(s)
   }
+  partner.hauled++ // the partner contributed to the previous 27
   a.total=27;deliver('rock');assert.equal(a.total,27)
   deliver('gold')
   assert.deepEqual([a.total,p.score,partner.score],[28,148,115])

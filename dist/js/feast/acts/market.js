@@ -2,12 +2,23 @@
 // always tempting. Cold, grandma, a pig and a tricycle keep everyone moving.
 import {withinReach} from '../actions.js'
 import {NEUTRAL} from '../cards.js'
-import {TUNE,clamp,flat,groundAt,hidden,moveBody,shuffled,unit} from '../core.js'
+import {TUNE,clamp,flat,groundAt,hidden,moveBody,nearSolids,shuffled,unit} from '../core.js'
 
-import {GOODS,KINDS,RULE,BED,worth,aboard,takeCount,nearbyBench,shoveAction,activeOrder} from '../market-rules.js'
+import {GOODS,KINDS,EXTRA,RULE,BED,benchBox,inPath,worth,variety,platter,tradeSlot,aboard,takeCount,nearbyBench,shoveAction,activeOrder} from '../market-rules.js'
 export {GOODS,KINDS,EXTRA,RULE,BED,worth,aboard} from '../market-rules.js'
 const CRATE=1.1,AWNING=2.45
 const ORDERS=[9,31,52],PIGS=[21,49],GOLD=[38]
+// A regular jump hits the edge of the cloth overhead and leaves the runner
+// against the counter. A jump directed into the counter can use it as a step.
+function facingStall(s,p,k){
+  const x=k?.x||0,z=k?.y||0,r=TUNE.radius*p.size+.28
+  if(p.y>.1||Math.hypot(x,z)<.15||p.ice||p.down||p.tumble||p.dash||p.bench)return false
+  return nearSolids(s._.level,p.z,r,o=>{
+    if(o.kind!=='stall')return false
+    const dx=clamp(p.x,o.x-o.w/2,o.x+o.w/2)-p.x,dz=clamp(p.z,o.z-o.d/2,o.z+o.d/2)-p.z
+    return dx*dx+dz*dz<r*r&&x*dx+z*dz>.08
+  })
+}
 function homesFor(n){
   const row=(x,s)=>({x,z:s*13.7,tx:x,tz:s*15.9,a:s*-Math.PI/2}),side=(s,z)=>({x:s*18.2,z,tx:s*20.4,tz:z,a:s>0?Math.PI:0})
   if(n<=4)return [row(-7,-1),row(7,1),row(7,-1),row(-7,1)].slice(0,Math.max(2,n))
@@ -246,7 +257,6 @@ function shove(s,api,v,a,dx,dz,power){
 }
 
 // ---- benches --------------------------------------------------------------------
-const benchBox=b=>({x:b.x,y:b.y,z:b.z,w:b.o?.6:2,h:.62,d:b.o?2:.6,kind:'bench'})
 function inside(s,b){
   const {w,d,solids}=s._.level
   if(Math.abs(b.x)>w/2-.6||Math.abs(b.z)>d/2-.6)return true
@@ -335,7 +345,7 @@ function finishHeave(s,api,p,dt){
       q.y=Math.max(q.y,b.y+b._.solid.h);hit++
     }
   }
-  api.fx('thud',b,{pid:p.id,hit});api.stat(p,'benches')
+  api.fx('thud',b,{pid:p.id,hit,at:s.t});api.stat(p,'benches')
 }
 
 // ---- pig, tricycle, grandma ----------------------------------------------------
@@ -395,8 +405,7 @@ function rideTri(s,api,dt){
   for(const {o,dx} of m.tri){o.x=tri.x+dx;o.vx=tri.v}
   if(k>=1&&!m.parked){m.parked=true;api.fx('honk',{x:tri.x,z:0})}
   if(s.left<RULE.leave&&!m.left){m.left=true;api.fx('honk',{x:tri.x,z:0})}
-  if(Math.abs(tri.v)>4)for(const p of s.players){
-    const dx=p.x-tri.x;if(p.y>1.2||Math.abs(p.z)>1.9||dx<2||dx>5.4)continue
+  for(const p of s.players)if(inPath(p,tri)){
     api.hit(null,p,'trap',.7,Math.sign(p.z)||1,1.15)
   }
 }
@@ -450,7 +459,8 @@ function deliver(s,api,p){
   const n=p.stack.length,order=activeOrder(s,p),pts=worth(p.stack),kinds=p.stack
   p.stack=[];p.sway=0;if(kinds.includes('gold'))api.stat(p,'golds');s.act.homes[i][1]+=n
   const bonus=order&&kinds.includes(order.k)?(order.done.length?RULE.repeatOrder:RULE.order):0
-  api.fx('deliver',{x:p.x,y:p.y,z:p.z},{pid:p.id,home:i,kinds,v:pts+bonus,...(bonus?{bonus}:{})})
+  const mixed=platter(kinds)
+  api.fx('deliver',{x:p.x,y:p.y,z:p.z},{pid:p.id,home:i,kinds,v:pts+bonus,...(bonus?{bonus}:{}),...(mixed?{mixed}:{})})
   api.score(p,pts,n>1?n+' 件连运':GOODS[kinds[0]])
   api.stat(p,'delivered',n);p._.best=Math.max(p._.best||0,n)
   if(bonus){
@@ -466,7 +476,7 @@ function settleTugs(s,api){
   for(const q of s.players){
     if(!q.snatcher)continue
     const p=s.players.find(v=>v.id===q.snatcher)
-    const close=p&&!p.ice&&!p.tumble&&!p.bench&&!p.down&&takeCount(p,q)>0&&withinReach(p,q,3.85)&&open(grid(s),p,q)
+    const close=p&&!p.ice&&!p.tumble&&!p.bench&&!p.down&&takeCount(p,q)>0&&withinReach(p,q,RULE.tether)&&open(grid(s),p,q)
     const guard=q._.input?.dash&&!q.dash
     if(close&&!guard&&s.t+1e-6<q.tugEnd)continue
     delete q.snatcher;delete q.tugEnd
@@ -542,6 +552,10 @@ function plan(s,api,p){
     return {...home,do:'home'}
   }
   const late=s.left<RULE.last+9&&b.salt%3===0
+  if(!prize&&p.cold<.7&&n>=3&&n<(p.capacity??RULE.cap)&&variety(p.stack)===3&&b.greed>=4){
+    const next=api.near(p,s.items,o=>o.y<1.3&&KINDS.includes(o.kind)&&!p.stack.includes(o.kind)&&!b.skip.includes(o.id)&&open(grid(s,true),p,o),5.8)
+    if(next)return {...next,do:'grab'}
+  }
   if((n>=b.greed||prize||n>1&&flat(p,home)<4)&&!(late&&n<6&&!prize))return {...home,do:'home'}
   if(s.act.pig&&flat(p,s.act.pig)<b.hunt)return {live:s.act.pig,x:s.act.pig.x,z:s.act.pig.z,do:'pig'}
   let best=Infinity,to=null
@@ -577,7 +591,7 @@ function bot(s,api,p){
     else if(b.goal.id&&s.t-b.since>3){b.skip=[b.goal.id,...b.skip].slice(0,3);b.since=s.t}
   }
   const foe=api.near(p,s.players,q=>!q.down&&!(q.inv>0)&&Math.abs(q.y-p.y)<1.2,riding?3.4:4.6)
-  const k={dash:p.sway>.54,fire:false}
+  const k={dash:p.sway>.54,fire:p.swap!=null&&!p._.fire}
   if(!p.bench&&!p.canGrab&&p.fireCd<=0&&!(b.nextSweep>s.t)&&b.goal.do==='grab'&&s.items.some(o=>flat(p,o)<3.6)){
     k.fire=true;b.nextSweep=s.t+(1.3+rng()*1.1)/level
   }
@@ -631,7 +645,7 @@ export default {
   pickupReach:RULE.reach,
   canPick(s,p,o){
     // Do not cash in the first pair before the player even leaves home.
-    if(flat(p,p._.home)<=RULE.pad&&flat(p,o)>TUNE.reach)return false
+    if(flat(p,p._.home)<=RULE.pad)return false
     return !p.ice&&p.stack.length<(p.capacity??RULE.cap)&&open(grid(s,true),p,o)
   },
   level:build,
@@ -660,6 +674,8 @@ export default {
     startTugs(s,api)
     for(const p of s.players){
       chill(s,api,p,dt)
+      if(p.ground&&facingStall(s,p,p._.input))p.canVault=true
+      else delete p.canVault
       if(p.stack.includes('pig')&&api.rng()<dt*.45){p.sway=Math.min(1.15,p.sway+.3);api.fx('oink',p,{pid:p.id})}
       if(p.stack.includes('wine'))p.sway=Math.min(1.15,p.sway+dt*.1*p.stack.filter(k=>k==='wine').length)
       if(p.stack.includes('gift'))p.sway=Math.max(0,p.sway-dt*.14)
@@ -681,7 +697,13 @@ export default {
     for(const p of s.players){
       const old=p.canGrab
       delete p.canGrab
+      delete p.swap
       if(p.ice||p.tumble||p.down||p.bench||p.snatcher||busy.has(p.id)||p._.input?.dash)continue
+      const order=activeOrder(s,p)?.k
+      if(tradeSlot(p,order)>=0&&!p._.noPick&&flat(p,p._.home)>RULE.pad){
+        const o=api.near(p,s.items,o=>o.kind===order&&sweepable(s,p,o),RULE.sweepReach)
+        if(o)p.swap=o.id
+      }
       const eligible=q=>!busy.has(q.id)&&canGrab(s,p,q)
       // Keep the chosen target while in reach so crossing players cannot
       // switch the prompt between a press and its resolution.
@@ -711,7 +733,10 @@ export default {
   canDash:canShove,
   prepare(s,api,p,k,dt){
     handleBench(s,api,p,k)
-    if(k.fire&&!p._.fire&&!k.dash&&(p.canGrab||p.bench&&!p.heave))p.fireCd=0
+    if(k.jump&&!p._.jump&&p.vy>5&&facingStall(s,p,k)){
+      p.vy=Math.max(p.vy,Math.sqrt(2*TUNE.gravity*(AWNING+.42)))
+    }
+    if(k.fire&&!p._.fire&&!k.dash&&(p.canGrab||p.swap!=null||p.bench&&!p.heave))p.fireCd=0
     if(!k.fire)delete p._.waitRelease
     if(p.bench&&!p.heave)p.aim=landing(s,p,k)
     p.fireMax=(p.bench?RULE.windup:RULE.sweep)*p._.mods.fireCd
@@ -731,21 +756,33 @@ export default {
       return true
     }
     const room=(p.capacity??RULE.cap)-p.stack.length
-    if(!room){p.fireCd=0;return true}
+    if(!room){
+      p.fireCd=0
+      if(!p._.fire&&!p._.input?.dash&&p.swap!=null)exchange(s,api,p)
+      return true
+    }
     // A held sweep never starts a theft behind the player's back. A fresh
     // press takes the highlighted target, even during a sweep cooldown.
     if(!p._.fire&&!p._.input?.dash&&p.canGrab){
       p._.tug=p.canGrab;p.fireCd=.18
       return true
     }
-    if(p._.noPick>0){p.fireCd=0;return true}
-    const nearby=s.items.filter(o=>!o._.wait&&Math.abs(o.y-p.y)<1.3&&flat(p,o)<4.2&&open(grid(s,true),p,o))
-      .sort((a,b)=>flat(a,p)-flat(b,p)).slice(0,Math.min(3,room))
-    for(const o of nearby){
+    if(p._.noPick>0||flat(p,p._.home)<=RULE.pad){p.fireCd=0;return true}
+    const order=activeOrder(s,p)?.k,want=order&&!p.stack.includes(order)
+    const nearby=s.items.filter(o=>sweepable(s,p,o)).sort((a,b)=>flat(a,p)-flat(b,p))
+    const picked=[]
+    while(picked.length<Math.min(3,room)&&nearby.length){
+      const requested=want&&!picked.some(o=>o.kind===order)&&nearby.find(o=>o.kind===order)
+      const rare=nearby.find(o=>EXTRA[o.kind])
+      const newKind=nearby.find(o=>!p.stack.includes(o.kind)&&!picked.some(q=>q.kind===o.kind))
+      const item=requested||rare||newKind||nearby[0]
+      picked.push(item);nearby.splice(nearby.indexOf(item),1)
+    }
+    for(const o of picked){
       o.x=p.x+(o.x-p.x)*.14;o.z=p.z+(o.z-p.z)*.14
       Object.assign(o._,{vx:0,vy:0,vz:0,rest:true})
     }
-    if(!nearby.length){p.fireCd=.12;if(!p._.fire)api.fx('miss',p,{pid:p.id})}
+    if(!picked.length){p.fireCd=.12;if(!p._.fire)api.fx('miss',p,{pid:p.id})}
     else api.fx('shine',p,{pid:p.id})
     return true
   },
@@ -777,9 +814,25 @@ export default {
     const order=activeOrder(s,p)
     if(order&&p.stack.includes(order.k))return `有${GOODS[act.order.k]}！快回家领赏`
     if(p.canGrab)return '可以偷货，出手后跟紧对方'
+    if(p.swap!=null)return '点换单，用重复年货换指定货'
+    if(p.canVault)return '朝摊位前进并起跳，借棚顶弹过摊'
     if(n>3)return `顶了${n}件值${v}分，快回家`
     if(n)return `${n}件值${v}分，送进自家金圈`
     if(order)return `姥姥要${GOODS[order.k]}，送回加${order.done.length?RULE.repeatOrder:RULE.order}`
     return '靠近自动捡，按住揽货收得更远'
   }
+}
+
+function sweepable(s,p,o){
+  return !o._.wait&&Math.abs(o.y-p.y)<1.3&&flat(p,o)<RULE.sweepReach&&open(grid(s,true),p,o)
+}
+function exchange(s,api,p){
+  const kind=activeOrder(s,p)?.k,slot=tradeSlot(p,kind)
+  const i=s.items.findIndex(o=>o.id===p.swap&&o.kind===kind)
+  if(i<0||slot<0||p._.noPick||flat(p,p._.home)<=RULE.pad||!sweepable(s,p,s.items[i]))return
+  const [o]=s.items.splice(i,1),spare=p.stack[slot]
+  p.stack[slot]=kind
+  const replacement=api.item(spare,o.x,o.y,o.z)
+  replacement._.wait=.5
+  api.fx('pick',p,{pid:p.id,kind,swap:spare})
 }
