@@ -1,13 +1,15 @@
 // The original 3D draw keeps its colour space, tone mapping and depth tests.
 // One depth-tested portrait of the local rig supplies its own colours when
 // a tower, prop or another player crosses the line of sight.
-// Only the twelve festival arenas use this pass. No readPixels, CPU copies or
+// Only the festival arenas use this pass. No readPixels, CPU copies or
 // per-player changes to the common costume shader.
+import {GRADING} from '../gather/direction.js'
 import * as THREE from '../../vendor/three.js'
 
 // Saturation, contrast, exposure in display space. Let the costumes keep
 // their own paint, and reserve the brightest values for the active player.
 export const GRADES={
+  ...GRADING,
   market:[.82,.97,.94],dumpling:[.78,.95,.91],rush:[.79,.98,.96],
   dance:[.81,1,.93],nian:[.82,.98,.91],
   loot:[.85,.98,.94],bomb:[.81,.98,.91],ball:[.93,.96,.96],

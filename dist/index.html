@@ -31,34 +31,95 @@ button{font:inherit;cursor:pointer;color:inherit}
 .hubNav>*:is(:hover,:focus-visible){background:#a32b32}
 .hubNav img{width:32px;height:32px;image-rendering:pixelated}
 .hubNav svg{width:22px;height:22px;fill:currentColor}
-#allGames{padding:clamp(16px,3vw,34px);max-height:88dvh;width:min(92vw,810px);border:2px solid #ffcf70;border-radius:24px;background:linear-gradient(140deg,#582045,#24142e 70%);color:var(--cream);box-shadow:0 7px 0 #350d21,0 20px 90px #100920aa}
-#allGames::backdrop{background:#120b23bb;backdrop-filter:blur(6px)}
-#allGames header{display:flex;align-items:center;justify-content:space-between;gap:14px}
-#allGames h2{font:900 clamp(23px,4vw,36px)/1.2 "Microsoft YaHei",sans-serif}
-#allGames h3{font-size:15px;font-weight:800;color:#ffcb74;margin:18px 0 8px}
-#allGames button{border:1px solid #ffc36699;background:#ffffff0c;border-radius:50%;width:40px;height:40px;line-height:1;font-size:24px}
-#allGames nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-#allGames nav:first-of-type{grid-template-columns:repeat(5,minmax(0,1fr))}
-#allGames nav:last-of-type{grid-template-columns:1fr 1fr}
-@media(min-width:681px){
-  #allGames nav:nth-of-type(2){grid-template-columns:repeat(12,minmax(0,1fr))}
-  #allGames nav:nth-of-type(2) a{grid-column:span 3}
-  #allGames nav:nth-of-type(2) a:nth-child(n+5){grid-column:span 4}
+#allGames{--ink:#341825;--honey:#ffce77;color:#ffedd6;padding:24px;max-height:92dvh;width:min(93vw,880px);border:0;border-radius:26px;background:#381b34;overflow:auto;box-shadow:0 14px 65px #120b2375}
+#allGames::backdrop{background:#120b23b5;backdrop-filter:blur(6px)}
+#allGames header,#allGames button,#allGames a,#allGames footer{display:flex;align-items:center}
+#allGames header{justify-content:space-between;gap:14px;margin-bottom:17px}
+#allGames h2{font:780 clamp(23px,2.2vw,30px)/1.2 "PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:.01em;margin:0 0 0 4px}
+#allGames h3{font-size:15px;font-weight:700;color:#ffcb74;margin:18px 0 8px}
+#allGames button{border:0;justify-content:center;gap:9px;border-radius:12px;min-height:43px;background:transparent;font-weight:600;white-space:nowrap;transition:color .1s,background-color .12s,scale 80ms ease-out}
+#allGames button:active,#allGames a:active{scale:.98}
+#allGames button:hover{background:#ffffff19}
+#allGames button:focus-visible,#allGames a:focus-visible{outline:3px solid #ffca67;outline-offset:2px}
+#allGames #closeGames{width:40px;min-height:40px;background:#ffffff13;border-radius:50%;font-size:24px}
+#allGames [hidden]{display:none!important}
+#allGames .libSplit{display:grid;grid-template-columns:177px minmax(0,1fr);gap:24px;align-items:start}
+#allGames .libTabs{display:grid;grid-template-columns:1fr;gap:4px}
+#allGames .libTabs button{height:45px;padding:0 13px;text-align:left;justify-content:flex-start;font-size:15px;letter-spacing:.02em}
+#allGames .libTabs small{margin-left:auto;opacity:.71;font-size:13px}
+#allGames .libTabs button[aria-pressed=true]{background:#ffe7ba;color:#471526}
+#allGames .libItems{display:grid;gap:16px;align-content:start}
+#allGames nav{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
+#allGames a{border-radius:15px;gap:15px;background:#fff1d9;color:#41192a;min-height:69px;padding:6px 19px 6px 15px;font-size:18px;line-height:1.22;transition:background-color .13s,scale .12s;text-decoration:none}
+#allGames a span{display:grid;gap:4px;flex:1}
+#allGames a:hover{background:#ffdda5}
+#allGames a>b,#allGames a b{font-weight:750}
+#allGames a small{font-size:13px;color:#835340;letter-spacing:0;font-weight:550}
+#allGames a em{font-style:normal;color:#764535;font-size:14px}
+#allGames footer{justify-content:flex-end;gap:10px}
+#allGames footer button{padding:0 18px;font-size:15px}
+#allGames footer button:last-child{color:#4c1915;background:linear-gradient(#ffdf87,#ffb343);box-shadow:inset 0 1px 1px #fff9,0 2px 0 #9d4415}
+#allGames footer button:last-child:hover{filter:brightness(1.07)}
+#allGames .oldIcon,#allGames .villagePic{width:54px;height:54px;flex:none;display:grid;place-items:center}
+#allGames .oldIcon{color:#b04331}
+#allGames .villagePic{background-image:url(covers/gather.webp);background-size:600% 500%;background-repeat:no-repeat}
+@media(max-width:720px){
+  #allGames{padding:15px;max-height:94dvh;border-radius:20px}
+  #allGames header{margin-bottom:10px}
+  #allGames .libSplit{grid-template-columns:minmax(0,1fr);gap:14px}
+  #allGames .libTabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  #allGames .libTabs button{min-height:34px;height:37px;font-size:13px;padding:0 4px;justify-content:center;border-radius:10px;background:#ffffff0b}
+  #allGames .libTabs svg,#allGames .libTabs small{display:none}
+  #allGames .libItems{gap:11px}
+  #allGames nav{gap:6px}
+  #allGames a{min-height:56px;font-size:16px;line-height:1.24;padding:6px 9px;gap:9px;border-radius:12px}
+  #allGames .villagePic,#allGames .oldIcon{width:44px;height:44px}
+  #allGames a span{gap:3px}
+  #allGames a small{font-size:12px}
+  #allGames a em{font-size:11px}
+  #allGames a>svg{display:none}
+  #allGames footer{justify-content:space-between}
+  #allGames footer button{min-width:0;padding:0 10px;font-size:14px}
 }
-#allGames a small{font-weight:700;letter-spacing:0;font-size:clamp(11px,1.15vw,13px);line-height:1.4;color:#874128}
-#allGames a{display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:center;background:#fff2d8;color:#411330;min-height:66px;padding:9px 2px;font-weight:900;border-radius:11px;box-shadow:0 3px 0 #d48f64;font-size:clamp(14px,1.8vw,18px)}
-#allGames a:is(:hover,:focus-visible),#allGames button:hover{background:#ffbf39;box-shadow:0 3px 0 #ba5821;color:#381421}
-@media(max-width:680px){
-  #allGames nav,#allGames nav:first-of-type{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  #allGames a{min-height:44px}
-  #allGames h3{margin:14px 0 6px}
-  #allGames nav:not(:last-of-type) a:last-child{grid-column:span 2}
+@media(max-height:540px) and (min-width:721px){
+  #allGames{padding:12px 18px;max-height:95dvh}
+  #allGames header{margin-bottom:6px}
+  #allGames h2{font-size:22px}
+  #allGames .libSplit{grid-template-columns:repeat(1,minmax(0,1fr));gap:8px}
+  #allGames .libTabs{grid-template-columns:repeat(9,1fr);gap:2px}
+  #allGames .libTabs button{padding:0 2px;min-height:31px;height:31px;justify-content:center;font-size:13px;border-radius:10px}
+  #allGames .libTabs small,#allGames .libTabs svg{display:none}
+  #allGames nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #allGames a{font-size:15px;gap:7px;padding:5px 10px;min-height:57px}
+  #allGames .villagePic,#allGames .oldIcon{width:42px;height:42px}
+  #allGames a>svg,#allGames a em{display:none}
+  #allGames a small{font-size:12px}
 }
-@media(min-width:681px) and (max-height:510px){
-  #allGames{padding:10px 18px;max-height:96dvh}
-  #allGames h2{font-size:22px}#allGames h3{margin:5px 0 4px;font-size:13px}
-  #allGames button{width:30px;height:30px;font-size:19px}
-  #allGames nav{gap:6px 9px}#allGames a{min-height:47px;padding:4px 2px;gap:0}
+@media(max-width:390px) and (max-height:690px){
+  #allGames{padding:11px;max-height:96dvh;width:calc(100% - 20px)}
+  #allGames h2{font-size:19px}
+  #allGames header{margin-bottom:6px}
+  #allGames .libSplit{gap:9px}
+  #allGames .libTabs button{height:34px;font-size:12px}
+  #allGames a{min-height:47px;gap:7px;padding:5px 7px;font-size:14px}
+  #allGames a small,#allGames a em{font-size:11px}
+  #allGames .oldIcon,#allGames .villagePic{width:35px;height:35px}
+  #allGames .libItems{gap:6px}
+  #allGames footer{position:sticky;bottom:-11px;padding:5px 0 9px;background:#36172e}
+}
+@media(max-height:500px) and (min-width:560px) and (max-width:720px){
+  #allGames{padding:10px 14px}
+  #allGames header{margin-bottom:5px}
+  #allGames h2{font-size:20px}
+  #allGames .libSplit{gap:6px}
+  #allGames .libTabs{grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+  #allGames .libTabs button{font-size:12px;min-height:31px;height:31px}
+  #allGames nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #allGames a{min-height:49px;padding:5px 7px;gap:4px;font-size:13px}
+  #allGames .oldIcon,#allGames .villagePic{width:32px;height:32px}
+  #allGames a small{font-size:11px}
+  #allGames a em{display:none}
+  #allGames .libItems{gap:6px}
 }
 @media(max-width:900px),(max-height:480px){
   .hubNav{gap:6px;margin:10px}
@@ -124,7 +185,7 @@ label:focus-within .next{border-color:var(--red);animation:blink 1s steps(2) inf
   <a class="cabinet" href="models.html"><img alt="" src="covers/whale.png">年味图鉴</a>
 </nav>
 <dialog id="allGames" aria-labelledby="pickTitle">
-  <header><h2 id="pickTitle">挑一个单独玩</h2><button id="closeGames" aria-label="关闭" type="button">×</button></header>
+  <header><h2 id="pickTitle">想玩哪一关？</h2><button id="closeGames" aria-label="关闭" type="button">×</button></header>
   <h3>开席五幕</h3>
   <nav aria-label="开席五幕">
     <a href="party.html?mode=market">抢年货</a><a href="party.html?mode=dumpling">饺子大战</a><a href="party.html?mode=rush">末班春运</a><a href="party.html?mode=dance">谁偷吃了</a><a href="party.html?mode=nian">年兽来了</a>
@@ -137,7 +198,7 @@ label:focus-within .next{border-color:var(--red);animation:blink 1s steps(2) inf
   <nav aria-label="强化对战"><a href="fuse.html">海克斯爆破</a><a href="mine.html">金钩夺宝</a></nav>
 </dialog>
 <form id="door" autocomplete="off"><b><span id="say">有房间号？</span><small id="more">哪个游戏都能进</small></b><label><input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="6" enterkeyhint="go" aria-label="6 位房间号"><span class="digits" aria-hidden="true"></span></label></form>
-<a class="card" href="party.html"><div class="art" data-scene="party"></div><div class="words"><h2>年味派对</h2><p>十四个小游戏，投票选下一局</p></div></a>
+<a class="card" href="party.html"><div class="art" data-scene="party"></div><div class="words"><h2>年味派对</h2><p>44 个小游戏，投票选下一局</p></div></a>
 <a class="card" href="fuse.html"><div class="art" data-scene="fuse"></div><div class="words"><h2>海克斯爆破</h2><p>三张地图，四轮攻守，一人一命</p></div></a>
 <a class="card" href="mine.html"><div class="art" data-scene="mine"></div><div class="words"><h2>金钩夺宝</h2><p>深井采掘，多人抢矿</p></div></a>
 <script type="module" src="js/pages/hub.js"></script>

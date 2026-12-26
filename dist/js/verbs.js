@@ -1,5 +1,7 @@
 // Short enough to fit a phone tile and the single-game title plate.
+import {GATHER,CARDS} from './gather/cards.js'
 export const VERBS={
+  ...Object.fromEntries(GATHER.map(id=>[id,CARDS[id].verb])),
   market:'靠近捡货，运回金圈得分',
   dumpling:'飞饺砸脸，颠勺退菜',
   rush:'扒箱超车，起跳甩客',

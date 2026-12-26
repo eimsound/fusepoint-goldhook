@@ -5,7 +5,6 @@ from pathlib import Path
 import sys, bmesh
 sys.path.insert(0,str(Path(__file__).parent))
 from pavilion import *
-reset()
 
 INK='20203f'; BRONZE='ae522c'; JADE='21baa8'; MINT='8effec'; ORANGE='ff7638'
 CREAM='fff1be'; IRON='414575'; RED2='a01a39'; GLASS='64c8ff'; SKY='9caadb'
@@ -950,16 +949,19 @@ def bandstand():
     b.finish()
 
 
-launcher()
-charge()
-neighbourhoods()
-kitchen()
-dinner()
-rolling_stock()
-show()
-square()
-mine()
-landmarks()
-terminus()
-bandstand()
-save('lantern')
+# The village workshop also uses Piece. Import it without touching a scene.
+if __name__ == '__main__':
+    reset()
+    launcher()
+    charge()
+    neighbourhoods()
+    kitchen()
+    dinner()
+    rolling_stock()
+    show()
+    square()
+    mine()
+    landmarks()
+    terminus()
+    bandstand()
+    save('lantern')

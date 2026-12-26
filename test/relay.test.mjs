@@ -26,7 +26,7 @@ test('room rules preserve map and party settings and filter unknown or duplicate
   assert.equal(settings({modes:['relay'],turns:7}).turns,7)
   assert.equal(settings({modes:['relay'],turns:4}).turns,5)
   assert.deepEqual(poolFor([]),PROGRAM)
-  assert.equal(PROGRAM.length,14)
+  assert.equal(PROGRAM.length,44)
   assert.equal(turnsFor(PROGRAM,5),5)
   assert.equal(turnsFor(['loot','mine'],5),2)
 })

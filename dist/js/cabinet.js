@@ -6,6 +6,8 @@ import {meshes as cast} from './art/cast.js'
 import {meshes as beast} from './art/beast.js'
 import {meshes as lantern} from './art/lantern.js'
 import {meshes as party} from './art/party.js'
+import {meshes as gather} from './art/gather.js'
+import {EXHIBITS} from './gather/exhibits.js'
 import {lacquer} from './classic/sculpt.js'
 import {meshes as town} from './art/town.js'
 import {decode} from './kit/library.js'
@@ -29,9 +31,10 @@ const groups={
   春运:workshop({cloudEngine:'祥云号机车',jadeCoach:'绿皮车厢',expressHall:'末班车厢',expressWing:'夜车侧厢',expressDoor:'推拉车门',checkGate:'检票闸门',sweepPole:'旋转花杆',valise:'皮箱',rider:'滑行拉杆箱',stationBao:'大包子',lampPost:'站台灯',scarfman:'红围巾雪人',silkLamp:'宫灯',reveller:'小观众'}),
   庆典:workshop({disco:'花灯舞球',speaker:'舞台音箱',woofer:'低音振膜',festivalWheel:'礼炮轮',carriage:'炮架',salute:'礼炮',guardian:'守门石狮',fireDrum:'花鼓',censer:'香炉',battery:'烟花台',jars:'酒坛',crates:'年货箱',wick:'引线',powder:'火药袋',mortar:'发射筒',fireTube:'炮筒',shell:'礼花弹',skyBloom:'满天花'}),
   矿洞:workshop({grab:'双爪钩',nugget:'金矿',sycee:'金锭',garnet:'红宝石',coral:'珊瑚晶簇',silver:'铂金晶簇',lode:'铂金原矿',slate:'页岩',basalt:'化石',socket:'矿窝',scout:'勘探器',borer:'螺纹钻',rotor:'旋翼',satchel:'矿袋'}),
-  工坊:{crane:'港口吊车',stack:'烟囱',warehouse:'仓库',office:'办公楼',pump:'泵房',works:'厂房',crate:'木箱',carbine:'步枪',shaft:'矿井入口',minecart:'矿车',rollers:'轮组',windlass:'绞盘',towbar:'牵引杆',orebasket:'矿篮'}
+  工坊:{crane:'港口吊车',stack:'烟囱',warehouse:'仓库',office:'办公楼',pump:'泵房',works:'厂房',crate:'木箱',carbine:'步枪',shaft:'矿井入口',minecart:'矿车',rollers:'轮组',windlass:'绞盘',towbar:'牵引杆',orebasket:'矿篮'},
+  ...EXHIBITS
 }
-const all=Object.fromEntries(Object.values(groups).flatMap(group=>Object.keys(group).map(k=>[k,cast[k]||beast[k]||town[k]||party[k]||lantern[k.slice(8)]])))
+const all=Object.fromEntries(Object.values(groups).flatMap(group=>Object.keys(group).map(k=>[k,k.startsWith('gather-')?gather[k.slice(7)]:cast[k]||beast[k]||town[k]||party[k]||lantern[k.slice(8)]])))
 const canvas=$('canvas')
 const context=canvas.getContext('webgl2',{antialias:false,alpha:true})
 if(!context)$('#fail').hidden=false
@@ -135,7 +138,8 @@ function cabinet(){
     root.clear()
     const skin=CAST.findIndex(c=>c.id===id)
     actor=cast[id]?{...rig(skin),id}:null
-    const mat=actor?costume(skin):party[id]?silk:id.startsWith('lantern-')?painted:colours
+    const workshopItem=id.startsWith('lantern-')||id.startsWith('gather-')
+    const mat=actor?costume(skin):party[id]?silk:workshopItem?painted:colours
     mat.polygonOffset=true;mat.polygonOffsetFactor=1;mat.polygonOffsetUnits=1
     const Model=actor?THREE.SkinnedMesh:THREE.Mesh
     mesh=new Model(g,mat)
@@ -153,7 +157,7 @@ function cabinet(){
       seconds=0;scrub.value=0
       playback(playing)
     }
-    base=(cast[id]||beast[id]||(!id.startsWith('lantern-')&&all[id].poseTags)||['pig','piglet','granny','driver','cake','guard','runner'].includes(id))?-Math.PI/2:0
+    base=(cast[id]||beast[id]||(!workshopItem&&all[id].poseTags)||['pig','piglet','granny','driver','cake','guard','runner'].includes(id))?-Math.PI/2:0
     $('#name').textContent=label
     $('#tri').textContent=g.userData.tris.toLocaleString('zh-CN')+' 三角面'
     $('#counter').textContent='NO. '+String(Object.keys(all).indexOf(id)+1).padStart(2,'0')+' / '+Object.keys(all).length

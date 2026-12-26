@@ -15,6 +15,7 @@ export const profile = (msg,p={}) => ({
   name: (typeof msg.name === 'string' && [...msg.name.replace(/[<>\x00-\x1F\x7F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/gu, '').trim()].slice(0,10).join('')) || p.name || '玩家',
   skin: Number.isInteger(msg.skin) ? limit(msg.skin, 0, CAST.length-1) : (p.skin ?? 0)
 });
+const orderOf=v=>v==='random'||v==='fixed'?v:'vote'
 export function settings(raw, previous = DEFAULTS) {
   const modes = Array.isArray(raw?.modes)
     ? ['feast','relay'].includes(raw.modes[0]) ? [raw.modes[0]]
@@ -25,7 +26,7 @@ export function settings(raw, previous = DEFAULTS) {
     ...(['relay','fuse'].includes(list[0])?{map:mapChoice(raw?.map??previous.map)}:{}),
     ...(list[0]==='fuse'?{rules:(raw?.rules??previous.rules)==='classic'?'classic':'hex',rounds:ruleRounds(raw?.rounds??previous.rounds),
       teams:Object.fromEntries(Object.entries(raw?.teams??previous.teams??{}).filter(([id,v])=>/^[a-z0-9_-]{1,64}$/i.test(id)&&(v===0||v===1)).slice(0,10))}:{}),
-    ...(list[0]==='relay'?{pool:poolFor(raw?.pool??previous.pool),order:(raw?.order??previous.order)==='random'?'random':'vote',
+    ...(list[0]==='relay'?{pool:poolFor(raw?.pool??previous.pool),order:orderOf(raw?.order??previous.order),
       turns:[0,3,5,7].includes(Number(raw?.turns??previous.turns))?Number(raw?.turns??previous.turns):5}:{}),
     course: sanitizeCourse(raw?.course === undefined ? previous.course : raw.course),
     difficulty: ['easy','normal','hard'].includes(raw?.difficulty) ? raw.difficulty : previous.difficulty,

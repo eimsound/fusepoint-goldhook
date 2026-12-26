@@ -1,12 +1,14 @@
 // Light the articulated costume in linear space *after* its texture, vertex
 // paint, expression and skinning. One program serves all arena casts. The
 // menu, model viewer, FPS and miners do not opt into this material change.
+import {OUTFITS} from '../gather/direction.js'
 import * as THREE from '../../vendor/three.js'
 
 // The key follows the stage sun. Fill comes from the viewing side so a
 // player facing away from it still has separated hair, sleeves and boots.
 // scale is a visual adjustment only; movement and reach always use p.size.
 export const PORTRAITS={
+  ...OUTFITS,
   market:  {key:'#ffdeb1',bounce:'#92caff',strength:1.08,scale:1.06},
   dumpling:{key:'#ffefd1',bounce:'#aac9ff',strength:1.14,scale:1.14},
   rush:    {key:'#fff2db',bounce:'#9edfff',strength:1.02,scale:1.06},

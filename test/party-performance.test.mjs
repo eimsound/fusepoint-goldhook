@@ -148,7 +148,7 @@ function practice(mode){
 }
 
 test('all relay practice modes enter live play with their own controller state',()=>{
-  assert.equal(PROGRAM.length,14)
+  assert.equal(PROGRAM.length,44)
   for(const mode of PROGRAM){
     const r=practice(mode)
     for(let i=0;i<900&&r.state.phase!=='play';i++)practiceFrame(r,1/30,true)

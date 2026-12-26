@@ -21,11 +21,13 @@ if(fs.existsSync(districtDir)&&outDir!==root){
 }
 const read=file=>fs.readFileSync(path.join(root,file),'utf8').replace(/\r\n/g,'\n')
 const has=file=>fs.existsSync(path.join(root,file))
+const gallery='data:image/webp;base64,'+fs.readFileSync(path.join(root,'covers/gather.webp')).toString('base64')
 const laugh=JSON.stringify(fs.readFileSync(path.join(root,'audio/naiwa-laugh.mp3')).toString('base64'))
 const steel=read('steel.css'),festive=steel+read('festive.css')
 const mineCss=read('mine.css')
 const styles={fuse:steel+read('iron.css'),mine:steel+mineCss,party:festive+read('relay.css')+mineCss+read('iron.css'),feast:festive+read('feast.css')}
 for(const id of ['feast','party'])styles[id]+='\n'+read('party-play.css')
+styles.party+='\n'+read('gather.css')
 const soundWorker=esbuild.buildSync({
   entryPoints:[path.join(root,'js/kit/sound-worker.js')],bundle:true,platform:'browser',
   format:'iife',target:'es2020',write:false,minify:true,charset:'utf8'
@@ -33,7 +35,7 @@ const soundWorker=esbuild.buildSync({
 const games=[
   ['fuse','Fusepoint-3D','海克斯爆破','FUSEPOINT','十二张地图　·　战术攻防　·　逐轮强化','#0b0e10'],
   ['mine','GoldHook-3D','金钩夺宝','GOLD HOOK','六轮夺宝　·　商店竞拍','#120f0c'],
-  ['party','NewYearParty-3D','年味派对','十四个小游戏，投票选出今晚','默认五局 · 投票选关','#1b1030'],
+  ['party','NewYearParty-3D','年味派对','44 个小游戏，投票选出今晚','默认五局 · 投票选关','#1b1030'],
   ['feast','Feast-3D','开席！','全村就一张主桌','抢完年货抢座位，十人争主桌','#1b1030']
 ]
 // The first script paints the menu, the second brings the 3D half. Fuse and mine
@@ -90,7 +92,7 @@ ${scripts}
   const define={'import.meta.url':'""',GAME_COVER:JSON.stringify('data:image/webp;base64,'+cover),SOUND_BANK_WORKER:JSON.stringify(soundWorker)}
   if(id==='feast'||id==='party')define.NAIWA_LAUGH=laugh
   const {outputFiles:[{text:js}]}=esbuild.buildSync({define,stdin:{contents:`import './js/pages/${id}.js'\n${extra}`,resolveDir:root},bundle:true,platform:'browser',format:'iife',write:false,target:'es2020',minify:true,legalComments:'inline',charset:'utf8'})
-  const joined=html.replace('body data-game','body data-standalone="1" data-game')
+  const joined=html.replaceAll('covers/gather.webp',gallery).replace('body data-game','body data-standalone="1" data-game')
     .replace(scripts,()=>'<script>'+js.replace(/<\/script/gi,'<\\/script')+'</script>')
   // Published maps live under /__cursor/assets/. Offline pages skip that fetch.
   if(joined.split('/__cursor/assets/').join('').includes('assets/'))throw Error('External assets remain')
@@ -119,7 +121,7 @@ const hubScript=esbuild.buildSync({
   entryPoints:[path.join(root,'js/pages/hub.js')],define:{HUB_COVERS:JSON.stringify(covers),'import.meta.url':'""'},
   bundle:true,platform:'browser',format:'iife',target:'es2020',write:false,minify:true,charset:'utf8'
 }).outputFiles[0].text
-let hub=read('index.html').replace('<body>','<body data-standalone="1">')
+let hub=read('index.html').replaceAll('covers/gather.webp',gallery).replace('<body>','<body data-standalone="1">')
   .replace('src="covers/whale.png"','src="'+dataUrl('whale.png','png')+'"')
   .replace('href="models.html"','href="Models-3D.html"')
 for(const [id,base] of games)hub=hub.replaceAll('href="'+id+'.html','href="'+base+'.html')

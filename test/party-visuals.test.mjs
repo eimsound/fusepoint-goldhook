@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from '../dist/vendor/three.js'
 import {createGame,step,snapshot} from '../dist/js/sim.js'
+import {isGather} from '../dist/js/gather/cards.js'
 import {PROGRAM} from '../dist/js/relay.js'
 import {GRADES,PlayerFocus} from '../dist/js/play/focus.js'
 import {SignalPolicy,special,danger,task} from '../dist/js/play/signals.js'
@@ -117,7 +118,7 @@ test('the portrait preserves live paint, skinning and depth, restores alpha and 
 
 test('all 12 live modes produce well-formed HUD data through a ten-player round',()=>{
   const seats=Array.from({length:10},(_,i)=>({id:'p'+i,skin:i,name:'玩家'+i,bot:true}))
-  for(const mode of PROGRAM.filter(k=>k in GRADES)){
+  for(const mode of PROGRAM.filter(k=>k in GRADES&&!isGather(k))){
     const feast=['market','dumpling','dance','rush','nian'].includes(mode)
     const g=createGame(seats,{modes:[feast?'feast':mode],acts:[mode],seed:9463})
     const slots=seats.map(()=>new SignalPolicy())
