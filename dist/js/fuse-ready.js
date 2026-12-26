@@ -2,14 +2,13 @@
 // is drawn here and handed to the game by name.
 import {mapChoice,mapPool} from './fuse-map.js'
 import {loadDistrict,missing} from './fuse-terrain.js'
-import {poolFor,turnsFor} from './relay.js'
+import {poolFor,scheduled} from './relay.js'
 
 function usesMap(settings){
   const mode=settings.modes?.[0]
   if(mode!=='relay')return mode==='fuse'
-  const pool=poolFor(settings.pool)
-  const reachable=settings.order==='fixed'?pool.slice(0,turnsFor(pool,settings.turns)):pool
-  return reachable.includes('fuse')
+  const pool=poolFor(settings.pool,settings.order)
+  return scheduled(pool,settings.order,settings.turns).includes('fuse')
 }
 export function pickMap(settings){
   if(!usesMap(settings))return settings

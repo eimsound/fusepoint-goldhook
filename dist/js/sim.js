@@ -346,7 +346,7 @@ function draft(s,inputs) {
 // Private roles, puzzles, sealed votes and bids need a view per seat.
 // The engine and helper memories live on non-enumerable properties.
 export function isPrivate(s){
-  if(s.mode==='relay')return s._.game?isPrivate(s._.game):s.phase==='intermission'
+  if(s.mode==='relay')return s._.game?isPrivate(s._.game):s.phase==='intermission'||!!s._.guesses
   if(isGather(s.mode))return !!gatherings[s.mode].view
   if(s.mode==='feast')return isPrivateFeast(s)
   return s.phase==='augment'||s.mode==='boss'&&!s.reveal
@@ -572,7 +572,9 @@ export function step(game,inputs={},dt=1/30) {
     // A slow frame may span several simulation slices. Hold the stick
     // through them, but consume purchases and ordered taps only once.
     if(i===1){
-      inputs=Object.fromEntries(Object.entries(inputs).map(([id,k])=>[id,k?.ops?.length?{...k,ops:[]}:k]))
+      inputs=Object.fromEntries(Object.entries(inputs).map(([id,k])=>[
+        id,k?.ops?.length||k?.deploy?{...k,ops:[],deploy:0}:k
+      ]))
     }
     if(game.mode==='relay')stepRelay(game,inputs,dt/n,step)
     else if(isGather(game.mode))stepGather(game,inputs,dt/n)

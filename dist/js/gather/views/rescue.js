@@ -5,8 +5,8 @@ import {AMBER,MINT,LIGHT,PANEL,ROSE,atY,high} from './overlay.js'
 import {KITCHEN,station,atCounter,pantry,OUTLETS,WARMER,STOVE,plateReady,carrying,relayTarget,ovenTime,orderFor,waitingForCook} from '../games/kitchen.js'
 import {WINDOWS,rainSpot,RAIN,ladderAt,under,canDry} from '../games/leaks.js'
 import {CROSS,RAIL,TOWNS,FORKS,STATIONS,START,packageAt,returnLine,trackFor,approaching,departure,forkAt,routeJob} from '../games/tracks.js'
-import {LID,BOWL,POT,airborne,bank,reach,sendTo,manualCatch,nextCatch} from '../games/lids.js'
-import {upstream,connected,blocked,ownPost} from '../games/lamps.js'
+import {LID,BOWL,POT,airborne,bank,reach,sendTo,reachesBowl,manualCatch,nextCatch} from '../games/lids.js'
+import {upstream,connected,blocked,ownPost,canPull} from '../games/lamps.js'
 const PI=Math.PI
 function dish(v,q,d,scale){
   v.prop('tray',q.x,q.y,q.z,scale)
@@ -32,11 +32,11 @@ export function kitchen(v){
       }
     }
   }
-  const here=station(s,p),nextDish=atCounter(f,'pot')
+  const here=station(s,p),nextDish=atCounter(f,'pot'),nextRaw=atCounter(f,'rack')
   for(const [label,q,id] of [['取料',raw,'rack'],['下锅',STOVE,'pot'],['上桌',exit,'door'],['保温',WARMER,'warm']]){
     const hot=on===label
     if(hot||here===id)v.cues.disc(q,KITCHEN.reach,{style:here===id?'charge':'range',color:here===id?MINT:AMBER})
-    if(!hot&&here!==id&&distance(q,p)>5.3)continue
+    if(!hot&&here!==id)continue
     if(label==='下锅'&&f.dishes.some(d=>d.where==='pot'))continue
     const name=id==='warm'&&hot&&waitingForCook(s)?'接压轴菜':label
     v.tag(high(q,label==='下锅'?3.12:2.13),name,{bg:hot?AMBER:PANEL,fg:hot?PANEL:LIGHT,priority:hot?6:2,edge:hot})
@@ -59,7 +59,9 @@ export function kitchen(v){
     let q,scale=.67
     switch(d.where){
       case 'rack':
-        q=atY(at(raw.x+(i-1)*.807,raw.z),.991);scale=.44;break
+        q=atY(at(raw.x+(i-1)*.807,raw.z),.991);scale=.44
+        if(!mine&&here==='rack'&&d===nextRaw)v.cues.disc(q,.45,{style:'target',y:q.y+.04,color:MINT})
+        break
       case 'warm':q=atY(WARMER,1.015);break
       case 'done':
         q=atY(at(exit.x+(i-1)*.84,exit.z),1.16);scale=.54;break
@@ -82,8 +84,12 @@ export function kitchen(v){
         const a=v.at(d.who)
         a.pose='hold'
         q=atY(at(a.x+Math.cos(a.a)*1.11,a.z+Math.sin(a.a)*1.11),1.1)
+        if(d===mine&&d.hot!=null){
+          const left=clamp(d.hot/KITCHEN.hot)
+          v.cues.disc(q,.81,{style:d.hot<=2?'warn':'charge',color:d.hot<=2?ROSE:MINT,y:q.y+.08,progress:left})
+        }
         if(d.cold||d.hot!=null&&d.hot<2){
-          v.tag(high(q,.97),d.cold?'回锅':'快凉了',{bg:ROSE,fg:PANEL,size:11,priority:d===mine?6:3})
+          if(d!==mine)v.tag(high(q,.97),d.cold?'已凉':'将凉',{bg:ROSE,fg:PANEL,size:11,priority:3})
         }
         break
       }
@@ -104,9 +110,9 @@ export function kitchen(v){
   if(mine){
     const target=relayTarget(s,p)
     if(target){
-      const end=target.i<0?WARMER:v.at(target.i)
-      v.cues.arrow(v.at(p),end,{style:'route',width:.26,color:MINT,alpha:order==='pass'?.94:.52})
-      v.cues.disc(end,.87,{style:'target',color:MINT})
+      const end=target.i<0?WARMER:v.at(target.i),color=target.i<0?AMBER:MINT
+      v.cues.arrow(v.at(p),end,{style:'route',width:.26,color,alpha:order==='pass'?.94:.52})
+      v.cues.disc(end,.87,{style:'target',color})
     }
   }
 }
@@ -139,9 +145,9 @@ export function leaks(v){
     if(j===f.drain&&(!f.clear||canDry(s))){
       const wait=RAIN.backflow-s.time,alarm=!f.clear&&wait<2,ink=f.clear?MINT:alarm?ROSE:AMBER
       const progress=f.pump/(f.clear?RAIN.dry:RAIN.unclog)
-      const text=f.clear?'晾画':wait<=0?'倒灌 · 通沟':'通沟 '+Math.ceil(wait)+'秒'
+      const text=f.clear?'晾画':wait<=0?'倒灌':'通沟 '+Math.ceil(wait)+'秒'
       v.cues.disc(q,RAIN.empty,{style:f.pump?'charge':alarm?'warn':'target',progress:f.pump?progress:1,color:ink})
-      v.tag(high(q,3.18),text,{size:12,bg:ink,fg:PANEL,bar:f.pump?progress:null,edge:true,priority:7})
+      v.tag(high(q,3.18),text,{size:12,bg:ink,fg:PANEL,edge:true,priority:7})
       if(f.holes.every(h=>h.fixed)&&distance(p,q)>RAIN.empty)v.cues.arrow(p,q,{style:'route',color:ink,width:.21,alpha:.82})
     }else if(basin.held&&basin.fill>0){
       v.cues.disc(q,RAIN.empty,{color:'#81d6e7',alpha:basin.fill>=4.65?.96:.56})
@@ -161,10 +167,11 @@ export function leaks(v){
     }
   }
   if(f.preview){
-    const pick=near(f.preview,p)
+    const occupied=q=>s.players.some(a=>a!==p&&distance(a,q)<RAIN.catch)
+    const pick=near(f.preview,p,RAIN.catch)||near(f.preview,p,Infinity,q=>!occupied(q))
     for(const q of f.preview){
       const self=q===pick
-      v.cues.disc(q,RAIN.catch,{color:self?AMBER:'#a9d6eb',alpha:self?.95:.53})
+      v.cues.disc(q,RAIN.catch,{color:self?AMBER:occupied(q)?MINT:'#a9d6eb',alpha:self?.95:.53})
       if(self)v.tag(high(q,.58),'下一场',{bg:AMBER,fg:PANEL,size:12,priority:5})
     }
   }
@@ -189,8 +196,9 @@ export function leaks(v){
     if(h.fix>0)v.cues.disc(r,.54,{style:'charge',y:2.98,color:MINT,progress:h.fix/RAIN.repair})
     if(fix===h&&!basin.held){
       v.cues.disc(h,RAIN.fix,{style:'target',color:AMBER})
-      if(h.fix>0)v.tag(high(r,3.34),'补瓦',{bar:h.fix/RAIN.repair,color:MINT,priority:5})
     }
+    if(f.wind&&!basin.held&&h.covered&&distance(basin,q)<RAIN.catch&&distance(p,h)>=RAIN.fix)
+      v.cues.arrow(q,h,{style:'route',color:AMBER,width:.2})
   }
   for(const a of s.players){
     const q=v.at(a),b=f.basins[a.i]
@@ -245,13 +253,13 @@ export function tracks(v){
   FORKS.forEach((q,j)=>{
     const box=approaching(lane,j),d=lane.switches[j]?1:-1
     const stopped=lane.brakes[j]>s.time&&box&&box.age>=0&&box.lag<RAIL.brake-1e-6
-    const left=box?CROSS[Number(j!==0)]-box.age:Infinity
+    const left=box?CROSS[Number(j!==0)]-box.age+(box.wait||0):Infinity
     const wrong=box&&(!j||Math.floor(box.town/2)===j-1)&&lane.switches[j]!==(!j?Math.floor(box.town/2):box.town%2)
     const urgent=wrong&&left<1.32
     if(sel===j)v.cues.disc(q,RAIL.reach,{y:.186,color:MINT})
     if(job?.fork===j&&wrong&&!s.field.wait){
       if(sel!==j)v.cues.arrow(p,q,{y:.24,width:.26,color:urgent?ROSE:AMBER})
-      v.tag(high(q,2.42),'扳到'+(d<0?'右':'左'),{bg:urgent?ROSE:AMBER,fg:PANEL,priority:7,edge:true})
+      v.tag(high(q,2.42),d<0?'↗':'↖',{bg:urgent?ROSE:AMBER,fg:PANEL,priority:7,edge:true,size:16})
     }
     if(stopped||urgent||left<1.32){
       const progress=stopped?(lane.brakes[j]-s.time)/RAIL.brake:1-left/1.32
@@ -260,14 +268,13 @@ export function tracks(v){
     if(v.cache.switches&&v.cache.switches[j]!==lane.switches[j])v.cues.impact(q,.92,{color:MINT,y:.26})
     v.prop('switch',q.x,.169,q.z,.77)
     v.prop('lever',q.x,.49,q.z,.839,0,stopped?ROSE:AMBER,0,-d*.78)
-    if(stopped||sel===j)v.tag(high(at(q.x,q.z+.68),.72),stopped?'刹车':s.field.canSend?'发下批':d<0?'↖ 左':'右 ↗',
-      {size:12,bg:stopped?ROSE:MINT,fg:PANEL,bar:stopped?(lane.brakes[j]-s.time)/RAIL.brake:null,priority:4})
+    if(stopped)v.tag(high(at(q.x,q.z+.68),.72),'刹车',{size:12,bg:ROSE,fg:PANEL,priority:4})
   })
   v.cache.switches=lane.switches.slice()
   if(lane.next){
     const next=lane.next[0],k=departure(lane,{route:[]}),q=at(0,START.z-.42)
     v.prop('parcel',q.x,.22,q.z,.86,0,TINT[next])
-    v.tag(high(q,1.77),'下一批 · '+TOWNS[next],{bg:TINT[next],fg:PANEL,edge:true,priority:5})
+    if(lane.next.length===1)v.tag(high(q,1.77),'下批 '+TOWNS[next],{bg:TINT[next],fg:PANEL,edge:true,priority:5})
     v.pad(STATIONS[k],1.37,k===next?MINT:ROSE,{rect:true,alpha:.97,fill:.28})
   }
   const lead=job?.b||lane.boxes.find(b=>!b.done)
@@ -302,7 +309,6 @@ export function lids(v){
   v.prop('bowl',BOWL.x,0,BOWL.z,3.52)
   v.prop('soup',BOWL.x,1,BOWL.z,3.41)
   v.cues.disc(BOWL,LID.bowl,{style:'target',color:MINT,y:1.12})
-  v.tag(high(BOWL,1.98),'接回',{edge:true,priority:5})
   // The wall turns its local X along the river. Undo the portrait width
   // compression on that axis so the coping does not break into white dashes.
   const coping=[.39/v.layout.x,.33,.62]
@@ -329,8 +335,8 @@ export function lids(v){
     if(mine){
       const b=heldByMe||landing||{relay:bank(q)===1}
       const to=sendTo(s,q,b)
-      const scoring=b.relay&&distance(to,BOWL)<LID.bowl
-      const aimed=scoring||s.players.some(t=>bank(t)!==bank(q)&&distance(t,to)<reach(s,t))
+      const scoring=reachesBowl(q,b,to)
+      const aimed=scoring||s.players.some(t=>bank(t)!==bank(q)&&distance(t,to)<reach(s,t)&&!f.balls.some(z=>z.holder===t.i))
       const color=aimed?MINT:ROSE
       if(heldByMe||landing){
         v.link(high(a,.94),high(to,.16),color,{dash:true,arch:1.39,width:.036,steps:17})
@@ -338,6 +344,9 @@ export function lids(v){
       }
     }
   }
+  const score=f.balls.filter(b=>b.done===1).length
+  if(score>v.cache.score)v.cues.impact(BOWL,1.07,{color:MINT,y:1.13})
+  v.cache.score=score
   for(const b of f.balls){
     if(b.done)continue
     const held=b.holder>=0
@@ -362,9 +371,8 @@ export function lids(v){
       const hot=focus&&!safe&&left<.64
       v.cues.disc(b.to,focus?reach(s,p):.45,{style:hot?'warn':focus?'charge':'target',
         progress:1-left/b.flight,alpha:focus?.96:b.side===bank(p)?.73:.33,color:hot?ROSE:safe?MINT:focus?AMBER:LIGHT})
-      if(focus&&(mine||distance(b.to,p)>=reach(s,p)))v.tag(high(b.to,.56),mine?'你来接':'落点',{bg:mine?ROSE:AMBER,fg:PANEL,priority:6,edge:true,size:11})
+      if(focus&&mine)v.tag(high(b.to,.56),'你来接',{bg:ROSE,fg:PANEL,priority:6,edge:true,size:11})
     }else if(b.holder===p.i){
-      v.tag(high(a,2.97),'稳住',{bar:(b.until-s.time)/LID.hold})
       v.cues.disc(p,1.12,{style:'charge',color:AMBER,progress:(b.until-s.time)/LID.hold})
     }
   }
@@ -448,7 +456,7 @@ export function lamps(v){
   for(const [i,q] of [f.source,f.target].entries()){
     v.prop('sconce',q.x,0,q.z,.94,0,i&&!f.closed?'#474575':'#ffcb57')
     if(!i||f.closed)v.glow(q.x,2.5,q.z,2.15,AMBER,.23)
-    v.tag(high(q,3.5),i?'灯柱 '+(1+s.progress):'电源',{priority:5,edge:true,bg:i?AMBER:MINT,fg:PANEL,bar:i&&f.held?f.held/2:null})
+    if(i||f.up[p.i]===-1&&f.tail===-2)v.tag(high(q,3.5),i?'灯柱':'电源',{priority:5,edge:true,bg:i?AMBER:MINT,fg:PANEL})
   }
   const next=ownPost(s,p)
   for(const spot of f.posts){
@@ -457,6 +465,7 @@ export function lamps(v){
       {alpha:lit?.94:.47,dash:lit?0:9,fill:lit?.25:.076})
   }
   const active=upstream(s,p.i)
+  if(f.armed[p.i]>s.time)v.cues.disc(p,1.02,{style:'charge',progress:(f.armed[p.i]-s.time)/.7,color:AMBER})
   if(active){
     v.cues.arrow(active,p,{style:'route',width:.22,color:AMBER})
     if(!f.wall)v.cues.disc(active,f.limit+.001,{color:MINT,alpha:.78})
@@ -474,8 +483,7 @@ export function lamps(v){
   }
   if(next&&distance(p,next)>.45){
     const linked=f.up[p.i]!==-1
-    v.tag(high(next,.56),linked?'我的站位':'接力点',{bg:AMBER,fg:PANEL,edge:true,priority:5})
-    if(linked&&!blocked(f,p,next))v.cues.arrow(p,next,{style:'route',color:AMBER,width:.19})
+    if(linked&&!blocked(f,p,next))v.cues.arrow(p,next,{style:'route',color:canPull(s,p,next)?MINT:AMBER,width:.19})
   }
   for(const q of s.players){
     const a=v.at(q),up=f.up[q.i],light=f.on[q.i]
@@ -495,6 +503,6 @@ export function lamps(v){
     if(light&&v.cache.on&&!v.cache.on[q.i])v.cues.impact(q,.76,{color:AMBER,life:.22})
   }
   v.cache.on=f.on.slice()
-  if(f.held>0)v.cues.disc(f.target,1.05,{style:'charge',color:AMBER,progress:f.held/2})
+  if(f.held>0)v.cues.disc(f.target,1.05,{style:'charge',color:f.closed?AMBER:ROSE,progress:f.held/2})
   if(f.closed&&f.tail>=0)v.link(high(v.at(f.tail),1.6),high(f.target,2.25),AMBER,{arch:-.17,width:.065})
 }

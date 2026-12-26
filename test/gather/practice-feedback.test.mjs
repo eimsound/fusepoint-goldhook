@@ -2,24 +2,50 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {snapshot,step} from '../../dist/js/sim.js'
 import {actionState} from '../../dist/js/gather/controls.js'
+import {choices} from '../../dist/js/gather/games/minds.js'
 import {at,go} from '../../dist/js/gather/rules.js'
 import {hintedLetter,letterSpot,tileSpot} from '../../dist/js/gather/games/couplet.js'
 import {couplet} from '../../dist/js/gather/views/puzzles.js'
 import {tile,PRINT} from '../../dist/js/gather/games/print.js'
 import {FORKS,routeJob,trackFor} from '../../dist/js/gather/games/tracks.js'
-import {game,moveTo,press,run,snap} from './helpers.mjs'
+import {game,moveTo,press,run,snap,atTime} from './helpers.mjs'
 
 function hud(g,i=0){
   const s=snap(g,i)
   return actionState(s,s.players[i])
 }
-function arrows(g,i=0){
-  const s=snap(g,i),p=s.players[i],ps=s.players.map(q=>({...q})),out=[],noop=()=>{}
+test('once votes open, a player without a ballot only sees an active late vote',()=>{
+  const g=game('minds',5)
+  atTime(g,5.99);step(g)
+  moveTo(g,0,choices[1])
+  const state=hud(g)
+  assert.equal(state.muteJ,true)
+  assert.equal(state.muteK,false)
+  assert.equal(state.ready,2)
+  assert.equal(state.k,'补票')
+  press(g,0,'dash')
+  assert.equal(snap(g,0).field.mine,1)
+  assert.equal(hud(g).ready,0)
+})
+
+function arrows(g,i=0,pins=[]){
+  const s=snap(g,i),p=s.players[i],ps=s.players.map(q=>({size:1,...q})),out=[],noop=()=>{}
   // Run the real scene logic and capture its arrow destinations.
-  couplet({p,s,f:s.field,layout:{x:1},cache:{},at:q=>ps[q.i],prop:noop,tag:noop,sheet:noop,pad:noop,
+  couplet({p,s,f:s.field,layout:{x:1},cache:{},layer:{reserve:noop,pin:q=>pins.push(q)},at:q=>ps[q.i],prop:noop,tag:noop,sheet:noop,pad:noop,
     cues:{disc:noop,box:noop,impact:noop,arrow:(a,b)=>out.push(b.x)}})
   return out
 }
+
+test('the live label layer can pin a courier hovering over the rack with a raised or lowered glyph',()=>{
+  const g=game('couplet',6,2,1),pins=[]
+  moveTo(g,0,tileSpot(0,6));press(g,0)
+  assert.equal(g.field.hands[0],0)
+  arrows(g,0,pins)
+  press(g,0,'dash')
+  arrows(g,0,pins)
+  assert.equal(pins.length,2)
+  for(const q of pins)assert.ok(Number.isFinite(q.y)&&q.y>0)
+})
 
 test('a courier holding 金 sees one arrow to its public slot even beside 送 or after asking',()=>{
   const g=game('couplet',6,2,1)

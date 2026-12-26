@@ -1,5 +1,7 @@
 import {at,fx,go,near,pick,place,pose,range,rowOf,shuffle,walk} from '../rules.js'
 import {soloPlayer} from './solo.js'
+import {noteHands} from './ice-help.js'
+import {coverRole} from './puzzle-help.js'
 const TEXTS=[
   [['春回大地'],['五福临门','平安是福','福到万家'],['年年有余','万事如意','花开富贵']],
   [['春回大地人欢','金龙送福到家'],['梅开五福临门','四季平安有福'],['年年有余满仓','家家喜迎新春']]
@@ -40,24 +42,39 @@ export const couplet={
     // One person reads the whole strip or carries the tiles. The other
     // half of the room can help without snatching every tile first.
     f.readers=range(n,i=>solo?(i===solo.i)===(s.part===2):(i+s.part)%2===0)
-    f.error=null
+    f.error=null;s._.secret.errors=range(n,()=>null)
     for(const p of s.players)place(p,at(rowOf(p.i,n,Math.min(2.2,12/n)),f.readers[p.i]?-1.7:1.6),-Math.PI/2)
   },
-  critical:(s,p)=>!soloPlayer(s)&&s.field.readers.filter(v=>v===s.field.readers[p.i]).length===1,
+  critical:(s,p)=>coverRole(s,p,q=>s.field.readers[q.i]===s.field.readers[p.i],s.field.hands[p.i]>=0),
   tick(s,keys,dt){
-    const f=s.field,draft=s._.secret.draft
+    noteHands(s,keys)
+    const f=s.field,{draft,errors}=s._.secret
+    // Helpers may show clues while the room is getting ready. An actual
+    // hint or pick starts deliveries, not a button held from the last poem.
+    const waiting=!s._.secret.started&&s.players.some(q=>!q.bot)
     if(f.error?.until<s.time)f.error=null
+    // Aim at the displayed hook before anyone takes a tile. On a full
+    // eight-tile rack the neighbouring hook is also inside the grab radius.
+    const actions=[]
     for(const p of s.players){
-      const i=p.i,c=keys[i],read=f.readers[i],hand=f.hands[i]
+      const i=p.i,c=keys[i]
       walk(p,c,dt,[-8.2,8.2,-4.5,4.6],8.3)
+      if(!c.j&&!c.k||waiting&&p.auto&&!f.readers[i])continue
       const top=closestLetter(s,p,true),tile=closestLetter(s,p,false)
+      actions.push({p,top,tile,swap:canSwap(f,i,tile)})
+    }
+    actions.sort((a,b)=>Number(a.p.auto)-Number(b.p.auto))
+    for(const {p,top,tile,swap} of actions){
+      const i=p.i,c=keys[i],read=f.readers[i],hand=f.hands[i]
       if(read){
         if(top&&!f.filled[top.i]&&(c.j||c.k)){
+          if(c.j&&!p.auto)s._.secret.started=true
           f.hints[top.i]=c.j?draft[top.i]:null
           pose(p,'point');fx(s,'write',top,top.i,i)
         }
       }else if(hand<0){
         if(c.j&&tile&&f.tiles[tile.i]&&!f.hands.includes(tile.i)){
+          if(!p.auto)s._.secret.started=true
           f.hands[i]=tile.i;pose(p,'bend');fx(s,'pick',p,tile.i,i)
         }
       }else{
@@ -66,17 +83,19 @@ export const couplet={
           const have=f.tiles[hand],need=draft[top.i]
           if(have===need){
             f.filled[top.i]=have;f.hints[top.i]=null;f.tiles[hand]=null;f.hands[i]=-1;f.ask[i]=0
+            errors[i]=null
             if(f.error?.i===i)f.error=null
             fx(s,'join',top,top.i,i);pose(p,'clap')
           }else{
-            f.error={i,have,need,at:top.i,until:s.time+1.75}
+            errors[i]=f.error={i,have,need,at:top.i,until:s.time+1.75}
             fx(s,'mismatch',top,top.i,i);pose(p,'sad')
           }
         }else if(c.j&&tile){
           // Its own hook puts it back. A different full hook swaps the
           // tile atomically, leaving the returned tile at its original spot.
-          const swap=canSwap(f,i,tile)
+          if(swap&&!canSwap(f,i,tile))continue
           f.hands[i]=swap?tile.i:-1;f.ask[i]=0
+          errors[i]=null
           if(f.error?.i===i)f.error=null
           fx(s,swap?'swap':'step',p,tile.i,i)
         }
@@ -87,6 +106,8 @@ export const couplet={
   end:s=>s.field.filled.every(Boolean),
   view(s,me,v){
     const f=v.field,reader=me&&f.readers[me.i]
+    const mine=me&&s._.secret.errors[me.i]
+    if(mine?.until>s.time&&!f.filled[mine.at])f.error=mine
     // A wrong guess cannot serve as a free reveal. The reader knows
     // the draft but only sees the carried glyph after a raised hand.
     if(f.error){

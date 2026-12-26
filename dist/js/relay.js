@@ -7,9 +7,15 @@ import {mapChoice} from './fuse-map.js'
 export const CLASSICS=['loot','bomb','ball','boss','zone','race','rhythm']
 export const PROGRAM=[...ACTS.map(a=>a.id),...CLASSICS,'fuse','mine',...GATHER]
 export const TURNS=[3,5,7,0]
-export function poolFor(pool){
-  const list=Array.isArray(pool)?PROGRAM.filter(id=>pool.includes(id)):[]
+export function poolFor(pool,order){
+  // A fixed itinerary belongs to its host. Keep the canonical order for
+  // random draws, so selecting the same set still gives the same seed.
+  if(!Array.isArray(pool))return PROGRAM.slice()
+  const list=order==='fixed'?[...new Set(pool)].filter(id=>PROGRAM.includes(id)):PROGRAM.filter(id=>pool.includes(id))
   return list.length?list:PROGRAM.slice()
+}
+export function scheduled(pool,order,turns){
+  return order==='fixed'?pool.slice(0,turnsFor(pool,turns)):pool
 }
 export function turnsFor(pool,turns){
   const n=poolFor(pool).length
@@ -24,11 +30,15 @@ const fresh=(list,avoid)=>{
 }
 
 export function createRelay(players,settings,rng,create){
-  const pool=poolFor(settings.pool)
+  const pool=poolFor(settings.pool,settings.order)
   const avoid=Array.isArray(settings.avoid)?settings.avoid.filter(id=>pool.includes(id)):[]
   const s={mode:'relay',round:0,total:turnsFor(pool,settings.turns),players:players.map(p=>({...identity(p),points:0})),played:[]}
   Object.defineProperty(s,'_',{value:{pool,rng,create,settings,avoid,ballots:new Map(),records:new Map(),closing:false}})
-  begin(s,settings.order==='fixed'?pool[0]:pick(fresh(pool,avoid),rng))
+  const opening=fresh(pool,avoid)
+  // When a small playlist was exhausted, the last game is still fresh
+  // in everyone's memory. It can return after the first slot.
+  const first=opening.length>1&&opening===pool&&avoid.length?opening.filter(id=>id!==avoid.at(-1)):opening
+  begin(s,settings.order==='fixed'?pool[0]:pick(first,rng))
   return s
 }
 function begin(s,id){
@@ -64,9 +74,28 @@ function finishRelay(s){
       p.title=row.result>0?'达标':row.result===0?'平局':'未达标'
     }
   }
+  if(s.round===1&&s._.outcome)s.outcome=s._.outcome
   if(s.current==='dance')s.danceRecap=s._.recap
   s._.ballots.clear();delete s.ballot
   s.total=s.round;s.phase='result';s.left=0
+}
+// Keep the actual result of a standalone challenge. Rank points alone
+// cannot tell us which team won, or whether a beast beat the village.
+function outcome(id,g,roster){
+  if(id==='nian')return {beast:g.act.beast,escaped:g.act.over==='beast'}
+  if(id==='mine')return {receipts:Object.fromEntries(roster.map(({id,lastOre,lastIncome,cashout})=>[id,{lastOre,lastIncome,cashout}]))}
+  const card=GATHER_CARDS[id]
+  if(id==='carry')return {soups:Object.fromEntries(roster.map(p=>[p.id,g.field.tables[p.pair].soups]))}
+  if(id==='snowball')return {size:g.field.ball.size,gates:g.field.gate}
+  if(card&&card.type!=='team')return {goal:g.goal}
+  const scores=id==='fuse'?g.raid.teams:card?g.scores:g.teams
+  if(!scores&&id!=='dumpling')return
+  let winner=-1
+  if(id==='dumpling')winner=g.act.win===2?-1:g.act.win
+  else if(card)winner=g.winner
+  else if(scores[0]!==scores[1])winner=scores[0]>scores[1]?0:1
+  const side=Object.fromEntries(roster.map(p=>[p.id,p.team]))
+  return {side,scores:scores?.slice(),winner}
 }
 function settle(s){
   const {game,pool,rng,settings,avoid}=s._
@@ -80,7 +109,9 @@ function settle(s){
     s.cleared=(s.cleared||0)+Number(s.lastModeResult.every(q=>q.result>0))
   }
   const last=s._.closing||s.round>=s.total
+  if(s.round===1)s._.outcome=outcome(s.current,game,roster)
   s._.recap=s.current==='dance'?game.act.recap:null
+  s._.guesses=s.current==='dance'?game._.act.guesses:null
   const {records}=s._
   const byId=new Map(s.lastModeResult.map(r=>[r.id,r]))
   s.players=roster.map(p=>{
@@ -143,5 +174,6 @@ export function snapshotRelay(s,viewer,snapshot){
   const {game,ballots}=s._
   const relay={turn:s.round,total:s._.closing?s.round:s.total,id:s.current}
   if(game)return {...snapshot(game,viewer),relay}
-  return {...s,relay,events:[],myVote:ballots.get(viewer)??-1}
+  const guesses=s.phase==='result'&&s.danceRecap&&s._.guesses?.get(viewer)
+  return {...s,relay,events:[],myVote:ballots.get(viewer)??-1,...(guesses?{guesses}:{})}
 }

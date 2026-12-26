@@ -1,4 +1,5 @@
 import {at,clamp,fx,go,mix,near,pick,place,pose,range,walk} from '../rules.js'
+import {hideSeat} from './minds.js'
 import {soloPlayer} from './solo.js'
 
 export const TOWNS=['梅村','松村','竹村','兰村']
@@ -40,7 +41,7 @@ export function routeJob(lane,p,mainOnly=false){
     if(b.done||fork<0||fork>0&&(mainOnly||b.route[0]!==Math.floor(b.town/2)))continue
     if(b!==approaching(lane,fork))continue
     const change=lane.switches[fork]!==(!fork?Math.floor(b.town/2):b.town%2)
-    jobs.push({i,b,fork,change,left:CROSS[+!!fork]-b.age})
+    jobs.push({i,b,fork,change,left:CROSS[+!!fork]-b.age+(b.wait||0)})
   }
   jobs.sort((a,b)=>Number(b.change)-Number(a.change)||Number(b.fork===here)-Number(a.fork===here)||a.left-b.left)
   return jobs[0]
@@ -83,9 +84,10 @@ export const tracks={
     // lever. Assistants may pre-align switches, never depart on their own.
     if(f.wait&&(!s.players.some(p=>!p.bot)||s.players.some(p=>!p.auto&&
         (keys[p.i].move||keys[p.i].j||keys[p.i].k))))f.wait=false
+    const brakes=[]
     for(const p of s.players){
       const k=keys[p.i],lane=trackFor(s,p)
-      f.cool[p.i]=Math.max(0,f.cool[p.i]-dt)
+      f.cool[p.i]=f.cool[p.i]<=dt+1e-6?0:f.cool[p.i]-dt
       walk(p,k,dt,[-7.3,7.3,-4.4,5.6],8.4)
       const j=forkAt(p)
       if(j<0)continue
@@ -97,9 +99,18 @@ export const tracks={
         s._.express=true;s._.skip=true
         fx(s,'call',FORKS[j],0,p.i)
       }
-      if(k.k&&f.cool[p.i]===0&&lane.brakes[j]<=s.time&&approaching(lane,j)){
-        lane.brakes[j]=s.time+RAIL.brake;f.cool[p.i]=6;pose(p,'push');fx(s,'hold',FORKS[j],j,p.i)
-      }
+      const box=k.k&&approaching(lane,j)
+      if(box&&box.lag<RAIL.brake-1e-6&&f.cool[p.i]===0)brakes.push({lane,j,p,box})
+    }
+    // A downstream stop holds the queue at the entrance too. Otherwise
+    // a stop just past the first fork can merge two different deliveries
+    // into the very same crossing. Charge only the effective brake.
+    brakes.sort((a,b)=>b.j-a.j||Number(a.p.auto)-Number(b.p.auto))
+    for(const {lane,j,p,box} of brakes){
+      if(lane.brakes[j]>s.time+1e-6)continue
+      lane.brakes[j]=s.time+RAIL.brake-box.lag
+      if(j>0&&approaching(lane,0)?.lap===box.lap)lane.brakes[0]=Math.max(lane.brakes[0],lane.brakes[j])
+      f.cool[p.i]=6;pose(p,'push');fx(s,'hold',FORKS[j],j,p.i)
     }
     f.lanes.forEach((lane,i)=>{
       for(const b of lane.boxes){
@@ -107,7 +118,15 @@ export const tracks={
         const seg=segment(b)
         // Last start is 1.42s, total journey 5.24+1.04+5.24 plus 2s
         // maximum waiting. A repeat brake cannot strand a parcel at shift end.
-        if(b.age>=0&&seg>=0&&lane.brakes[seg]>s.time&&b.lag<RAIL.brake-1e-6){b.lag+=dt;continue}
+        // The first lever also stops the dispatch queue. Running a
+        // negative start countdown during a stop merges the two boxes
+        // into one crossing, with no chance to throw the switch between.
+        b.wait=0
+        if(seg>=0&&lane.brakes[seg]>s.time+1e-6&&b.lag<RAIL.brake-1e-6){
+          b.lag+=dt
+          b.wait=Math.max(0,Math.min(RAIL.brake-b.lag,lane.brakes[seg]-s.time-dt))
+          continue
+        }
         b.age+=dt
         if(b.route.length===0&&b.age>=CROSS[0])b.route.push(lane.switches[0])
         if(b.route.length===1&&b.age>=CROSS[1])b.route.push(lane.switches[1+b.route[0]])
@@ -124,14 +143,18 @@ export const tracks={
       }
       if(!lane.next&&s._.loading&&lane.boxes.every(q=>q.done))lane.next=s._.loading[i]
     })
-    if(s._.loading&&f.lanes.every(l=>l.next)){
+    if(f.lanes.every(l=>l.boxes.every(b=>b.done))){
       f.cleared??=s.time
-      f.canSend=s.time-f.cleared>=RAIL.prepare
+      if(s.time-f.cleared>=RAIL.prepare){
+        if(s._.loading)f.canSend=true
+        else s._.skip=true
+      }
     }
   },
   view(s,me,v){
     const lane=me?Math.floor(me.i/2):-1
-    for(const q of v.players)if(Math.floor(q.i/2)!==lane)q.hidden=true
+    for(const q of v.players)if(Math.floor(q.i/2)!==lane)hideSeat(q)
+    v.field.cool=v.field.cool.map((cd,i)=>Math.floor(i/2)===lane?cd:0)
     v.field.lanes=v.field.lanes.map((l,i)=>i===lane?l:null)
     v.events=v.events.filter(e=>e.who<0||Math.floor(e.who/2)===lane)
   },

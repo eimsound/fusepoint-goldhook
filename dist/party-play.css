@@ -69,14 +69,11 @@
   text-align:center;color:#fff;border:0;border-radius:0;animation:none;box-shadow:none;
   background:none;text-shadow:none;padding:0 13px 8px;margin:0;letter-spacing:0;white-space:nowrap
 }
-#battle #hud .pClock:has(span)~#hint{padding-top:6px}
 #battle #hud:where([data-scene],[data-arena]) #hint.judged{color:var(--amber)}
 #battle #hud :is(#pBar,#answerBar){width:130px;height:5px;box-shadow:none;border:0;border-radius:4px;overflow:hidden;margin:1px 11px 8px}
 #battle #hud #answerBar{position:static;background:var(--amber);width:84px}
 #battle #hud #pBar{background:#ffffff33}
 #battle #hud #pBar i{border-radius:4px}
-#battle #hud #pBar:not([hidden])~#hint{padding-top:0}
-#battle #hud #pBar.beat:after{background:#7cffad99}
 #battle #hud :is(.pBar,#answerBar,#hint,.signal,.localPlayer)[hidden]{display:none}
 #battle #hud .signal{
   --accent:#95caff;position:absolute;left:var(--inset);top:calc(var(--roof) + var(--unit) + 17px);
@@ -103,7 +100,9 @@
   font-weight:600;box-shadow:none;text-shadow:none;outline:0;overflow:hidden
 }
 #battle #hud #keys span[hidden],#battle #hud .pKey[hidden]{display:none}
-#battle #hud .pKey span{background:none;border:0;padding:0;display:flex;align-items:center;gap:7px}
+#battle #hud[data-arena] .pKeys{padding:0;background:none}
+#battle #hud[data-arena] .pKey:not(.intercept,.onBeat){background:var(--panel)}
+#battle #hud .pKey span:empty,#battle #hud .pKey.intercept i{display:none}
 #battle #hud .pKey i{width:22px;height:22px;background:none;box-shadow:none;border:0;outline:none;color:#fff}
 #battle #hud .pKey i svg{width:20px;height:20px}
 #battle #hud :is(.pKey,#keys) kbd{
@@ -111,13 +110,10 @@
   font:550 12px/1.15 "PingFang SC",system-ui,sans-serif;box-shadow:none
 }
 #battle #hud #keys span:after,#battle #hud .pKey:after{content:'';position:absolute;top:auto;bottom:0;left:0;height:3px;width:100%;background:#ffd383;transform-origin:left;transform:scaleX(var(--cooldown,0))}
-#battle #hud .pKey:after{width:100%;transform:scaleX(var(--cooldown,0))}
-#battle #hud .pKey i:after{display:none}
 #battle #hud #keys .answerNow,#battle #hud #keys .prompt,#battle #hud #keys .marketHot,#battle #hud .pKey.intercept,#battle #hud .pKey.onBeat.cue{background:#ffd383;color:#181d25}
 #battle #hud .pKey:is(.intercept,.onBeat.cue) i,#battle #hud .pKey:is(.intercept,.onBeat.cue) kbd,#battle #hud #keys :is(.answerNow,.prompt,.marketHot) kbd{color:inherit;background:#0001;box-shadow:none;filter:none}
 #battle #hud .drums #kFire:not(.onBeat) i{color:#ff9686}
 #battle #hud .drums #kDash:not(.onBeat) i{color:#a6d3ff}
-#battle #hud .pKey.idle{opacity:.45}
 #battle #hud .pKey.pressing,#battle #hud #keys .pressing{scale:.97;background:#ffffff3a}
 #battle #hud:is([data-arena],[data-scene])+#mobile button[data-pad]{
   background:rgb(19 28 37/.84);border:0;box-shadow:inset 0 0 0 1px #fff4;
@@ -226,6 +222,15 @@
 #battle #hud .pVote h3,#battle #hud .pBoard h3{font-family:inherit;font-weight:650}
 #battle #hud:has(#liveScores:not([hidden]),.pBoard:not([hidden])) .localPlayer{visibility:hidden}
 #battle #hud .pVote:not([hidden])~.localPlayer{visibility:hidden}
+#battle #hud[data-arena] .localPlayer:not(.payload){
+ width:18px;height:13px;margin:-14px 0 0 -9px;clip-path:polygon(0 0,100% 0,50% 100%);
+ border:0;border-radius:0
+}
+#battle #hud[data-arena] .localPlayer:not(.payload):after{display:none}
+#battle #hud[data-arena] .localPlayer[data-side=left]:not(.payload){clip-path:polygon(0 0,100% 50%,0 100%)}
+#battle #hud[data-arena] .localPlayer[data-side=right]:not(.payload){clip-path:polygon(100% 0,0 50%,100% 100%)}
+#battle #hud[data-arena] .localPlayer.payload{width:42px;height:23px;margin:-26px 0 0 -21px;font-size:13px;font-variant-numeric:tabular-nums}
+#battle #hud[data-arena]:has(.pBoard:not([hidden])) :is(.pVote,.pKeys,.pMoment){visibility:hidden}
 #battle .dcRoot .dcSay{pointer-events:none}
 @media(max-height:520px){
  #battle .dcRoot .dcSay{left:auto;right:max(14px,env(safe-area-inset-right));top:56px;transform:none}
@@ -235,23 +240,16 @@
  #battle #hud[data-scene=rush] .rushProgress{top:calc(var(--roof) + 37px)}
 }
 @media(max-width:700px) and (orientation:portrait){
- #battle #hud[data-arena=boss] .pVote{top:94px}
- #battle #hud[data-arena=boss] .pVote.done{top:auto}
  #battle #hud[data-arena=boss] .pVote>div{gap:4px}
- #battle #hud .pMe small{font-size:11px}
 }
 
 /* Before play: keep the illustration, shorten the read. */
 #battle #phase .pBrief{
  background:#111a24ed;border:0;box-shadow:none;border-radius:18px;
- color:#fff;text-shadow:none;animation:none;gap:9px 22px
+ color:#fff;text-shadow:none;animation:none
 }
-#battle #phase .pBrief .no{color:#e7e9eb;font-family:inherit}
 #battle #phase .pBrief h1,#battle #phase .pBrief .n{color:#fff;font:700 clamp(24px,3.4vh,34px)/1.2 "PingFang SC",sans-serif;letter-spacing:0;text-shadow:none}
 #battle #phase .pBrief .n{color:#ffd383;font-size:38px;position:static}
-#battle #phase .pBrief p{font-weight:550;color:#fff;font-size:16px}
-#battle #phase .pBrief p small{color:#d5d9dd;font-size:14px}
-#battle #phase .pBrief .role{border:0;background:#ffffff0e;padding:7px 12px;border-radius:10px;color:#cef7eb;font-size:14px;font-weight:550}
 #battle #phase .premiere{animation:none}
 #battle #phase .premiere .sheet{rotate:0;transform:none;animation:none;border:0;box-shadow:none;border-radius:20px}
 #battle #phase .premiere .title{padding-bottom:6%}
@@ -286,9 +284,7 @@ body[data-game=party] #battle #phase.result .panel header:after{display:none}
 body[data-game=party] #battle #phase.result .panel header h2{background:none;color:white;box-shadow:none;rotate:0;padding:0}
 body[data-game=party] #battle #phase.result .scoreRow.self{background:#baf3df;color:#102521;border-radius:10px}
 @media(orientation:portrait){
- #battle #phase .pBrief{grid-template-columns:1fr auto;gap:7px 12px}
- #battle #phase .pBrief .no{display:none}
- #battle #phase .pBrief .n{grid-column:2;grid-row:1}
+ #battle #phase .pBrief .n{font-size:31px}
  #battle #phase .premiere .sheet{height:min(40svh,86vw)}
  #battle #phase .premiere{gap:12px;padding:20px 14px 74px}
  #battle #phase .premiere .rules{width:100%;max-width:430px;padding:16px 20px}
@@ -300,8 +296,6 @@ body[data-game=party] #battle #phase.result .scoreRow.self{background:#baf3df;co
  #battle #phase .premiere .rules{padding:14px 16px;max-width:47vw}
  #battle #phase .rules .tips{font-size:12px}
  #battle #phase .ways{gap:7px 12px;font-size:12px}
- #battle #phase .pBrief .role,#battle #phase .pBrief p small{font-size:12px}
- #battle #phase .pBrief p{font-size:14px}
  #battle #phase .clap #count{font-size:25px;padding:8px 12px}
 }
 /* A phase timer takes the left slot. Keep identity private and readable

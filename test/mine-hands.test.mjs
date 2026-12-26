@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createGame,step,snapshot} from '../dist/js/sim.js'
-import {BRAKE,RAIL,ORE,appraisal,winch,minePlace,roundOre,roundHaul} from '../dist/js/mine.js'
+import {BRAKE,RAIL,ORE,appraisal,winch,activeHook,hint,minePlace,roundOre,roundHaul} from '../dist/js/mine.js'
 import {available} from '../dist/js/mine-shop.js'
 import {arrival,shopPage} from '../dist/js/mine-stop.js'
 
@@ -119,4 +119,35 @@ for(const rounds of [3,6])test('round-only standings, shared ties and ticket exc
 test('an empty round is never won by lexicographic seat order',()=>{
   const s=at(1,5)
   skip(s);assert.ok(s.players.every(p=>p.lastIncome===0&&p.score===0))
+})
+
+test('simultaneous green windows select the nearer deadline in both HUD and actual pull, regardless of array order',()=>{
+  for(const reverse of [false,true]){
+    const s=at(),p=s.players[0]
+    s.mine.ores=[];s.mine.count=0
+    const later={id:99,mode:'reel',x:p.x,y:RAIL+245,haul:400,cargo:ore('gold',p.x,RAIL+245),ratio:1,value:11,bounty:true}
+    const due={...later,id:100,y:RAIL+121,ratio:.5,cargo:ore('ruby',p.x,RAIL+121)}
+    p.hooks=reverse?[due,later]:[later,due]
+    assert.equal(activeHook(p),due)
+    assert.equal(hint(s,p),'快收 +6')
+    step(s,{p0:{fire:true}})
+    assert.equal(due.pull,12)
+    assert.equal(later.pull,undefined)
+    assert.equal(activeHook(p),later)
+    assert.ok(s.events.some(e=>e.type==='winch'&&e.pid===p.id))
+    p.hooks=[due]
+    assert.equal(hint(s,p),'','the event at the cargo already shows the bonus')
+  }
+})
+
+test('a buffered hook keeps its own press and leaves another eligible hook available',()=>{
+  const s=at(),p=s.players[0]
+  const h={mode:'reel',x:p.x,y:RAIL+312,haul:400,cargo:ore('ruby',p.x,RAIL+312),ratio:1,value:19,queued:true}
+  const second={...h,y:RAIL+380,queued:false}
+  p.hooks=[h,second]
+  assert.equal(activeHook(p),h)
+  second.y=RAIL+310
+  assert.equal(activeHook(p),second)
+  assert.ok(h.queued)
+  assert.equal(winch(p,second).ready,false)
 })

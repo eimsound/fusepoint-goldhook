@@ -4,6 +4,7 @@ import {Arena,Signs,Banner,mood,mx,mz} from './arena.js'
 import {prop,clock,lacquer} from './sculpt.js'
 import {TEAM} from './decals.js'
 import {KICK} from './actors.js'
+import {pitchBounds} from './rules.js'
 import {POSES} from '../kit/character.js'
 // The right leg loads up behind the body while the other keeps running.
 POSES.windup=(T,b,t,h)=>{
@@ -69,7 +70,10 @@ export default class Ball extends Arena{
   dress(p,h,dt){h.kick=Math.max(0,(h.kick||0)-dt)}
   update(s,p,dt){
     const o=s.ball;if(!o)return
-    const age=Math.min(1/30,this.actors.age),x=mx(o.x+o.vx*age),z=mz(o.y+o.vy*age),far=!this.at||Math.hypot(this.at.x-x,this.at.z-z)>4
+    const age=Math.min(1/30,this.actors.age),predicted=this.predicted??={}
+    predicted.x=o.x+o.vx*age;predicted.y=o.y+o.vy*age
+    pitchBounds(predicted,o.r)
+    const x=mx(predicted.x),z=mz(predicted.y),far=!this.at||Math.hypot(this.at.x-x,this.at.z-z)>4
     if(far)this.at={x,z,drop:this.at?1:0}
     const a=this.at,px=a.x,pz=a.z;a.x=x;a.z=z;a.drop=Math.max(0,(a.drop||0)-dt*2.2)
     const dx=a.x-px,dz=a.z-pz,m=Math.hypot(dx,dz);if(m>1e-4&&!far){this.axis.set(dz/m,0,-dx/m);this.dq.setFromAxisAngle(this.axis,m/(o.r/40));this.q.premultiply(this.dq)}

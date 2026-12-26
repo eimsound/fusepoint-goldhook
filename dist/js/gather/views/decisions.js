@@ -1,11 +1,11 @@
-import {at,circle,clamp,distance,rowOf} from '../rules.js'
+import {at,circle,clamp,distance,mix,rowOf} from '../rules.js'
 import {AMBER,MINT,ROSE,PANEL,LIGHT,TEAM,SIDES,high,atY} from './overlay.js'
 import {giveSpace} from './performers.js'
 import {motif,glyph,box,dot,oval,poly,stroke,PALETTE} from './sheets.js'
-import {POLL} from '../games/harvest.js'
-import {LOTS,VALUES,middle,SEAL_AT} from '../games/auction.js'
+import {POLL,insuredSeats} from '../games/harvest.js'
+import {LOTS,VALUES,caller,middle,SEAL_AT} from '../games/auction.js'
 import {GIFTS,giftTarget,SWAP} from '../games/gifts.js'
-import {STALL,STALLS,STALL_NAMES,stallAt,nearbyStall} from '../games/stalls.js'
+import {STALL,STALLS,STALL_NAMES,stallAt,nearbyStall,tallyStalls} from '../games/stalls.js'
 import {STREET,TOWERS,STREETS,towerAt} from '../games/windows.js'
 
 const PI=Math.PI
@@ -16,7 +16,10 @@ function prize(v,lot,x,y,z,scale=1){
   v.prop(models[lot],x,y+a,z,q,lot===1?1.03+.28*Math.sin(v.t*1.56):Math.sin(v.t*1.42)*.44)
 }
 export function auction(v){
-  const {p,s,f,t}=v,lot=s.lots[s.part-1],sealed=f.sealed,median=middle(s,p.team)
+  const {p,s,f,t}=v,lot=s.lots[s.part-1],sealed=f.sealed
+  const median=sealed||caller(s,p.team)?null:middle(s,p.team)
+  const transfer=sealed&&f.winner>=0?clamp((s.time-SEAL_AT-.17)/1.23):0
+  const arc=transfer*transfer*(3-2*transfer),safeX=(f.winner?1:-1)*6.18
   v.prop('pedestal',0,0,0,1.17)
   const lift=clamp((s.time-SEAL_AT+.76)/.55),down=clamp((s.time-SEAL_AT+.21)/.21)
   const swing=lift-down*down
@@ -26,38 +29,39 @@ export function auction(v){
   }else{
     if(!v.cache.sealed)v.cues.impact(at(-2,.67),.76,{color:AMBER})
     if(f.winner>=0){
-      v.cues.arrow(at(0,0),at((f.winner?1:-1)*6.18,0),{color:TEAM[f.winner],width:.35,style:'route'})
-      v.cues.disc(at(0,0),2.08,{style:'target',color:TEAM[f.winner]})
+      if(transfer<1)v.cues.arrow(at(0,0),at(safeX,0),{color:TEAM[f.winner],width:.35,style:'route'})
+      v.cues.disc(at(safeX,0),1.72,{style:'target',color:TEAM[f.winner]})
     }
   }
   v.cache.sealed=!!sealed
-  prize(v,lot,0,1.51+.069*Math.sin(t*3),0,1.02)
-  v.tag(atY(at(0,0),3.98),LOTS[lot]+'  '+f.value+' 分',{bg:AMBER,fg:PANEL,priority:7,size:15})
+  prize(v,lot,safeX*arc,mix(1.51+.069*Math.sin(t*3),1.69,arc)+1.93*Math.sin(PI*arc),.04*arc,mix(1.02,.64,arc))
+  if(sealed&&f.winner>=0)v.tag(atY(at(0,0),3.98),SIDES[f.winner]+' +'+f.value,{bg:TEAM[f.winner],fg:PANEL,priority:7,size:15})
   // The complete sequence stays in view so saving coins for the fourth
   // lot is possible without remembering numbers from a previous screen.
   v.paint((c,o)=>{
-    if(!sealed)o.block(o.w*.5,o.h<510?77:112,Math.min(526,o.w*.94),o.h<510?36:49)
-    const w=Math.min(o.w*.94,386*o.unit),h=o.h<480?24:32
-    const y=o.touch?o.h<480?o.h-71:o.h-176:o.h-88
+    if(!sealed&&!o.measured)o.block(o.w*.5,o.h<510?82:112,Math.min(526,o.w*.94),o.h<510?36:49)
+    const side=o.touch&&o.w>=550&&!sealed
+    const w=Math.min(side?o.w-218:o.w*.94,414*o.unit),h=o.h<480?24:32
+    const cx=side?Math.min(o.w/2,o.w-200-w/2):o.w/2
+    const y=o.h-(sealed||side?45:o.touch?153:87)
     const line=w/5
     for(const [i,lot] of s.lots.entries()){
-      const x=o.w/2-w*.5+(i+.5)*line,active=i===s.part-1
+      const x=cx-w*.5+(i+.5)*line,active=i===s.part-1
       box(c,x-line*.5+2,y-h/2,line-4,h,9,active?AMBER:PANEL)
       const sale=s.sales?.[i],past=i<s.part-1&&sale
-      const text=past?sale.winner<0?'流拍 +'+sale.value:SIDES[sale.winner]+' '+sale.price[sale.winner]+'文':LOTS[lot]+' '+(active?f.value:VALUES[lot])
+      const text=past?sale.winner<0?'流拍 +'+sale.value:SIDES[sale.winner]+' '+sale.price[sale.winner]+'文':LOTS[lot]+' '+(active?f.value:VALUES[lot])+'分'
       glyph(c,x,y,text,Math.min(14*o.unit,line/5.8),active?PANEL:i<s.part-1?'#a2abb4':LIGHT)
     }
-    o.block(o.w*.5,y,w,h)
+    o.block(cx,y,w,h)
   })
   for(const a of s.players){
-    const q=v.at(a),price=f.bids[a.i],own=a===p,isMedian=a.team===p.team&&median.seats.includes(a.i)
-    q.noPin=own
+    const q=v.at(a),price=f.bids[a.i],own=a===p,isMedian=a.team===p.team&&median?.seats.includes(a.i)
     v.prop('stool',a.x,0,a.z,.86,0,TEAM[a.team])
     q.pose=a.pose||'seat';q.y=.27
     if(price!=null){
       for(let j=0;j<price;j++)v.prop('coin',q.x+.81,.12+j*.11,q.z+.18,.69,j*.41)
-      v.tag(high(q,2.75),(own?'我 ':'')+price+' 文',{bg:own?MINT:isMedian?AMBER:PANEL,fg:isMedian||own?PANEL:LIGHT,
-        priority:own?9:isMedian?7:a.team===p.team?6:3,size:v.tall?13:14,edge:a.team===p.team})
+      if(median&&!own&&a.team===p.team)v.tag(high(q,2.75),price+' 文',{bg:isMedian?AMBER:PANEL,fg:isMedian?PANEL:LIGHT,
+        priority:isMedian?7:6,size:v.tall?13:14,edge:true})
       if(isMedian){
         if(!sealed)v.cues.disc(q,1.13,{style:'target',color:AMBER})
         v.prop('coin',q.x+.74,.97,q.z+.68,.733,v.t*.537,undefined,PI/2)
@@ -69,16 +73,20 @@ export function auction(v){
   for(const d of [-1,1]){
     const team=+(d>0)
     v.prop('safe',d*6.18,0,.04,1.34,-d*.53)
-    const wallet=s.bank[team]
-    for(let i=0;i<wallet;i++)v.prop('coin',d*5.93+rowOf(i%3,3,.46),.09+Math.floor(i/3)*.13,1.54,.46,t*.4)
-    v.tag(atY(at(d*6.18,0),2.41),SIDES[team]+'  '+wallet+' 文',{size:12,priority:5,edge:true,bg:TEAM[team],fg:PANEL})
+    const wallet=s.bank[team],offer=!sealed&&team===p.team?(median?.value??f.bids[p.i]):0
+    for(let i=0;i<wallet;i++){
+      const pending=i>=wallet-offer,k=pending?i-(wallet-offer):i
+      v.prop('coin',d*5.93+rowOf(k%3,3,.46)-(pending?d*1.66:0),.09+Math.floor(k/3)*.084,1.54,.46,t*.4)
+    }
+    const balance=offer?wallet+' → '+(wallet-offer):wallet
+    v.tag(atY(at(d*6.18,0),2.41+(team===f.winner?arc*1.67:0)),SIDES[team]+'  '+balance+' 文',{size:12,priority:5,edge:true,bg:TEAM[team],fg:PANEL})
   }
 }
 export function harvest(v){
   const {s,p,f}=v
   v.prop('feastTable',0,0,0,[1.47,.9,1])
   v.prop('safe',0,1.24,-1.22,.71)
-  const revealed=f.wins>0||f.bust
+  const insured=insuredSeats(s),people=s.players.some(q=>!q.bot)
   if(!f.closed){
     const remaining=(f.poll+1)*POLL.seconds-s.time
     v.cues.box(at(0,.53),.82,.89,{style:'charge',color:AMBER,progress:1-remaining/POLL.seconds,y:1.31})
@@ -87,9 +95,8 @@ export function harvest(v){
     v.cues.impact(at(0,.53),.96,{depth:.97,color:f.bust?ROSE:f.closed?MINT:AMBER,y:1.33})
   }
   v.cache.poll=f.poll
-  if(revealed){
-    const bust=f.bust,start=bust?f.leave-POLL.reveal:f.poll*POLL.seconds
-    const turn=clamp((s.time-start)*3.85)
+  if(f.flipped!=null){
+    const bust=f.bust,turn=clamp((s.time-f.flipped)*3.85)
     const pos={x:-1.22,y:1.63+.69*Math.sin(turn*PI),z:.458}
     const tilt=PI*(1-turn)
     v.prop('fortuneCard',pos.x,pos.y,pos.z,.848,0,undefined,0,tilt)
@@ -104,7 +111,8 @@ export function harvest(v){
     v.prop(['l/koiDinner','l/roast','l/baoTray','l/shrimp','l/jiaozi'][j%5],q.x,1.29,q.z,1.18,j)
   }
   for(let i=0;i<f.cards;i++)v.prop('fortuneCard',.06*i,1.34+i*.143,.53,.86,.1*i)
-  v.tag(high(at(0,.36),2.38),f.closed?f.bust?'清桌':'入柜 '+f.saved+' 盘':'桌上 '+f.plates+' 盘',
+  for(let i=0;i<f.protected;i++)v.prop('l/porcelain',.89,1.32+i*.086,-1.12,.72)
+  if(!f.closed||f.bust)v.tag(high(at(0,.36),2.38),f.bust?'清桌':'桌上 '+f.plates+' 盘',
     {priority:7,bg:f.bust?ROSE:AMBER,fg:PANEL,size:15})
   for(const a of s.players){
     const pos=v.at(a),vote=f.vote[a.i]
@@ -112,17 +120,12 @@ export function harvest(v){
     pos.pose=a.pose||'seat';pos.y=.22
     if(a===p&&f.hold[a.i]>0&&!s.used[a.i]&&!f.closed)v.cues.disc(pos,1.14,{style:'charge',color:AMBER,progress:f.hold[a.i]})
     if(s.used[a.i]&&v.cache.used&&!v.cache.used[a.i])v.cues.impact(pos,1.11,{color:MINT})
-    if(vote){
-      const protect=f.requests[a.i]
-      if(a===p)v.tag(high(pos,2.66),protect?vote===1?'保 · 翻':'保 · 收':vote===1?'翻':'收',{bg:vote===1?'#35638e':'#984634',priority:6,size:12})
-      else if(!protect){
-        // A turned card or a plate beside the voter, leaving the view of
-        // the actual draw clear even at ten seats.
-        const x=pos.x*.786,z=pos.z*.772
-        if(vote===1)v.prop('fortuneCard',x,1.55,z,.51,.2,'#71b9f6',1.07)
-        else v.prop('l/porcelain',x,1.52,z,.86)
-      }
-      if(protect)v.prop('guardSigil',pos.x+.77,1.1,pos.z,.56,0,undefined,-.6)
+    if(vote&&(!people||!a.bot)){
+      const x=pos.x*.786,z=pos.z*.772
+      if(vote===1)v.prop('fortuneCard',x,1.55,z,.51,.2,'#71b9f6',1.07)
+      else v.prop('l/porcelain',x,1.52,z,.86)
+      if(insured.includes(a.i))v.prop('guardSigil',pos.x+.77,1.1,pos.z,.56,0,undefined,-.6)
+      else if(a===p&&f.requests[a.i])v.cues.disc(pos,1.15,{style:'warn',color:ROSE})
     }
   }
   v.cache.used=s.used.slice()
@@ -168,18 +171,24 @@ export function gifts(v){
     const i=a.i,q=v.at(a),done=f.packed[i],gift=f.box[i],own=a===p,asked=f.ask[i]>s.time
     const active=!done&&!f.packed[p.i]&&(i===mine||partner===a&&mine<0)
     const x=q.x+.86*Math.cos(q.a),z=q.z+.86*Math.sin(q.a)
-    if(done){
+    const swap=s.events.findLast(e=>e.type==='swap'&&e.t>=s.t-s.time-1e-6&&s.t-e.t<.43&&(e.who===i||e.n===i))
+    if(swap){
+      const peer=v.at(swap.who===i?swap.n:swap.who),r=clamp((s.t-swap.t)/.43)
+      const rise=Math.sin(r*PI)*(swap.who===i?1.65:.71)
+      v.prop('present',mix(peer.x,done?q.x:x,r),mix(.72,done?.035:.63,r)+rise,mix(peer.z,done?q.z-.83:z,r),
+        done?.82-.24*r:.82,r*PI,done?'#4cbb9c':'#c65147')
+    }else if(done){
       v.prop('present',q.x,.035,q.z-.83,.58,0,'#4cbb9c')
-      if(own)v.tag(high(q,2.3),'已打包',{size:11,bg:'#285c58'})
-    }else{
+    }
+    if(!done){
       q.pose=asked?'raise':'hold'
-      v.prop('present',x,.63,z,.82,-q.a+.61,s.part===1&&gift>=0?PALETTE[gift]:i%2?'#c65147':'#c94241')
+      if(!swap)v.prop('present',x,.63,z,.82,-q.a+.61,s.part===1&&gift>=0?PALETTE[gift]:i%2?'#c65147':'#c94241')
       if(asked&&f.wish[i]>=0){
         const y=1.025+1.63*q.size
         v.sheet('wish'+i,{x:q.x,y,z:q.z},1.23,1.23,f.wish[i],
           (c,w,h)=>wish(c,w,h,f.wish[i]),{angle:-.82,res:168})
         if(own)q.noPin=true
-        if(own)v.tag(high(q,y+1.01),'我',{bg:MINT,fg:PANEL,priority:9,size:12})
+        if(own)v.layer?.pin(high(q,y+1.01))
       }
       if(gift>=0&&!own&&(active||!asked&&distance(q,v.at(p))<4.59)){
         v.tag(high(q,asked?3.53:2.47),GIFTS[gift],{bg:active?AMBER:PANEL,fg:active?PANEL:LIGHT,priority:active?6:2,size:12})
@@ -192,7 +201,6 @@ export function gifts(v){
         if(own||want===v.at(p))v.cues.arrow(q,want,{style:'route',color:MINT,width:own?.26:.2})
         if(own){
           v.cues.disc(want,1.14,{style:'charge',progress:(f.ask[i]-s.time)/SWAP.wish,color:MINT})
-          v.tag(high(want,2.96),'在这里',{bg:MINT,fg:PANEL,edge:true,priority:6})
         }
       }
     }
@@ -208,7 +216,11 @@ export function gifts(v){
 }
 export function stalls(v){
   const {s,p,f}=v
-  const counts=f.totals||f.counts
+  let counts=f.totals||f.counts
+  if(!f.totals&&f.counts&&f.changed[p.team]){
+    counts=f.counts.slice()
+    counts[p.team]=tallyStalls(s)[p.team]
+  }
   const flex=f.flex[p.team]===p.i&&!f.changed[p.team]&&f.seat[p.i]>=0
   const mobile=!f.totals&&(f.counts?flex:f.seat[p.i]<0)
   if(mobile&&stallAt(p)<0&&!f.rearm){
@@ -231,7 +243,7 @@ export function stalls(v){
     v.tag(high(at(q.x,q.z-3.07),3.91),STALL_NAMES[i]+'  '+f.value[i]+' 分',{edge:true,bg:color,fg:PANEL,priority:6,size:13})
     if(counts)v.tag(high(at(q.x,q.z-1.38),1.62),'朱 '+counts[0][i]+'   青 '+counts[1][i],
       {priority:6,bg:f.totals&&counts[0][i]!==counts[1][i]?TEAM[+(counts[1][i]>counts[0][i])]:PANEL,fg:f.totals&&counts[0][i]!==counts[1][i]?PANEL:LIGHT})
-    else if(s.lastStalls)v.tag(high(at(q.x,q.z-1.38),1.62),'上轮对方 '+s.lastStalls[1-p.team][i]+' 人',{size:11})
+    else if(s.lastStalls&&mobile)v.tag(high(at(q.x,q.z-1.38),1.62),'上轮敌方 '+s.lastStalls[1-p.team][i],{size:11})
     if(own)v.prop('pennant',q.x+.98,.086,q.z+.78,.763,.1,TEAM[p.team])
   }
   v.cache.stall=f.seat[p.i]
@@ -240,7 +252,9 @@ export function stalls(v){
   for(const a of s.players){
     if(a.hidden)continue
     const q=v.at(a),n=f.seat[a.i],reserve=f.flex[a.team]===a.i
-    if(n>=0&&(!reserve||!f.counts||f.changed[a.team]||f.totals)){
+    // Keep the local player at the registered spot until the reveal.
+    // Undo and redeployment then start exactly where the player stood.
+    if(n>=0&&(f.totals||a!==p&&(!reserve||!f.counts||f.changed[a.team]))){
       const group=s.players.filter(t=>!t.hidden&&t.team===a.team&&f.seat[t.i]===n)
       const target=STALLS[n],j=group.indexOf(a)
       q.size*=a!==p&&group.length>3?.805:1
@@ -294,8 +308,8 @@ export function windows(v){
       const gaining=n>previous
       v.cues.impact(q,STREET.reach,{color:gaining?color:LIGHT,alpha:here||right?1:.53})
     }
-    if(!f.lock&&i===f.sent[p.i].at(-1)&&s.time>STREET.lock-2){
-      v.cues.disc(q,1.14,{style:'charge',color:LIGHT,progress:(STREET.lock-s.time)/2})
+    if(!f.lock&&i===f.sent[p.i].at(-1)){
+      v.cues.disc(q,1.14,{style:'charge',color:LIGHT,progress:clamp((STREET.lock-s.time)/2)})
     }
     if(goal!=null)for(let k=0;k<goal;k++){
       const a=(k-(goal-1)*.5)*Math.min(.46,2.46/goal)
@@ -309,17 +323,19 @@ export function windows(v){
   }
   v.cache.light=f.light.slice()
   const sent=f.sent[p.i],previous=v.cache.sent
-  if(!f.lock&&sent.length){
-    const q=TOWERS[sent.at(-1)]
-    v.tag(atY(at(q.x,q.z+.86),.25),'可收回',{size:11,bg:MINT,fg:PANEL,priority:4})
-  }
-  if(previous&&previous.length!==sent.length){
-    const gain=sent.length>previous.length,tower=TOWERS[(gain?sent:previous).at(-1)]
-    v.cache.transfer={gain,tower,until:s.time+.31}
+  if(previous&&(previous.length!==sent.length||sent.some((j,i)=>previous[i]!==j))){
+    // A lock may refund the first of two deposits. A quick undo and
+    // rethrow may also switch towers without changing the hand count.
+    v.cache.transfer=[]
+    for(const [j,tower] of TOWERS.entries()){
+      const delta=sent.filter(k=>k===j).length-previous.filter(k=>k===j).length
+      if(delta)v.cache.transfer.push({gain:delta>0,tower,until:s.time+.31})
+    }
   }
   v.cache.sent=sent.slice()
-  const motion=v.cache.transfer
-  if(motion?.until>s.time)v.cues.arrow(motion.gain?p:motion.tower,motion.gain?motion.tower:p,{color:AMBER,y:.58,width:.29,alpha:(motion.until-s.time)/.31})
+  for(const {gain,tower,until} of v.cache.transfer||[]){
+    if(until>s.time)v.cues.arrow(gain?p:tower,gain?tower:p,{color:gain?AMBER:LIGHT,y:.58,width:.29,alpha:(until-s.time)/.31})
+  }
   for(const a of s.players){
     const q=v.at(a),n=2-f.sent[a.i].length
     for(let j=0;j<n;j++){

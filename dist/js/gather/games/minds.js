@@ -26,30 +26,29 @@ export function hideSeat(p){
   p.hidden=true
 }
 export const minds={
-  critical:(s,p)=>s.time>=6.4&&s._.secret.votes[p.i]<0&&teammatePlaying(s,p),
+  critical:(s,p)=>s.time>=6.4&&s.field.counts?.some(Boolean)&&s._.secret.votes[p.i]<0&&teammatePlaying(s,p),
   start(s){
     if(!s._.quiz)s._.quiz=shuffle(s,range(QUESTIONS.length)).slice(0,6)
     const f=s.field,n=s.players.length
     f.q=s._.quiz[s.part-1];f.need=Math.ceil(n*.75);f.counts=null
-    s._.secret={votes:range(n,()=>-1),revised:range(n,()=>false),visited:range(n,()=>false)}
+    s._.secret={votes:range(n,()=>-1),revised:range(n,()=>false)}
     f.lead=soloPlayer(s)?.i??-1
     for(const p of s.players)place(p,at(0,3.4),-Math.PI/2)
   },
   tick(s,cmds,dt){
     noteHands(s,cmds)
-    const f=s.field,{votes,revised,visited}=s._.secret
+    const f=s.field,{votes,revised}=s._.secret
     if(soloPlayer(s)?.i!==f.lead)f.lead=-1
     for(const p of s.players){
       const i=p.i,c=cmds[i]
       if((f.counts&&!revised[i])||(!f.counts&&votes[i]<0))walk(p,c,dt,[-8,8,-3.6,4.4],7)
-      if(distanceFromDoor(p)>.8)visited[i]=true
       const cell=choiceOf(p)
       if(cell<0)continue
       if(!f.counts&&c.j&&votes[i]<0)votes[i]=cell
       if(f.counts&&c.k&&!revised[i]&&cell!==votes[i]){votes[i]=cell;revised[i]=true}
     }
     if(ticked(s.time,dt,BOOTH.reveal)){
-      for(const p of s.players)if(votes[p.i]<0&&visited[p.i])votes[p.i]=closest(p)
+      for(const p of s.players)if(votes[p.i]<0&&distanceFromDoor(p)>.8)votes[p.i]=closest(p)
       f.counts=countsOf(votes)
     }
   },
@@ -63,11 +62,11 @@ export const minds={
     if(me){v.field.mine=s._.secret.votes[me.i];v.field.changed=s._.secret.revised[me.i]}
   },
   bot(s,p){
-    const f=s.field
-    if(f.lead>=0){
+    const f=s.field,helpers=s.players.filter(q=>q.bot)
+    if(p.bot&&helpers.length<s.players.length&&(f.lead>=0||helpers.length>=f.need)){
       // A mix of followers and holdouts leaves a deciding vote. The
       // followers read only the published, frozen poll, never live changes.
-      const index=s.players.filter(q=>q.i!==f.lead).indexOf(p)
+      const index=helpers.findIndex(q=>q.i===p.i)
       const loyal=index>=f.need-1,favourite=(f.q+s.part)%3
       if(f.counts){
         const leader=f.counts.indexOf(Math.max(...f.counts))

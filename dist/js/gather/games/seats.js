@@ -24,23 +24,33 @@ export const seats={
       const a=Math.floor(s._.rng()*(n-1))
       transpose(f.order,a,a+1)
     }
-    // Give the solo player an actual swap on every table, preserving
-    // the same solvable permutation and the bound of three matching rounds.
+    // The initial shuffle should leave a real decision even at a table
+    // with just a few people. Keep the exact permutation and swap count.
     const player=soloPlayer(s)
     f.host=player?.i??-1
-    if(player&&!inversions(f).some(pair=>pair.includes(player.i))){
-      const partner=pick(s,pick(s,inversions(f)))
-      transpose(f.number,player.i,partner)
-      transpose(f.order,f.order.indexOf(player.i),f.order.indexOf(partner))
+    const pairs=inversions(f),needed=new Set(pairs.flat())
+    const available=[...needed].filter(i=>s.players[i].bot)
+    if(available.length){
+      const guests=shuffle(s,s.players.filter(p=>!p.bot&&!needed.has(p.i)))
+      for(const guest of guests){
+        if(!available.length)break
+        const partner=player?pick(s,pick(s,pairs)):pick(s,available)
+        available.splice(available.indexOf(partner),1)
+        transpose(f.number,guest.i,partner)
+        transpose(f.order,f.order.indexOf(guest.i),f.order.indexOf(partner))
+      }
     }
     f.order.forEach((id,j)=>{
       const q=seating(j,n)
       place(s.players[id],q,Math.atan2(-q.z,-q.x))
     })
     f.request=range(n,()=>null);f.chef=null;f.switched=s.part<3;f.turnAt=CHANGE.switch
-    f.hint=null;s._.secret.since=0
+    f.hint=null;s._.secret.since=0;s._.secret.myTurn=0;s._.secret.relief=new Set()
   },
-  critical:(s,p)=>teammatePlaying(s,p)&&s.field.hint?.includes(p.i),
+  // The hint resets after each swap. An absent diner who needs to move
+  // three places cannot wait another five seconds between each of them.
+  critical:(s,p)=>teammatePlaying(s,p)&&(s.field.hint?.includes(p.i)||
+    s._.secret.relief.has(p.i)&&inversions(s.field).some(pair=>pair.includes(p.i))),
   tick(s,keys,dt){
     noteHands(s,keys)
     const f=s.field,n=s.players.length,t=s.time+dt
@@ -50,7 +60,9 @@ export const seats={
       const a=pick(s,range(n-1,i=>i+1))
       f.chef=[f.number.indexOf(a),f.number.indexOf(a+1)]
     }
+    let switched
     if(f.chef&&t>=f.turnAt-1e-6){
+      switched=f.chef
       const [a,b]=f.chef
       transpose(f.number,a,b);f.chef=null;f.switched=true
       fx(s,'turn',s.players[a],a,b)
@@ -58,13 +70,22 @@ export const seats={
         if(i===a||i===b||request?.to===a||request?.to===b)f.request[i]=null
       })
       s._.secret.since=t
+      if(switched.includes(f.host))s._.secret.myTurn=t
     }
     for(const p of s.players){
       const i=p.i,k=keys[i]
-      if(f.request[i]?.until<t)f.request[i]=null
+      if(p.auto&&!p.bot)s._.secret.relief.add(i)
+      else if(k.J||k.K||k.move)s._.secret.relief.delete(i)
+      if(f.request[i]?.until<t-1e-6)f.request[i]=null
       if(k.j!==k.k){
         const to=chair(f,i,k.j?-1:1)
-        if(f.request[i]?.to!==to)f.request[i]={to,until:t+CHANGE.request}
+        // These presses were made against the old menu. Other diners
+        // can still complete a disjoint swap on this very tick.
+        if(switched&&(switched.includes(i)||switched.includes(to)))continue
+        // Renew a repeated request without restarting the neighbour's
+        // reaction time. Changing direction starts a fresh request.
+        if(f.request[i]?.to===to)f.request[i].until=t+CHANGE.request
+        else f.request[i]={to,since:t,until:t+CHANGE.request}
         pose(p,'wave')
       }
     }
@@ -79,31 +100,38 @@ export const seats={
       s._.secret.since=t
     }
     if(done.size){
+      if(done.has(f.host))s._.secret.myTurn=t
       f.request.forEach((r,i)=>{if(done.has(i)||done.has(r?.to))f.request[i]=null})
       f.order.forEach((id,j)=>{const q=seating(j,n);place(s.players[id],q,Math.atan2(-q.z,-q.x))})
     }
     const pairs=inversions(f)
     const mine=pairs.find(pair=>pair.includes(f.host))
-    f.hint=pairs.length&&t-s._.secret.since>=(mine?2.5:5)?mine||pairs[0]:null
+    // A swap at the other end of the table cannot restart the solo
+    // player's hint clock and leave less than one response at the bell.
+    const due=mine?s._.secret.myTurn+2.5:s._.secret.since+5
+    f.hint=pairs.length&&t>=due-1e-6?mine||pairs[0]:null
     f.sorted=!pairs.length
     if(f.sorted&&f.switched&&t>1.5)s._.skip=true
   },
   end:s=>!inversions(s.field).length,
   bot(s,p){
     const f=s.field
-    if(f.request[p.i]||s.time<.65||f.chef?.includes(p.i))return {}
+    if(s.time<.65||f.chef?.includes(p.i))return {}
     // A solo neighbour agrees to the player's decision, even when it
     // makes the seating worse. Do not fish for a correct key on their behalf.
     const lead=f.request[f.host]
     if(lead?.to===p.i){
-      if(lead.until-s.time>CHANGE.request-.35)return {}
+      if(f.request[p.i]?.to===f.host)return {}
+      if(s.time-lead.since<.35)return {}
       const left=chair(f,p.i,-1)===f.host
       return {fire:left,dash:!left,goal:s.players[f.host]}
     }
     // Disjoint swaps proceed in parallel. If two neighbours ask for the
     // same seat, honour a waiting human before starting a new move.
     const pairs=inversions(f).filter(pair=>!pair.includes(f.host)&&!pair.includes(lead?.to))
-    const ask=pairs.find(pair=>pair.includes(p.i)&&pair.some(j=>f.request[j]?.to===p.i))
+    const waiting=pairs.filter(pair=>pair.includes(p.i)&&pair.some(j=>f.request[j]?.to===p.i))
+    const ask=waiting.find(pair=>pair.some(j=>!s.players[j].auto))||waiting[0]
+    if(f.request[p.i]&&(!ask||ask.includes(f.request[p.i].to)))return {}
     let pair=ask
     if(!pair){
       const used=new Set()

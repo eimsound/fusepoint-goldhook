@@ -3,7 +3,7 @@
 import {clamp,flat,shuffled,spawn,unit} from '../core.js'
 import {combine} from '../cards.js'
 import {CAST} from '../../cast.js'
-import {TABLE,SEATS,PAY,FULL,resetPosition,blackout,nightTick,lightsOn,nightView,shadowVisible,nightHint} from './dance-night.js'
+import {TABLE,SEATS,PAY,FULL,resetPosition,blackout,nightTick,lightsOn,nightView,shadowVisible,nightHint,dancePoll} from './dance-night.js'
 export {TABLE,PAY}
 
 const verse=(bpm,ready,dance,dark,fly)=>({bpm,script:[
@@ -168,13 +168,21 @@ function truth(s,api){
   const ids=s.players.filter(p=>secret(s,p).ate>0).map(p=>p.id)
   out.guilty=ids.includes(out.id);out.thieves=ids
   const diners=s.players.filter(p=>ids.includes(p.id)).map(p=>p.name+' '+A.who[p.id].ate+' 盘')
-  const result=out.guilty?'抓到了':out.id?'投错了':out.tie?'平票':'无人投票'
+  const result=out.guilty?'全桌抓到了':out.id?'全桌投错了':out.tie?'平票':'无人投票'
   A.recap.push(out.safe?'一盘没少，守住了':diners.join('、')+' · '+result)
+  A.guesses??=new Map()
   out.smears=Object.fromEntries(A.grease)
   out.ate=Object.fromEntries(ids.map(id=>[id,A.who[id].ate]))
   for(const p of s.players){
     const w=secret(s,p)
     let n=0,why=''
+    // The final notebook belongs to its owner. Keep it out of the
+    // public act and never include the ballots of other players.
+    if(!A.guesses.has(p.id))A.guesses.set(p.id,[])
+    const target=w.vote&&s.players.find(q=>q.id===w.vote)
+    A.guesses.get(p.id).push(out.safe?'':w.role==='thief'?
+      w.ate?out.id===p.id?'你被抓了':'你躲过了':'你没动筷':
+      target?'你投了'+target.name+(ids.includes(w.vote)?' ✓':' ×'):w.firstVote?'未复投':'未投票')
     if(p.id===out.id){
       api.stat(p,'launched')
       if(!out.guilty){n+=PAY.framed;why='冤枉费'}
@@ -204,7 +212,7 @@ function perform(s,p,code){
   if(DIR[code])m.step={x:DIR[code][0]*TILE,z:DIR[code][1]*TILE,until:s.t+Math.min(.4,spb(s)*.82)}
   const call=told[m.i];if(!call)return
   const late=s.t-m.lag-call[0]
-  if(late<-WINDOW)return
+  if(late<-WINDOW||late>WINDOW)return
   const correct=code===call[1],q=Math.abs(late)<=PERFECT?2:1
   if(correct)m.lag=clamp(m.lag+late*.2,-.03,p.bot?.03:.24)
   w.judge=correct?q===2?'完美':late<0?'稍早':'稍晚':'动作错了'
@@ -354,7 +362,8 @@ export default {
     if(a.step==='vote'){
       for(const p of s.players){
         p.inv=0
-        const i=p._.input?.accuse
+        const {accuse:i,poll}=p._.input||{}
+        if(poll>0&&poll!==dancePoll(s))continue
         if(Number.isInteger(i)&&i>=0&&i<s.players.length)accuse(s,p,s.players[i])
       }
     }
@@ -393,6 +402,7 @@ export default {
     }
   },
   canDash(s){return s.act.step==='vote'},
+  canJump(s,p){return s.act.step!=='dark'||!secret(s,p).oil||s.act.until-s.t<.6},
   onFire(s,api,p){
     if(['load','fly','cheer','tally','vote'].includes(s.act.step))api.fx('cheer',{x:p.x,y:p.y+2,z:p.z},{pid:p.id})
     return true
@@ -400,7 +410,7 @@ export default {
   canPick(s,p,o){return o.kind==='jar'&&s.act.step==='dark'&&!secret(s,p).oil&&s.act.until-s.t>=.6},
   onPick(s,api,p){
     const w=secret(s,p)
-    w.oil=1;w.note='捡到油罐，贴身抹油';w.noteUntil=s.t+1
+    w.oil=1;w.note='油罐 +1';w.noteUntil=s.t+1
     return true
   },
   bot(s,api,p){

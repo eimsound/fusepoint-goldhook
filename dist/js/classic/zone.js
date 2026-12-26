@@ -117,15 +117,19 @@ export default class Zone extends Arena{
       const v=o.at(u.x,q.type===1?2.45:2.05,u.z)
       if(!v.out&&!overlaps(v,34))o.bar(v.x,v.y,34*o.unit,q.hp/q.maxHp,'#ffd23f')
     }
-    s.zones.forEach((z,i)=>{const v=o.at(mx(z.x),.1,mz(z.y)+z.r/40*.8);if(v.out)return;const taking=z.capturing>=0&&z.progress>0
-      if(overlaps(v,46)){
-        const side=o.at(mx(z.x)+(v.x<head.x?-1:1)*z.r/40*.81,.16,mz(z.y))
-        if(side.out||overlaps(side,46))return
-        v.x=side.x;v.y=side.y
-      }
-      if(taking&&!z.raider&&!z.gunner)o.bar(v.x,v.y,46*o.unit,z.progress,TEAM[z.capturing])
-      if(z.gunner&&z.team===p.team)o.text('倒戈',v.x,v.y,{size:12,color:'#fff',line:null,chip:'#942e28'})
-    })
   }
-  targets(s,p){return s.zones.map(z=>({x:mx(z.x),z:mz(z.y),label:'塔',color:z.team<0?'#e6dcc8':TEAM[z.team],ink:z.team<0?'#3a2a1c':'#fff',hot:z.team===p.team&&z.progress>0}))}
+  targets(s,p){
+    const out=[]
+    for(const z of s.zones){
+      const own=z.team===p.team
+      if(own&&!z.raider&&!z.gunner&&!z.progress)continue
+      const progress=z.raider?(z.trigger-s.t)/TOWER.turn:z.gunner?(z.restore-s.t)/TOWER.restore:z.progress
+      const mark={x:mx(z.x),z:mz(z.y),label:own?'!':'塔',hot:own,
+        color:own?HAZARD:z.team<0?'#e6dcc8':TEAM[z.team],ink:own||z.team<0?'#3a2a1c':'#fff'}
+      if(progress>0)mark.progress=clamp(progress)
+      if(own)out.unshift(mark)
+      else out.push(mark)
+    }
+    return out
+  }
 }

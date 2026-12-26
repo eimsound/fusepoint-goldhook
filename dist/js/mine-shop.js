@@ -2,7 +2,7 @@ import {seam} from './mine-field.js'
 // The room owns every draw, receipt and bid. Tickets never change the score
 // until leftover tickets cash out after the last round.
 export const GOODS={
-  motor:{name:'强力绞盘',price:9,icon:'gear',desc:'满载回收速度 +45%'},
+  motor:{name:'强力绞盘',price:9,icon:'gear',desc:'满载回收速度最高 +45%'},
   lens:{name:'鉴宝镜',price:8,icon:'eye',desc:'每颗红宝石 +8 分'},
   gold:{name:'镀金剂',price:9,icon:'star',desc:'每块黄金 +5 分'},
   guard:{name:'保险锁',price:7,icon:'shield',desc:'抓住宝物后防截胡 0.7 秒'},
@@ -82,7 +82,6 @@ function order(s,p,cmd){
     shop.leader=p.id;shop.price=price
     if(shop.lot==='bounty')shop.mark=seam(s).orders[0]
     s.left=Math.max(s.left,Math.min(2.5,22-s.t))
-    for(const q of s.players)if(q!==p)q.ready=false
     return
   }
   for(const id of shop.stock){
@@ -95,12 +94,15 @@ function order(s,p,cmd){
     }
   }
 }
-function shopBot(s,p){
+function shopBot(s,p,price){
   if(s.t<p._.shopAt)return
-  const {api}=s._,shop=s.shop,price=bidPrice(shop)
+  const {api}=s._,shop=s.shop
   p._.shopAt=s.t+.55+api.rng()*.62
   if(shop.auction&&shop.leader!==p.id&&price<=p._.bidLimit&&price<=p.tickets&&s.t<15.5){
     p.ready=false
+    // Bots saw the same offer as the humans. They cannot react to an
+    // earlier seat's bid until the room publishes the new price.
+    if(price!==bidPrice(shop))return
     order(s,p,'bid:'+price)
     if(shop.lot==='bounty')order(s,p,'mark:'+(equipped(p,'lens')||equipped(p,'hammer')?'ruby':equipped(p,'gold')?'gold':seam(s).orders[0]))
     return
@@ -108,17 +110,26 @@ function shopBot(s,p){
   if(p.ready)return
   if(!p.roll&&available(shop,p)>=8&&api.rng()<(rankOf(s,p)?.55:.28)){order(s,p,'spin');return}
   if(shop.auction&&s.t<4.2)return
-  const options=shop.stock.filter(k=>GOODS[k].price<=available(shop,p)&&!equipped(p,k))
-  if(options.length&&p.gear.length<((s.rounds===3?s.stage===2:s.stage===6)?2:1))order(s,p,'buy:'+api.pick(options))
+  const affordable=k=>GOODS[k].price<=available(shop,p)&&!equipped(p,k)
+  const options=shop.stock.filter(affordable)
+  const slots=(s.rounds===3?s.stage===2:s.stage===6)?2:1
+  if(options.length&&p.gear.length<slots){
+    order(s,p,'buy:'+api.pick(options))
+    if(p.gear.length<slots&&options.some(affordable))return
+  }
   order(s,p,'done')
 }
 export function tickShop(s,inputs){
   const {shop,players}=s
+  const previous=shop.price,offer=bidPrice(shop)
   if(s.left>1e-6)for(const p of players){
     const v=inputs[p.id]
-    if(p.bot)shopBot(s,p)
+    if(p.bot)shopBot(s,p,offer)
     else if(v?.deal===s.deal&&Array.isArray(v.ops))for(const cmd of v.ops.slice(0,8))order(s,p,cmd)
   }
+  // Every ready press in this frame saw the previous price. Reopen
+  // the other seats after processing them all, even if the bidder went first.
+  if(shop.price!==previous)for(const p of players)if(p.id!==shop.leader)p.ready=false
   if(s.left>1e-6&&(s.t<1||players.some(p=>!p.ready)))return false
   for(const p of players){
     if(shop.leader===p.id){

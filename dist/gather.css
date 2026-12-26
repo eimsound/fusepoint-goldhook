@@ -15,42 +15,68 @@
 #battle [data-gather] [data-slot=button]:is(:active,.pressing){scale:var(--scale-press)}
 #battle [data-gather] [data-slot=button] svg{pointer-events:none;flex-shrink:0}
 .gTop{position:absolute;top:var(--gtop);left:var(--gside);right:var(--gside);display:flex;align-items:flex-start;justify-content:space-between}
-.gSelf,.gPause,.gClock,.gBottom>*{background:var(--coal);box-shadow:0 2px 3px #0c0b201e}
-#hud .gSelf{gap:9px;text-align:left;padding:6px 14px 6px 6px;border-radius:18px;color:white;border:none;display:flex;align-items:center;max-width:36%}
-#hud .gSelf>.portrait{width:38px;height:38px;min-width:38px;border:0;border-radius:12px;box-shadow:none;margin:0}
-.gSelf span{display:grid;gap:2px;min-width:0}
-.gSelf b{font-size:16px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.25}
-.gSelf small{font-size:12px;font-weight:530;color:#d5e4e8}
+.gSelf,.gPause,.gClock,.gVerbs button{background:var(--coal);box-shadow:0 2px 4px #0c0b2026}
+#hud .gSelf{
+  display:flex;align-items:center;min-width:var(--control-md);min-height:var(--control-md);
+  max-width:26%;border:0;border-radius:var(--radius-control);padding:4px;gap:7px;color:white
+}
+#hud .gSelf>.portrait{width:calc(var(--control-md) - 8px);min-width:0;border:0;border-radius:10px;box-shadow:none;margin:0;flex:none}
+#gRole{font-size:13px;font-weight:650;line-height:1.3;padding-right:6px;text-wrap:balance;color:#f4f2e8}
+#gRole.guided{color:var(--honey)}
 #hud .gPause{width:var(--control-md);height:var(--control-md);border-radius:var(--radius-control);color:white}
-#hud .gPause:hover,#hud .gSelf:hover{background:#23384c}
-.gClock{position:absolute;left:50%;transform:translateX(-50%);top:0;text-align:center;min-width:145px;max-width:48%;padding:0 0 7px;border-radius:16px;overflow:hidden}
-.gClock>div{display:flex;align-items:center;justify-content:center;gap:13px;padding:0 12px;min-height:36px;font-weight:650;font-size:14px}
-.gClock span:empty,.gClock p:empty,.gBottom p:empty{display:none}
-.gClock strong{font:780 25px/1 system-ui,sans-serif;color:white;min-width:1.47em}
-.gClock strong.urgent{color:#ff996f}
+#hud .gPause:hover,#hud .gSelf:hover,.gVerbs button:hover{background:#23384c}
+#battle [data-gather] button:focus-visible{outline:3px solid var(--honey);outline-offset:2px}
+.gClock{
+  position:absolute;left:50%;translate:-50% 0;top:0;text-align:center;width:max-content;
+  max-width:46%;padding:0 13px;border-radius:16px
+}
+.gClock>div:first-child{display:flex;align-items:center;justify-content:center;gap:12px;min-height:40px;font-weight:680;font-size:15px}
+.gClock :is(span,p,small):empty,#gRole:empty{display:none}
+.gClock strong{font:800 25px/1 system-ui,sans-serif;color:white;min-width:1.35em}
+.gClock strong.urgent,#gLine.warn{color:#ffa083}
 .gClock span{white-space:nowrap}
-.gClock span.red,.gClock span.blue{font-size:16px;font-weight:750}
-.gClock span.red{color:#ff9684}.gClock span.blue{color:#89cfff}
-.gClock p{font-size:14px;font-weight:580;margin:0;line-height:1.37;color:var(--cream);padding:0 15px;white-space:nowrap}
-.gClock>i{display:block;position:absolute;bottom:0;left:0;height:4px;background:var(--honey);width:100%;transform-origin:left}
-.gBottom{position:absolute;left:50%;translate:-50% 0;bottom:var(--gfoot);display:flex;align-items:center;justify-content:center;gap:9px;width:max-content;max-width:calc(100% - 32px)}
-.gBottom p{padding:11px 15px;border-radius:14px;line-height:21px;font-size:14px;font-weight:600;white-space:nowrap;color:#ffdf9e;margin:0}
-.gBottom p.warn{color:#ffd8c9;background:#8e3528f2}
-.gBottom.touch{max-width:calc(100% - 285px);bottom:calc(var(--gfoot) + 8px);flex-wrap:wrap;gap:5px}
-.gVerbs{display:flex;align-items:center;gap:5px;border-radius:15px;padding:5px}
-.gVerbs em,.gVerbs span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:14px;line-height:1.3}
-.gVerbs em{font-weight:500;font-style:normal;padding-inline:7px;color:#eff1f7}
-.gVerbs span{height:33px;border-radius:10px;padding:0 10px;color:#fff;font-weight:650;background:#ffffff13;transition:background-color .12s,scale .11s}
-.gVerbs kbd{background:transparent;box-shadow:none;padding:0;line-height:1.1;font:inherit;font-weight:600;color:#c0cbd6;border:0;letter-spacing:0}
-.gVerbs span.ready{background:var(--honey);color:#372318}.gVerbs .ready kbd{color:#6a4522}
-.gVerbs span.pressing{scale:.94;background:var(--lagoon);color:#14242d}
-.gVerbs span.pressing kbd{color:#183a32}
+.gClock span.red,.gClock span.blue{font-size:16px;font-weight:760}
+.gClock span.red{color:#ff9989}.gClock span.blue{color:#89cfff}
+.gClock .mine{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px}
+#gLine{font-size:14px;font-weight:600;line-height:1.35;margin:-2px 0 7px;color:var(--cream);overflow-wrap:anywhere;text-wrap:balance}
+.gFit{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:0 0 9px;font-size:12px}
+.gFit>div{--fill:var(--honey);display:grid;grid-template-columns:auto auto;justify-content:space-between;gap:3px;white-space:nowrap;min-width:62px}
+.gFit .ok{--fill:var(--lagoon)}
+.gFit b{color:var(--fill)}
+.gFit i{position:relative;grid-column:1/-1;height:5px;border-radius:4px;background:linear-gradient(90deg,var(--fill) var(--level),#ffffff32 var(--level))}
+.gFit i:after{content:"";position:absolute;inset:-1px auto -1px var(--min);width:2px;background:white;box-shadow:0 0 0 1px #101c2c99}
+#gRounds{display:flex;justify-content:center;gap:4px;height:4px;margin:-1px auto 7px}
+#gRounds i{background:#ffffff47;border-radius:4px;width:7px}
+#gRounds .now{width:16px;background:var(--honey)}
+#gRounds .past{background:#f8ebd1}#gRounds .ok{background:var(--lagoon)}#gRounds .miss{background:#ff9989}
+#gReveal{
+  position:absolute;left:50%;top:calc(100% + 5px);translate:-50% 0;width:max-content;max-width:88vw;
+  padding:5px 11px;border-radius:10px;font-size:13px;font-weight:650;background:var(--coal);color:var(--honey)
+}
+.gVerbs{
+  position:absolute;left:50%;translate:-50% 0;bottom:var(--gfoot);display:flex;
+  align-items:center;justify-content:center;gap:7px;max-width:calc(100% - 24px)
+}
+.gVerbs button{
+  appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  white-space:nowrap;font:inherit;font-size:14px;line-height:1.25;
+  height:40px;min-width:92px;border:0;border-radius:13px;padding:0 12px 0 8px;color:var(--cream);
+  transition:background-color .12s,scale .11s
+}
+.gVerbs kbd{
+  display:grid;place-items:center;font:750 14px/1 system-ui;min-width:23px;height:23px;
+  background:#ffffff20;box-shadow:none;border-radius:7px;padding:0;color:inherit;border:0;letter-spacing:0
+}
+.gVerbs button.ready{background:var(--honey);color:#372318}
+.gVerbs button.pressing{scale:.94;background:var(--lagoon);color:#14242d}
+.gVerbs button:is(.ready,.pressing) kbd{background:#251a161c}
 #mobile[data-gather] #joystick{border:1px solid #ffffff75;background:#101c2c50;box-shadow:inset 0 1px 2px #12223232}
 #mobile[data-gather] #stick{background:#fffffdbd;box-shadow:0 2px 8px #101a2d22}
 #mobile[data-gather] button[data-pad]{isolation:isolate;border-radius:50%;box-shadow:0 2px 7px #13233233,inset 0 0 0 1px #fff4;background:#152636ec;color:#fff;font-size:16px}
 #mobile[data-gather] #fireKey{background:#ae402deb}
 #battle #mobile[data-gather] button.ready{background:var(--honey)!important;color:#2b1c12}
 #battle #mobile[data-gather] button.pressing{background:var(--lagoon)!important;color:#102129}
+#battle #mobile[data-gather] button.inactive:not(.pressing),#hud[data-gather] .gVerbs button.inactive:not(.pressing){opacity:.6;box-shadow:none}
 #gRank{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(92vw,376px);max-height:85%;overflow:auto;background:#101c2cf7;border-radius:20px;padding:15px 20px;pointer-events:auto}
 #gRank h3{font-size:16px;text-align:center;margin:6px 0 9px}
 #gRank>div{display:grid;align-items:center;grid-template-columns:28px 1fr auto auto;gap:10px;padding-block:4px}
@@ -58,82 +84,52 @@
 #gRank .portrait{width:28px;height:28px;border-radius:9px}
 #gRank small{color:#e0e5ed;font-size:13px}#gRank strong{min-width:2em;text-align:right}
 #gRank .self{color:var(--lagoon)}
-#phase[data-gather].intro{background:#0c142449;align-items:center}
-.gBrief{background:#101c2cf5;border-radius:28px;width:max-content;max-width:min(95%,680px);text-align:center;padding:28px 40px;display:grid;justify-items:center;gap:11px}
-.gSeal{color:var(--honey);display:flex;align-items:center;justify-content:center}
-.gBrief h1{margin:0;color:#fff;font:800 clamp(25px,4.2vw,38px)/1.2 "PingFang SC",sans-serif;letter-spacing:.03em}
-.gBrief p{font-size:clamp(15px,1.4vw,20px);font-weight:540;line-height:1.55;margin:0;text-wrap:balance}
-.gBrief .gVerbs{padding:0;gap:8px}
-.gBrief .gVerbs span{padding:0 14px;height:40px;font-size:15px}
-#gBeat{font-size:25px;font-weight:800;color:var(--honey)}
-#phase[data-gather].recap{align-items:end;background:#0c14242b;pointer-events:none}
-.gRecap{margin-bottom:5vh;text-align:center;display:grid;justify-items:center;gap:24px;width:100%}
-.gRecap>div:not(.csw-stage){border-radius:20px;padding:17px 26px;background:var(--coal)}
-.gRecap h2{font-weight:800;letter-spacing:.02em;font-size:26px}
+#battle #phase[data-gather].intro{
+  place-items:start center;pointer-events:none;background:none;backdrop-filter:none;padding:var(--gtop) var(--gside)
+}
+.gBrief{
+  display:flex;align-items:center;gap:14px;background:var(--coal);
+  border-radius:20px;max-width:100%;padding:6px 10px 6px 6px
+}
+.gBrief h1{margin:0;font:800 clamp(19px,3.5vw,28px)/1.2 "PingFang SC",sans-serif;color:white;letter-spacing:.03em}
+#gBeat{display:grid;place-items:center;font:850 26px/1 system-ui;background:var(--honey);color:#372318;border-radius:50%;width:42px;height:42px;flex:none}
+#phase[data-gather].recap{align-items:end;pointer-events:none}
+.gRecap{text-align:center;display:grid;justify-items:center;gap:24px;width:100%}
+.gRecap>div:not(.csw-stage){border-radius:20px;padding:14px 19px;background:var(--coal)}
+.gRecap h2{font-weight:800;letter-spacing:.02em;font-size:23px}
 .gRecap p{margin:4px 0 0;font-size:16px;color:var(--honey)}
-.gRecord{display:flex;justify-content:center;gap:6px;margin-top:12px}
-.gRecord i{background:#202f43;border-radius:50%;display:grid;place-items:center;width:22px;height:22px;color:#b9c0c8}
-.gRecord .ok{background:#164540;color:var(--lagoon)}
-/* Compact, non-interactive adaptations of the Bencho counter columns
-   and photo slabs. The action buttons remain the actual game controls. */
-.gMedian{display:flex;align-items:center;justify-content:center;white-space:nowrap;border-radius:14px;padding-inline:12px;min-height:43px;font-size:14px;color:var(--cream)}
-.rct-num{display:flex;justify-content:center;padding:0 5px;--rct-cell:31px;height:var(--rct-cell);font-size:22px;line-height:var(--rct-cell);font-weight:720;color:var(--honey);mask-image:linear-gradient(transparent,#000 20%,#000 80%,transparent)}
-.rct-col{width:0;opacity:0;overflow:hidden;height:var(--rct-cell);transition:width .32s cubic-bezier(.3,1.2,.4,1),opacity .22s;font-style:normal}
-.rct-col[data-on]{width:.64em;opacity:1}
-.rct-strip{display:flex;flex-direction:column;align-items:center;transition:transform .18s cubic-bezier(.3,.9,.4,1);font-style:normal}
-.rct-strip>span{height:var(--rct-cell)}
 .csw-stage{display:flex;align-items:center;justify-content:center;max-width:min(93vw,1160px);min-height:40vh;perspective:1000px}
 .csw-card{position:relative;margin:0 -.85vw;padding:4px;border-radius:17px;background:#fff6de;color:#21182c;box-shadow:0 0 0 1px #17181a1f;transform:rotate(var(--turn));width:20%;transition:transform .6s cubic-bezier(.22,1,.36,1);backface-visibility:hidden}
 .csw-photo{width:100%;display:block;border-radius:13px}
 .csw-card figcaption{font-size:13px;padding:.5em .25em;font-weight:700}
 @media(max-width:760px),(max-height:510px){
   #battle [data-gather]{--gside:max(10px,env(safe-area-inset-left),env(safe-area-inset-right));--gtop:max(8px,env(safe-area-inset-top));--control-md:39px}
-  #hud .gSelf{padding:4px;gap:5px;border-radius:14px}
-  #hud .gSelf>.portrait{width:30px;height:30px;min-width:30px;border-radius:10px}
-  .gSelf b{font-size:13px}.gSelf small{font-size:11px}
-  .gClock{min-width:120px;padding-bottom:5px;border-radius:13px}
-  .gClock>div{min-height:29px;gap:8px;font-size:12px}
-  .gClock strong{font-size:20px}.gClock span.red,.gClock span.blue{font-size:13px}
-  .gClock p{font-size:12px;padding:0 9px}
-  .gBottom p{font-size:12px;line-height:1.4;white-space:normal;padding:7px 9px;text-align:center}
-  .gVerbs em,.gVerbs span{font-size:12px}
-  .gVerbs span{padding:0 6px;height:28px}
-  .gBrief{padding:19px 22px;gap:8px}
-  .gMedian{min-height:32px;font-size:12px}
+  #hud .gSelf{gap:5px}
+  #gRole{font-size:12px;padding-right:4px}
+  .gClock{padding-inline:9px;border-radius:13px}
+  .gClock>div:first-child{min-height:32px;gap:8px;font-size:13px}
+  .gClock strong{font-size:20px}.gClock span.red,.gClock span.blue{font-size:14px}
+  #gLine{font-size:12px;margin-bottom:5px}
+  #gRounds{height:3px;gap:3px;margin-bottom:5px}
+  #gReveal{font-size:12px}
+  .gVerbs button{font-size:13px;height:34px;min-width:79px;padding:0 9px 0 6px}
+  .gVerbs kbd{height:21px;min-width:21px;font-size:13px}
+  .gBrief{gap:9px;border-radius:15px;padding:4px 7px 4px 4px}
+  #gBeat{width:34px;height:34px;font-size:21px}
   .csw-card figcaption{font-size:10px}
   #mobile[data-gather] button[data-pad]{font-size:14px}
 }
 @media(max-width:600px){
-  #hud .gSelf{max-width:24%;padding-right:8px}
-  .gSelf b{display:none}.gSelf small{font-size:11px;text-wrap:balance}
-  .gClock{max-width:55%;min-width:128px;left:54%}
-  .gClock p{white-space:normal;overflow-wrap:anywhere;max-width:100%}
-  .gBottom{flex-direction:column;gap:4px}
-  .gBottom.touch{bottom:calc(var(--gfoot) + 125px);max-width:calc(100% - 32px)}
-  .gBrief{max-width:96%;gap:14px}
-  .gBrief .gVerbs span{font-size:13px;padding:0 9px}
+  #hud .gSelf{max-width:24%;flex-direction:column;justify-content:center;gap:4px}
+  #gRole{padding:0 3px 2px;font-size:11px}
+  .gClock{max-width:56%;left:54%}
   .csw-stage{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 0;justify-items:center}
   .csw-card{width:93%;margin:0}
   .csw-card:nth-child(4){grid-column:1/3;grid-row:2;width:48%}
   .csw-card:nth-child(5){grid-column:2/4;grid-row:2;width:48%}
   .csw-photo{max-height:22vh;object-fit:cover}
 }
-@media(max-height:460px){
-  .gBrief{gap:6px;padding-block:14px}
-  .gBrief p{font-size:14px}
-  .gBrief h1{font-size:25px}
-  .gRecap{margin:0;gap:17px}.gRecap>div:not(.csw-stage){padding:12px 18px}
-  .gRecap h2{font-size:22px}
-  .gBottom.touch{max-width:calc(100% - 330px)}
-}
-@media(prefers-reduced-motion:reduce){.gTop *,.gBottom *,.gRecap *{transition:none!important}}
-#battle #mobile[data-gather] #fireKey.ready{background:#ffcf73!important;color:#33251b;box-shadow:inset 0 1px 1px #fff8,0 2px 7px #13233233}
-#battle #mobile[data-gather] #fireKey.pressing{background:#86edd6!important}
-#battle [data-gather] .gTop .gClock{min-width:0;width:max-content}
-#battle [data-gather] .gTop .gClock>div{min-width:125px}
-@media(max-width:600px){
-  #battle .gBottom.touch:has(.gMedian){flex-direction:row;bottom:calc(var(--gfoot) + 100px);max-width:calc(100% - 32px);flex-wrap:nowrap}
-}
+@media(prefers-reduced-motion:reduce){.gTop *,.gVerbs *,.gRecap *,#mobile[data-gather] button{transition:none!important}}
 
 /* Single-game and five-round entrances. */
 [data-game=party] .gWordmark h1{font-size:min(calc(42vw / var(--glyphs)),14.5vh,128px)}
@@ -146,7 +142,7 @@
   [data-game=party] .gWordmark h1{font-size:min(calc(43vw / var(--glyphs)),17vh)!important}
 }
 .villagePic{display:inline-block;width:52px;height:52px;flex:none;background-image:url(covers/gather.webp);background-size:600% 500%;background-repeat:no-repeat}
-.gSeal .villagePic{width:88px;height:88px}
+.gBrief .villagePic{width:48px;height:48px}
 .gGuide{display:grid;justify-items:center;text-align:center;gap:15px}
 .gGuide .villagePic{width:140px;height:140px}
 .gGuide strong,.gGuide small{color:#814b3b}
@@ -156,6 +152,13 @@
 .gShelf summary{font-weight:700;cursor:pointer;padding:14px 3px}
 .gShelf>div{display:flex;align-items:center;gap:16px;margin:0 0 12px}
 .gShelf p{margin:4px 0 0;font-size:14px;line-height:1.5;color:#6c4434}
+/* Reserve real space for Start. No invisible part of a scrolled
+   control can start a match when tapped beneath a sticky button. */
+#overlay[data-kind=custom]:has(.gForm){grid-template-rows:minmax(0,1fr)}
+#overlay[data-kind=custom] .panel:has(.gForm){display:grid;grid-template-rows:auto minmax(0,1fr);max-height:100%;min-height:0}
+#overlay[data-kind=custom] .content:has(>.gForm){grid-template-rows:minmax(0,1fr) auto;min-height:0}
+#overlay[data-kind=custom] .gForm{display:grid;grid-template-columns:minmax(0,1fr);gap:inherit;overflow:auto;min-height:0;margin:-3px;padding:3px;scrollbar-width:thin;touch-action:pan-y}
+.gRules{display:contents}
 .gPlan{display:grid;gap:10px}
 .gPresets,.gPresets>div,.gTabs,.gRun{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .gPresets strong{font-size:14px;color:#94582c;font-weight:580;margin-right:auto}
@@ -169,7 +172,7 @@
 .gOptions{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
 .gOptions [data-slot=button]{min-width:0;position:relative;flex-direction:column;gap:4px;font-size:15px;letter-spacing:0;padding:9px 6px;background:#3f1e2a0e}
 .gOptions [data-slot=button] span{display:grid;text-align:center;gap:4px;justify-items:center}
-.gOptions [data-slot=button] small{color:#8f5744;font-size:12px;line-height:1.5}
+
 .gOptions [data-slot=button]>i:last-child{width:18px;height:18px;position:absolute;right:8px;top:8px;background:#fff3d1;border-radius:50%;display:grid;place-items:center;box-shadow:inset 0 0 0 1px #65262f45}
 .gOptions [data-slot=button][aria-pressed=false]>i:last-child svg{display:none}
 .gOptions [data-slot=button][aria-pressed=true]>i:last-child{background:#9c352a;color:white;box-shadow:none}
@@ -180,7 +183,19 @@
 .gOptions.older [data-slot=button]>i:last-child{top:50%;transform:translateY(-50%)}
 .gRun{justify-content:space-between;font-size:13px;color:#774536;min-height:19px}
 .gRun button.runThese{display:flex;align-items:center;gap:4px;color:#983520;background:transparent;padding:3px 5px;min-height:30px;font-size:14px;font-weight:710}
-.gSummary{color:#713636;font-size:13px}
+.gOptions [data-slot=button]>i:last-child{font-style:normal;font-variant-numeric:tabular-nums;font-size:11px;font-weight:740}
+.gOptions [data-slot=button].reserve[aria-pressed=true]{background:#f4deba}
+.gOptions [data-slot=button].reserve[aria-pressed=true]>i:last-child{background:#855f51}
+.gSummary{color:#713636;font-size:13px;min-width:0}
+.gSummary summary{display:flex;align-items:center;gap:9px;min-height:34px;cursor:pointer}
+.gSummary summary::-webkit-details-marker{display:none}
+.gSummary summary b{flex:none}
+.gSummary summary span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gSummary summary:after{content:"";flex:none;width:6px;height:6px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg);margin:-3px 5px 0 auto}
+.gSummary[open] summary:after{transform:rotate(225deg);margin-top:3px}
+.gSummary>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:6px 14px;max-height:clamp(132px,30vh,178px);overflow:auto;padding:3px}
+.gSummary label{display:flex;align-items:center;gap:8px;font-weight:650;white-space:nowrap}
+.gSummary select{flex:1;min-width:0;min-height:38px;padding:4px 6px;font:inherit;background:#fff3d7;color:var(--inkred);border:1px solid #7431254d;border-radius:10px}
 @media(max-width:730px){
   .gTabs{grid-template-columns:repeat(4,1fr)}
   .gTabs button[data-slot=button]{font-size:12px;min-height:34px}
@@ -188,9 +203,9 @@
   .gOptions [data-slot=button]{padding:7px 6px;gap:5px;font-size:13px;flex-direction:row;justify-content:flex-start}
   .gOptions .villagePic{width:32px;height:32px}
   .gOptions [data-slot=button] span{justify-items:start;text-align:left;gap:2px}
-  .gOptions [data-slot=button]>i:last-child{right:5px;top:5px;width:14px;height:14px}
+  .gOptions [data-slot=button]>i:last-child{right:5px;top:5px;width:16px;height:16px;font-size:10px}
   .gOptions [data-slot=button]>i:last-child svg{width:11px;height:11px}
-  .gOptions [data-slot=button] small{font-size:11px}
+
   .gPresets>div{width:100%;gap:5px}.gPresets>div button{padding:5px 9px;font-size:13px}
   .gOptions.older{grid-template-columns:1fr 1fr}
   .gPresets strong{margin-left:auto;margin-right:0}
@@ -203,18 +218,15 @@
  .gOptions button[data-slot=button]:last-child:nth-child(odd) b{max-width:none}
 }
 @media(max-height:470px){
-  .gSeal .villagePic{width:48px;height:48px}
+  .gBrief .villagePic{width:36px;height:36px}
   .gShelf>div{gap:9px}
 }
 
 /* Keep the shadow screen clear of the clock at low landscape heights. */
 @media(orientation:landscape) and (max-height:540px) and (min-aspect-ratio:17/10){
-  #hud[data-gather=shadow] .gClock{left:0;transform:none;top:53px;max-width:23%}
-  #hud[data-gather=shadow] .gClock p{white-space:normal}
+  #hud[data-gather=shadow] .gClock{left:0;translate:none;top:calc(100% + 6px);max-width:none}
 }
-#battle #mobile[data-gather] button.inactive,#hud[data-gather] .gVerbs span.inactive{
-  opacity:.63;box-shadow:none;scale:1
-}
+
 
 /* Leave the stage in focus for the bow, the village and the parade. */
 #battle #phase[data-gather].recap{backdrop-filter:none;background:transparent;padding-block:max(12px,env(safe-area-inset-bottom))}
@@ -225,23 +237,20 @@
 @media(min-width:601px){
   #phase[data-gather] .gRecap>div:not(.csw-stage){display:grid;grid-template-columns:auto auto;align-items:center;padding:12px 22px;gap:4px 15px}
   .gRecap h2{font-size:21px;grid-row:1/3}
-  .gRecap p,.gRecord,.gRecap small{margin:0}
+  .gRecap p,.gRecap small{margin:0}
   .gRecap p{font-size:15px}
-  .gRecord{grid-column:2}
 }
 @media(max-height:490px){
   #battle #phase[data-gather] .gRecap>div:not(.csw-stage){display:flex;gap:10px;padding:8px 14px;border-radius:14px}
   #battle #phase[data-gather] .gRecap{margin:0}
-  .gRecap :is(p,small,.gRecord){margin:0}
+  .gRecap :is(p,small){margin:0}
   .gRecap h2{font-size:16px}
   .gRecap p,.gRecap small{font-size:12px}
-  .gRecord i{width:18px;height:18px}
-  .gRecord{gap:4px}
 }
 
 /* Landscape phones have room beside the list for host settings. Keep
    the confirm button available when changing groups or adding bots. */
-#overlay[data-kind=custom] .content:has(>.gPlan) .gOptions.older [data-slot=button]{padding-right:28px}
+#overlay[data-kind=custom] .content:has(>.gForm) .gOptions.older [data-slot=button]{padding-right:28px}
 #overlay[data-kind=custom] .gPlan [data-slot=button]:focus-visible{outline:3px solid #1c7764;outline-offset:1px}
 @media(max-height:600px) and (min-width:536px){
   #overlay:has(.gGuide),#overlay[data-kind=custom]:has(.gPlan){padding:7px max(12px,env(safe-area-inset-right),env(safe-area-inset-left))}
@@ -253,13 +262,15 @@
   .gGuide .villagePic{width:108px;height:108px;grid-row:1/5}
   .gGuide h3{font-size:18px;margin:0}
   .gGuide p,.gGuide small{font-size:14px}
-  #overlay[data-kind=custom] .content:has(>.gPlan){
+  #overlay[data-kind=custom] .content:has(>.gForm){
     grid-template-columns:minmax(0,1.43fr) minmax(235px,1fr);gap:6px 15px;padding:11px 14px 15px;
-    align-items:center;font-size:13px
+    align-items:stretch;font-size:13px
   }
-  #overlay[data-kind=custom] .content:has(>.gPlan)>:not(.gPlan){grid-column:2}
-  #overlay[data-kind=custom] .content:has(>.gPlan)>.soft{display:none}
-  .gPlan{grid-column:1;grid-row:1/span 8;gap:6px;align-content:start;align-self:start}
+  #overlay[data-kind=custom] .gForm{display:contents}
+  #overlay[data-kind=custom] .gRules{grid-column:2;grid-row:1;display:grid;align-content:start;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;gap:inherit;min-height:0;overflow:auto;scrollbar-width:thin;touch-action:pan-y}
+  #overlay[data-kind=custom] .content:has(>.gForm)>[data-act=apply]{grid-column:2;grid-row:2}
+  .gPlan{grid-column:1;grid-row:1/3;gap:6px;grid-template-rows:auto auto minmax(54px,auto) auto;min-height:0;align-content:start}
+  .gPlan .gOptions{overflow:auto;scrollbar-width:thin;touch-action:pan-y;align-content:start}
   .gPresets>div{display:flex;gap:3px;width:auto}
   .gPresets>div button{font-size:12px;padding:6px 7px}
   .gPresets strong{font-size:12px;margin-left:auto;margin-right:0}
@@ -270,18 +281,18 @@
   .gOptions.older{grid-template-columns:repeat(2,minmax(0,1fr));max-height:125px;overflow:auto}
   .gOptions [data-slot=button],.gOptions.older [data-slot=button]{font-size:12px;min-height:39px;gap:4px;padding:4px 6px}
   .gOptions .villagePic{width:31px;height:31px}
-  .gOptions [data-slot=button] small{display:none}
-  .gOptions [data-slot=button]>i:last-child{width:13px;height:13px;top:4px;right:4px}
+
+  .gOptions [data-slot=button]>i:last-child{width:15px;height:15px;font-size:10px;top:4px;right:4px}
   .gOptions [data-slot=button]>i:last-child svg{width:10px;height:10px}
   .gOptions button[data-slot=button]:last-child:nth-child(odd){grid-column:auto}
   .gRun{font-size:12px;min-height:22px}
   .gRun button.runThese{min-height:26px;font-size:13px}
   .gRun span{max-width:60%}
-  #overlay[data-kind=custom] .content:has(>.gPlan) :is(.poolLine,.setting){flex-wrap:nowrap;min-height:32px;gap:4px}
-  #overlay[data-kind=custom] .content:has(>.gPlan) .group button{padding:6px 7px;font-size:12px;min-height:30px;white-space:nowrap}
-  #overlay[data-kind=custom] .content:has(>.gPlan) .group{padding:2px}
-  #overlay[data-kind=custom] .content:has(>.gPlan) .smallbtn{width:33px;height:33px}
-  #overlay[data-kind=custom] .content:has(>.gPlan)>.btn{min-height:38px;padding:8px}
+  #overlay[data-kind=custom] .content:has(>.gForm) :is(.poolLine,.setting){flex-wrap:nowrap;min-height:32px;gap:4px}
+  #overlay[data-kind=custom] .content:has(>.gForm) .group button{padding:6px 7px;font-size:12px;min-height:30px;white-space:nowrap}
+  #overlay[data-kind=custom] .content:has(>.gForm) .group{padding:2px}
+  #overlay[data-kind=custom] .content:has(>.gForm) .smallbtn{width:33px;height:33px}
+  #overlay[data-kind=custom] .content:has(>.gForm)>.btn{min-height:38px;padding:8px}
   .gSummary{font-size:12px;line-height:1.36}
 }
 @media(max-height:600px) and (max-width:730px) and (min-width:536px){
@@ -294,11 +305,7 @@
   .gTabs [data-slot=button]{padding:4px 0}
 }
 @media(max-width:535px){
-  #overlay[data-kind=custom] .content:has(>.gPlan)>.soft p{display:none}
-  #overlay[data-kind=custom] .content:has(>.gPlan)>.soft{padding-block:7px}
-  #overlay[data-kind=custom] .content:has(>.gPlan)>.btn{
-    position:sticky;bottom:0;z-index:1;min-height:44px
-  }
+  #overlay[data-kind=custom] .content:has(>.gForm)>.btn{min-height:44px}
   .gGuide .villagePic{width:96px;height:96px}
   .gGuide{gap:12px}
 }
@@ -339,17 +346,19 @@
   #phase .gPhotoViewer h2{font-size:16px}
 }
 
-/* Narrow phones put the check on the metadata row to leave the title intact. */
+/* A number or check has a reserved column, including with long titles. */
+@media(max-width:730px){
+  #overlay[data-kind=custom] .gOptions:not(.older) [data-slot=button]{padding-right:23px}
+  #overlay[data-kind=custom] .gOptions:not(.older) [data-slot=button] span{min-width:0;white-space:normal;text-wrap:balance}
+  #overlay[data-kind=custom] .gOptions:not(.older) [data-slot=button]>i:last-child{top:50%;transform:translateY(-50%);right:5px}
+}
 @media(max-width:405px){
-  #overlay[data-kind=custom] .gOptions:not(.older) [data-slot=button]>i:last-child{top:auto;bottom:6px;right:6px}
   #overlay[data-kind=custom] .gOptions:not(.older) [data-slot=button] b{max-width:100%;font-size:12px;line-height:1.36}
   #overlay[data-kind=custom] .gOptions:not(.older) [data-slot=button]{gap:4px}
-  #overlay[data-kind=custom] .gOptions:not(.older) [data-slot=button] small{padding-right:13px;font-size:10px}
 }
 @media(max-width:360px){
   #overlay[data-kind=custom]:has(.gPlan){padding:9px}
-  #overlay[data-kind=custom] .content:has(>.gPlan){padding:9px 10px 13px;gap:9px}
-  #overlay[data-kind=custom] .content:has(>.gPlan)>.soft{display:none}
+  #overlay[data-kind=custom] .content:has(>.gForm){padding:9px 10px 13px;gap:9px}
   #overlay[data-kind=custom] .gTabs [data-slot=button]{font-size:11px}
   #overlay[data-kind=custom] .gOptions:not(.older) .villagePic{width:22px;height:22px}
   #overlay[data-kind=custom] .gOptions:not(.older) [data-slot=button] b{font-size:11.5px}
@@ -358,7 +367,7 @@
 }
 @media(min-width:536px) and (max-height:340px){
   #overlay[data-kind=custom]:has(.gPlan){padding:5px 9px}
-  #overlay[data-kind=custom] .content:has(>.gPlan){padding:7px 11px;gap:4px 11px}
+  #overlay[data-kind=custom] .content:has(>.gForm){padding:7px 11px;gap:4px 11px}
   .gPlan{gap:3px}
   .gTabs [data-slot=button]{font-size:11px;min-height:29px}
   .gPresets{flex-wrap:nowrap}
@@ -367,15 +376,15 @@
   .gOptions button[data-slot=button]{padding:3px;min-height:35px}
 }
 @media(min-width:536px) and (max-width:729px) and (max-height:600px){
-  #overlay[data-kind=custom] .content:has(>.gPlan)>.setting>span,
-  #overlay[data-kind=custom] .content:has(>.gPlan)>div.poolLine>b{font-size:12px;white-space:nowrap}
-  #overlay[data-kind=custom] .content:has(>.gPlan)>.setting .group,
-  #overlay[data-kind=custom] .content:has(>.gPlan)>div.poolLine .group{flex-wrap:nowrap;min-width:0}
-  #overlay[data-kind=custom] .content:has(>.gPlan) .group button{padding:5px;font-size:11.5px}
-  #overlay[data-kind=custom] .content:has(>.gPlan) .smallbtn{width:32px;height:32px}
+  #overlay[data-kind=custom] .gRules>.setting>span,
+  #overlay[data-kind=custom] .gRules>div.poolLine>b{font-size:12px;white-space:nowrap}
+  #overlay[data-kind=custom] .gRules>.setting .group,
+  #overlay[data-kind=custom] .gRules>div.poolLine .group{flex-wrap:nowrap;min-width:0}
+  #overlay[data-kind=custom] .content:has(>.gForm) .group button{padding:5px;font-size:11.5px}
+  #overlay[data-kind=custom] .content:has(>.gForm) .smallbtn{width:32px;height:32px}
 }
 @media(min-width:536px) and (max-height:340px){
-  #overlay[data-kind=custom] .content:has(>.gPlan){grid-template-columns:minmax(0,1.33fr) minmax(224px,1fr)}
+  #overlay[data-kind=custom] .content:has(>.gForm){grid-template-columns:minmax(0,1.33fr) minmax(224px,1fr)}
   #overlay[data-kind=custom] .gPlan .gOptions [data-slot=button]{padding:3px 5px;min-height:34px;font-size:11.5px}
   #overlay[data-kind=custom] .gRun{min-height:21px}
   #overlay[data-kind=custom] .gRun .runThese{min-height:24px;font-size:12px;padding:2px 5px}
@@ -385,10 +394,10 @@
   display:grid;place-items:center;position:absolute;right:0;top:-2px;width:34px;height:34px;
   border:0;border-radius:11px;background:#ffffff13;color:white;box-shadow:none
 }
-#overlay[data-kind=custom] .content:has(>.gPlan)>.btn:disabled{opacity:.5;cursor:default;box-shadow:none}
+#overlay[data-kind=custom] .content:has(>.gForm)>.btn:disabled{opacity:.5;cursor:default;box-shadow:none}
 @media(min-width:536px) and (max-height:340px){
   #overlay[data-kind=custom] .panel:has(.gPlan)>header{padding-block:3px 9px}
-  #overlay[data-kind=custom] .content:has(>.gPlan){padding-block:4px}
+  #overlay[data-kind=custom] .content:has(>.gForm){padding-block:4px}
   #overlay[data-kind=custom] .panel:has(.gPlan) .gPlan{gap:2px}
 }
 
@@ -412,6 +421,6 @@
   #hud #gBids button{font-size:13px}
 }
 @media(max-height:510px) and (orientation:landscape){
-  #hud #gBids{top:calc(var(--gtop) + 52px);width:min(58vw,428px);padding:3px;gap:2px}
+  #hud #gBids{top:calc(var(--gtop) + 57px);width:min(64vw,428px);padding:3px;gap:2px}
   #hud #gBids button{min-height:27px;font-size:13px}
 }

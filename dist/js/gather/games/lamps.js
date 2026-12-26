@@ -48,6 +48,14 @@ export function ownPost(s,p){
   if(j>=0)return f.posts[j]
   return f.up[p.i]===-1?f.posts[Math.min(order.length,f.posts.length-1)]:null
 }
+export function canPull(s,p,post=ownPost(s,p)){
+  const f=s.field,up=f.up[p.i]
+  if(up===-1||!post||blocked(f,p,post))return false
+  // The length limit is measured from the upstream socket. A player
+  // standing just behind it can still pull forward along the lit cable.
+  const socket=up===-2?f.source:s.players[up]
+  return distance(p,post)<f.limit||f.on[p.i]&&connected(f,socket,post)
+}
 export function energize(s){
   const f=s.field;f.on.fill(false)
   let node=-2,source=f.source
@@ -87,7 +95,7 @@ export const lamps={
       const i=p.i,anchor=f.up[i]!==-1&&c.J&&!c.move&&ownPost(s,p)
       if(c.j&&f.up[i]===-1)f.armed[i]=s.time+.7
       if(c.k)f.armed[i]=0
-      const pull=anchor&&distance(anchor,p)<f.limit&&!blocked(f,p,anchor)
+      const pull=anchor&&canPull(s,p,anchor)
       const d=pull?Math.max(.12,distance(anchor,p)):1
       const move=pull?{x:(anchor.x-x)/d,z:(anchor.z-z)/d,move:true}:c
       walk(p,move,dt,[-10,10,-9.6,10.5],pull?3.85:6.95)
@@ -96,17 +104,19 @@ export const lamps={
         else if(!blocked(f,at(x,z),at(p.x,z)))p.z=z
         else{p.x=x;p.z=z}
       }
-      // Catch the notch when a thumb releases near a post. At ten seats
-      // the slack on any individual span is smaller than a movement tick.
+      // Catch the source as well as each post. At ten seats, stopping even
+      // 4 cm behind the source can put the first pull just out of range.
       if(!c.move){
-        const notch=pull?near([anchor],p,.39):near(f.posts,p,.39)
+        const notch=pull?near([anchor],p,.39):near(f.posts,p,.39)||near([f.source],p,.39)
         if(notch){p.x=notch.x;p.z=notch.z}
       }
       if(c.k&&f.up[p.i]!==-1){f.up[p.i]=-1;pose(p,'bend');fx(s,'cut',p,0,p.i)}
     }
     energize(s)
     const attended=s.players.some(q=>!q.bot)
-    for(const p of s.players)if(f.armed[p.i]>s.time){
+    const joining=s.players.filter(p=>f.armed[p.i]>s.time)
+    joining.sort((a,b)=>Number(a.auto)-Number(b.auto))
+    for(const p of joining){
       if(attended&&p.auto&&!f.up.includes(-2))continue
       const q=upstream(s,p.i)
       if(q){

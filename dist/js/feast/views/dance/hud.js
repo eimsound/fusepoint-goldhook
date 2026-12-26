@@ -1,7 +1,6 @@
 // Beat lane, role card, shouted banners and name tags. Plain DOM above the canvas, so
 // text stays sharp on every phone. The keys under the thumbs borrow the same colours.
 import {LEDGER_CSS} from './ledger.js'
-import {labels} from '../../actions.js'
 import {SEATS} from '../../acts/dance-night.js'
 import {WINDOW} from '../../acts/dance.js'
 const COLOR={J:'#6df08f',S:'#c79bff',F:'#ffb23e',L:'#5fd0ff',R:'#5fd0ff',U:'#5fd0ff',D:'#5fd0ff'}
@@ -20,7 +19,6 @@ const GLYPH={
 const glyph=c=>TURN[c]==null?`<svg viewBox="0 0 64 64">${GLYPH[c]}</svg>`:`<svg viewBox="0 0 64 64" style="transform:rotate(${TURN[c]-180}deg)">${GLYPH.L}</svg>`
 const CSS=`
 .dcRoot{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1;font-weight:800;color:#fff6e4;--n:74px}
-.dcRoot.card{z-index:6}
 .dcLane{position:absolute;left:50%;top:76px;width:min(660px,94%);height:calc(var(--n) + 34px);transform:translateX(-50%);transition:opacity .25s;border-radius:22px;background:linear-gradient(90deg,#1a0709e0,#1a0709c8 45%,#1a070940 85%,transparent);box-shadow:inset 0 0 0 1.5px #ffc65a44}
 .dcLane.off{opacity:0}
 .dcHit{position:absolute;left:calc(17px + var(--n)/2);top:50%;width:var(--n);height:var(--n);margin:calc(var(--n)/-2) 0 0 calc(var(--n)/-2);border-radius:24%;box-shadow:0 0 0 3px #fff,0 0 22px #ffc65a99}
@@ -44,17 +42,16 @@ const CSS=`
 #battle .dcRoot .dcBanner{width:max-content;max-width:min(90vw,550px)}
 #battle .dcRoot .dcBanner small{max-width:100%;text-wrap:balance}
 @media(max-height:480px){#battle .dcRoot .dcBanner small{font-size:12px;line-height:1.3}#battle .sky .dcBanner{top:66%!important}}
-.dcCard{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 5%);transform:translateX(-50%);width:min(430px,90%);display:flex;gap:15px;align-items:center;padding:13px 18px;border-radius:18px;background:#250b0df2;box-shadow:0 0 0 2px #ffc65a,0 16px 44px #000a}
-.dcCard svg{width:66px;height:66px;flex:none}
-.dcCard h3{font-size:21px;color:#ffd45c;margin:0 0 3px}.dcCard p{margin:0;font-size:14.5px;line-height:1.5;font-weight:600;color:#ffeeda}.dcCard small{font-size:12px;color:#d9ab8f;font-weight:600}
-.dcRole{position:absolute;left:max(14px,env(safe-area-inset-left));top:74px;display:flex;gap:7px;align-items:center;font-size:13px;padding:4px 11px 4px 7px;border-radius:99px;background:#1a0709c4;box-shadow:inset 0 0 0 1px #ffc65a55}
-.dcRole svg{width:21px;height:21px}
+.dcCard{position:absolute;left:50%;top:25%;transform:translate(-50%,-50%);max-width:86%;display:flex;gap:10px;align-items:center;padding:10px 18px;border-radius:14px;background:#121922f2}
+.dcCard svg{width:42px;height:42px;flex:none}
+.dcCard h3{font-size:19px;color:#ffd383;margin:0;overflow-wrap:anywhere}
 .dcTag{position:absolute;left:0;top:0;white-space:nowrap;font-size:13px;line-height:1.25;text-align:center;text-shadow:0 1px 2px #000,0 0 5px #000;will-change:transform;transition:opacity .2s}
 .dcTag span{display:inline-block;transform:translate(-50%,-100%)}
 .dcTag.me{color:#ffd45c}.dcTag.big{font-size:15px}.dcTag.hot span{color:#ffe27a;text-shadow:0 0 8px #ffb23e,0 1px 2px #000}
 .dcTag strong{display:table;margin:0 auto 3px;font-size:19px;line-height:1.35;padding:0 9px;border-radius:99px;background:#e0301e;color:#fff;font-weight:900;box-shadow:0 0 0 2px #ffe0a0,0 3px 8px #0009;text-shadow:none}
 
-.dcSeat{position:absolute;top:0;left:0;display:flex;align-items:center;gap:6px;white-space:nowrap;
+.dcSeat{--seatMin:calc(max(15px,env(safe-area-inset-top)) + 82px);
+  position:absolute;top:0;left:0;display:flex;align-items:center;gap:6px;white-space:nowrap;
   padding:5px 10px;border-radius:10px;background:#171f2df2;color:#ffe0a4;border:1px solid #ffcf7f61;
   font:700 14px/1.3 "PingFang SC",system-ui,sans-serif;box-shadow:0 4px 14px #0207154a}
 .dcSeat svg{width:18px;height:21px}
@@ -63,67 +60,47 @@ const CSS=`
 .dcSeat.got:before{content:"✓";color:#78f2d2}
 .dcSeat.here{background:#ffd383;color:#311e10;border-color:#fff3ca}
 .dcSeat.here:before{color:#784519}
-.dcLesson{position:absolute;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border-radius:12px;
-  background:#121922ed;padding:7px 14px;display:flex;gap:10px;align-items:center;color:#f8f9f9;font-size:13px;white-space:nowrap}
-.dcLesson b{font-size:14px;color:#ffd383}
-.dcLesson.done b{color:#78f2d2}
-.dcTouch .dcLesson{bottom:max(6vh,env(safe-area-inset-bottom))}
-@media(max-width:700px) and (orientation:portrait){
-  .dcTouch .dcLesson{bottom:auto;top:174px}
-  .dcSeat{font-size:12px;padding:4px 7px;gap:4px}
-}
-@media(max-height:520px){
-  .dcSeat{font-size:11px;padding:3px 7px;gap:3px}
-  .dcSeat svg{width:12px;height:15px}
-  .dcLesson{bottom:max(8px,env(safe-area-inset-bottom));font-size:11px}
-  #battle .dcRoot:has(.dcLane.off) .dcRole{left:auto;right:max(9px,env(safe-area-inset-right))}
+.dcSeat{overflow:hidden}
+.dcSeat i{position:absolute;left:0;bottom:0;width:100%;height:4px;background:#15755d;transform-origin:left}
+.dcSeat.here{box-shadow:0 0 0 2px #fff4cf}
+.dcSeat.again:not(.here){border-color:#ffd383;color:#ffd383}
+@media(max-width:700px),(max-height:520px){
+  .dcSeat{--seatMin:calc(max(8px,env(safe-area-inset-top)) + 72px);font-size:12px;padding:4px 7px;gap:4px}
+  .dcSeat svg{width:13px;height:16px}
 }
 #mobile .dcKey{transition:background-color .12s,box-shadow .12s;background-color:color-mix(in srgb,var(--dc) 34%,#1a0d10bb)!important;border-color:var(--dc)!important;font-weight:800}
 #mobile .dcHot{background-color:var(--dc)!important;color:#1c0c10!important;box-shadow:0 0 0 7px color-mix(in srgb,var(--dc) 42%,transparent),0 0 34px var(--dc)!important;text-shadow:none!important}
-@media(max-width:760px) and (orientation:portrait){.dcRoot{--n:70px}.dcLane{top:98px;width:96%}.dcSay{top:calc(var(--n) + 140px);font-size:25px}.dcRole{top:auto;bottom:calc(env(safe-area-inset-bottom) + 218px)}.dcTag{font-size:11px}.dcTag.big{font-size:13px}.dcBanner{top:36%}.sky .dcBanner{top:60%!important}}
-@media(max-height:480px){.dcRoot{--n:54px}.dcLane{top:44px;width:min(430px,56%);height:calc(var(--n) + 16px)}.dcSay{top:calc(var(--n) + 62px);font-size:21px}.dcRole{top:52px;font-size:12px}.dcTag{font-size:11px}.dcCard{bottom:3%;padding:8px 14px}.dcCard svg{width:48px;height:48px}.dcCard h3{font-size:17px}.dcCard p{font-size:13px}.dcBanner{top:46%}}
+@media(max-width:760px) and (orientation:portrait){.dcRoot{--n:70px}.dcLane{top:98px;width:96%}.dcSay{top:calc(var(--n) + 140px);font-size:25px}.dcTag{font-size:11px}.dcTag.big{font-size:13px}.dcBanner{top:36%}.sky .dcBanner{top:60%!important}}
+@media(max-height:480px){.dcRoot{--n:54px}.dcLane{top:44px;width:min(430px,56%);height:calc(var(--n) + 16px)}.dcSay{top:calc(var(--n) + 62px);font-size:21px}.dcTag{font-size:11px}.dcCard{top:32%;padding:8px 14px}.dcCard svg{width:48px;height:48px}.dcCard h3{font-size:17px}.dcBanner{top:46%}}
 `
 const FACE={
   good:'<circle cx="32" cy="32" r="27" fill="#ffd45c"/><circle cx="32" cy="32" r="27" fill="none" stroke="#5a2a0a" stroke-width="3"/><circle cx="23" cy="28" r="6.5" fill="#fff" stroke="#5a2a0a" stroke-width="2.5"/><circle cx="41" cy="28" r="6.5" fill="#fff" stroke="#5a2a0a" stroke-width="2.5"/><circle cx="25" cy="28" r="2.6" fill="#241008"/><circle cx="43" cy="28" r="2.6" fill="#241008"/><path d="M24 44q8 4 16-1" fill="none" stroke="#5a2a0a" stroke-width="3.4" stroke-linecap="round"/>',
   thief:'<circle cx="32" cy="32" r="27" fill="#ffd45c"/><circle cx="32" cy="32" r="27" fill="none" stroke="#5a2a0a" stroke-width="3"/><path d="M6 25q26-9 52 0l-2 10q-10 5-19 0l-5-4-5 4q-9 5-19 0z" fill="#241018"/><circle cx="22" cy="29.500" r="3.200" fill="#fff"/><circle cx="42" cy="29.500" r="3.200" fill="#fff"/><path d="M20 43q12 12 24 0-12 4-24 0z" fill="#a5261a" stroke="#5a2a0a" stroke-width="2.600"/><circle cx="47" cy="47" r="3" fill="#fff"/><circle cx="51" cy="42" r="2" fill="#fff"/>'
 }
 const PACKET='<svg viewBox="0 0 22 26" aria-hidden="true"><rect x="1" y="1" width="20" height="24" rx="4" fill="#cf4231"/><path d="M2 7Q11 17 20 7" stroke="#ffd484" stroke-width="1.5" fill="none"/><circle cx="11" cy="12" r="4" fill="#ffd484"/><path d="M11 10v4" stroke="#c6602c" stroke-width="1.5"/></svg>'
-const CARDS={
-  good:['老实人','走到桌边，按住查席。查中多得 3 分。对照两晚的脚印找偷吃鬼。'],
-  thief:['偷吃鬼','走到桌边，按住夹菜。跟人群一起走，贪吃会留下更清楚的脚印。']
-}
 const el=(tag,cls,html='')=>{const e=document.createElement(tag);e.className=cls;e.innerHTML=html;return e}
 export class Prompts{
   constructor(){
-    this.root=el('div','dcRoot card');this.style=el('style','');this.style.textContent=CSS+LEDGER_CSS;this.root.append(this.style)
+    this.root=el('div','dcRoot');this.style=el('style','');this.style.textContent=CSS+LEDGER_CSS;this.root.append(this.style)
     this.lane=el('div','dcLane off','<div class="dcHit"><i></i></div>');this.hit=this.lane.querySelector('i');this.say=el('div','dcSay');this.say.hidden=true
-    this.banner=el('div','dcBanner');this.banner.hidden=true;this.card=el('div','dcCard');this.card.hidden=true;this.role=el('div','dcRole');this.role.hidden=true
+    this.banner=el('div','dcBanner');this.banner.hidden=true;this.card=el('div','dcCard');this.card.hidden=true;this.card.setAttribute('role','status');this.banner.setAttribute('role','status')
 
     this.seats=SEATS.map(seat=>{
-      const e=el('div','dcSeat',PACKET+'<span>'+seat.name+'</span>')
+      const e=el('div','dcSeat',PACKET+'<span>'+seat.name+'</span><i hidden></i>')
       e.hidden=true;this.root.append(e);return e
     })
-    this.lesson=el('div','dcLesson','<span></span><b></b>');this.lesson.hidden=true;this.root.append(this.lesson)
-    this.tags=new Map();this.notes=new Map();this.root.append(this.lane,this.say,this.banner,this.card,this.role)
-    ;(document.getElementById('battle')||document.body).append(this.root);this.pads=new Map();this.findPads();this.bannerT=0;this.sayT=0;this.labels=''
+    this.tags=new Map();this.notes=new Map();this.root.append(this.lane,this.say,this.banner,this.card)
+    ;(document.getElementById('battle')||document.body).append(this.root);this.findPads();this.bannerT=0;this.sayT=0;this.labels=''
   }
   // The match page rebuilds the thumb keys between phases, so look again every frame.
   findPads(){
     const pad=document.querySelector('#mobile [data-pad=move]');if(pad===this.pad)return
-    this.pad=pad;this.pads.clear();this.labels='';this.touch=!!pad;this.root.classList.toggle('dcTouch',this.touch)
+    this.pad=pad;this.labels='';this.touch=!!pad;this.root.classList.toggle('dcTouch',this.touch)
   }
   // ---- beat lane -------------------------------------------------------------
   beats(moves,now,res,on,lag=0){
     this.findPads()
     this.lane.classList.toggle('off',!on);if(this.laneW==null||this.wide!==innerWidth||this.tall!==innerHeight){this.wide=innerWidth;this.tall=innerHeight;this.laneW=this.lane.clientWidth;this.n=this.lane.firstChild.clientWidth||70}
-    this.lesson.hidden=!on
-    if(on&&this.lastLesson!==res){
-      this.lastLesson=res
-      const n=[...res].filter(q=>q!=='0').length
-      this.lesson.classList.toggle('done',n>=3)
-      this.lesson.firstChild.textContent=n>=3?'首个红包翻倍了':'跟对三拍，首个红包翻倍'
-      this.lesson.lastChild.textContent=n>=3?'✓':n+' / 3'
-    }
     const rate=Math.max(this.n*1.12/.9,(this.laneW-this.n)/3.1),keep=new Set();let hot=''
     if(on)moves.forEach(([t,code],i)=>{
       const left=t-now,done=res[i];if(left>3.4||left<-.6)return
@@ -150,33 +127,23 @@ export class Prompts{
     this.say.hidden=false;this.sayT=.43
   }
   // ---- thumb keys --------------------------------------------------------------
-  keys(hot,dancing,mode='',mine={}){
+  keys(hot,dancing,mode=''){
     if(!this.touch)return
-    const [fire,dash,jump]=labels({actId:'dance',act:{step:mode,mine}})
-    const label={fire,dash,jump}
-    const sig=JSON.stringify([label,hot,dancing,mode]);if(sig===this.labels)return;this.labels=sig
+    const sig=JSON.stringify([hot,dancing,mode]);if(sig===this.labels)return;this.labels=sig
     for(const [code,pad] of Object.entries(PAD)){
       const k=document.querySelector(`#mobile [data-pad=${pad}]`);if(!k)continue
-      if(!this.pads.has(k))this.pads.set(k,k.innerHTML)
-      if(k.textContent!==label[pad])k.textContent=label[pad]
       k.style.setProperty('--dc',mode==='vote'&&pad==='dash'?'#ff5a3c':COLOR[code]);k.classList.toggle('dcKey',dancing||!!mode);k.classList.toggle('dcHot',hot===code)
     }
     const j=document.querySelector('#mobile [data-pad=move]')
     if(j){const at={L:'0% 50%',R:'100% 50%',U:'50% 0%',D:'50% 100%'}[hot];j.style.backgroundImage=at?`radial-gradient(circle at ${at},${COLOR.L},#5fd0ff55 45%,transparent 68%)`:'';j.style.boxShadow=at?`0 0 26px ${COLOR.L}`:''}
   }
   // ---- cards and shouts -----------------------------------------------------------
-  identity(role,mates,show,front,count){
-    this.root.classList.toggle('card',front)
-    const key=role+mates+show+count;if(key===this.cardKey)return;this.cardKey=key
-    const face=`<svg viewBox="0 0 64 64">${FACE[role==='good'?'good':'thief']}</svg>`,[title,text]=CARDS[role]||CARDS.good
+  identity(role,mates,show){
     this.card.hidden=!show
-    if(show){
-      this.card.innerHTML=face+'<div><h3></h3><p></p></div>'
-      this.card.querySelector('h3').textContent='重新发牌 · '+title
-      this.card.querySelector('p').textContent=text+(mates?' 同伙是'+mates+'。':'')
-    }
-    this.role.hidden=show;this.role.innerHTML=face
-    this.role.append(title+(mates?' · 同伙 '+mates:count>1?' · 双贼':''))
+    if(!show||this.cardKey===role+mates)return
+    this.cardKey=role+mates
+    this.card.innerHTML=`<svg aria-hidden="true" viewBox="0 0 64 64">${FACE[role==='good'?'good':'thief']}</svg><h3></h3>`
+    this.card.lastChild.textContent=(role==='good'?'老实人':'偷吃鬼')+(mates?' · 同伙 '+mates:'')
   }
   stations(dark,mine,project){
     this.seats.forEach((e,i)=>{
@@ -185,9 +152,18 @@ export class Prompts{
       const seat=SEATS[i],got=!!(mine.packets&(1<<i)),here=mine.zone===i
       const [x,y]=project({x:seat.x,y:innerWidth<innerHeight?3.42:2.12,z:-5.35})
       e.classList.toggle('got',got);e.classList.toggle('here',here)
-      e.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) translate(-50%,-100%)'
-      const label=seat.name+(mine.watch===i?' · 已查':mine.seat===i?' · '+mine.bites+'盘':'')
-      if(e.lastChild.textContent!==label)e.lastChild.textContent=label
+      e.classList.toggle('again',mine.seat===i&&mine.bites===1)
+      // World anchors can rise behind the timer on short screens. Keep
+      // the three food labels on one row below the HUD without measuring it.
+      e.style.transform='translate('+x.toFixed(1)+'px,max(var(--seatMin),'+y.toFixed(1)+'px)) translate(-50%,-100%)'
+      const label=seat.name+(mine.watch===i?' 已查':mine.seat===i?' '+mine.bites+'盘':'')
+      const text=e.children[1],bar=e.lastChild
+      if(text.textContent!==label)text.textContent=label
+      const progress=here&&mine.progress>0?mine.progress:0
+      bar.hidden=!progress
+      if(progress)bar.style.transform='scaleX('+progress+')'
+      const message=label+(got?'，已领红包':'')+(progress?'，进度 '+Math.round(progress*100)+'%':'')
+      if(e.message!==message){e.message=message;e.setAttribute('aria-label',message)}
     })
   }
   shout(text,small='',ink='',time=1.5){
@@ -209,7 +185,7 @@ export class Prompts{
   }
   dispose(){
     this.root.remove()
-    for(const k of document.querySelectorAll('#mobile [data-pad]')){k.classList.remove('dcKey','dcHot');k.style.boxShadow=k.style.backgroundImage='';if(this.pads.has(k))k.innerHTML=this.pads.get(k)}
+    for(const k of document.querySelectorAll('#mobile [data-pad]')){k.classList.remove('dcKey','dcHot');k.style.boxShadow=k.style.backgroundImage=''}
   }
 }
 export {COLOR}

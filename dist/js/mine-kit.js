@@ -40,10 +40,11 @@ function mission(s,p){
 }
 export const kitButton=()=>'<button class="kitLink" data-mkit="all">'+icon('book',16)+' 我的装备</button>'
 export function kitBar(p){
-  const badges=entries(p).map(c=>`<button data-mkit="${c.id}" aria-label="${c.name}，${c.desc}" class="kitBadge t${c.tier}">${icon(c.icon,18)}<b>${c.name}</b></button>`).join('')
+  const badges=entries(p).map(c=>`<button data-mkit="${c.id}" aria-label="${c.name}，${c.desc}" class="kitBadge t${c.tier}">${icon(c.icon,18)}</button>`).join('')
+  if(!badges)return ''
   return `<aside id="kitBar" aria-label="我的装备">
-    ${badges||'<span>基础钩 · 第 2 轮解锁海克斯</span>'}
-    <button data-mkit="all" class="kitAll" aria-label="查看我的全部装备">${icon('book',18)}<b>详情 [E]</b></button>
+    ${badges}
+    <button data-mkit="all" class="kitAll" aria-label="查看我的全部装备">${icon('book',18)}</button>
     <div id="kitTip" hidden></div>
   </aside>`
 }
@@ -63,9 +64,11 @@ export function refreshKit(s,p){
   const key=p.augments.join('.')+'|'+(p.gear||[]).join('.')
   if(page.dataset.key!==key){
     page.dataset.key=key
-    const list=entries(p)
-    $('kitList').innerHTML=`<div id="kitMission"></div><h3>海克斯 · 持续到终局</h3>${list.filter(c=>c.tier).map(detail).join('')||'<p>第 2 轮开始，每轮选一个海克斯。</p>'}
-      <h3>商店装备 · 仅本轮有效</h3>${list.filter(c=>!c.tier).map(detail).join('')||'<p>本轮还没有道具。</p>'}`
+    const list=entries(p),runes=list.filter(c=>c.tier),gear=list.filter(c=>!c.tier)
+    $('kitList').innerHTML='<div id="kitMission"></div>'+
+      (runes.length?'<h3>海克斯 · 持续到终局</h3>'+runes.map(detail).join(''):'')+
+      (gear.length?'<h3>商店装备 · 仅本轮有效</h3>'+gear.map(detail).join(''):'')+
+      (list.length?'':'<p>暂无装备</p>')
   }
   const money=s.shop?available(s.shop,p):p.tickets||0
   show($('kitSummary'),'第 '+s.stage+' 轮 · '+Math.ceil(s.left)+' 秒　'+money+' 票')
@@ -78,7 +81,7 @@ export function toggleKit(view,id){
   if(!page){
     const e=document.createElement('aside')
     e.id='kitPage';e.setAttribute('aria-label','当前海克斯和道具')
-    e.innerHTML=`<header><div><b>我的装备</b><small id="kitSummary"></small></div><button data-mkit="close" aria-label="收起装备">${icon('x',20)}</button></header><div id="kitList"></div>`
+    e.innerHTML=`<header><div><b>我的装备</b><small id="kitSummary"></small></div><button data-mkit="close" aria-label="收起装备">${icon('x',20)}</button></header><div id="kitList" data-scroll></div>`
     $('battle').append(e)
   }
   if($('kitTip'))$('kitTip').hidden=true

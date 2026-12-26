@@ -4,9 +4,9 @@ import {W,H,R,mapFor,raycast,clear} from './fuse-map.js'
 import {district,reach,moveOn,walkOn,onSite,spawnAim,wayPoint,areaOf,pathOf,watchPosts,EYES,arrange,fresh,swingDoors,doorAt,crossings} from './fuse-terrain.js'
 import {calm,cone,kickOff,afterWall,WALL_REACH} from './fuse-guns.js'
 import {UNIT,JUMP,GRAVITY,TUCK,drive,fallDamage,jumpIntent} from './fuse-motion.js'
-import {GUNS,GRENADES,equip,storeGun,tactical,balance,payRound,damageAt,halfStart,nextGun,canShop,MATCH} from './fuse-arms.js'
+import {GUNS,GRENADES,equip,storeGun,tactical,balance,payRound,damageAt,halfStart,nextGun,MATCH} from './fuse-arms.js'
 import {holds} from './fuse-posts.js'
-import {beginKit,order,loseKit,recoverBomb,reloadGun,updateGun,prime,smokeBetween,throwNade,utility,eyes,nearestGun,shatter,useDoor,LOUD,AREA,TRAIL_TIME,canReachCharge,coreAction} from './fuse-round.js'
+import {beginKit,order,loseKit,recoverBomb,reloadGun,resumeGun,updateGun,prime,smokeBetween,throwNade,aimThrow,utility,eyes,nearestGun,shatter,useDoor,LOUD,AREA,TRAIL_TIME,canReachCharge,coreAction,knowsWork} from './fuse-round.js'
 
 export const EFFECTS={
   power:'基础枪伤提升 20%。',
@@ -80,7 +80,7 @@ function travel(s,p,u,key,wx,wy,dt,api){
   const {walls}=mapFor(s.map),t=walls.solid?walls:null
   // Hands on the core keep the feet still.
   const busy=p.use&&!p.air&&!!coreAction(s,p)
-  if(busy)wx=wy=u.leap=0
+  if(busy)wx=wy=0
   // Arming and disarming both happen on one knee.
   const duck=!!key.crouch||busy
   const jump=jumpIntent(u,key.jump,!p.air||u.rail,busy,dt),brake=p.bot||busy?3:1.23
@@ -109,7 +109,7 @@ function travel(s,p,u,key,wx,wy,dt,api){
   v.x=(p.x-x)/dt/UNIT;v.z=(p.y-y)/dt/UNIT
 }
 // Harm without an opponent: a long drop or the blast of the core.
-function tumble(s,p,amount,api){
+function tumble(s,p,amount,api,source='fall'){
   const loss=Math.min(p.hp,Math.round(amount))
   if(loss<1||p.dead||p.inv>0)return
   p.hp-=loss
@@ -117,15 +117,15 @@ function tumble(s,p,amount,api){
   if(p.hp>0)return
   p.dead=2.55;p.survived=false;p.deaths++;p.vx=p.vy=p.dashing=p.burn=0
   loseKit(s,p)
-  s.raid.feed.unshift({k:p.id,v:p.id,gun:'fall',head:false,at:s.t});s.raid.feed.length=Math.min(5,s.raid.feed.length)
+  s.raid.feed.unshift({k:p.id,v:p.id,gun:source,head:false,at:s.t});s.raid.feed.length=Math.min(5,s.raid.feed.length)
   api.fx('burst',p.x,p.y,p)
 }
 // The core flattens its site. Whoever saves a rifle has to run for it.
 function detonate(s,api){
   const c=s.raid.charge
   if(c)for(const p of s.players)if(!p.dead){
-    const d=Math.hypot(p.x-c.x,p.y-c.y,(p.elev||0)-c.elev)/UNIT
-    tumble(s,p,500*Math.exp(-d*d/(2*14.8*14.8))*(p.armor?.5:1)-2,api)
+    const d=Math.hypot(p.x-c.x,p.y-c.y,(p.elev||0)+(p.air||0)-c.elev)/UNIT
+    tumble(s,p,500*Math.exp(-d*d/(2*14.8*14.8))*(p.armor?.5:1)-2,api,'core')
   }
 }
 function separate(s,players){
@@ -136,12 +136,18 @@ function separate(s,players){
       const b=players[j]
       if(b.dead||b.dashing)continue
       const d=dist(a,b)
-      if(Math.abs((a.elev||0)-(b.elev||0))>36)continue
       if(Math.abs((a.elev||0)+(a.air||0)-(b.elev||0)-(b.air||0))>36)continue
       const radius=(a.elev==null?R:7)*(a.giant+b.giant)
       if(d>=radius)continue
       const amount=(radius-d)*.5
       const dx=d?(a.x-b.x)*amount/d:amount, dy=d?(a.y-b.y)*amount/d:0
+      // Keep an active teammate on the keypad. Running into them should
+      // slide the runner aside, especially right at the plant boundary.
+      if(a.team===b.team&&s.hex){
+        const operator=s.raid.planted>=0?s.raid.channeler:s.raid.sites.find(z=>z.channeler!=null)?.channeler
+        if(a.id===operator&&a.use&&!a.air){move(s,b,-2*dx,-2*dy);continue}
+        if(b.id===operator&&b.use&&!b.air){move(s,a,2*dx,2*dy);continue}
+      }
       move(s,a,dx,dy);move(s,b,-dx,-dy)
     }
   }
@@ -333,7 +339,7 @@ function spawn(s,p,api,returning=false){
     fireCd:0,reload:0,dashing:0,inv:returning ? .75 : 0,shield:false,aimLock:null,
     burn:0,slow:0,dance:0,tempo:0,air:0,crouch:0})
   delete p.echoUntil
-  Object.assign(u,{echoes:[],ping:false,think:0,dx:0,dy:0,power:1+.18*shortage,speedBonus:1+.06*shortage,assist:new Map(),
+  Object.assign(u,{echoes:[],ping:false,pressed:false,think:0,dx:0,dy:0,power:1+.18*shortage,speedBonus:1+.06*shortage,assist:new Map(),
     sight:null,seen:null,shotBy:null,step:0,rest:0,keys:{},spray:0,pull:false,interrupted:0,oil:[],nextBurn:0,shadow:0,home:0,
     beat:0,beatSpeed:0,excite:0,hex:0,inferno:0,trail:null,dance:0,tempo:0,vel:null,rail:false,off:0,leap:0,tired:0,safe:null,lost:0,screenUntil:0,jam:0,detour:0,careful:0,steps:null,hop:null,punch:calm()})
   if(s.hex){
@@ -453,6 +459,24 @@ function gathers(s,p,d){
   const mates=s.players.filter(q=>q!==p&&q.team===p.team&&!q.dead)
   return mates.length>0&&mates.some(q=>dist(q,s.raid.charge)>520)&&!mates.some(q=>dist(q,s.raid.charge)<200)
 }
+// Send the closest available runner back for a dropped core, leaving
+// teammates who already made it to the site in place. Re-evaluate after
+// a casualty or a detour. The pickup itself remains open to everyone.
+function fetches(s,p,m,terrain){
+  const to=s.raid.bomb,known=m.fetch
+  if(known?.to===to&&known.until>s.t&&!known.who.dead&&known.who.bot)return known.who===p
+  let who=p,best=Infinity
+  const goal=terrain&&areaOf(terrain,to).i
+  for(const q of s.players){
+    if(!q.bot||q.dead||q.team!==p.team)continue
+    const path=terrain?null:corners(s,q,to)
+    const cost=terrain?reach(terrain,q,goal)*UNIT+dist(q,to)*.1:
+      path.length?path.reduce((d,v,i)=>d+dist(path[i-1]||q,v),0):Infinity
+    if(cost<best){best=cost;who=q}
+  }
+  m.fetch={who,to,until:s.t+1}
+  return who===p
+}
 // The carrier lets the teammates bound for the same site open the door. Smoke on
 // the site is the signal to go, and nobody waits out the clock.
 function waits(s,p,z,d,u){
@@ -473,6 +497,17 @@ function clearWay(s,p,api,t,angle){
   }
 }
 function bot(s,p,api,u,dt){
+  // Use the same draw, pin, release and recovery as a human. Stay on
+  // the chosen line even if the target moves out of sight during the windup.
+  if(p.throwing){u.toss=null;return {}}
+  if(u.toss){
+    const {kind,ax,ay,pitch,power}=u.toss
+    if(p.slot===4&&p.nade===kind&&p.bag[kind]){
+      const hold=p.pin<1
+      return {ax,ay,pitch,fire:hold,ads:hold&&power==='medium'}
+    }
+    u.toss=null
+  }
   u.think-=dt
   // A jump is decided once. Legs up in the air, then on to the landing.
   if(u.hop){
@@ -495,19 +530,21 @@ function bot(s,p,api,u,dt){
   if(site<0){
     if(attacking)site=m.next ^ (u.index%3===2?1:0)
     else {
-      const alert=a.sites.findIndex(z=>z.plant>.1)
+      const alert=a.sites.findIndex(z=>z.plant>.1&&knowsWork(s,p,z.channeler))
       if(alert>=0)site=alert
       else site=rotation(s,p,m,(m.attempt+u.index)%2)
     }
   }
   // Attackers fetch a dropped core, and run back when someone starts to defuse it.
-  const contested=a.defuse>.04&&(a.charge||a.sites[a.planted])
-  const pick=attacking&&(a.bomb||contested),defusing=!attacking&&a.charge
-  const z=pick||defusing||a.sites[site], stand=attacking===(a.planted<0)
+  const terrain=district(s.map)
+  const contested=a.defuse>.04&&knowsWork(s,p,a.channeler)&&(a.charge||a.sites[a.planted])
+  const cover=!attacking&&a.defuse>0&&a.channeler!==p.id
+  const pick=attacking&&(a.bomb&&fetches(s,p,m,terrain)?a.bomb:contested),defusing=!attacking&&!cover&&a.charge
+  const z=pick||defusing||a.sites[site], stand=!cover&&attacking===(a.planted<0)
   const retreat=attacking&&a.planted>=0
   const d=dist(p,z)
-  const terrain=district(s.map)
-  const hold=stand&&(pick||defusing?d<(pick?18:36)&&Math.abs((p.elev||0)-z.elev)<28:terrain?onSite(p,z):d<z.r-7)
+  const hold=stand&&(defusing?canReachCharge(p,z,mapFor(s.map).walls):
+    pick?d<18&&Math.abs((p.elev||0)-z.elev)<28:terrain?onSite(p,z):d<z.r-7)
   const flank=attacking?1:-1
   // Whoever guards a site takes a corner of their own beside it.
   const post=s.hex&&!stand&&!pick&&!defusing&&guard(s,p,z,site)
@@ -594,16 +631,26 @@ function bot(s,p,api,u,dt){
       }
     }
   }
-  const pitch=enemy&&terrain?chest(p,enemy):0
+  const pitch=enemy&&(terrain||enemy.air||enemy.crouch||p.air||p.crouch)?chest(p,enemy):0
   if(s.hex&&p.ammo===0&&!p.reserve&&p.slot!==3)equip(p,p.slot!==2&&p.guns[2]?.ammo?2:3)
   if(interact){dx=dy=0;dash=fire=false}
-  if(s.hex&&enemy&&p.bag?.he&&!u.usedNade&&dist(p,enemy)>200&&dist(p,enemy)<390){
-    u.usedNade=true;throwNade(s,{...p,angle,pitch:.11},'he',api)
-  }
-  // One smoke in front of the guards opens the site for the carrier.
-  if(tactical(s)&&attacking&&a.planted<0&&!pick&&p.bag?.smoke&&d>210&&d<390&&!a.clouds.some(c=>c.kind==='smoke'&&dist(c,z)<150)&&
-    !a.grenades.some(g=>g.kind==='smoke')&&clear(p,z,0,mapFor(s.map).walls)){
-    throwNade(s,{...p,angle:Math.atan2(z.y-p.y,z.x-p.x),pitch:clamp((d-250)/500,-.1,.3),vx:0,vy:0},'smoke',api)
+  if(s.hex&&!interact&&!fire&&!p.air&&!p.dashing&&!p.reload&&!p.draw&&!p.burstLeft&&
+    (a.planted<0||a.fuse>11)&&!(u.retryThrow>s.t)){
+    const he=enemy&&p.bag.he&&dist(p,enemy)>200&&dist(p,enemy)<390
+    const smoke=!enemy&&attacking&&a.planted<0&&!pick&&p.bag.smoke&&d>210&&d<390&&
+      !a.clouds.some(c=>c.kind==='smoke'&&dist(c,z)<150)&&!a.grenades.some(g=>g.kind==='smoke')&&
+      !s.players.some(q=>!q.dead&&q.team===p.team&&m.users.get(q).toss?.kind==='smoke')&&clear(p,z,0,mapFor(s.map).walls)
+    if(he||smoke){
+      const kind=he?'he':'smoke'
+      u.toss=aimThrow(s,p,kind,he?enemy:z)
+      u.retryThrow=s.t+.65
+      if(u.toss){
+        const {ax,ay,pitch}=u.toss
+        const cycles=1+Object.keys(p.bag).filter(k=>p.bag[k]).indexOf(kind)
+        u.keys={};u.think=0;u.hop=null;p.want=false
+        return {ax,ay,pitch,deal:s.deal,ops:Array(cycles).fill('slot:4')}
+      }
+    }
   }
   p.want=moving&&!enemy
   u.keys={x:dx/len*speed,y:dy/len*speed,ax:Math.cos(angle),ay:Math.sin(angle),pitch,dash,fire,use:!!interact,walk:alone&&a.planted<0&&!enemy&&d<SNEAK,ads:!!enemy&&!!GUNS[p.gun]?.zoom,
@@ -824,7 +871,7 @@ function volley(s,p,api,w,aim,power,extra,u){
   for(const piece of broken)shatter(s,api,piece,p)
   kickOff(p,u.punch,w);u.shotTime=s.t
   storeGun(p)
-  if(w.id==='zeus'){p.guns[5].at=s.t+30;p.fireCd=.35;nextGun(p)}
+  if(w.id==='zeus'){p.guns[5].at=s.t+60/w.rpm;nextGun(p);resumeGun(s,p,.35)}
   else if(!p.ammo)reloadGun(p)
   return first
 }
@@ -915,11 +962,31 @@ function earth(s,api,dt){
 }
 function control(s,p,api,u,key,dt){
   if(s.hex){
+    // One network tick can span several physics steps. Only the first
+    // sees the latched taps, later steps see the actual held buttons.
+    if(key.pending&&Number.isFinite(key.at)){
+      if(u.packetAt===key.at)key={...key,fire:key.heldFire,ads:key.heldAds,jump:key.heldJump,dash:key.heldDash,deploy:0}
+      u.packetAt=key.at
+    }
+    // Even a weapon with no zoom can have the secondary button held.
+    // Remember physical buttons independently of their weapon's action.
+    const carryTrigger=p.slot!==4&&(u.heldFire&&key.fire||u.heldAds&&key.ads)
+    u.heldFire=!!(key.heldFire??key.fire);u.heldAds=!!(key.heldAds??key.ads)
     order(s,p,u,key,api)
     if(p.slot===4&&!p.bag[p.nade]&&!p.throwing)nextGun(p)
+    // Releasing the previous weapon's trigger must not throw a grenade.
+    if(p.slot===4&&carryTrigger)u.disarm=true
     if(u.disarm){
       if(!key.fire&&!key.ads)u.disarm=false
       else key={...key,fire:false,ads:false}
+    }
+    // Core work owns both hands. A plant waits for an existing reload,
+    // while an urgent defuse interrupts it. Do not bank rounds for later.
+    const work=key.use&&!p.air&&!p.dashing&&coreAction(s,p)
+    if(work){
+      u.tap=p.burstLeft=p.charge=0
+      if(work==='defuse')p.reload=0
+      key={...key,fire:false,ads:false,deploy:0}
     }
     updateGun(p,u,s,key,dt)
     if(p.slot===4)prime(p,u,key,dt,api,s)
@@ -969,13 +1036,16 @@ function control(s,p,api,u,key,dt){
   stats(p,u)
   const speed=u.speed
   const dash=Math.min(p.dashing,dt)
-  const x0=p.x,y0=p.y,h0=p.air
+  const x0=p.x,y0=p.y,h0=p.air+(p.elev||0)
   if(s.hex){
     if(dash<dt||p.air)travel(s,p,u,key,dash?0:x/norm,dash?0:y/norm,dt,api)
+    else jumpIntent(u,key.jump,false,false,dt)
     if(dash){move(s,p,u.dx*dash*864,u.dy*dash*864);if(u.vel){u.vel.x=u.dx*speed/UNIT;u.vel.z=u.dy*speed/UNIT}}
     if(p.dead)return
   }else move(s,p,(dt-dash)*x*speed/norm+u.dx*dash*864,(dt-dash)*y*speed/norm+u.dy*dash*864)
-  if(s.hex)p.lift=p.air?(p.air-h0)/dt:0
+  // The floor can drop away under a level jump. Its height change is
+  // not an upwards impulse for a grenade released on that frame.
+  if(s.hex)p.lift=p.air?(p.air+(p.elev||0)-h0)/dt:0
   p.vx=(p.x-x0)/dt;p.vy=(p.y-y0)/dt
   // Display the cone used by this tick’s shot, including a jump or sudden stop.
   if(s.hex&&!p.bot){const w=GUNS[p.gun],c=w?openness(p,u,w):null;p.cone=c?+(c.spread+c.miss).toFixed(4):0}
@@ -994,7 +1064,7 @@ function control(s,p,api,u,key,dt){
 function channel(s,z,team,api,dt,plant){
   const a=s.raid,m=memory.get(s)
   if(tactical(s)){
-    const ready=s.players.filter(p=>p.team===team&&!p.dead&&p.use&&!p.dashing&&!p.air&&
+    const ready=s.players.filter(p=>p.team===team&&!p.dead&&p.use&&!p.dashing&&!p.air&&!p.throwing&&
       Math.hypot(p.vx,p.vy)<16&&(plant?p.id===a.carrier&&onSite(p,z)&&!p.reload:
         canReachCharge(p,a.charge,mapFor(s.map).walls)))
     const holder=plant?z:a,key=plant?'plant':'defuse'
@@ -1007,7 +1077,10 @@ function channel(s,z,team,api,dt,plant){
     user.work=plant?1:2
     const time=plant?MATCH.plant:user.kit?MATCH.kit:MATCH.defuse
     holder[key]=Math.min(1,holder[key]+dt/time);user.done=+holder[key].toFixed(3)
-    if(holder[key]<.999999)return null
+    // The network rounds progress to hundredths. Transmit the remaining
+    // seconds directly, so a 10 s cut does not drift by a tenth on the HUD.
+    user.workLeft=+((1-holder[key])*time).toFixed(2)
+    if(holder[key]<1-1e-9)return null
     api.score(user,5);balance(user,300)
     a.service={by:user.id,at:s.t,plant,close:!plant&&a.fuse<=1}
     if(plant)user.plants++
@@ -1054,7 +1127,8 @@ function objective(s,api,dt){
   if(a.planted<0){
     for(let i=0;i<2;i++){
       const z=a.sites[i]
-      const leader=channel(s,z,a.attacker,api,dt,true)
+      const remaining=s.hex?clamp(a.limit-s.t+dt,0,dt):dt
+      const leader=channel(s,z,a.attacker,api,remaining,true)
       if(!leader)continue
       a.planted=i;a.fuse=a.blast;a.sites[1-i].plant=0
       if(tactical(s)){a.charge={x:leader.x,y:leader.y,elev:leader.elev||0};a.carrier=null}
@@ -1068,12 +1142,13 @@ function objective(s,api,dt){
     if(a.planted<0&&s.left<1e-6)award(s,api,1-a.attacker,'守住阵地')
   }else{
     const z=a.sites[a.planted]
+    const remaining=Math.min(dt,a.fuse)
     a.fuse=Math.max(0,a.fuse-dt)
-    if(channel(s,z,1-a.attacker,api,dt,false)){
+    if(channel(s,z,1-a.attacker,api,remaining,false)){
       award(s,api,1-a.attacker,'拆除成功')
     }else if(a.fuse<1e-6){
-      award(s,api,a.attacker,'引爆成功')
       if(tactical(s))detonate(s,api)
+      award(s,api,a.attacker,'引爆成功')
     }
   }
 }
@@ -1139,7 +1214,7 @@ export function tick(s,api,inputs,dt){
   }
   if(s.hex){
     const terrain=district(s.map)
-    for(const p of s.players)p.work=p.done=0
+    for(const p of s.players)p.work=p.done=p.workLeft=0
     if(terrain){swingDoors(terrain,a,s.players,dt);arrange(terrain,a)}
     utility(s,api,dt,hurt)
     recoverBomb(s,api)
@@ -1156,9 +1231,10 @@ export function tick(s,api,inputs,dt){
     if(p.dead)continue
     // No packet is not a release. On loss of control the pin goes back
     // in, and a stand-in starts with a weapon instead of throwing for us.
-    if(s.hex&&p.slot===4&&!p.throwing&&(p.bot||p.pin&&u.netPin&&!inputs[p.id])){
-      p.pin=0;u.release=u.netPin=u.pull=false;u.disarm=!p.bot
-      if(p.bot){nextGun(p);u.usedNade=true;u.think=0}
+    const takeover=!!p.bot!==!!u.toss
+    if(s.hex&&p.slot===4&&!p.throwing&&(takeover||(p.pin||u.primeWait)&&u.netPin&&!inputs[p.id])){
+      p.pin=0;u.primeWait=u.release=u.netPin=u.pull=false;u.disarm=!p.bot
+      if(takeover){nextGun(p);u.toss=null;u.retryThrow=s.t+1;u.think=0}
     }
     control(s,p,api,u,p.bot?bot(s,p,api,u,dt):inputs[p.id]||{},dt)
   }
@@ -1185,41 +1261,34 @@ export function end(s,api){
   a.result=half[0]===half[1]?'平局':side(half[0]>half[1]?0:1)+'队胜'
   a.halfWins=half.slice()
 }
-export function hint(s,p){
+// Only show an action when it can be used. The radar, site markers and
+// clock already give the destination, side, route and time remaining.
+export function hint(s,p,touch=false){
   const a=s.raid
-  if(!a||!p)return '站圈点燃或拆除'
-  if(a.winner>=0)return side(a.winner)+'队'+a.reason
-  const attack=p.team===a.attacker
-  const action=coreAction(s,p)
-  if(action==='plant')return p.reload?'换弹后按住 E 安装晶核':'停稳，按住 E 安装晶核'
+  if(!a||!p||a.winner>=0||p.dead||p.work||p.throwing)return ''
+  const use=touch?'':'E · ',hold=touch?'长按':'按住 E '
+  const action=!p.air&&!p.dashing&&coreAction(s,p)
+  if(action==='plant')return p.reload?'换弹中':hold+'安装'
   if(action==='defuse'){
-    if(a.channeler&&a.channeler!==p.id)return '队友正在拆除 · 掩护队友'
-    return '按住 E 拆除 · '+(p.kit?5:10)+' 秒'
+    if(a.channeler&&a.channeler!==p.id)return ''
+    return hold+'拆除 '+(p.kit?5:10)+'s'
   }
-  if(!p.dead&&p.slot===4){
-    if(p.throwing)return p.afterThrow?'已投出 · 接着切到 '+(p.afterThrow===4?'投掷物':GUNS[p.guns[p.afterThrow]?.id]?.name||'武器'):'已投出 · 可按数字切枪'
-    if(p.pin)return (p.throwPower==='short'?'近抛':p.throwPower==='medium'?'中投':'远投')+' · '+(p.pin===1?'松手投出':'正在拉环')+' · 切枪取消'
-    return '左键远投 · 右键近抛 · 双键中投'
-  }
-  if(!p.dead&&p.echoUntil>s.t)return '被扫描！按 F 反侦，留下假脚印'
-  if(!p.dead&&p.pulse?.back&&p.pulse.until-s.t>1.2)return '假脚印已送出！小地图标出了扫描源'
-  if(s.hex&&!p.dead){
+  if(p.slot===4)return ''
+  if(p.echoUntil>s.t)return touch?'反侦':'F · 反侦'
+  if(p.pulse?.back&&p.pulse.until-s.t>1.2)return '反侦成功'
+  if(s.hex){
     const item=nearestGun(s,p)
-    if(item)return 'E 拾取 '+GUNS[item.gun.id].name
-    const t=district(s.map);if(t?.doors.length){arrange(t,a);const n=doorAt(t,p);if(n>=0)return a.doors[n]?.to?'E 关门':'E 开门'}
-    if(tactical(s)){
-      if(a.carrier===p.id)return '带晶核去 A 或 B · X 丢给队友'
-      if(attack&&a.bomb)return '晶核掉落 · 靠近拾取'
-      if(attack&&a.carrier)return '护送 '+s.players.find(q=>q.id===a.carrier)?.name+' 安装晶核'
+    if(item)return use+'拾取 '+GUNS[item.gun.id].name
+    const t=district(s.map)
+    if(t?.doors.length){
+      arrange(t,a)
+      const n=doorAt(t,p)
+      if(n>=0)return use+(a.doors[n]?.to?'关门':'开门')
     }
-    if(canShop(s,p))return 'B 购买 · '+(attack?'攻方':'守方')+'  $'+p.money
   }
-  const who=side(p.team)+'队'
-  const order=a.planted<0?attack?'进 A 或 B 下包':'拦截攻方，守住 A、B'
-    :(a.overtime?'加时 ':'')+(attack?'护住 ':'拆除 ')+a.sites[a.planted].name+' '+a.fuse.toFixed(1)+'s'
-  const signal=s.players.find(q=>q.team===p.team&&q.pulse)?.pulse
-  const tip=signal?'声呐 · '+signal.dots.length+' 个脚印':p.scan&&!p.dead?'F 声呐':''
-  return (tip||who)+' · '+order
+  if(a.planted>=0)return a.overtime?'加时':''
+  if(a.carrier===p.id)return '◆ 携带晶核'
+  return ''
 }
 export function summary(s,p){
   const a=s.raid

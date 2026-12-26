@@ -3,6 +3,7 @@
 import {CAST} from '../cast.js'
 import {CARDS,seatsFor} from './cards.js'
 import {clamp,circle,place,shuffle,pose,fx} from './rules.js'
+import {boardTurn,lastCell} from './decision-input.js'
 
 function seatList(roster,id){
   const people=roster.map(({id,name,skin,bot,points},i)=>({id,name,skin:skin??i,bot:!!bot,points:points||0,i,score:0}))
@@ -67,7 +68,7 @@ function command(s,p,raw,dt){
   const prior=input[i]
   // A late packet cannot start a new action, but a key already held
   // through the reveal must stay held until the client releases it.
-  if(def.input&&raw?.deal>0&&raw.deal!==s.part)raw={fire:prior.J&&raw.fire,dash:prior.K&&raw.dash}
+  if(raw?.deal>0&&raw.deal!==(boardTurn(s)||s.part))raw={fire:prior.J&&raw.fire,dash:prior.K&&raw.dash}
   const active=!!(raw?.fire||raw?.dash||raw?.ops?.length||Math.hypot(axis(raw?.x),axis(raw?.y))>.08)
   idle[i]=active?0:idle[i]+dt
   const auto=p.bot||idle[i]>=3-1e-6&&!!def.critical?.(s,p)
@@ -108,8 +109,8 @@ function command(s,p,raw,dt){
     hj:J?(prior.hj||0)+dt:0,hk:K?(prior.hk||0)+dt:0}
   if(!cmd.move)cmd.x=cmd.z=0
   if(value.ops?.length){
-    const m=/^cell:(\d{1,2})$/.exec(value.ops[0])
-    if(m)cmd.cell=Number(m[1])
+    const cell=lastCell(s.mode,value.ops)
+    if(cell!=null)cmd.cell=cell
     def.input?.(s,cmd,value.ops,dt)
   }
   input[i]=cmd

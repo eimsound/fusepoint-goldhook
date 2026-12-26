@@ -1,6 +1,6 @@
 // 饺子大战: two hotpots, five stoves and every dumpling the family could fold.
 // Heroes lead squads. Squads walk, fight and fly on their own.
-import {clamp,flat,shuffled,spawn,unit} from '../core.js'
+import {TUNE,clamp,flat,shuffled,spawn,unit} from '../core.js'
 import {combine} from '../cards.js'
 
 export const TABLE={w:64,d:40},TURN={r:8.6,h:.25,orbit:5.9,safe:1.9,fast:1.5},LAKE={r:3.7,soup:3,h:.3,z:13.6},POT={r:3.1,h:2.5}
@@ -9,6 +9,7 @@ export const SEE_FROM=.7
 // How far a ladle reaches a rival.
 export const SWEEP=4.6,SWEEP_DOT=.45
 export const DISH={hit:2.35,land:3.6,chop:3.1,delay:1.75,boil:2.1,lip:1.6,plate:1.75,catch:4.5}
+export const canReturn=p=>p?.hotDish===1&&!p.tumble&&p.dashCd<=Math.min(TUNE.dashBuffer+1/30,p.impact/30)
 export const REACH=3.5
 export const RALLY=1.55
 export const TEAMS=['红汤队','清汤队']
@@ -22,6 +23,11 @@ export const KINDS=[
   {name:'辣椒大魔王',hp:210,dmg:34,every:1.6,range:1.7,speed:5.5,r:.95,blast:2.9}
 ]
 export const WALK=0,FIGHT=1,FLY=2,DIZZY=3,ARRIVE=4
+// The preview and the sweep use the same three nearest grounded soldiers.
+export function ladleLoad(units,p,slot){
+  return units.filter(u=>u.o===slot&&u.k<3&&u.st<FLY&&flat(u,p)<3.6)
+    .sort((a,b)=>flat(a,p)-flat(b,p)).slice(0,3)
+}
 export const MAX_UNITS=60
 const COST=3,G=24,CELL=3,COLS=24,ROWS=16,CAPTAIN=10,FILLER='cook'
 const SHOW_POOL=['gold','chop','spin','rain','steam','packet']
@@ -216,7 +222,8 @@ function erupt(s,api,t){
 }
 function win(s,api,t){
   if(s.act.win>=0)return
-  const A=s._.act;s.act.win=t;s.act.ev=null;s.left=Math.min(s.left,4);if(s.left<4)s.left=4
+  const A=s._.act;s.act.win=t;s.act.ev=null;A.gold=null;A.balls=[];s.left=4
+  for(const u of A.units)u.bomb=false
   if(t<2){
     for(const p of heroes(s,t))api.score(p,15,'全队获胜')
     for(const u of A.units)if(u.t!==t){const a=api.rng()*6.28;u.st=u.st===ARRIVE?FLY:u.st;fling(u,Math.cos(a),Math.sin(a),6+api.rng()*9,12+api.rng()*8)}
@@ -299,10 +306,13 @@ function publish(s){
   }
   // Only the landing point and the number of ticks are public. A return
   // changes the team of the impact, never the soldier's original uniform.
-  const landings=[]
+  const landings=[],flights=[]
   for(const u of A.units)if(u.st===FLY&&u.bomb&&u.hp>0){
     const end=dishLanding(A,u)
-    if(end)landings.push([u.id,leadOf(A,u.by)?.t??u.t,Math.round(end.x*100),Math.round(end.z*100),end.ticks,+!!u.returned])
+    if(!end)continue
+    const team=leadOf(A,u.by)?.t??u.t
+    flights.push({id:u.id,end,team,returned:u.returned})
+    landings.push([u.id,team,Math.round(end.x*100),Math.round(end.z*100),end.ticks,+!!u.returned])
   }
   if(landings.length)a.landings=landings
   else delete a.landings
@@ -312,12 +322,19 @@ function publish(s){
     if(p.swing&&s.t-p.swing[0]>=.2)delete p.swing
     if(p._.potStay>0)p.boil=Math.ceil(p._.potStay*30)
     else delete p.boil
-    let closest=Infinity,warning=0
-    for(const u of A.units){
-      const eta=incoming(u,p)
-      if(eta<closest){warning=u.returned?2:1;closest=eta}
+    let closest=Infinity,warning=0,source
+    for(const {id,end,team,returned} of flights){
+      // Only a real landing inside the red ring warrants a counter. A pot
+      // or a rebound can interrupt the arc long before it reaches the table.
+      if(team===p.team||end.ticks>=closest||flat(p,end)>=DISH.hit)continue
+      const t=end.ticks/30,y=p.ground?p.y:p.y+p.vy*t-TUNE.gravity*t*(t+1/30)/2
+      if(p.inv>t||y>=1.45)continue
+      warning=returned?2:1;closest=end.ticks;source=id
     }
-    if(warning){p.hotDish=warning;p.impact=Math.ceil(closest*30)}
+    p._.incoming=source
+    if(warning===1&&source===p._.catchId&&p._.catchBy>=s.t&&!p.tumble){p.returning=true;warning=0}
+    else delete p.returning
+    if(warning){p.hotDish=warning;p.impact=closest}
     else{delete p.hotDish;delete p.impact}
   }
   a.gold=A.gold&&[A.gold.x,A.gold.z,A.gold.y,Math.ceil(A.gold.hp/A.gold.max*9)]
@@ -325,7 +342,19 @@ function publish(s){
 
 function tick(s,api,dt){
   const A=s._.act
-  if(s.act.win<0&&s.left<=dt+1e-6)win(s,api,judge(s))
+  if(s.act.win>=0){
+    // Finish the victory toss without running combat, awarding late
+    // ring-outs or giving the last flour pickup a chance to change rank.
+    for(const u of A.units)if(u.st===FLY||u.st===ARRIVE){
+      const edge=advanceDish(u,dt)
+      if(edge==='out'){if(u.y<-9)u.hp=0;continue}
+      const top=dishFloor(u)
+      if(u.y<=top&&u.vy<=0){u.y=top;u.st=DIZZY}
+    }
+    A.units=A.units.filter(u=>u.hp>0)
+    publish(s)
+    return
+  }
   turntable(s,api,dt)
   if(playing(s)){shows(s,api,dt);kitchens(s,api,dt)}
   fill(A);people(s,api,dt)
@@ -337,6 +366,7 @@ function tick(s,api,dt){
   if(A.gold)gold(s,api,dt)
   for(const r of A.revive)if(s.t>=r.t){r.done=true;const c=STEAMERS[leadOf(A,r.o).t],u=add(s,r.o,3,c.x,c.z*.7);u.st=WALK}
   A.revive=A.revive.filter(r=>!r.done)
+  if(s.act.win<0&&s.left<=1e-6)win(s,api,judge(s))
   publish(s)
 }
 // The lazy Susan carries people, dishes and dropped bags along.
@@ -446,20 +476,28 @@ function kitchens(s,api,dt){
 
 // A tossed dumpling stays on its own roster. Only this flight's impact
 // changes sides. The original cook can still sidestep the return.
-function incoming(u,p){
-  if(!u.bomb||u.st!==FLY||u.hp<=0||(u.returned?u.t!==p.team:u.t===p.team))return Infinity
-  const t=Math.max(0,(u.vy+Math.sqrt(u.vy*u.vy+2*G*Math.max(0,u.y)))/G)
-  return Math.hypot(u.x+u.vx*t-p.x,u.z+u.vz*t-p.z)<3.9?t:Infinity
-}
 function serveBack(s,api){
   const A=s._.act
-  for(const p of s.players)if(p.dash>0&&!p._.charging&&p.hotDish===1)p._.catchUntil=s.t+.56
+  for(const p of s.players)if(p.dash>0&&!p._.charging&&p.hotDish===1){
+    // Early counters still have to meet the dumpling. Keep the ladle up
+    // for the signalled flight alone once the ordinary sweep has ended.
+    p._.catchId=p._.incoming;p._.catchBy=s.t+p.impact/30
+    p._.catchUntil=s.t+.56
+  }
   for(const u of A.units){
     if(!u.bomb||u.returned||u.st!==FLY||u.hp<=0)continue
     const cook=leadOf(A,u.by)?.p
     if(!cook)continue
-    const p=api.near(u,s.players,q=>q.team!==u.t&&(q.dash>0||q._.catchUntil>=s.t)&&q.tumble<=0&&Math.abs(q.y-u.y)<3.2&&
-      (u.vx*(q.x-u.x)+u.vz*(q.z-u.z)>-6),DISH.catch)
+    const p=api.near(u,s.players,q=>{
+      if(q.team===u.t||q.tumble>0||Math.abs(q.y-u.y)>=3.2)return false
+      const signalled=q._.catchId===u.id&&q._.catchBy>=s.t
+      if(!signalled&&!q.dash&&!(q._.catchUntil>=s.t))return false
+      if(u.vx*(q.x-u.x)+u.vz*(q.z-u.z)>-6)return true
+      // The danger ring can still hit a cook just after the dish has
+      // crossed their head. Honour only that specific, still-live warning.
+      const end=signalled&&dishLanding(A,u)
+      return end&&flat(q,end)<DISH.hit
+    },DISH.catch)
     if(!p)continue
     const [x,z]=unit(cook.x-u.x,cook.z-u.z)
     const time=.72
@@ -504,7 +542,7 @@ function people(s,api,dt){
           if((q.x-p.x)*m.dx+(q.z-p.z)*m.dz<flat(p,q)*SWEEP_DOT)continue
           m.met.add(q.id);api.hit(p,q,'slam',m.dx,m.dz,.85)
         }
-        const near=m.catchUntil>=s.t?[]:A.units.filter(u=>u.o===l.o&&u.k<3&&u.st<FLY&&flat(u,p)<3.6).sort((a,b)=>flat(a,p)-flat(b,p)).slice(0,3)
+        const near=m.catchUntil>=s.t?[]:ladleLoad(A.units,p,l.o)
         if(!p.bot&&(near.length||!p.hotDish&&!m.met.size&&flat(p,foePot)>POT.r+2.5&&
           !A.units.some(u=>u.t!==p.team&&flat(p,u)<3.2)))api.fx('ladle',p,{pid:p.id,n:near.length})
         near.forEach((u,i)=>{const t=(i-(near.length-1)/2)*.2,c=Math.cos(t),n=Math.sin(t);u.x+=(p.x-u.x)*.4;u.z+=(p.z-u.z)*.4;fling(u,m.dx*c-m.dz*n,m.dz*c+m.dx*n,10+i,9+i*.8,l.o,{bomb:true,safe:true})})
@@ -672,9 +710,9 @@ function fly(s,api,u,dt){
   if(u.vy>0)return
   const {soup,pot}=vessel(u)
   if(pot&&u.y<POT.h&&u.bomb&&u.k<3){
-    const team=pot===POTS[0]?0:1
-    if(u.t!==team){
-      const side=l?.t??u.t,dmg=u.k===2?26:u.k===1?15:13
+    const team=pot===POTS[0]?0:1,side=l?.t??u.t
+    if(side!==team){
+      const dmg=u.k===2?26:u.k===1?15:13
       hurtPot(s,api,team,dmg,u.by)
       if(u.k===2){api.fx('boom',{x:u.x,y:POT.h,z:u.z});blast(s,api,u.x,u.z,2.6,22,side,u.by,7,u)}
       u.hp=0;api.fx('splash',{x:u.x,y:POT.h,z:u.z},{cooked:1})
@@ -843,11 +881,13 @@ function plan(s,api,p,mine){
 export default {
   id:'dumpling',name:'饺子大战',line:'踩盘选馅，占灶送一次免单。没面粉先集结，再颠勺抛兵砸锅',seconds:100,
   level,start,tick,bot,onFire,stationaryAlt:true,
+  canPick:playing,
+  canDash:playing,
   end(s,api){if(s.act.win<0)win(s,api,judge(s));s.players=s.players.filter(p=>p.id!==FILLER)},
   // The layout never changes, so clients build it themselves from this file.
   view(state){if(state.level)state.level={...state.level,solids:[],spawns:[]};return state},
   onHit(s,api,a,v,kind){
-    if(s.act.win>=0)return
+    if(s.act.win>=0)return false
     const dish=kind==='returned'||kind==='dish'
     drop(s,api,v,kind==='slam'||dish?3:1)
     if(a&&(kind==='slam'||dish)){
@@ -863,7 +903,7 @@ export default {
     if(!a.u||p.team==null)return
     const o=s.players.findIndex(q=>q.id===p.id),mine=a.u.map(unpack).filter(u=>u.o===o),home=POTS[p.team],foe=POTS[1-p.team]
     if(a.ev?.k==='chop'&&Math.hypot(p.x-a.ev.x,p.z-a.ev.z)<4.5)return '头上有筷子，快跑'
-    if(p.hotDish)return p.hotDish===1&&p.dashCd<.12?'飞饺来了！颠勺打回去':p.hotDish===2?'被退菜了！跳开':'飞饺砸脸，快跳'
+    if(p.hotDish)return canReturn(p)?'飞饺来了！颠勺打回去':p.hotDish===2?'被退菜了！跳开':'飞饺砸脸，快跳'
     if(a.gold)return '快揍金饺子'
     if(p.rally>s.t)return '等饺子围拢，再颠勺抛出去'
     if(p.voucher&&!p.full)return '占灶免单，按招兵叫一只'

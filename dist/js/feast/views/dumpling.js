@@ -3,7 +3,7 @@ import * as THREE from '../../../vendor/three.js'
 import {release} from '../../kit/engine.js'
 import {commitInstances} from '../../kit/buffer.js'
 import {ACTION,AIM,HAZARD,READY} from '../../play/telegraph.js'
-import {ARRIVE,LAKE,LAKES,PLATES,POT,POTS,STEAMERS,STOVES,SWEEP,SWEEP_DOT,TURN,DISH,REACH,RALLY,ground,level,unpack} from '../acts/dumpling.js'
+import {ARRIVE,LAKE,LAKES,PLATES,POT,POTS,STEAMERS,STOVES,SWEEP,SWEEP_DOT,TURN,DISH,REACH,RALLY,ground,level,unpack,ladleLoad,canReturn} from '../acts/dumpling.js'
 import {Bars,Marks,flames,steam} from './dumpling/surfaces.js'
 import {RIBBON,Soldiers} from './dumpling/soldiers.js'
 import {Bits,Chopsticks,Flags,Golden,Signs,sack} from './dumpling/props.js'
@@ -162,7 +162,7 @@ export default class DumplingView{
       const y=ground(pt.x,pt.z)+.09
       if(hostile){
         c.disc(pt,DISH.hit,{style:'warn',color:HAZARD,progress:1-left/30,y})
-        if(!returned&&self.hotDish===1&&self.dashCd<.12)c.disc(u,.79,{style:'target',color:READY,y:Math.max(y,u.y+.1)})
+        if(!returned&&canReturn(self)&&Math.hypot(self.x-pt.x,self.z-pt.z)<DISH.hit)c.disc(u,.79,{style:'target',color:READY,y:Math.max(y,u.y+.1)})
       }else if(this.players[u.o]?.id===this.me||returned)c.disc(pt,DISH.hit,{style:'range',color:ACTION,y,alpha:.54})
       else continue
       c.arrow(u,pt,{color:hostile?HAZARD:ACTION,alpha:.78,width:.26,y})
@@ -223,7 +223,9 @@ export default class DumplingView{
       if(progress<1&&(p.team!==this.self.team||p.id===this.me))c.sector({x,z},SWEEP,angle,wide,
         {style:'impact',progress,y:ground(x,z)+.12,color:p.team===this.self.team?ACTION:HAZARD,alpha:(1-progress)**1.3})
     }else if(p.id===this.me&&!going&&p.dashCd<=0&&p.tumble<=0){
-      c.sector(p,SWEEP,this.view.facingAim??p.a,wide,{color:AIM,alpha:.74,y:ground(p.x,p.z)+.12})
+      const load=p.hotDish===1?[]:ladleLoad(this.units,p,this.slot)
+      for(const u of load)c.disc(u,.59,{style:'target',color:READY,y:ground(u.x,u.z)+.1})
+      c.sector(p,SWEEP,this.view.facingAim??p.a,wide,{color:load.length?READY:AIM,alpha:.74,y:ground(p.x,p.z)+.12})
     }
   }
   bags(s,t){

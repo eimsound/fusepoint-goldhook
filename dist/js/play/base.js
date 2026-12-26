@@ -1,6 +1,7 @@
 // Shared input, touch controls and frame loop for the 3D party games. It has the
 // same outer interface as Battle in duel.js, so launch.js can host either one.
 import {drawn,dropMeter} from './frame-meter.js'
+import {claimPad,openingDirection,resetForPhase,stick} from './intent.js'
 import {createMouseControl,onSuppressedEvent,releaseMouse} from './mouse.js'
 const $=id=>document.getElementById(id)
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
@@ -16,8 +17,9 @@ export class BaseBattle{
   }
   reset(){
     if(this.scoresOpen)this.leaderboard(false)
-    this.keys=new Set();this.holds=new Map();this.move={x:0,y:0}
+    this.keys=new Set();this.openingKeys=null;this.holds=new Map();this.move={x:0,y:0}
     this.fire=this.dash=this.jump=false;this.tapFire=this.tapDash=this.tapJump=false
+    this.padTapFire=this.padTapDash=false
     this.deploy=0;this.choice=this.reroll=-1;this.manual=false;this.looked=0;this.pad=IDLE;this.restStick()
     this.mouseFire=this.mouseDash=false;this.inputChanged=true
     this.mouseCtrl?.clear()
@@ -54,7 +56,7 @@ export class BaseBattle{
     const key=s.phase+':'+s.round+':'+s.mode
     if(key!==this.key||s.phase!==this.phase){
       this.key=key;const before=this.phase;this.phase=s.phase
-      if(before!=='play'||s.phase!=='play')this.reset()
+      if(before!=='play'||s.phase!=='play')resetForPhase(this,before,s.phase)
       const playing=s.phase==='play'
       $('phase').className=s.phase;$('phase').hidden=playing;$('hud').hidden=!playing;$('mobile').hidden=!playing||!this.touchMode
       this.onPhase(s)
@@ -88,7 +90,7 @@ export class BaseBattle{
       jump:!!(this.jump||this.tapJump||g.jump||k('Space')),deploy:this.deploy,choice:this.choice,reroll:this.reroll,deal:this.state.deal}
   }
   // During a draft the choice stays, in play it is a phrase to shout once.
-  spent(){this.tapFire=this.tapDash=this.tapJump=false;this.deploy=0;if(this.phase==='play')this.choice=this.reroll=-1}
+  spent(){this.tapFire=this.tapDash=this.tapJump=false;this.padTapFire=this.padTapDash=false;this.deploy=0;if(this.phase==='play')this.choice=this.reroll=-1}
   frame(now){
     if(!this.active)return
     this.raf=requestAnimationFrame(t=>this.frame(t))
@@ -134,24 +136,39 @@ export class BaseBattle{
     if(this.touchMode&&!this.looked&&this.follows?.())this.yaw+=this.move.x*Math.abs(this.move.x)*dt*1.5
     this.poll(dt)
   }
+  // Keep the source of a short tap until the input sample consumes it.
+  // Otherwise a resting mouse can redirect a tap after a second poll.
+  get padFire(){return this.pad.fire||this.padTapFire}
+  get padDash(){return this.pad.dash||this.padTapDash}
   // A standard gamepad works without any setup: sticks, A jumps, X or RT fires, B or RB dashes.
   poll(dt){
-    const g=this.padSeen&&[...navigator.getGamepads?.()||[]].find(p=>p?.mapping==='standard');if(!g){this.pad=IDLE;return}
-    const dead=v=>Math.abs(v)<.18?0:v,on=(...n)=>n.some(i=>g.buttons[i]?.pressed)
+    let g
+    // A pad may already have connected in the main menu or another game.
+    if(!this.padBlocked&&globalThis.navigator?.getGamepads)try{
+      g=Array.from(navigator.getGamepads()).find(p=>p?.connected!==false&&p?.mapping==='standard')
+    }catch{this.padBlocked=true}
+    if(!g){
+      if(this.pad!==IDLE)this.inputChanged=true
+      this.pad=IDLE;return
+    }
+    const on=(...n)=>n.some(i=>g.buttons[i]?.pressed)
     const tool=this.state?.actId==='market'&&on(3)
     if(tool&&!this.pad.tool)this.useTool?.()
-    const fire=on(2,7),dash=on(1,5)
-    if(fire&&!this.pad.fire)this.onActionTap?.('j')
-    if(dash&&!this.pad.dash)this.onActionTap?.('k')
-    this.pad={x:dead(g.axes[0]),y:dead(g.axes[1]),fire,dash,jump:on(0)}
-    if(tool)this.pad.tool=true
-    const x=dead(g.axes[2]),y=dead(g.axes[3]);if(this.freeLook&&(x||y))this.look(x*dt*900,y*dt*700,.0034)
+    const fire=on(2,7),dash=on(1,5),jump=on(0)
+    if(fire&&!this.pad.fire){this.padTapFire=this.tapFire=true;this.onActionTap?.('j')}
+    if(dash&&!this.pad.dash){this.padTapDash=this.tapDash=true;this.onActionTap?.('k')}
+    if(jump&&!this.pad.jump)this.tapJump=true
+    if(fire!==!!this.pad.fire||dash!==!!this.pad.dash||jump!==!!this.pad.jump)this.inputChanged=true
+    this.pad={...stick(g.axes),fire,dash,jump,tool}
+    const {x,y}=stick(g.axes,2)
+    if(this.freeLook&&(x||y))this.look(x*dt*900,y*dt*700,.0034)
   }
   bind(){
     const enabled=()=>this.active&&!this.paused&&$('overlay').hidden
     const playing=()=>enabled()&&this.phase==='play'
     addEventListener('keydown',e=>{
       if(!enabled()||e.target.tagName==='INPUT')return
+      if(openingDirection(this,e))return
       if(this.phase==='draft'&&/^Digit[1234]$/.test(e.code)&&!e.repeat)this.choose(+e.code[5]-1)
       if(!playing())return
       if(e.code==='KeyF'&&!e.repeat&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&this.useTool?.()){e.preventDefault();return}
@@ -165,9 +182,9 @@ export class BaseBattle{
       if(e.code==='KeyV')this.toggleView?.()
       if(/^Digit/.test(e.code)){if(this.emote)this.emote(+e.code[5]-1);else if(+e.code[5]<3)this.deploy=+e.code[5]}
     })
-    addEventListener('keyup',e=>{if(this.keys.delete(e.code))this.inputChanged=true;if(e.code==='Tab'&&this.active)this.leaderboard(false)})
+    addEventListener('keyup',e=>{this.openingKeys?.delete(e.code);if(this.keys.delete(e.code))this.inputChanged=true;if(e.code==='Tab'&&this.active)this.leaderboard(false)})
     addEventListener('blur',()=>this.reset())
-    addEventListener('gamepadconnected',()=>{this.padSeen=true;if(this.active)this.onToast?.('手柄接上了')})
+    addEventListener('gamepadconnected',()=>{this.padBlocked=false})
     this.glCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(this.active){this.active=false;cancelAnimationFrame(this.raf);this.onCrash?.('lost')}})
     const el=$('battle')
     const touchPad=target=>this.touchMode&&target?.closest?.('[data-pad]')
@@ -211,8 +228,9 @@ export class BaseBattle{
       e.preventDefault()
       const pad=e.target.closest('[data-pad]'),kind=pad?.dataset.pad||(e.clientX<innerWidth*.45?'move':'look')
       if(kind==='tool'&&this.useTool?.())return
-      if(kind==='move'&&[...this.holds.values()].some(h=>h.kind==='move'))return
-      const p={kind,x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY};this.holds.set(e.pointerId,p);this.inputChanged=true
+      const p={kind,x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY}
+      if(!claimPad(this.holds,e.pointerId,p))return
+      this.inputChanged=true
       try{el.setPointerCapture(e.pointerId)}catch{}
       if(kind==='move'){this.restStick();const base=$('joystick');if(base){const r=base.getBoundingClientRect();p.hx=r.left+r.width/2;p.hy=r.top+r.height/2;base.classList.add('held');this.tow(p,e)}}
       if(kind==='fire'){this.fire=this.tapFire=true;this.manual=false;this.onActionTap?.('j')}

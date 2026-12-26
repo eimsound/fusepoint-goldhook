@@ -1,5 +1,18 @@
 // Several physical taps may arrive between two 30 Hz samples. Pair the
 // ordered edges with the part (or poll) the player was actually looking at.
+export function boardTurn(s){
+  if(s?.mode==='bridge')return 2*s.part-(s.field?.night?0:1)
+  return s?.mode==='print'||s?.mode==='fog'?s.part:0
+}
+export function lastCell(mode,ops){
+  const size=mode==='bridge'?15:mode==='print'?9:mode==='fog'?63:0
+  if(!size)return
+  for(let i=Math.min(ops.length,8)-1;i>=0;i--){
+    if(typeof ops[i]!=='string')continue
+    const m=/^cell:(\d{1,2})$/.exec(ops[i])
+    if(m&&+m[1]<size)return +m[1]
+  }
+}
 export function actionTopic(s){
   switch(s?.mode){
     case 'auction':return 'bid:'+s.part+':'

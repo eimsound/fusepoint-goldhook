@@ -2,7 +2,7 @@
 // decides what is where and when; the models live in views/nian/.
 import * as THREE from '../../../vendor/three.js'
 import {lightGiant} from '../../play/portrait.js'
-import {NIAN,roarRadius,waveRadius,chargeReach,coverIntact} from '../acts/nian.js'
+import {NIAN,roarRadius,waveRadius,chargeReach,coverIntact,aimedRoar,spitTargets} from '../acts/nian.js'
 import {canStuff} from '../actions.js'
 import {TUNE} from '../core.js'
 import {ACTION,AIM,HAZARD,READY} from '../../play/telegraph.js'
@@ -81,7 +81,7 @@ export default class NianView{
     const closing=a.ring>a.ringTo+.05;this.ring.update(a.ring,a.ringTo,t,dt,a.rage?1:closing?.8:0,(x,z)=>{if(s.phase==='play')this.sound.crackle(x,z)},a.cx||0,a.cz||0)
     this.atmosphere(s,a,b,dt)
     const h=this.stage.h*this.stage.renderer.getPixelRatio();this.fx.update(slow,h);this.debris.update(slow);this.bolts.update(dt);this.arena.update(t,a.rage?1:.2)
-    const p=s.players.find(q=>q.id===me);this.hud.me=mine;this.hud.update(s,me,this.stage.camera,this.stage.w,this.stage.h,b,p&&!own&&!p.down&&!a.over&&Math.hypot(p.x-(a.cx||0),p.z-(a.cz||0))>a.ring-.6)
+    const p=s.players.find(q=>q.id===me);this.hud.update(s,me,p&&!own&&!p.down&&!a.over&&Math.hypot(p.x-(a.cx||0),p.z-(a.cz||0))>a.ring-.6)
   }
   // Late joiners and lost packets: scenery follows the list, not the events.
   catchUp(a){
@@ -148,6 +148,16 @@ export default class NianView{
     const p=s.players.find(q=>q.id===this.me),color=own?ACTION:HAZARD
     const k=clamp(a.mt/(a.ml||1),0,1)
     c.cover(this.arena.level.solids,o=>coverIntact(o,a))
+    // Spit follows the live bearing through windup. The same lead and
+    // ring clamp are applied once more when the projectiles leave the mouth.
+    if(own&&a.morph>=1&&(a.move==='spit'||(!a.move||a.move==='perch')&&b.fireCd<=0)){
+      const angle=a.move==='spit'?b.a:this.view.facingAim??b.a
+      if(!a.move&&aimedRoar(s,b,angle)){
+        c.sector(b,roarRadius(a),angle,ROAR_HALF,{color:AIM,alpha:.76,cover:1,core:NIAN.roarCore})
+      }else{
+        for(const q of spitTargets(s,b,angle))c.disc(q,NIAN.lobSize,{style:'target',color:ACTION,alpha:.82})
+      }
+    }
     if(!own&&!p.down&&p.stack.length&&a.load<a.need&&!a.fuse){
       const dist=Math.hypot(p.x,p.z),centre={x:0,z:0}
       c.disc(centre,NIAN.load,{style:'charge',color:ACTION,progress:a.load/a.need,alpha:.92})

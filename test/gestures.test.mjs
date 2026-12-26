@@ -30,6 +30,14 @@ test('live game suppresses browser gestures at earliest pointer events without i
   assert.equal(blocked('click'),false)
   assert.equal(blocked('keydown',{key:'Escape'}),false)
 
+  battle.closest=selector=>selector==='[data-scroll]'?battle:null
+  assert.equal(blocked('wheel'),false)
+  assert.equal(blocked('touchmove',{touches:[{}]}),false)
+  assert.equal(blocked('touchmove',{touches:[{},{}]}),true)
+  assert.equal(blocked('wheel',{ctrlKey:true}),true)
+  assert.equal(blocked('gesturestart'),true)
+  battle.closest=()=>null
+
   // Non-primary drag that began inside #battle stays suppressed across boundary on document.
   assert.equal(blocked('pointerdown',{button:2,buttons:2}),true)
   assert.equal(blocked('pointermove',{buttons:2},doc),true)

@@ -1,7 +1,7 @@
 // Same-room transport for standalone HTML. The owner tab runs the same game
 // engine as the Node server. A custom transport can be supplied for peer play.
 import {createGame, step, snapshot, isPrivate} from './sim.js';
-import {CAP, edition, editionError, profile, settings, roster, receiveInput, consumeInputs, expireInputs} from './room.js';
+import {canSeat, edition, editionError, profile, settings, roster, receiveInput, consumeInputs, expireInputs} from './room.js';
 import {numberFor} from './doors.js';
 import {readyMap} from './fuse-ready.js';
 
@@ -170,7 +170,7 @@ export class LocalNet {
     }
     const p=this.people.get(m.seat)??this.gone.get(m.seat);
     if(!p||p.id===this.id||p.key!==m.resume)return refuse('座位已失效，请重新加入');
-    if(!this.game&&!this.people.has(p.id)&&this.people.size>=CAP)return refuse('房间已满，最多 10 人');
+    if(!canSeat(this,p.id))return refuse('房间已满，最多 10 人');
     this.seats.delete(p.wire);this.gone.delete(p.id);
     this.seats.set(wire,p.id);
     this.people.set(p.id,{...p,wire,last:Date.now()});
@@ -182,7 +182,7 @@ export class LocalNet {
   announce() {
     const players=roster(this);
     const room={code:this.code,host:this.id,players,settings:{...this.settings,bots:players.filter(p=>p.bot).length},
-      playing:!!this.game,shareUrl:this.channel?.inviteFor?.(this.settings)??this.channel?.shareUrl??''};
+      playing:!!this.game,matchId:this.game?this.matchId:null,shareUrl:this.channel?.inviteFor?.(this.settings)??this.channel?.shareUrl??''};
     for(const [me,{key}] of this.people)this.deliver(me,{type:'room',room,me,resume:key});
   }
   publish() {
@@ -204,7 +204,7 @@ export class LocalNet {
       const mismatch=editionError(this.settings,m.settings);
       if(mismatch)return reject(mismatch);
       if(this.game&&this.game.phase!=='result')return reject('这桌正在对战，等这局打完或房主返回房间后再加入');
-      if(!p&&this.people.size>=CAP)return reject('房间已满，最多 10 人');
+      if(!canSeat(this,id))return reject('房间已满，最多 10 人');
       this.people.set(id,{id,wire:id,key:p?.key??secret(),...profile(m),ws:true,last:Date.now()});
       this.announce();
       if(this.game)this.deliver(id,{type:'state',state:snapshot(this.game,isPrivate(this.game)?id:undefined)});
@@ -254,6 +254,7 @@ export class LocalNet {
       this.stopGame();
       this.gone.clear();
       this.game=createGame(players,{...chosen,avoid});
+      this.matchId=playerId();
       this.tick=0;this.next=performance.now()+DT;
       this.clock=setInterval(()=>this.advance(),16);
       this.announce();this.publish();

@@ -3,7 +3,7 @@ import {exhibit} from '../gather/views/showcase.js'
 import {PartyPhotos} from '../gather/photos.js'
 import {GatheringBattle} from '../gather/battle.js'
 import {gatherGuide} from '../gather/guide.js'
-import {isGather} from '../gather/cards.js'
+import {isGather,picture} from '../gather/cards.js'
 import {ClassicBattle,classicGuide} from '../classic/battle.js'
 import {FeastBattle,feastGuide} from '../feast/battle.js'
 import {Battle,controlGuide} from '../duel.js'
@@ -85,8 +85,9 @@ export class PartyBattle{
     practiceFrame(this,dt,$('overlay').hidden,now)
   }
   submit(input){
-    if(this.game)receiveInput(this,this.me,input)
-    else this.svc.send(input)
+    const command={...input,turn:this.state?.relay?.turn??this.turn}
+    if(this.game)receiveInput(this,this.me,command)
+    else this.svc.send(command)
   }
   open(s){
     const kind=category(s.mode)
@@ -137,26 +138,31 @@ export class PartyBattle{
     const {portrait,esc,sound}=this.svc,{options,vote}=s.ballot
     sound.play('gong')
     const top=[...s.players].sort((a,b)=>b.points-a.points)
-    const gain=p=>s.lastModeResult.find(r=>r.id===p.id).gain
+    const gain=p=>s.lastModeResult.find(r=>r.id===p.id)?.gain||0
+    const rank=p=>top.findIndex(t=>t.points===p.points)+1
+    const me=top.find(p=>p.id===this.me)
     $('phase').innerHTML=`<section class="lanternBallot">
-      <header><div><small>第 ${s.round} / ${s.total} 局　·　${PLAY[s.current].name}</small>
-      <h1>${vote?'下一局玩什么？':s.ballot.fixed?'下一关':'下一局已抽出'}</h1></div>
+      <header><div><small>${s.round} / ${s.total}　${PLAY[s.current].name}</small>
+      <h1>${vote?'投票选关':'下一关'}</h1></div>
       <strong id="voteSecs"></strong><button class="round" data-act="pause" aria-label="暂停">${icon('pause')}</button></header>
-      <div class="voteOptions">${options.map((id,i)=>`<button data-act="nextVote:${i}" ${vote?'':'disabled'}>
-        <span>${icon(PLAY[id].icon,34)}</span><b>${PLAY[id].name}</b>
-        <small>${PLAY[id].tag}　${PLAY[id].desc}</small><em></em></button>`).join('')}</div>
-      <p>${vote?'点选即可投票，可改票。平票或无人投票时随机抽取。':'倒计时结束后自动出发'}</p>
-      <div class="relayRank">${top.map(p=>`<div class="${p.id===this.me?'here':''}"><i>${top.findIndex(t=>t.points===p.points)+1}</i>${portrait(p.skin)}<b>${esc(p.name)}</b><em>+${gain(p)}</em><strong>${p.points} 分</strong></div>`).join('')}</div></section>`
+      <div class="voteOptions">${options.map((id,i)=>`<button data-act="nextVote:${i}" ${vote?'aria-keyshortcuts="'+(i+1)+'"':'disabled'}>
+        <span>${picture(id)||icon(PLAY[id].icon,44)}</span><b>${PLAY[id].name}</b>
+        ${vote?'<em></em>':''}</button>`).join('')}</div>
+      <details class="voteStandings">
+        <summary>${icon('medal',19)}${me?`第 ${rank(me)} 名 <em>+${gain(me)}</em><strong>${me.points} 分</strong>`:'排行榜'}</summary>
+        <div class="relayRank">${top.map(p=>`<div class="${p===me?'here':''}"><i>${rank(p)}</i>${portrait(p.skin)}<b dir="auto" title="${esc(p.name)}">${esc(p.name)}</b><em>+${gain(p)}</em><strong>${p.points} 分</strong></div>`).join('')}</div>
+      </details></section>`
   }
   tally(s){
     const key=Math.ceil(s.left)+'/'+s.myVote+'/'+s.ballot.counts.join(',')
     if(this.tallyKey===key)return
     this.tallyKey=key
     $('voteSecs').textContent=Math.ceil(s.left)
+    if(!s.ballot.vote)return
     $('phase').querySelectorAll('.voteOptions button').forEach((b,i)=>{
       const mine=s.myVote===i
       b.setAttribute('aria-pressed',String(mine))
-      b.querySelector('em').textContent=s.ballot.vote?(mine?'已投 · ':'')+s.ballot.counts[i]+' 票':'即将开始'
+      b.querySelector('em').textContent=(mine?'✓ ':'')+s.ballot.counts[i]+' 票'
     })
   }
 }

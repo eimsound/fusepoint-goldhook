@@ -250,7 +250,7 @@ test('nearest station, sack and stall retain the round boundary in a narrow layo
   }
 })
 
-test('giant and regular claw rings coincide with the first ray intersection; winch selects the first actionable hook',()=>{
+test('giant and regular claw rings coincide with first contact; the winch saves the last eligible frame first',()=>{
   const o={x:600,y:400,r:28,k:'gold'}
   for(const augments of [[],['giant']]){
     const p={id:'self',x:600,angle:0,augments,hooks:[]}
@@ -258,10 +258,12 @@ test('giant and regular claw rings coincide with the first ray intersection; win
     near(shot.d,o.y-RAIL-grabRadius(p,o))
   }
   const p={x:0,hooks:[.81,.72,.28,.27].map(t=>({x:200*t,y:RAIL,cargo:o,haul:200}))}
-  assert.equal(activeHook(p),p.hooks[1]);assert.ok(winch(p,p.hooks[1]).ready)
+  assert.equal(activeHook(p),p.hooks[2]);assert.ok(winch(p,p.hooks[1]).ready)
   assert.ok(winch(p,p.hooks[2]).ready);assert.ok(!winch(p,p.hooks[3]).ready)
+  p.hooks[2].pull=5
+  assert.equal(activeHook(p),p.hooks[1])
   p.hooks[1].pull=5
-  assert.equal(activeHook(p),p.hooks[2])
+  assert.equal(activeHook(p),p.hooks[0])
   const trail={x:12,y:13,ex:12,ey:170}
   assert.ok(trailHits(trail,{...o,x:12+BLAST.trail+o.r,y:100}))
   assert.ok(!trailHits(trail,{...o,x:12+BLAST.trail+o.r+.01,y:100}))
@@ -323,6 +325,10 @@ test('the disarm prompt obeys the exact inclusive reach, floor difference and wa
   const a={charge,planted:0,attacker:1,winner:-1,sites:[{name:'A'}],fuse:30,loot:[]}
   const g={map:'deck',hex:true,rounds:12,t:50,phase:'play',raid:a,players:[p]}
   assert.match(raidHint(g,p),/按住 E 拆除/)
+  assert.equal(raidHint(g,p,true),'长按拆除 10s')
+  p.kit=true
+  assert.equal(raidHint(g,p,true),'长按拆除 5s')
+  p.work=2;assert.equal(raidHint(g,p),'');p.work=0
   p.x-=.01;assert.doesNotMatch(raidHint(g,p),/按住 E/)
   p.x=120;p.elev=30;assert.doesNotMatch(raidHint(g,p),/按住 E/)
   p.elev=0;p.x=168;charge.x=171;assert.doesNotMatch(raidHint(g,p),/按住 E/)

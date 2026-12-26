@@ -7,6 +7,7 @@ export const ORE={
   koi:  {r:30,value:44,speed:435,name:'勘探器'}
 }
 export const RAIL=127, REACH=460, EDGE={left:22,right:1178,bottom:691}
+export const WINCH={enter:.72,exit:.28,buffer:.08}
 export const SEAMS=[
   {name:'流金沙谷',tip:'金块成团，挖空一处就要换地方',orders:['gold','ruby','crown'],rubies:.22,crowns:5,rocks:4,scout:174,interval:7.6,shape:'cluster',lamp:'#ffc27a',fog:'#1a120c',sun:'#ffd7a0',ground:'#5a3218',wall:'#e8c49a'},
   {name:'赤晶洞穴',tip:'红宝石聚在晶簇旁，轻巧好拉',orders:['ruby','gold','crown'],rubies:.38,crowns:5,rocks:4,scout:194,interval:6.8,shape:'cluster',lamp:'#ff8aa0',fog:'#1a0c14',sun:'#ffb0c4',ground:'#4a2030',wall:'#d9a0b4'},
@@ -29,7 +30,7 @@ const {sin,cos,sqrt,min,max,round,floor,abs,hypot}=Math
 const sq=x=>x*x
 const size=p=>p.augments?.includes('giant')?1.35:1
 export const grabRadius=(p,o)=>(o.r+10)*size(p)
-export const castSpeed=p=>708*sqrt(p.speed||1)
+export const castSpeed=(p,h)=>708*sqrt(h?.pace||p.speed||1)
 export function advanceScout(m,o,speed,dt){
   o.slow=max(0,(o.slow||0)-dt)
   o.x+=(o.dir||1)*speed*dt*(o.slow?.5:1)
@@ -42,12 +43,52 @@ export function advanceDrift(m,o,dt){
   if(m&&Math.abs(o.y-drift(m,o.x))<clearance(o.r))o.y=Math.min(o.y,drift(m,o.x)-clearance(o.r)-2)
 }
 
-// First entry of a ray into a grab disc. Also handles point contacts at t=0.
+// The sight and the real hook both follow the cart, including the speed
+// ceiling that keeps the green window readable on shallow catches.
+export function advanceReel(p,h,dt){
+  h.secure=max(0,(h.secure||0)-dt)
+  if(h.secure<1e-7)h.secure=0
+  const o=h.cargo,dx=p.x-h.x,dy=RAIL-h.y,d=hypot(dx,dy)
+  let speed=o?ORE[o.k].speed:1040
+  if(o&&p.augments?.includes('leg'))speed=(speed+465)/2
+  if(o&&p.gear?.includes('motor'))speed*=1.45
+  if(h.pull>0)speed*=1.85
+  const pace=p.speed||1,window=max(.51,.74/sqrt(pace))
+  const rate=o&&!h.pull&&h.haul&&d>h.haul*WINCH.exit?min(speed*pace,h.haul/window):speed*pace
+  const amount=(rate+max(0,dx/d*p.vx||0))*dt
+  if(d<=amount+2)return true
+  h.x+=dx/d*amount;h.y+=dy/d*amount
+  return false
+}
+// The cart may close the gap before the winch does. Forecast both motions
+// together when choosing the next pull or lining up a steal.
+function projectReel(cart,h){
+  const next=clampCart(cart.x+(cart.vx||0)/30)
+  cart.vx=(next-cart.x)*30;cart.x=next
+  return advanceReel(cart,h,1/30)
+}
+const clampCart=x=>min(1135,max(65,x))
+export function pullDeadline(p,h){
+  const cart={x:p.x,vx:p.vx,speed:p.speed,gear:p.gear,augments:p.augments},q={...h}
+  let d=hypot(q.x-cart.x,q.y-RAIL)
+  const limit=q.haul*WINCH.exit
+  for(let i=0;i<120;i++){
+    if(projectReel(cart,q))return i+1
+    const next=hypot(q.x-cart.x,q.y-RAIL)
+    if(next<limit)return i+(d-limit)/(d-next)
+    d=next
+  }
+  return Infinity
+}
+
+// A long sight and many short cast steps accumulate different rounding
+// errors at tangencies and exact reach. Count the same boundary in both.
+const EPS=1e-7
 function entry(x,y,dx,dy,r){
   const c=x*x+y*y-r*r
-  if(c<=0)return 0
+  if(c<=EPS)return 0
   const dot=x*dx+y*dy,disc=dot*dot-c
-  return dot>0&&disc>=0?dot-sqrt(disc):Infinity
+  return dot>0&&disc>=-EPS?dot-sqrt(max(0,disc)):Infinity
 }
 export function trace(s,p,hook,step=Infinity,angle=p.angle){
   const x=hook?.x??p.x,y=hook?.y??RAIL,dx=hook?.ux??sin(angle),dy=hook?.uy??cos(angle)
@@ -64,20 +105,35 @@ export function trace(s,p,hook,step=Infinity,angle=p.angle){
         else advanceDrift(s.mine,q,1/30)
         if(q.x<0||q.x>1200)break
         const hit=entry(q.x-x-dx*t,q.y-y-dy*t,dx,dy,grabRadius(p,o))
-        if(hit<=travel&&hit+t<=d){ore=o;d=t+hit;lead=q;break}
+        if(hit<=travel+EPS&&hit+t<=d+EPS){ore=o;d=min(d,t+hit);lead=q;break}
       }
       continue
     }
     const hit=entry(o.x-x,o.y-y,dx,dy,grabRadius(p,o))
-    if(hit<=d){d=hit;ore=o;lead=null}
+    if(hit<=d+EPS){d=min(d,hit);ore=o;lead=null}
   }
   for(const other of s.players){
     if(other.id===p.id)continue
     for(const f of other.hooks){
       const o=f.cargo
-      if(!o||o.stolen||f.pull>0||f.secure>0||f.y<RAIL+100||o.k==='rock')continue
+      if(!o||o.stolen||f.pull>0||f.y<RAIL+100||o.k==='rock')continue
+      if(!hook){
+        // Forecast a moving interception under the carrier's current
+        // inputs. A later turn, pull or recall can still evade the shot.
+        const {x:cartX,vx,speed,gear,augments}=other
+        const cart={x:cartX,vx,speed,gear,augments},q={...f},travel=castSpeed(p)/30
+        for(let t=0;t<d;t+=travel){
+          if(projectReel(cart,q)||q.y<RAIL+100)break
+          if(q.queued&&hypot(q.x-cart.x,q.y-RAIL)<=q.haul*WINCH.enter)break
+          if(q.secure>0)continue
+          const hit=entry(q.x-x-dx*t,q.y-y-dy*t,dx,dy,grabRadius(p,o))
+          if(hit<=travel+EPS&&hit+t<=d+EPS){d=min(d,t+hit);ore=o;holder={other,f};lead=q;break}
+        }
+        continue
+      }
+      if(f.secure>0)continue
       const hit=entry(f.x-x,f.y-y,dx,dy,grabRadius(p,o))
-      if(hit<=d){d=hit;ore=o;holder={other,f};lead=null}
+      if(hit<=d+EPS){d=min(d,hit);ore=o;holder={other,f};lead=null}
     }
   }
   return {ore,holder,lead,d,edge:step>=limit-1e-6}
@@ -164,7 +220,18 @@ function provision(s,rng,opening,holes){
   if(ore&&profile.shape==='drift'&&ore.k==='gold'&&rng()<.45){
     const y=round(248+rng()*46)
     const clear=![...m.ores,...m.pending].some(q=>q!==ore&&Math.hypot(ore.x-q.x,y-q.y)<ore.r+q.r+15)
-    if(clear&&Math.abs(y-drift(m,ore.x))>=clearance(ore.r)){ore.pace=72+rng()*28;ore.dir=rng()<.5?1:-1;ore.y=y}
+    if(clear&&abs(y-drift(m,ore.x))>=clearance(ore.r)){
+      ore.pace=72+rng()*28;ore.dir=rng()<.5?1:-1;ore.y=y
+      // An apparently clear shaft can close while the opening claw is
+      // travelling. Start this nugget away from the shaft in that case.
+      if(opening){
+        const field={mine:{...m,ores:[ore]},players:[]}
+        for(const x of opening.lanes)if(trace(field,{x,angle:0,augments:['giant']}).ore){
+          ore.dir*=-1
+          break
+        }
+      }
+    }
   }
   return ore
 }
@@ -180,8 +247,9 @@ function layout(s,rng){
     const jitter=min(17,...lanes.map(v=>abs(center-v)-52))
     const x=round(center+(rng()*2-1)*jitter)
     const y=round(236+rng()*(min(370,drift(m,x)-clearance(ORE.gold.r)-1)-236))
-    opening.starts.push({x:center,y})
-    m.ores.push(solid(m,'gold',x,y))
+    const home=solid(m,'gold',x,y)
+    opening.starts.push({x:center,y,home})
+    m.ores.push(home)
   }
   for(const lane of lanes){
     const x=lane+round(rng()*36-18),low=drift(m,x)+clearance(ORE.crown.r)+1
@@ -200,12 +268,46 @@ function layout(s,rng){
     const o=provision(s,rng,opening)
     if(o)m.ores.push(o)
   }
+  return opening
+}
+// A winning cart needs its own unobstructed opening. Trade complete
+// starting spots in a crowded district instead of stacking two gold pieces.
+function seatWinner(m,{starts,lanes},winner,rich){
+  if(zone(starts[winner].x)===rich)return true
+  const other=starts.findIndex(v=>zone(v.x)===rich)
+  if(other>=0){
+    const swap=starts[other]
+    starts[other]=starts[winner];starts[winner]=swap
+    return true
+  }
+  // Sparse rooms may have no cart in this district. Reuse visible gold
+  // or move the winner's opening into a free pocket above the scout path.
+  const seat=starts[winner],r=ORE.gold.r
+  for(let i=0;i<214;i++){
+    const x=172+rich*214+(i%2?-1:1)*Math.ceil(i/2)
+    if(starts.some(v=>v!==seat&&abs(x-v.x)<78))continue
+    const gold=m.ores.find(o=>o.k==='gold'&&!o.pace&&abs(o.x-x)<=17&&o.y<=370)
+    if(gold&&!m.ores.some(o=>o.y<gold.y&&abs(o.x-x)<(o.r+10)*1.35+17)){
+      seat.x=x;seat.home=gold
+      return true
+    }
+    if(lanes.some(v=>abs(x-v)<(r+10)*1.35+1))continue
+    for(const y of [min(seat.y,floor(drift(m,x)-clearance(r)-1)),236]){
+      if(m.ores.some(o=>o!==seat.home&&(sq(x-o.x)+sq(y-o.y)<sq(r+o.r+15)||o.y<y&&abs(x-o.x)<(o.r+10)*1.35)))continue
+      seat.x=seat.home.x=x;seat.home.y=y
+      return true
+    }
+  }
+  return false
 }
 export function buildField(s,rng){
   // A very tight draw can exhaust the pockets in one district. Redraw the
   // whole layout instead of squeezing an extra ore into an unsafe gap.
-  for(let attempt=0;attempt<6;attempt++){
-    layout(s,rng)
+  const winner=s.players.findIndex(p=>p.prize==='seat')
+  let opening
+  for(let attempt=0;attempt<12;attempt++){
+    opening=layout(s,rng)
+    if(s.half===2)opening.starts.reverse()
     const {ores,count}=s.mine,wealth=[0,0,0,0,0]
     for(const o of ores)wealth[zone(o.x)]+=ORE[o.k].value
     const rocks=ores.filter(o=>o.k==='rock').length===seam(s).rocks
@@ -217,9 +319,11 @@ export function buildField(s,rng){
       shape==='cluster'?max(...wealth)>=min(...wealth)*1.25:
       shape==='layers'?ores.filter(o=>o.k==='crown').every(o=>o.y>=418):
       even
-    if(ores.length===count&&rocks&&crowns&&distinct)return
+    if(attempt<5&&!(ores.length===count&&rocks&&crowns&&distinct))continue
+    if(winner<0||seatWinner(s.mine,opening,winner,wealth.indexOf(max(...wealth))))break
   }
   s.mine.count=s.mine.ores.length
+  return opening.starts
 }
 
 // A warning is intangible. When it matures, postpone any deposit that would
@@ -228,7 +332,7 @@ function inUse(players,o){
   for(const p of players)for(const h of p.hooks){
     const x=o.x-h.x,y=o.y-h.y
     if(sq(x)+sq(y)<sq(o.r+(h.cargo?.r||20)+14))return true
-    if(h.mode==='cast'&&entry(x,y,h.ux,h.uy,grabRadius(p,o))<=p.reach-h.d)return true
+    if(h.mode==='cast'&&entry(x,y,h.ux,h.uy,grabRadius(p,o))<=p.reach-h.d+EPS)return true
   }
   return false
 }

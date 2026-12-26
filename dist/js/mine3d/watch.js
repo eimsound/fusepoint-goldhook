@@ -6,7 +6,7 @@ export class Watch{
   read(players){
     const next=new Map(),holder=new Map(),out=[],first=!this.hooks
     for(const p of players)for(const h of p.hooks||[]){
-      next.set(h.id,{pid:p.id,x:h.x,y:h.y,cargo:h.cargo||null,main:h.ratio===1})
+      next.set(h.id,{pid:p.id,x:h.x,y:h.y,cargo:h.cargo||null,main:h.ratio===1,stripped:h.stripped})
       if(h.cargo)holder.set(h.cargo.id,{pid:p.id,hid:h.id})
     }
     if(!first){
@@ -17,7 +17,7 @@ export class Watch{
           const by=holder.get(a.cargo.id)
           if(by&&by.pid!==a.pid)out.push({...base,type:'stolen',by:by.pid})
           else out.push({...base,type:recalled.has(a.pid)?'drop':'bank'})
-        }else if(!a.cargo&&!b)out.push({...base,type:recalled.has(a.pid)?'drop':'empty'})
+        }else if(!a.cargo&&!b&&!a.stripped)out.push({...base,type:recalled.has(a.pid)?'drop':'empty'})
       }
       for(const [id,b] of next){
         const a=this.hooks.get(id)

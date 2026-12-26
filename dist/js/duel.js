@@ -1,4 +1,5 @@
 import {drawn,dropMeter} from './play/frame-meter.js'
+import {claimPad,openingDirection,resetForPhase} from './play/intent.js'
 import {mapFor} from './fuse-map.js'
 import {POWER} from './fuse-round.js'
 import {closestLane,siteRoute} from './fuse.js'
@@ -10,9 +11,9 @@ import {createGame,step,snapshot} from './sim.js'
 import {book,SPECIAL} from './expansion.js'
 import {TIERS} from './runes.js'
 import {icon} from './icons.js'
-import {winch,activeHook,ORE,WINCH,BRAKE,roundOre,roundHaul,mineOrder,minePlace} from './mine.js'
+import {winch,activeHook,hookAction,ORE,BRAKE,roundOre,roundHaul,mineOrder,minePlace} from './mine.js'
 import {seam} from './mine-field.js'
-import {arrival,kit,shopPage,updateShop,miningReceipt} from './mine-stop.js'
+import {arrival,kit,miningReceipt,shopPage,updateShop} from './mine-stop.js'
 import {closeKit,kitButton,kitBar,refreshKit,toggleKit,previewKit} from './mine-kit.js'
 import {MineView} from './mine-view.js'
 import {shotFx,markFx,Footsteps,noise,WeaponActions,blastFx,roundClock} from './port-sound.js'
@@ -41,10 +42,10 @@ export class Battle{
   reset(){
     this.weaponActions?.clear()
     const safe=this.phase==='play'&&this.person?.slot===4
-    this.keys=new Set();this.holds=new Map();this.move={x:0,y:0}
+    this.keys=new Set();this.openingKeys=null;this.holds=new Map();this.move={x:0,y:0}
     this.throwMode='long';this.tapAlt=this.scopeToggle=false
     this.mouse=this.mouseDash=this.mouseAds=this.fire=this.dash=this.tap=this.boost=this.ads=this.manual=false
-    this.inputChanged=true;this.released=false
+    this.inputChanged=true;this.released=false;this.hookTime=null
     this.reload=0;this.choice=this.reroll=-1;this.scoresOpen=false
     this.ops=safe?['safe']:[];this.use=this.tapJump=this.crouch=false
     if($('liveScores'))$('liveScores').hidden=true
@@ -100,11 +101,11 @@ export class Battle{
       const list=p.offers.map((id,i)=>{
         const c=cards[id],done=mask&(1<<i),hi=p.goldSlot===i,level=1+p.augments.filter(k=>k===id).length
         return `<article class="rune t${c.tier} ${p.choice===i?'picked':''}">
-          <button class="rCard" data-act="card:${i}" ${locked?'disabled':''}>
+          <button class="rCard" data-act="card:${i}" aria-keyshortcuts="${i+1}" aria-pressed="${p.choice===i}" ${locked?'disabled':''}>
           <small><i aria-hidden="true">${'▰'.repeat(c.tier)}</i> ${TIERS[c.tier]}</small>
           <span class="rGem">${icon(c.icon,42)}</span>
           <span class="rInfo"><b>${c.name}${level>1?' ×'+level:''}</b><em>${c.desc}</em></span>
-          <strong>${p.choice===i?'已锁定':locked?'':this.touchMode?'点按选择':'选择　[ '+(i+1)+' ]'}</strong></button>
+          ${p.choice===i?'<strong>✓</strong>':''}</button>
           <button class="rChange ${hi&&!done?'up':''}" data-act="reroll:${i}" ${locked||done?'disabled':''}>${icon(done?'check':'random',16)}${done?'已刷新':hi?'升阶刷新':'刷新'}</button></article>`
       }).join('')
       $('phase').innerHTML=`<section class="draftShell">
@@ -112,18 +113,21 @@ export class Battle{
         <div class="draftTime"><b id="count"></b><span id="ready"></span></div>
         <button class="phasePause" data-act="pause" aria-label="暂停">${icon('pause')}</button></header>
         <div class="draftCards">${list}</div>
-        <footer>${s.mode==='mine'?kitButton()+'　'+(names(p.augments)||'海克斯持续到终局'):p.augments.length?'已获得　'+names(p.augments):'每张可单独刷新一次，强化保留到本局结束。'}<br>${s.stage>1?(s.mode==='mine'?miningReceipt(p):'当前 '+p.score+' 分')+'　·　':''}${locked?'已锁定，等待其他玩家':'倒计时结束自动选择第一项'}</footer>
+        ${s.mode==='mine'?'<footer class="mineDraftFoot">'+(s.stage>1&&p.lastOre!=null?'<span>'+miningReceipt(p)+'</span>':'')+kitButton()+'</footer>':''}
       </section>`
     }
-    set('ready',s.players.filter(q=>q.choice>=0).length+' / '+s.players.length+' 就绪')
+    set('ready',s.players.filter(q=>q.choice>=0).length+' / '+s.players.length)
   }
   build(s,p){
     closeKit();this.ride=[]
     const ph=$('phase'),hud=$('hud'),pad=$('mobile')
-    this.reset();this.feet.clear();this.drawKey='';this.fps=s.mode==='fuse';this.phase=s.phase;this.stage=s.stage
-    this.shopping=false;ph.onpointerover=ph.onfocusin=null
+    resetForPhase(this,this.phase,s.phase);this.feet.clear();this.drawKey='';this.fps=s.mode==='fuse';this.phase=s.phase;this.stage=s.stage
+    this.shopping=false;ph.onpointermove=ph.onpointerdown=ph.onfocusin=null
     ph.className=s.phase;ph.hidden=s.phase==='play';hud.hidden=s.phase!=='play';pad.hidden=hud.hidden||!this.touchMode
-    this.onPhase(s);this.clockCue=null;this.dead=false;this.winner=-1;this.reloading=false
+    // The mine owns a second canvas and its own layer for floating scores.
+    // Neither is a child of #hud. Hide both before any interlude returns.
+    if(s.phase!=='play'&&s.phase!=='intro')this.mine?.show(false)
+    this.onPhase(s);this.clockCue=this.readyHook=null;this.dead=false;this.winner=-1;this.reloading=false
     if(s.phase==='result'){this.results(s);return}
     this.sound.theme?.(s.mode)
     this.sound.scene(s.phase==='play'?'play':'lobby')
@@ -143,26 +147,27 @@ export class Battle{
     if(s.phase==='intro'){
       if(s.hex){this.group=p.money<1050?'pistol':'rifle';this.inspect=null;store(this,true);return}
       if(!fps){
-        ph.innerHTML=arrival(s,p,this.esc,this.touchMode)
+        ph.innerHTML=arrival(s,p,this.esc)
         this.ride=ph.getAnimations?.({subtree:true})||[]
         for(const motion of this.ride)motion.pause()
         this.sound.play('start')
         return
       }
-      const role=p.team===s.raid.attacker?'进攻方　·　进 A 或 B 下包':'防守方　·　守点或进圈拆包'
-      ph.innerHTML=`<div class="brief"><small>${s.hex?mapFor(s.map).name+' · 一人一命 · ':''}第 ${s.stage} 轮 · ${role}</small><b>${names(p.lastPick)}</b><p>${p.lastPick.map(k=>book(s.mode)[k].desc).join(' ')}</p><em>${controlGuide(fps,this.touchMode)}</em><i id="count"></i></div>`
+      const role=p.team===s.raid.attacker?'进攻':'防守'
+      ph.innerHTML=`<div class="brief"><small>${roundText(s)} · ${role}</small><b>${names(p.lastPick)}</b><i id="count"></i></div>`
       return
     }
     this.route=null;this.planAt=-1;this.lastSlot=0;this.currentSlot=p.slot
     if(s.hex)this.lane=closestLane(s,p)
-    hud.innerHTML=`<div class="matchBar${fps?'':' mineBar'}">
-      <button class="matchSide" data-act="scores"><span>${fps?roundText(s)+(s.hex?' · '+(p.team?'二队':'一队')+(p.team===s.raid.attacker?' 进攻':' 防守'):''):seam(s).name+' · '+s.stage+'/'+s.rounds}</span><b id="personal"></b></button>
-      ${fps?'<div class="matchCenter"><strong id="timer"></strong><b id="hint"></b></div>':
-        '<div class="matchCenter"><div class="oreOrder"><strong id="timer"></strong><span id="contract"></span></div><b id="hint"></b><div id="winch" hidden><i></i></div><div id="mineBrake" hidden><i></i></div></div>'}
-      <div class="matchTools">${s.hex?'<button id="buyBtn" data-store="open" aria-label="购买">B</button>':''}<button data-act="scores" aria-label="排行榜">${icon('medal')}</button><button data-act="pause" aria-label="暂停">${icon('pause')}</button></div>
-    </div>${s.hex?'<button id="routeKey" data-store="route" title="切换 A / B 路线"></button>':''}${fps&&!this.touchMode?'<div id="fpsGuard" hidden></div>':''}<div id="liveScores" hidden></div>
-    ${s.range?rangePanel(this.touchMode):!fps?kitBar(p):''}
-    ${!this.touchMode&&!fps&&s.stage===1?'<div id="controlsHint"><div class="desktopHelp">'+controlGuide(false,false)+'</div></div>':''}`
+    const side=fps?(s.hex?(s.stage>s.rounds?'加时 '+(s.stage-s.rounds)+' · ':s.stage+'/'+s.rounds+' · ')+(p.team===s.raid.attacker?'进攻':'防守'):roundText(s)):seam(s).name+' · '+s.stage+'/'+s.rounds
+    const alive=id=>s.hex&&!s.range?`<span class="alive ${p.team===id?'ally':'rival'}" id="alive${id}" aria-label="${p.team===id?'我方':'对方'}存活"></span>`:''
+    hud.innerHTML=`<div class="matchBar${fps?' combatBar':' mineBar'}">
+      <button class="matchSide" data-act="scores" aria-label="排行榜" aria-expanded="false" aria-controls="liveScores" title="排行榜"><span>${side}</span><b id="personal"></b></button>
+      ${fps?`<div class="matchCenter"><div class="fightClock">${alive(0)}<strong id="timer"></strong>${alive(1)}</div><b id="hint"></b></div>`:
+        '<div class="matchCenter" id="mineClock"><div class="oreOrder"><strong id="timer"></strong><span id="contract"></span></div><b id="hint"></b><div id="mineBrake" hidden><i></i></div></div>'}
+      <div class="matchTools">${s.hex?'<button id="buyBtn" data-store="open" aria-label="购买">B</button>':''}${fps&&!this.touchMode?'<div id="fpsGuard" hidden></div>':''}<button data-act="pause" aria-label="暂停">${icon('pause')}</button></div>
+    </div>${s.hex?'<button id="routeKey" data-store="route" aria-keyshortcuts="Z" title="切换路线"></button>':''}<div id="liveScores" data-scroll data-act="scores" role="region" aria-label="本场排名" hidden></div>
+    ${s.range?rangePanel(this.touchMode):!fps?kitBar(p):''}`
     if(s.hex)$('routeKey').style.setProperty('--radar-ratio',mapFor(s.map).walls.solid?1:.6)
     this.onGuardSync?.(true)
     pad.innerHTML=this.touchMode?`<div id="joystick" data-pad="move"><span id="stick"></span></div>
@@ -226,42 +231,39 @@ export class Battle{
         this.lastSlot=this.currentSlot;this.currentSlot=p.slot
       }
       $('buyBtn').hidden=!canShop(s,p)
-      const alive=team=>s.players.filter(q=>q.team===team&&!q.dead).length
-      set('timer',alive(0)+' 人　'+sec+'s　'+alive(1)+' 人')
-      set('personal',mapFor(s.map).name+' · '+r.teams.join(' : '))
+      if(!s.range){
+        const active=r.planted>=0&&r.winner<0
+        const time=active?r.sites[r.planted].name+' · '+r.fuse.toFixed(1):Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')
+        set('timer',time)
+        $('timer').classList.toggle('armed',active)
+        for(const team of [0,1])set('alive'+team,s.players.filter(q=>q.team===team&&!q.dead).length)
+        set('personal',r.teams.join(' : '))
+      }
     }else{
       set('timer',(r?r.teams[0]+'　':'')+sec+'s'+(r?'　'+r.teams[1]:''))
-      set('personal',this.fps?p.score+' 分 · 第 '+(s.players.filter(q=>q.score>p.score).length+1)+' 名':
-        roundOre(p)>0?roundOre(p)+' 矿分 · 第 '+minePlace(s,p)+' 名':'等你开张')
+      set('personal',this.fps?p.score+' 分':roundOre(p)+' 分'+(roundOre(p)>0?' · #'+minePlace(s,p):''))
     }
-    let hint=SPECIAL[s.mode].hint(s,p)
-    if(s.hex&&p.slot===4&&!p.dead&&r.winner<0&&!p.pin&&!p.throwing&&!p.work){
-      hint=p.weapon+' · '+POWER[this.throwMode].label+(this.touchMode?' · 点投距切换 · 按住拉环，松手投出':this.throwMode==='long'?' · 右键近抛  双键中投':' · 左键按住拉环，松手投出 · V 换距离')
-    }
-    set('hint',this.fps&&this.touchMode?hint.replace('按 F 反侦','点反侦').replace('按住 E ','长按互动').replace(/^E /,'点互动').replace('X 丢给队友','点丢包交接'):hint)
+    const aiming=s.hex&&p.slot===4&&!p.dead&&r.winner<0&&!p.pin&&!p.throwing&&!p.work
+    const cue=SPECIAL[s.mode].hint(s,p,this.touchMode)
+    if(!s.range||p.slot===4)set('hint',cue||(aiming&&!this.touchMode?POWER[this.throwMode].label:''))
     if(s.range)updateRange(this,s,p)
     if(!this.fps){
-      const bar=$('winch'),h=activeHook(p),w=winch(p,h)
+      const h=activeHook(p),w=winch(p,h)
       if(s.left<=1e-6)set('timer','收钩')
-      set('contract',s.mine.rush?'全场悬赏':'悬赏 '+ORE[s.mine.order].name)
+      set('contract',s.mine.rush?'全场悬赏':ORE[s.mine.order].name)
       const span=s.mine.rush?s.left/5:1-s.t%8/8
       $('contract').style.setProperty('--time',100*Math.max(0,span)+'%')
       $('contract').classList.toggle('rush',s.mine.rush)
       const brake=$('mineBrake')
       brake.hidden=p.hooks.length>0||p.brake>=BRAKE.seconds||s.left<=0
       if(!brake.hidden)brake.firstChild.style.transform='scaleX('+Math.max(0,Math.min(1,p.brake/BRAKE.seconds))+')'
-      if(bar){
-        bar.hidden=!w
-        if(w?.ready&&!bar.parentElement.classList.contains('ready'))this.sound.play('pluck')
-        bar.parentElement.classList.toggle('ready',!!w?.ready)
-        if(w){
-          bar.style.setProperty('--enter',100*(1-WINCH.enter)+'%')
-          bar.style.setProperty('--exit',100*(1-WINCH.exit)+'%')
-          bar.firstChild.style.left=100*(1-clamp(w.remaining))+'%'
-        }
-      }
+      // The ring around the load is the timing gauge. Signal each newly
+      // actionable hook once, even if both green windows overlap.
+      if(w?.ready&&this.readyHook!==h.id)this.sound.play('pluck')
+      this.readyHook=w?.ready?h.id:null
+      $('mineClock').classList.toggle('ready',!!w?.ready)
       if(this.touchMode){
-        set('fireAction',w?h.cargo.k==='rock'?'敲石':'快收':p.hooks.length?p.hooks.some(q=>q.mode==='cast')?'出钩中':'回收中':'下钩')
+        set('fireAction',hookAction(p,h,w))
         $('fireKey').classList.toggle('pull',!!w)
         $('fireKey').classList.toggle('ready',!!w?.ready)
       }
@@ -282,7 +284,7 @@ export class Battle{
     if(this.touchMode){
       for(const k of ['dash','fire'])$(k+'Key')?.style.setProperty('--progress',clamp(p[k+'Cd']/(p[k+'Max']||1))*360+'deg')
       if(!this.fps&&!p.hooks.length){
-        set('dashTime',p.steady?p.brake.toFixed(1):'稳钩')
+        set('dashTime',p.brake<=1e-6?'松开':p.steady?p.brake.toFixed(1):'稳钩')
         $('dashKey').style.setProperty('--progress',(1-Math.min(1,p.brake/BRAKE.seconds))*360+'deg')
       }else set('dashTime',p.dashCd>.05?p.dashCd.toFixed(1):this.fps?'冲刺':'召回')
     }
@@ -321,6 +323,7 @@ export class Battle{
     if(this.phase!=='play')return
     const board=$('liveScores')
     this.scoresOpen=open;board.hidden=!open
+    $('hud')?.querySelector?.('.matchSide')?.setAttribute('aria-expanded',String(open))
     if(!open)return
     const order=[...this.state.players].sort(this.fps?(a,b)=>b.score-a.score:mineOrder)
     if(this.state.hex){
@@ -334,7 +337,7 @@ export class Battle{
       board.dataset.key=key
       board.innerHTML='<span class="rankLine"><b>本轮排名</b><b>矿分</b><b>入库</b></span>'+
         order.map(p=>`<span class="rankLine ${p.id===this.me?'mine':''}"><span>${minePlace(this.state,p)}　${this.esc(p.name)}</span><b>${roundOre(p)}</b><b>${roundHaul(p)}</b></span>`).join('')+
-        `<span class="gearLine">此前累计 ${this.person.roundBase} 分 · 本轮按矿分排名${this.state.stage===this.state.rounds?'，名次分双倍':''}<br>${names(this.person.augments)||'首轮 · 基础装备'}${kit(this.person)?'<br>本轮　'+kit(this.person):''}</span>`
+        (this.state.stage>1?`<span class="gearLine">累计 ${this.person.roundBase} 分${this.state.stage===this.state.rounds?' · 双倍':''}</span>`:'')
       return
     }
     const key=order.map(p=>[p.id,p.score,p.kills,p.hauled].join('-')).join('.')
@@ -362,11 +365,12 @@ export class Battle{
     let mark=line.arrived?'到达':''
     if(q){
       const turn=Math.atan2(q.y-p.y,q.x-p.x)-this.angle
-      mark=q.jump?'跳':q.duck?'蹲':['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(turn*4/Math.PI)%8+8)%8]
+      const heading=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(turn*4/Math.PI)%8+8)%8]
+      mark=heading+(q.jump?' 跳':q.duck?' 蹲':'')
     }
     el.disabled=forced
-    el.title=forced?'当前目标':'切换 A / B 路线'
-    set('routeKey',mark+' '+line.name+(forced?'':this.touchMode?' ⇄':'  ⇄  Z'))
+    el.title=forced?'当前目标':this.touchMode?'切换路线':'切换路线 [Z]'
+    set('routeKey',mark+' '+line.name+(forced?'':' ⇄'))
   }
   switchRoute(){
     if(!this.route||this.route.forced)return
@@ -375,7 +379,7 @@ export class Battle{
   }
   assisted(){return !this.state?.hex&&this.person?.slot!==4&&(this.keys.has('KeyJ')||this.fire&&!this.manual&&!(this.ads||this.mouseAds))}
   cycleThrow(){
-    if(this.person?.pin||this.person?.throwing||this.mouse||this.mouseAds||this.fire)return
+    if(this.person?.pin||this.person?.throwing||this.mouse||this.mouseAds||this.fire||this.tap||this.tapAlt||this.keys.has('KeyJ'))return
     this.throwMode=({long:'medium',medium:'short',short:'long'})[this.throwMode]||'long'
     this.inputChanged=true
   }
@@ -387,9 +391,9 @@ export class Battle{
     }
     if(touch)this.ads=down
     else this.mouseAds=down
-    if(down&&this.person?.slot===4)this.tapAlt=true
+    if(down&&(this.person?.slot===3||this.person?.slot===4))this.tapAlt=true
   }
-  zooming(){return (this.scopeToggle||this.ads||this.mouseAds)&&(!this.state?.hex||!!GUNS[this.person?.gun]?.zoom)}
+  zooming(){return !this.person?.work&&(this.scopeToggle||this.ads||this.mouseAds)&&(!this.state?.hex||!!GUNS[this.person?.gun]?.zoom)}
   // The trigger can stay held while a bolt action or reload lowers the
   // sights. Keep input gain proportional to the lens the player sees.
   turnGain(touch=false){
@@ -402,9 +406,20 @@ export class Battle{
     if(this.ops.length<8)this.ops.push(cmd)
     this.inputChanged=true
   }
+  pressTrigger(){
+    this.tap=true
+    // Keep the sample the player actually pressed against. A newer room
+    // snapshot may arrive between this event and the next animation frame.
+    if(!this.fps&&this.phase==='play'&&this.state.mode==='mine'&&Number.isFinite(this.state.t))
+      this.hookTime??=Math.max(0,Math.round(1000*this.state.t))
+  }
   cycle(dir=1){
-    const p=this.person,slots=[1,2,3,5].filter(k=>p.guns?.[k])
-    this.command('slot:'+slots[(slots.indexOf(p.slot)+dir+slots.length)%slots.length])
+    if(!dir)return
+    const p=this.person,slots=(dir<0?[5,3,2,1]:[1,2,3,5]).filter(k=>p.guns?.[k])
+    // Grenades have a dedicated button. From slot 4, scroll to the next
+    // occupied number on that side, wrapping only at the end of the list.
+    const next=slots.find(k=>(k-p.slot)*dir>0)??slots[0]
+    if(next&&next!==p.slot)this.command('slot:'+next)
   }
   input(){
     const k=a=>Number(this.keys.has(a))
@@ -423,13 +438,15 @@ export class Battle{
       fire=this.throwMode!=='short'
     }
     if(this.fps&&this.phase==='play')this.weaponActions?.trigger(this.sound,this.person,fire)
+    const hook=!this.fps&&this.phase==='play'&&this.state.mode==='mine'&&this.tap&&this.hookTime!=null
+    const ops=hook?[...this.ops,'hook:'+this.hookTime]:this.ops
     return {x:clamp(x),y:clamp(y),ax:assisted?0:c,ay:assisted?0:s,pitch:this.pitch,ads,deploy:this.reload,
-      ops:this.ops,jump:!!(this.tapJump||k('Space')),walk:!!(k('ShiftLeft')||k('ShiftRight')),crouch:!!(this.crouch||k('ControlLeft')||k('ControlRight')),use:!!(this.use||k('KeyE')),
+      ops,jump:!!(this.tapJump||k('Space')),walk:!!(k('ShiftLeft')||k('ShiftRight')),crouch:!!(this.crouch||k('ControlLeft')||k('ControlRight')),use:!!(this.use||k('KeyE')),
       fire,dash:!!(this.boost||this.dash||this.mouseDash||!hex&&(k('Space')||k('ShiftLeft')||k('ShiftRight'))||k('KeyK')),
       choice:this.choice,reroll:this.reroll,deal:this.state.deal}
   }
   steer(dt){if(this.fps&&!this.state.hex)this.angle+=(Number(this.keys.has('KeyE'))-Number(this.keys.has('KeyQ')))*dt*3}
-  spent(){this.reload=0;this.ops=[];this.tapAlt=this.tapJump=this.tap=this.boost=this.inputChanged=false}
+  spent(){this.reload=0;this.ops=[];this.hookTime=null;this.tapAlt=this.tapJump=this.tap=this.boost=this.inputChanged=false}
   frame(now){
     if(!this.active)return
     this.raf=requestAnimationFrame(t=>this.frame(t))
@@ -512,13 +529,14 @@ export class Battle{
     const enabled=()=>this.active&&!this.paused&&$('overlay').hidden
     addEventListener('keydown',e=>{
       if(!enabled())return
+      if(openingDirection(this,e))return
       if(!this.fps&&['play','augment','mineShop'].includes(this.phase)&&e.code==='KeyE'){
         e.preventDefault();if(!e.repeat)toggleKit(this,'all');return
       }
       if(this.phase==='mineShop'&&!e.repeat){
         const key=e.code,stock=this.state.shop.stock
         const btn=/^Digit[1-4]$/.test(key)?$('ware-'+stock[+key[5]-1]):key==='KeyR'?$('pitSpin'):key==='KeyB'?$('pitBid'):key==='Enter'?$('pitGo'):null
-        if(btn){e.preventDefault();btn.click()}
+        if(btn&&!(key==='Enter'&&e.target?.closest?.('button'))){e.preventDefault();btn.click()}
         return
       }
       if(this.phase==='augment'&&/^Digit[123]$/.test(e.code)&&!e.repeat)this.choose(+e.code[5]-1)
@@ -528,7 +546,10 @@ export class Battle{
         return
       }
       if(this.state?.hex&&this.shopping){
-        if(e.code==='Enter'&&!e.target?.closest?.('button[data-look]')){e.preventDefault();this.command('ready')}
+        if(e.code==='Enter'&&!e.target?.closest?.('button')){
+          e.preventDefault()
+          if(!e.repeat&&this.phase==='intro')this.command('ready')
+        }
         if((e.code==='KeyB'||e.code==='Escape')&&this.phase==='play'){
           store(this,false)
           if(e.code==='KeyB'&&!this.touchMode&&this.fps)captureMouse(this.canvas,{source:'resume'})
@@ -557,12 +578,12 @@ export class Battle{
       if(!/^(Key[WASDQERJKF]|Arrow(Up|Right|Down|Left)|Space|ShiftLeft|ShiftRight|ControlLeft|ControlRight)$/.test(e.code))return
       e.preventDefault();if(e.repeat)return
       this.keys.add(e.code);this.inputChanged=true
-      if(e.code==='KeyJ')this.tap=true
+      if(e.code==='KeyJ')this.pressTrigger()
       if(e.code==='KeyR')this.reload=1
       if(e.code==='KeyF'&&this.fps)this.reload=2
       if(e.code==='KeyK'||!this.state.hex&&['Space','ShiftLeft','ShiftRight'].includes(e.code))this.boost=true
     })
-    addEventListener('keyup',e=>{if(this.keys.delete(e.code))this.inputChanged=true;if(e.code==='Tab'&&this.active)this.leaderboard(false)})
+    addEventListener('keyup',e=>{this.openingKeys?.delete(e.code);if(this.keys.delete(e.code))this.inputChanged=true;if(e.code==='Tab'&&this.active)this.leaderboard(false)})
     addEventListener('blur',()=>this.reset())
     const el=$('battle'),playing=()=>enabled()&&this.phase==='play'&&!this.shopping
     el.addEventListener('pointerover',e=>{if(playing()&&!this.fps)previewKit(this,e.target)})
@@ -612,7 +633,7 @@ export class Battle{
       onButton:(button,down)=>{
         if(button===0){
           this.mouse=down
-          if(down)this.tap=true
+          if(down)this.pressTrigger()
         }else if(button===2){
           if(down){
             if(this.fps)this.secondary(true)
@@ -676,6 +697,11 @@ export class Battle{
     const release=e=>{
       if(seen.has(e))return
       seen.add(e)
+      const cancelled=e.type==='pointercancel'||e.type==='lostpointercapture'&&e.pointerType!=='mouse'
+      if(cancelled&&playing()&&this.person?.slot===4&&
+        (this.holds.get(e.pointerId)?.kind==='fire'||e.pointerType==='mouse'&&(this.mouse||this.mouseAds))){
+        this.tap=this.tapAlt=false;this.command('safe')
+      }
       if(e.pointerType==='mouse'){
         if(e.type==='pointerup')this.mouseCtrl.onPointerUp(e)
         else if(e.type==='pointercancel')this.mouseCtrl.onPointerCancel(e)
@@ -704,13 +730,15 @@ export class Battle{
       }
       if(!kind)kind=e.clientX<innerWidth*.45?'move':this.fps?'look':'fire'
       e.preventDefault()
-      const p={kind,x:e.clientX,y:e.clientY};this.holds.set(e.pointerId,p);this.inputChanged=true
+      const p={kind,x:e.clientX,y:e.clientY}
+      if(!claimPad(this.holds,e.pointerId,p))return
+      this.inputChanged=true
       try{el.setPointerCapture(e.pointerId)}catch{}
       if(kind==='move'&&$('joystick')&&e.target.closest('[data-pad]')){
         const r=$('joystick').getBoundingClientRect();p.x=r.left+r.width/2;p.y=r.top+r.height/2;motion(e)
       }
       if(kind==='dash'){this.dash=true;this.boost=true}
-      if(kind==='fire'){this.fire=true;this.tap=true;this.manual=false}
+      if(kind==='fire'){this.fire=true;this.pressTrigger();this.manual=false}
       if(kind==='ads'){if(this.person?.slot===4)this.cycleThrow();else this.secondary(true,true)}
       if(kind==='reload')this.reload=1
       if(kind==='scan')this.reload=2

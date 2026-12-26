@@ -1,12 +1,23 @@
 import {at,clamp,fx,go,mix,place,pose,rowOf,ticked,walk} from '../rules.js'
-import {soloPlayer} from './solo.js'
 export const RIVER={gate:2.15,cover:.4,oar:.26,tap:.42}
 export const COURSE=[-3.5,3.6,5,-4.45,-2.8,3.75,-4.6,2.4]
 export const gateTime=i=>8.5+i*9
 export const waveTime=i=>gateTime(i)-2.8
 export const crest=i=>(i%4===1?1:-1)
 export const riverDistance=(i,t)=>(gateTime(i)-t)*2.55
-export const landingX=f=>f.x+f.speed/2.35
+// Coasting at 30 Hz includes the strokes already in the water. Account
+// for the two-oar cap on each remaining interval, even when they overlap.
+const coast=1/(30*Math.expm1(2.35/30))
+export function landingX(f){
+  let x=f.x+f.speed*coast
+  for(let t=1;t<RIVER.tap*30;t++){
+    let push=0,active=false
+    for(let i=0;i<f.oars.length;i++)if(f.oars[i]>t/30){active=true;push-=f.sides[i]}
+    if(!active)break
+    x+=clamp(push,-2,2)*2.55/30
+  }
+  return clamp(x,-6.85,6.85)
+}
 export const boat={
   start(s){
     const f=s.field
@@ -17,7 +28,7 @@ export const boat={
     for(const p of s.players)place(p,at(p.i%2?1.35:-1.35,rowOf(Math.floor(p.i/2),Math.ceil(s.players.length/2),1.42)),-Math.PI/2)
   },
   tick(s,keys,dt){
-    const f=s.field,i=f.next
+    const f=s.field,i=f.next,crewed=s.players.some(p=>!p.bot)
     let left=0,right=0,cover=false,brakes=0
     for(const p of s.players){
       const c=keys[p.i]
@@ -25,21 +36,37 @@ export const boat={
       if(!c.move)p.a=-Math.PI/2
       f.crouch[p.i]=c.K?1:0
       f.oars[p.i]=Math.max(0,f.oars[p.i]-dt)
+    }
+    // Read all the human strokes before echoing any of them. Opposing
+    // calls cancel, independent of seat order. A brake only stops helpers.
+    if(crewed&&i<f.course.length){
+      let strokes=0,side=0,stop=false
+      for(const p of s.players){
+        if(p.bot)continue
+        const c=keys[p.i]
+        if(c.K)stop=true
+        else if(c.J&&Math.abs(p.x)>RIVER.oar&&!f.oars[p.i]){strokes++;side+=Math.sign(p.x)}
+      }
+      if(stop||strokes){
+        f.helpSide=stop?0:Math.sign(side)
+        f.helpUntil=f.helpSide*(f.course[i]-landingX(f))<0?s.time+1.45:0
+      }
+    }
+    for(const p of s.players){
+      const c=keys[p.i]
+      if(i>=f.course.length||p.bot&&crewed&&(s.time>=f.helpUntil||(f.oars[p.i]?f.sides[p.i]:Math.sign(p.x))!==f.helpSide)){
+        f.oars[p.i]=f.crouch[p.i]=0
+        if(p.pose==='row'||p.pose==='squat'){p.pose='';p.anim=0}
+        continue
+      }
       if(c.K){
         if(p.x*crest(i)>RIVER.cover)cover=true
         f.oars[p.i]=0;brakes++
-        if(!p.auto)f.helpUntil=0
         pose(p,'squat',.17);continue
       }
       if(c.J&&Math.abs(p.x)>RIVER.oar&&f.oars[p.i]===0){
         f.oars[p.i]=RIVER.tap;pose(p,'row',RIVER.tap)
         f.sides[p.i]=Math.sign(p.x)
-        if(!p.auto&&i<8){
-          // Practice partners echo an intended stroke. They cannot use a
-          // wrong-side stroke as permission to steer the other way.
-          f.helpSide=f.sides[p.i]
-          f.helpUntil=f.helpSide*(f.course[i]-landingX(f))<0?s.time+1.45:0
-        }
         fx(s,'splash',p,f.sides[p.i],p.i)
       }
       // Walking across the boat cannot reverse a stroke already in the water.
@@ -73,11 +100,11 @@ export const boat={
     const f=s.field,i=f.next
     if(i>=8)return {}
     const x=f.course[i]-landingX(f),n=s.players.length
-    const solo=soloPlayer(s)
-    const defend=!solo&&i%2&&p.i===i%n&&Math.abs(waveTime(i)-s.time)<1.55
+    const crewed=s.players.some(q=>!q.bot)
+    const defend=!crewed&&i%2&&p.i===i%n&&Math.abs(waveTime(i)-s.time)<1.55
     const rank=(p.i+n-i%n)%n
     const leading=s.players.some(q=>!q.auto&&f.oars[q.i]>0&&!f.crouch[q.i])
-    const active=!defend&&(!solo||s.time<f.helpUntil&&f.helpSide*x<0)&&Math.abs(x)>(leading?1.76:.73)&&(rank<(leading?1:2)||n<=3)
+    const active=!defend&&(!crewed||s.time<f.helpUntil&&f.helpSide*x<0)&&Math.abs(x)>(leading?1.76:.73)&&(rank<(leading?1:2)||n<=3)
     const side=defend?crest(i):active?-Math.sign(x):p.i%2?1:-1
     const q=at(side*(active?1.62:1.04),rowOf(Math.floor(p.i/2),Math.ceil(n/2),1.47))
     if(active&&rank===1&&n>3)q.z+=.69

@@ -37,17 +37,16 @@ export const ink={
     for(const p of s.players)place(p,at(p.team?7.7:-7.7,rowOf(teams[p.team]++,s.players.length/2,2)),p.team?Math.PI:0)
   },
   tick(s,keys,dt){
-    const f=s.field
-    f.gold=s._.secret.gold[Math.min(4,Math.floor(s.time/15))]
+    const f=s.field,strokes=[]
     for(const tile of f.bricks)if(tile.owner>=0&&tile.expires<=s.time){
-      tile.owner=-1;tile.petals.fill(-1)
+      tile.owner=-1;tile.petals.fill(-1);delete tile.lastHand
     }
     for(const p of s.players){
       const c=keys[p.i]
       walk(p,c,dt,[-8.1,8.1,-6,6],6.8)
       const {n,j,near}=petalAt(p)
-      // One continuous brushstroke can cross several petals. Staying on
-      // the same spot never repaints a spray hit or blocks it automatically.
+      // A held stroke can follow the painter's own water brush. Staying
+      // on a painted spot never defends or reverses an opponent's wash.
       const last=s._.secret.stroke[p.i],now=4*n+j
       s._.secret.stroke[p.i]=near&&c.J?now:-1
       if(!near)continue
@@ -58,37 +57,48 @@ export const ink={
         defend.blocked=true;f.guard[p.i]=s.time+INK.guard
         pose(p,'raise');fx(s,'shield',petalPosition(n,j),p.team,p.i)
       }else if(c.J&&last!==now&&mayPaint(s,p,n,j)){
-        pose(p,'paint');q.petals[j]=p.i
-        if(!p.auto)q.lastHand=s.time
-        fx(s,'paint',petalPosition(n,j),p.team,p.i)
-        if(q.petals.every(k=>s.players[k]?.team===p.team)){
-          q.owner=p.team;q.expires=s.time+INK.lock
-          const value=n===f.gold?2:1;s.scores[p.team]+=value
-          fx(s,'stamp',brick(n),value,p.i)
-        }
+        const point=petalPosition(n,j)
+        strokes.push({p,n,j,q,point,d:distance(p,point)})
       }else if(c.k&&mayWash(s,p,n,j)){
         f.spray.push({n,j,who:p.i,erase:q.petals[j],at:s.time+INK.wash})
         f.cool[p.i]=s.time+3;pose(p,'shovel')
       }
+      if(c.J&&f.spray.some(w=>w.n===n&&w.j===j&&w.who===p.i))s._.secret.stroke[p.i]=-1
+    }
+    // All washes check the petals visible at the start of the tick. The
+    // closest brush wins a contested petal, with seeded lots for exact ties.
+    const order=strokes.length>1?shuffle(s,strokes).sort((a,b)=>a.d-b.d):strokes
+    for(const {p,n,j,q,point} of order){
+      if(q.petals[j]>=0)continue
+      pose(p,'paint');q.petals[j]=p.i
+      if(!p.auto)q.lastHand=s.time
+      fx(s,'paint',point,p.team,p.i)
+      if(q.petals.every(k=>s.players[k]?.team===p.team)){
+        q.owner=p.team;q.expires=s.time+INK.lock
+        const value=n===f.gold?2:1;s.scores[p.team]+=value
+        fx(s,'stamp',brick(n),value,p.i)
+      }
     }
     f.spray=f.spray.filter(w=>{
-      if(w.blocked)return false
-      if(s.time<w.at)return true
       const q=f.bricks[w.n]
-      if(q.owner<0&&q.petals[w.j]===w.erase){
-        q.petals[w.j]=-1;fx(s,'splash',petalPosition(w.n,w.j),0,w.who)
-      }
+      if(w.blocked||q.owner>=0||q.petals[w.j]!==w.erase)return false
+      if(s.time+dt<w.at-1e-6)return true
+      q.petals[w.j]=-1;fx(s,'splash',petalPosition(w.n,w.j),0,w.who)
       return false
     })
+    f.gold=s._.secret.gold[Math.min(4,Math.floor((s.time+dt+1e-6)/15))]
   },
   bot(s,p,b){
     const f=s.field,group=s.players.filter(q=>q.team===p.team),i=group.indexOf(p)
     if(s.time<1.85+.23*(i%4))return {}
     const here=petalAt(p)
     if(here.near&&guardable(s,p,here.n,here.j))return {fire:true,goal:petalPosition(here.n,here.j)}
+    const options=range(4,j=>(j+i*2)%4)
+    // Do not keep choosing a high-scoring brick after using both strokes.
+    const playable=n=>options.some(j=>mayPaint(s,p,n,j)||mayWash(s,p,n,j))
     const support=range(9).filter(n=>{
       const tile=f.bricks[n]
-      return tile.owner<0&&tile.petals.some(k=>k>=0&&s.players[k].team===p.team&&!s.players[k].bot)&&count(tile.petals,k=>k===p.i)<2
+      return tile.owner<0&&tile.petals.some(k=>k>=0&&s.players[k].team===p.team&&!s.players[k].bot)&&playable(n)
     }).sort((a,b)=>(f.bricks[b].lastHand||0)-(f.bricks[a].lastHand||0))[0]??-1
     const rank=n=>{
       const q=f.bricks[n],ours=count(q.petals,k=>s.players[k]?.team===p.team)
@@ -97,11 +107,10 @@ export const ink={
       return (n===support?5.5:0)+ours*2+(n===f.gold?1.45:0)+(n===start?3.6:0)-distance(p,brick(n))*.09-Math.max(0,crowd-1)*4
     }
     if(b.n==null||f.bricks[b.n].owner>=0||s.time>b.until||support>=0&&support!==b.n&&i<2){
-      const pick=range(9).filter(n=>f.bricks[n].owner<0).sort((a,b)=>rank(b)-rank(a))[0]
+      const pick=range(9).filter(playable).sort((a,b)=>rank(b)-rank(a))[0]
       b.n=pick;b.until=s.time+4.25
     }
     if(b.n==null)return {}
-    const options=range(4,j=>(j+i*2)%4)
     const paint=options.find(j=>mayPaint(s,p,b.n,j))
     const wash=options.find(j=>mayWash(s,p,b.n,j))
     const j=paint??wash

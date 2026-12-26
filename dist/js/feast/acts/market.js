@@ -522,8 +522,8 @@ function startTugs(s,api){
   const busy=new Set()
   for(const q of s.players)if(q.snatcher){busy.add(q.id);busy.add(q.snatcher)}
   for(const {p,q} of pairs){
-    if(busy.has(p)||busy.has(q)||p.snatcher||q.snatcher)continue
-    busy.add(p);busy.add(q)
+    if(busy.has(p.id)||busy.has(q.id))continue
+    busy.add(p.id);busy.add(q.id)
     if(pairs.some(v=>v.p===q&&v.q===p)){
       p._.stealAfter=q._.stealAfter=s.t+.75
       api.fx('clash',p,{pid:p.id})
@@ -646,7 +646,11 @@ export default {
   canPick(s,p,o){
     // Do not cash in the first pair before the player even leaves home.
     if(flat(p,p._.home)<=RULE.pad)return false
-    return !p.ice&&p.stack.length<(p.capacity??RULE.cap)&&open(grid(s,true),p,o)
+    // Reserve the promised slots from the press until the tug resolves.
+    // Running through a loose bun must not cancel the theft.
+    const target=s.players.find(q=>q.id===p._.tug||q.snatcher===p.id)
+    const free=(p.capacity??RULE.cap)-p.stack.length
+    return !p.ice&&free>(target?takeCount(p,target):0)&&open(grid(s,true),p,o)
   },
   level:build,
   start(s,api){
@@ -698,17 +702,20 @@ export default {
       const old=p.canGrab
       delete p.canGrab
       delete p.swap
+      delete p.request
       if(p.ice||p.tumble||p.down||p.bench||p.snatcher||busy.has(p.id)||p._.input?.dash)continue
       const order=activeOrder(s,p)?.k
-      if(tradeSlot(p,order)>=0&&!p._.noPick&&flat(p,p._.home)>RULE.pad){
-        const o=api.near(p,s.items,o=>o.kind===order&&sweepable(s,p,o),RULE.sweepReach)
-        if(o)p.swap=o.id
-      }
       const eligible=q=>!busy.has(q.id)&&canGrab(s,p,q)
       // Keep the chosen target while in reach so crossing players cannot
       // switch the prompt between a press and its resolution.
       const q=old&&s.players.find(q=>q.id===old&&eligible(q))||api.near(p,s.players,eligible)
       if(q)p.canGrab=q.id
+      else if(order&&p.stack.length&&!p.stack.includes(order)&&!p._.noPick&&flat(p,p._.home)>RULE.pad){
+        const swap=tradeSlot(p,order)>=0
+        if(!swap&&p.stack.length>=(p.capacity??RULE.cap))continue
+        const o=api.near(p,s.items,o=>o.kind===order&&sweepable(s,p,o),RULE.sweepReach)
+        if(o)p[swap?'swap':'request']=o.id
+      }
     }
   },
   end(s,api){
@@ -733,7 +740,7 @@ export default {
   canDash:canShove,
   prepare(s,api,p,k,dt){
     handleBench(s,api,p,k)
-    if(k.jump&&!p._.jump&&p.vy>5&&facingStall(s,p,k)){
+    if(p._.takeoff&&facingStall(s,p,k)){
       p.vy=Math.max(p.vy,Math.sqrt(2*TUNE.gravity*(AWNING+.42)))
     }
     if(k.fire&&!p._.fire&&!k.dash&&(p.canGrab||p.swap!=null||p.bench&&!p.heave))p.fireCd=0

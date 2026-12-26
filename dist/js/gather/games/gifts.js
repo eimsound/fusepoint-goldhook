@@ -65,11 +65,18 @@ export const gifts={
   critical:(s,p)=>!s.field.packed[p.i]&&canHelp(s,p),
   tick(s,keys,dt){
     const f=s.field
+    if(f.completed!=null){
+      if(s.time+dt>=f.completed+.73)s._.skip=true
+      return
+    }
     allowHelp(s,keys)
     if(f.host>=0&&soloPlayer(s)?.i!==f.host)f.host=-1
+    // Hold the partner highlighted when the button went down. Movement
+    // later in this frame may put a different person one step closer.
+    const focus=s.players.map(p=>keys[p.i].j?giftTarget(s,p):null)
     for(const p of s.players)walk(p,keys[p.i],dt,undefined,6.95)
     separate(s.players,1.08)
-    const busy=new Set()
+    const busy=new Set(),offers=[]
     for(const p of s.players){
       const i=p.i,j=f.offer[i]
       if(j<0||!f.from[i])continue
@@ -92,19 +99,32 @@ export const gifts={
         }
         continue
       }
-      if(k.k){f.ask[i]=s.time+SWAP.wish;pose(p,'raise',1.45)}
-      if(k.j){
-        const q=giftTarget(s,p)
-        if(q&&!busy.has(q.i)){
-          f.offer[i]=q.i;f.offer[q.i]=i;f.from[i]=true;f.until[i]=f.until[q.i]=s.time+SWAP.offer
-          f.reply[i]=f.reply[q.i]=null
-          pose(p,'point')
-        }
+      let target=null,locked=focus[i]
+      for(const key of k.taps??((k.k?'k':'')+(k.j?'j':''))){
+        if(key==='k'&&target){
+          target=null;f.reply[i]={text:'已撤回',until:s.time+1.05}
+        }else if(key==='k'){
+          f.ask[i]=s.time+SWAP.wish;pose(p,'raise',1.45)
+          locked=null
+        }else if(!target)target=locked||giftTarget(s,p)
       }
+      if(target&&!busy.has(target.i))offers.push([p,target])
+    }
+    // Freeze everyone's intended partner before accepting any proposal.
+    // An occupied target must never silently redirect the tap to a bystander.
+    const chosen=new Map(offers)
+    offers.sort(([a,b],[c,d])=>Number(a.auto)-Number(c.auto)||
+      Number(chosen.get(d)===c)-Number(chosen.get(b)===a)||distance(a,b)-distance(c,d))
+    for(const [p,q] of offers){
+      const i=p.i,j=q.i
+      if(f.offer[i]>=0||f.offer[j]>=0)continue
+      f.offer[i]=j;f.offer[j]=i;f.from[i]=true;f.until[i]=f.until[j]=s.time+SWAP.offer
+      f.reply[i]=f.reply[j]=null
+      pose(p,'point')
     }
     if(f.hintTime<s.time||f.hint?.some(i=>f.packed[i]))f.hint=null
     if(s.time>=19)f.hint=usefulTrade(f)||null
-    if(f.packed.every(Boolean))s._.skip=true
+    if(f.packed.every(Boolean))f.completed=s.time
   },
   end:s=>s.field.packed.every(Boolean),
   view(s,me,v){
@@ -138,6 +158,7 @@ export const gifts={
     // In solo play wait within sight of the owner, outside exchange range.
     // They must approach and initiate a useful trade, not just tap accept.
     if(k===f.host)return go(p,q,3.12,{dash:f.ask[i]<=s.time})
-    return go(p,q,1.55,{fire:giftTarget(s,p)===q})
+    const clear=giftTarget(s,p)===q
+    return go(p,q,1.55,{fire:clear,dash:!clear&&f.ask[i]<=s.time})
   }
 }

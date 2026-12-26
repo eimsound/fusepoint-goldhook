@@ -2,7 +2,7 @@
 // catch, theft and explosion. It never writes to the state it is given.
 import * as THREE from '../../vendor/three.js'
 import {Stage} from '../kit/engine.js'
-import {ORE,RAIL,WINCH,BLAST,activeHook,winch,trailHits} from '../mine.js'
+import {ORE,RAIL,WINCH,BLAST,TAP_WINDOW,activeHook,winch,trailHits} from '../mine.js'
 import {Telegraphs,ACTION,AIM,READY,HAZARD} from '../play/telegraph.js'
 import {trace,castSpeed} from '../mine-field.js'
 import {Sight} from './sight.js'
@@ -41,7 +41,7 @@ const UI={vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=projectionMa
 // never pass a wall, another haul or the first contact in the shared trace.
 export function castLead(state,player,hook,age){
   if(age<=0||hook.mode!=='cast')return 0
-  const step=castSpeed(player)*min(age,1/30)
+  const step=castSpeed(player,hook)*min(age,1/30)
   return trace(state,player,hook,step).d
 }
 
@@ -202,10 +202,11 @@ export class MineScene{
   }
   render(state,id,dt){
     const t=this.surfaces.time.value+=dt;this.tick=(this.tick||0)+1;this.tune()
-    if(this.look!==state.stage){
-      this.look=state.stage
-      this.stage.setMood(moodFor(state.stage))
-      this.cave.dress(seam(state))
+    const profile=seam(state)
+    if(this.look!==profile){
+      this.look=profile
+      this.stage.setMood(moodFor(profile))
+      this.cave.dress(profile)
     }
     this.fresh=this.sample!==state
     if(this.fresh){
@@ -252,7 +253,8 @@ export class MineScene{
       if(o.k==='koi'&&Math.random()<dt*14)fx.puff(wx(q.x)-(o.dir||1)*.5,wy(q.y),'#8a7a6a',1)
       else if(o.k!=='rock'&&Math.random()<dt*.22)fx.glint(wx(q.x)+(Math.random()-.5)*o.r*S,wy(q.y)+Math.random()*o.r*S*.6,o.k==='ruby'?'#ff9aae':o.k==='crown'?'#dff0ff':'#fff0b8')}
     for(const p of this.at.values()){
-      const m=this.miners.get(p.id),own=p===me,main=p.hooks.find(h=>h.ratio===1)||p.hooks[0],giant=p.augments?.includes(PERK),load=main?.cargo&&(p.hooks.find(h=>h.cargo)||main)
+      const m=this.miners.get(p.id),own=p===me,load=p.hooks.find(h=>h.cargo)
+      const main=load||p.hooks.find(h=>h.ratio===1)||p.hooks[0],giant=p.augments?.includes(PERK)
       seat(m.mesh.position,p.x,RAIL,m.lane,cam);m.mesh.scale.setScalar((giant?1.12:1)*(own?1.16:.91))
       const hp=main&&hookPoint(p,main),len=main?hypot(hp.x-p.x,hp.y-RAIL):REST
       const visible=own||p.x>=left-140&&p.x<=right+140
@@ -309,7 +311,7 @@ export class MineScene{
       const a=rail(WINCH.exit),b=rail(Math.min(w.remaining,WINCH.enter))
       this.cues.arrow(b,a,{width:.129,style:w.ready?'arrow':'route',color:READY,y:0,alpha:w.ready?.98:.65})
     }
-    guide.visible=free&&end>71;if(guide.visible){const from=REST+20;seat(guide.position,me.x+dx*from,RAIL+dy*from,z,cam);guide.rotation.z=me.angle;const k=(DIST-z)/DIST,l=(end-from)*S*k;guide.scale.set(this.fat,l,1);guide.material.uniforms.uLen.value=l/this.fat;guide.material.uniforms.uOn.value=me.fireCd>.08?.3:.92}
+    guide.visible=free&&end>71;if(guide.visible){const from=REST+20;seat(guide.position,me.x+dx*from,RAIL+dy*from,z,cam);guide.rotation.z=me.angle;const k=(DIST-z)/DIST,l=(end-from)*S*k;guide.scale.set(this.fat,l,1);guide.material.uniforms.uLen.value=l/this.fat;guide.material.uniforms.uOn.value=me.fireCd>TAP_WINDOW?.3:.92}
     const m=this.miners.get(me.id);seat(mark.position,me.x,RAIL-112-sin(t*5)*4,1.2,cam);mark.scale.setScalar(this.fat);bar.visible=me.fireCd>0&&free;if(bar.visible){seat(bar.position,me.x,RAIL+17,1.25,cam);bar.scale.setScalar(this.fat);bar.material.uniforms.uOn.value=clamp(1-me.fireCd/(me.fireMax||1))}
     // Exactly one halo sample regardless of the display refresh rate.
     this.fx.glow(m.mesh.position.x,m.mesh.position.y+.9,3.34,GLOWME,.34,-1.4)

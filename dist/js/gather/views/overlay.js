@@ -17,7 +17,7 @@ export class Overlay{
     this.order=[];this.paint=[];this.occupied=[];this.reserved=[]
     this.widths=new Map();this.commands=[];this.used=0
   }
-  begin(touch){
+  begin(touch,bounds){
     const {w,h}=this.stage,k=Math.min(2,globalThis.devicePixelRatio||1)
     const x=Math.round(w*k),y=Math.round(h*k)
     if(this.canvas.width!==x||this.canvas.height!==y||this.pixelRatio!==k){
@@ -30,6 +30,14 @@ export class Overlay{
     this.order.length=this.paint.length=this.occupied.length=this.reserved.length=0
     this.ceiling=h<490?65:w<610?91:87
     this.foot=h<490?14:22
+    this.measured=!!bounds?.length
+    if(this.measured){
+      this.ceiling=10
+      for(const rect of bounds){
+        this.occupied.push(rect)
+        if(rect.y<h/2&&Math.abs(rect.x-w/2)<=rect.w/2)this.ceiling=Math.max(this.ceiling,rect.y+rect.h/2+4)
+      }
+    }
   }
   clear(force=false){
     if(force||this.used||this.dynamic)this.c.clearRect(0,0,this.w??this.canvas.width,this.h??this.canvas.height)
@@ -46,6 +54,9 @@ export class Overlay{
   label(pt,text,options={}){
     if(text!==''&&text!=null)this.order.push({pt,text:String(text),options})
   }
+  pin(pt,dx=0,dy=-10){
+    this.label(pt,'▾',{size:14,priority:9,leader:false,marker:true,dx,dy})
+  }
   reserve(pt,r,height=r){this.reserved.push({pt,r,height})}
   block(x,y,w,h){this.occupied.push({x,y,w,h})}
   free(x,y,w,h){
@@ -58,14 +69,16 @@ export class Overlay{
     let changed=this.invalid||dynamic||this.dynamic,count=0
     if(dynamic)c.clearRect(0,0,w,h)
     for(const cb of this.paint){c.save();cb(c,this);c.restore()}
-    const ceiling=this.ceiling,top=h<490?53:64
-    this.block(w/2,ceiling/2,Math.min(w-20,h<490?220:365),ceiling)
-    this.block(64,top/2,128,top);this.block(w-45,top/2,90,top)
-    if(this.touch){
-      const dy=h<490?72:85
-      this.block(64,h-dy,132,dy*1.7)
-      this.block(w-91,h-dy,185,dy*1.7)
-    }else this.block(w/2,h-28,Math.min(438,w*.66),62)
+    const ceiling=this.ceiling,top=this.measured?9:h<490?53:64
+    if(!this.measured){
+      this.block(w/2,ceiling/2,Math.min(w-20,h<490?220:365),ceiling)
+      this.block(64,top/2,128,top);this.block(w-45,top/2,90,top)
+      if(this.touch){
+        const dy=h<490?72:85
+        this.block(64,h-dy,132,dy*1.7)
+        this.block(w-91,h-dy,185,dy*1.7)
+      }else this.block(w/2,h-28,Math.min(210,w*.66),62)
+    }
     // Keep the ball or kite itself clear even when it crosses the self tag.
     for(const {pt,r,height} of this.reserved){
       const pos=this.project(pt)
@@ -90,16 +103,16 @@ export class Overlay{
       let x=projected.x+(o.dx||0)*u,y=projected.y+(o.dy||0)*u
       const font=Math.round((o.size||13)*u)
       const face=(o.weight||700)+' '+font+'px ',key=face+text
-      let bw=this.widths.get(key)
+      let bw=o.marker?font*1.2:this.widths.get(key)
       if(bw==null){
         c.font=face+FONT
         bw=Math.ceil(c.measureText(text).width)+font*1.22
         if(this.widths.size>=384)this.widths.clear()
         this.widths.set(key,bw)
       }
-      const bh=font*(o.bar==null?1.75:2.07)
+      const bh=font*(o.marker?1:o.bar==null?1.75:2.07)
       const left=9+bw/2,right=w-left,lower=h-this.foot-bh*.5
-      const upper=(Math.abs(x-w/2)<Math.min(182,w/2-10)?ceiling:top)+bh*.5
+      const upper=(!this.measured&&Math.abs(x-w/2)<Math.min(182,w/2-10)?ceiling:top)+bh*.5
       const out=projected.behind||x<left||x>right||y<upper-11||y>lower+8
       if(out&&!edge)continue
       const off=out&&edge
@@ -119,7 +132,7 @@ export class Overlay{
         if(tx<left||tx>right||ty<top+bh/2||ty>lower)continue
         if(this.free(tx,ty,bw,bh)){pick=[tx,ty];break}
       }
-      if(!pick&&priority>=5){
+      if(!pick&&!o.marker&&priority>=5){
         // Route important labels around the character and touch pads. A
         // single leader is preferable to stacking several labels on a face.
         const step=Math.max(15,bw*.56)
@@ -139,9 +152,10 @@ export class Overlay{
       const px=Math.round(tx),py=Math.round(ty)
       const color=o.color||AMBER,bar=o.bar==null?null:Math.round((bw-font*.94)*clamp(o.bar)*this.pixelRatio)/this.pixelRatio
       const row=this.commands[count++]??={}
-      if(row.text!==text||row.face!==face||row.bg!==bg||row.fg!==fg||row.a!==a||
+      const marker=!!o.marker
+      if(row.text!==text||row.marker!==marker||row.face!==face||row.bg!==bg||row.fg!==fg||row.a!==a||
         row.px!==px||row.py!==py||row.lx!==lx||row.ly!==ly||row.bar!==bar||row.color!==color){
-        Object.assign(row,{text,face,bg,fg,a,px,py,lx,ly,bar,color,bw,bh,font})
+        Object.assign(row,{text,marker,face,bg,fg,a,px,py,lx,ly,bar,color,bw,bh,font})
         changed=true
       }
     }
@@ -152,8 +166,15 @@ export class Overlay{
     this.dynamic=dynamic;this.invalid=false;this.used=count
     if(!dynamic)c.clearRect(0,0,w,h)
     for(let i=0;i<count;i++){
-      const {text,face,bg,fg,a,px,py,lx,ly,bar,color,bw,bh,font}=this.commands[i]
+      const {text,marker,face,bg,fg,a,px,py,lx,ly,bar,color,bw,bh,font}=this.commands[i]
       c.save()
+      if(marker){
+        c.translate(px,py)
+        c.beginPath();c.moveTo(-7*u,-4*u);c.lineTo(7*u,-4*u);c.lineTo(0,5*u);c.closePath()
+        c.lineJoin='round';c.lineWidth=3*u;c.strokeStyle='#0e302e';c.stroke()
+        c.fillStyle=MINT;c.fill();c.restore()
+        continue
+      }
       if(lx!=null){
         stroke(c,[[px,py],[lx,ly]],'#11202f9c',2.5*u)
         dot(c,lx,ly,2.8*u,bg)

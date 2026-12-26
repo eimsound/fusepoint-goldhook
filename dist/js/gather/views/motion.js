@@ -1,11 +1,11 @@
-import {at,clamp,distance,mix,TAU} from '../rules.js'
+import {ahead,at,clamp,distance,mix,near,TAU} from '../rules.js'
 import {AMBER,MINT,ROSE,PANEL,LIGHT,high,atY} from './overlay.js'
-import {DOORS,TEA,WALLS,SERVE,WAY,TABLE,endOf,carryTarget} from '../games/carry.js'
+import {DOORS,TEA,WALLS,SERVE,WAY,TABLE,endOf,carryTarget,pivotTarget} from '../games/carry.js'
 import {POLES,jumpTo,jumpSeconds,strength,landingZ,tolerance,reachLedge} from '../games/lion.js'
-import {VENTS,HOOP,currentHoop,flightPreview,gust} from '../games/kite.js'
-import {riverDistance,waveTime,crest,RIVER} from '../games/boat.js'
+import {VENTS,HOOP,currentHoop,fanPlace,flightPreview,gust} from '../games/kite.js'
+import {riverDistance,waveTime,gateTime,crest,landingX,RIVER} from '../games/boat.js'
 import {breaker} from './breaker.js'
-import {BASE,ARCHES,DRIFTS,radius,canPush,snowReach,centreLimit,SNOW_BASE} from '../games/snowball.js'
+import {BASE,ARCHES,DRIFTS,radius,canPack,canPush,snowReach,centreLimit,SNOW_BASE} from '../games/snowball.js'
 const PI=Math.PI
 const SIDES=[-1,1]
 
@@ -29,7 +29,6 @@ export function carry(v){
     }
     v.pad(g,turn?.47:1.73,q.gates>i?MINT:i===q.gates?AMBER:LIGHT,
       {rect:true,depth:turn?1.73:.47,dash:i===q.gates?0:12,fill:.28})
-    if(q.gates===i)v.tag(high(at(g.x+(turn?0:2.1),g.z+(turn?1.82:0)),1.22),'第 '+(i+1)+' 门',{edge:true,priority:6,bg:AMBER,fg:PANEL})
   }
   for(const [i,spot] of TEA.entries()){
     const active=q.gates>i&&q.soups<3&&!(q.used&(1<<i))
@@ -37,7 +36,7 @@ export function carry(v){
     if(active)v.cues.disc(spot,TABLE.tea,{style:filling?'charge':'range',color:MINT,progress:filling?q.tea/2:1})
     if(i===0)v.prop('teaStand',-2.41,0,.1,.77,PI/2)
     else v.prop('teaStand',2.72,0,-9.95,.83)
-    if(active)v.tag(high(spot,.1),'补汤',{bar:filling?q.tea/2:undefined})
+    if(active&&!filling)v.tag(high(spot,.1),'补汤')
   }
   for(const [i,[x,z]] of WAY.entries())if(i&&i!==4){
     const [a,b]=WAY[i-1]
@@ -52,7 +51,9 @@ export function carry(v){
   if(!q.served){
     const [x,z,a]=carryTarget(q)
     for(const hand of s.players.filter(a=>!a.hidden)){
-      const goal=endOf({x,z,a},hand.side)
+      if(q.pivot&(1<<hand.side))continue
+      // The free hand travels around the held handle, not the centre.
+      const goal=q.pivot?pivotTarget(q,hand.side):endOf({x,z,a},hand.side)
       if(distance(hand,goal)>1.05){
         const own=hand===p
         v.cues.disc(goal,.62,{style:'target',color:own?MINT:AMBER,alpha:own?.92:.42})
@@ -60,20 +61,21 @@ export function carry(v){
       }
     }
   }
-  if(q.gates===3&&!q.served)v.tag(high(SERVE,.32),q.soups<2?'停稳补汤':'上席',{edge:true,bg:AMBER,fg:PANEL,bar:q.tea>0?q.tea/2:undefined})
+  if(q.gates===3&&!q.served)v.tag(high(SERVE,.32),q.soups<2?'补汤':'上席',{edge:true,bg:AMBER,fg:PANEL,bar:q.tea>0?q.tea/2:undefined})
   v.prop('carryTable',q.x,.09,q.z,1,-q.a,undefined,q.tilt*.11*Math.cos(v.t*3.4),q.press*.09)
   for(let i=0;i<q.soups;i++){
     const d=(i-1)*.912,x=q.x+Math.cos(q.a)*d,z=q.z+Math.sin(q.a)*d
     v.prop('bowl',x,1.14,z,1.05)
     v.prop('soup',x,1.43,z,1,-q.a,undefined,.4*q.tilt*Math.sin(v.t*6),.36*q.tilt*Math.cos(v.t*5))
   }
-  if(q.press>.44)v.tag(high(q,2.35),'快洒了',{bar:q.press,color:ROSE,priority:6})
+  if(q.press>.44)v.tag(high(q,2.35),'将洒',{bg:ROSE,fg:PANEL,priority:6})
   for(const a of s.players){
     if(a.hidden)continue
     const pos=v.at(a)
     pos.pose=q.served?'cheer':'hold';pos.a=q.served?PI/2:q.a+(a.side?0:PI)
-    if((a.side===1&&q.pivot===2)||(a.side===0&&q.pivot===1)){
+    if(q.pivot&(1<<a.side)){
       v.pad(pos,1.23,AMBER,{dash:12,alpha:1})
+      if(q.pivot===3)continue
       const origin=endOf(q,a.side)
       let last=null
       for(let i=-10;i<=10;i++){
@@ -93,7 +95,7 @@ export function lion(v){
     if(on||j===q.pole||j===q.pole+1||j===q.pole+2){
       const color=on?q.marked?MINT:AMBER:LIGHT
       if(on)v.cues.disc(spot,.949,{y:1.045,style:q.marked?'charge':'target',color})
-      if(j!==q.pole&&q.state!=='air')v.tag(high(spot,1.42),(on?(q.far?'远桩 ':'近桩 '):'')+(j+1),{size:13,bg:on?color:PANEL,fg:on?PANEL:LIGHT,priority:on?6:2,edge:on})
+      if(on&&q.state==='ready')v.tag(high(spot,1.42),q.far?'远桩':'近桩',{size:13,bg:color,fg:PANEL,priority:6,edge:true})
     }
     if(j===7&&q.state!=='finish')v.prop('greens',spot.x,1.36+.18*Math.sin(3*t),spot.z,1.24,t)
   }
@@ -137,7 +139,7 @@ export function lion(v){
   const angle=q.state==='turn'?PI*(1-clamp(age/.95)):0
   const dx=.68*Math.cos(angle)-.24*Math.sin(angle),dz=.24*Math.cos(angle)+.68*Math.sin(angle)
   const frontSpot={x:x-dx,z:z-dz},backSpot={x:x+dx,z:z+dz}
-  const dip=q.charge*.57
+  const dip=q.state==='ready'?q.charge*.57:0
   const lean=q.state==='air'?.26*Math.cos(age*3.5):q.state==='edge'?.38:.057*Math.sin(t*4)
   const y=lift+3.58-dip
   const look=angle+(q.marked?clamp((b.x-a.x)*.19,-.71,.71):.317+.16*Math.sin(t*2))
@@ -151,14 +153,13 @@ export function lion(v){
     const front=q.head===hero.side,a=v.at(hero),mark=front?frontSpot:backSpot
     a.x=mark.x;a.z=mark.z;a.y=lift+1
     a.size=hero===p?(v.tall?1.035:.93):.823
-    a.pose=q.charge?'low':'raise'
+    a.pose=dip||q.state==='edge'?'low':'raise'
     a.floor=q.state==='air'?-1.24:1
     a.a=PI/2+angle+(front?.18:-.19)
     a.noPin=true
-    if(hero.i===p.i&&v.s.watching==null)v.tag(high(a,.88),front?'我 · 狮头':'我 · 狮尾',
-      {bg:MINT,fg:PANEL,priority:10,dx:(front?-1:1)*(v.tall?57:64),dy:7})
+    if(hero.i===p.i&&v.s.watching==null)v.layer?.pin(high(a,1.53),(front?-1:1)*22)
   }
-  if(q.state==='ready'&&q.marked){
+  if(q.state==='ready'&&q.marked&&!q.cancel){
     v.paint((c,o)=>{
       const pt=o.project(high(q,.94)),w=116*o.unit,x=pt.x-w*.5,y=clamp(pt.y+19*o.unit,o.ceiling+14,o.h-(v.tall?199:o.touch?68:86))
       c.fillStyle=PANEL;c.beginPath();c.roundRect(x-5,y-5,w+10,20,9);c.fill()
@@ -168,18 +169,23 @@ export function lion(v){
       c.fillStyle=PANEL
       for(const side of SIDES)c.fillRect(x+(strength(q)+eps*side)*w-1,y-2,2,14)
       c.fillStyle=LIGHT;c.fillRect(x+q.charge*w-2,y-3,4,16)
+      if(q.charge>0){
+        const dir=q.draining?-1:1,tip=x+q.charge*w+dir*9
+        c.beginPath();c.moveTo(tip,y+5);c.lineTo(tip-dir*5,y+1);c.lineTo(tip-dir*5,y+9);c.fill()
+      }
       o.block(pt.x,y,w+10,25)
     })
   }
-  if(reachLedge(q)&&q.head===p.side)v.tag(high(q,2.6),'提前咬住',{priority:7,bg:ROSE,fg:PANEL})
+  if(reachLedge(q)&&q.head===p.side)v.cues.disc(b,1.14,{style:'warn',y:1.07,color:ROSE,progress:1-(jumpSeconds(q)-age)/.28})
+  if(q.state==='air'&&q.grip)v.cues.disc(b,1.14,{style:'charge',y:1.07,color:q.lift?MINT:AMBER})
   if(q.state==='edge'||q.state==='caught'){
-    const edge=q.state==='edge',progress=q.age/(edge?1:2.25)
-    v.cues.disc(b,1.14,{style:'warn',y:1.07,color:ROSE,progress})
-    if((q.head===p.side)===edge)v.tag(high(q,2.6),edge?'咬住桩沿':'翻上来',{priority:7,bg:ROSE,fg:PANEL,bar:1-progress})
+    const edge=q.state==='edge',progress=clamp(age/(edge?1:2.25))
+    v.cues.disc(b,1.14,{style:'warn',y:1.07,color:edge?ROSE:AMBER,progress})
   }
 }
 export function kite(v){
   const {s,p,f}=v,k=f.kite,active=currentHoop(f),pilot=v.at(f.pilot)
+  if(f.rearm&(1<<p.i))v.tag(high(v.at(p),2.68),'松开再按',{bg:AMBER,fg:PANEL,priority:7})
   pilot.pose='hold'
   const anchor=high(pilot,1.28),q={x:k.x,y:k.h,z:-4}
   v.link(anchor,q,'#ffebb0',{arch:-.53,width:.021})
@@ -200,7 +206,8 @@ export function kite(v){
       // Leave the opening itself free for the kite and the trajectory.
       v.layer?.reserve(target,HOOP.scrape*v.layout.x,HOOP.scrape)
       const tag=atY(at(h.x-Math.sign(h.x)*(v.tall?2.91:2.44),-4),h.h)
-      v.tag(tag,i===0?'借风':'横风',{bg:AMBER,fg:PANEL,edge:true,priority:6,leader:false})
+      if(!f.caught)v.tag(tag,i===0?'风力':f.screen?'风屏':'横风',{bg:AMBER,fg:PANEL,edge:true,priority:6,leader:false,
+        bar:i===0?f.wind:f.screen?f.screen/4:null,color:PANEL})
       v.cues.disc(target,HOOP.pass,{upright:true,y:h.h,style:'range',color:LIGHT})
       if(f.scrape>0||f.caught)v.cues.band(target,HOOP.pass,HOOP.scrape,{upright:true,y:h.h,style:'warn',color:ROSE,progress:f.scrape/HOOP.time})
     }
@@ -224,8 +231,15 @@ export function kite(v){
       v.link({x,y:h,z:-3.5},{x:x+b*(1.15+j*.35),y:h,z:-3.5},'#b6edfc',{width:.029})
     }
   }
-  if(f.caught)v.tag(high(q,1.56),'扇风解开',{edge:true,priority:8,bg:ROSE,fg:PANEL})
-  if(p.i!==f.pilot)v.tag(high(pilot,2.55),'牵线',{size:12})
+  if(f.caught)v.tag(high(q,1.56),'挂线',{edge:true,priority:8,bg:ROSE,fg:PANEL})
+  if(active&&p.i!==f.pilot){
+    const vent=near(VENTS,p),focus=fanPlace(f)
+    if(!f.caught&&distance(p,vent)>=HOOP.wind)v.cues.arrow(p,vent,{style:'route',width:.22,color:AMBER})
+    else if((f.caught||!f.rings[0].hit)&&ahead(p,focus)<=(f.caught?.25:0)){
+      const u=Math.min(1,2.24/distance(p,focus))
+      v.cues.arrow(p,at(mix(p.x,focus.x,u),mix(p.z,focus.z,u)),{width:.25,color:AMBER})
+    }
+  }
   VENTS.forEach((a,i)=>{
     const on=f.fans[i]>0
     v.prop('windmill',a.x,.055,a.z,1.22,v.t*(on?6:.62))
@@ -284,8 +298,12 @@ export function boat(v){
     const q=atY(at(x,z),-.61)
     const aligned=Math.abs(x)<=RIVER.gate
     v.cues.box(q,RIVER.gate,.14,{style:'charge',color:aligned?MINT:AMBER,y:-.54})
-    if(j===i&&!aligned)v.cues.arrow(at(0,-4.91),q,{style:'route',width:.33,color:AMBER,y:-.43})
-    if(j===i)v.tag(high(q,1.48),'水门 '+(j+1),{priority:5,edge:true,bg:AMBER,fg:PANEL})
+    if(j===i){
+      const projected=landingX(f)-f.x,coast=Math.abs(x-projected)<=RIVER.gate
+      if(Math.abs(projected)>.36)v.cues.disc(at(projected,z),.35,{style:'target',color:coast?MINT:ROSE,y:-.41})
+      if(!aligned&&!coast)v.cues.arrow(at(0,-4.91),q,{style:'route',width:.33,color:AMBER,y:-.43})
+    }
+    if(j===i)v.tag(high(q,1.48),'水门 '+Math.max(1,Math.ceil(gateTime(j)-s.time))+'s',{priority:5,edge:true,bg:aligned?MINT:AMBER,fg:PANEL})
   }
   if(v.cache.gate<i)v.cues.impact(at(0,-4.91),RIVER.gate,{depth:.19,color:f.passed[i-1]?MINT:ROSE,y:.6})
   v.cache.gate=i
@@ -297,7 +315,13 @@ export function boat(v){
     const reach=(1.86-RIVER.cover)/2,centre=at(d*(RIVER.cover+reach),0)
     v.cues.box(centre,reach,3.46,{style:f.protect?'charge':'warn',progress:1-wave/3.52,color:f.protect?MINT:ROSE,y:.12})
     v.cues.arrow(at(d*(2.24+Math.min(2,wave)),0),at(d*1.25,0),{color:LIGHT,y:.64,width:.36})
-    v.tag(atY(at(d*2.55,0),1.74),f.protect?'已压住':'这侧压船',{priority:7,bg:f.protect?MINT:ROSE,fg:PANEL,bar:wave/3.52})
+    if(!f.protect)v.tag(atY(at(d*2.55,0),1.74),'压船',{priority:7,bg:ROSE,fg:PANEL})
+  }else if(i<8){
+    const delta=f.course[i]-landingX(f)
+    if(Math.abs(delta)>RIVER.gate*.62&&Math.sign(delta)*v.p.x>=-RIVER.oar){
+      const goal=at(-Math.sign(delta)*1.31,v.p.z)
+      v.cues.arrow(v.p,goal,{style:'route',color:MINT,width:.2,y:.23})
+    }
   }
 }
 export function snowball(v){
@@ -336,7 +360,7 @@ export function snowball(v){
       v.prop('wayflag',a,2.14,g.z,.64,d<0?PI:0,hot?ROSE:AMBER)
       v.prop('t/garden',(a+far)/2,0,g.z,[Math.abs(far-a)/4.1,.7,.85])
     }
-    v.tag(high(g,2.45),'限 '+g.max+' 格',{bg:hot?ROSE:PANEL,fg:hot?PANEL:LIGHT,edge:f.gate===i,priority:5})
+    if(f.gate===i)v.tag(high(g,2.45),'≤ '+g.max+' 格',{bg:hot?ROSE:PANEL,fg:hot?PANEL:LIGHT,edge:true,priority:5})
     if(f.gate===i){
       const span=centreLimit(g,b.size)
       if(span)v.cues.box(at(g.x,g.z-.15),span,.095,{style:'charge',color:Math.abs(b.x-g.x)<=span?MINT:AMBER})
@@ -354,6 +378,8 @@ export function snowball(v){
     const contact=at(b.x-Math.cos(Math.atan2(target.z-b.z,target.x-b.x))*(r+.68),b.z-Math.sin(Math.atan2(target.z-b.z,target.x-b.x))*(r+.68))
     const k=Math.min(1,2.8/Math.max(.01,distance(p,contact)))
     v.cues.arrow(p,at(mix(p.x,contact.x,k),mix(p.z,contact.z,k)),{width:.31,color:'#275882'})
+  }else if(canPack(f,p)){
+    v.cues.arrow(p,b,{style:'route',width:.24,color:MINT})
   }else{
     const push=Math.atan2(b.z-p.z,b.x-p.x)
     v.cues.arrow(b,at(b.x+Math.cos(push)*(r+1.21),b.z+Math.sin(push)*(r+1.21)),{color:AMBER,width:.29})
@@ -369,5 +395,5 @@ export function snowball(v){
   v.prop('shovel',q.x+.77,.62,q.z,.76,-q.a,undefined,0,q.pose==='shovel'?1.5:-.38)
   v.cues.disc(BASE,SNOW_BASE,{style:b.size===5?'charge':'target',color:b.size===5?MINT:'#35678c'})
   v.prop('t/snowman',BASE.x,0,BASE.z-2.76,1.22)
-  if(!ARCHES[f.gate])v.tag(high(BASE,.5),'正好五格',{edge:true,priority:6})
+  if(!ARCHES[f.gate])v.tag(high(BASE,.5),'底座 5 格',{edge:true,priority:6})
 }

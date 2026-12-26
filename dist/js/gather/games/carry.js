@@ -1,6 +1,5 @@
 import {at,angleDelta,clamp,distance,duo,fx,mix,place} from '../rules.js'
 import {laneView,laneKeys} from './lanes.js'
-import {soloPlayer} from './solo.js'
 
 export const TABLE={reach:1.84,half:1.72,handle:.27,width:.78,tea:1.15,serve:1.35}
 export const DOORS=[{x:0,z:3},{x:3.2,z:-2.5},{x:8.4,z:-7}]
@@ -57,11 +56,16 @@ export function clearOfGate(q){
   const rear=(TABLE.half+TABLE.handle)*(x?c:d)+TABLE.width*(x?d:c)
   return (x?q.x-gate.x:gate.z-q.z)>rear+.275
 }
+const travelAngle=q=>q.gates>=2?0:-Math.PI/2
+export function pivotTarget(q,side){
+  const a=travelAngle(q),fixed=endOf(q,1-side),span=(side?-1:1)*2*TABLE.reach
+  return at(fixed.x+Math.cos(a)*span,fixed.z+Math.sin(a)*span)
+}
 function mirrorEnd(q,key,side){
   if(!key.K)return key
   // The player holds one handle. Walk the partner along the tangent of the
   // opposite handle until the tabletop is aligned for the next passage.
-  const angle=angleDelta(q.a,q.gates>=2?0:-Math.PI/2)
+  const angle=angleDelta(q.a,travelAngle(q))
   const turn=(side?1:-1)*clamp(angle*5,-1,1)
   return {x:-Math.sin(q.a)*turn,z:Math.cos(q.a)*turn}
 }
@@ -88,33 +92,41 @@ function move(q,c0,c1,dt){
       else if(!hitsWall({...q,z}))q.z=z
     }
   }else{q.x=x;q.z=z;q.a=a;q.press=0}
-  return blocked
+  // Opposite pushes can spin the table at full speed with a motionless
+  // centre. A refill requires both the table and its handles to settle.
+  return {blocked,still:!blocked&&speedNow<.22&&Math.abs(omega)*TABLE.reach<.22}
 }
 export const carry={
   pace:.59,
   start(s){
-    const solo=soloPlayer(s)
     s.field.tables=duo(s).map(people=>{
-      const q={soups:3,gates:0,tea:0,served:false,used:0,stun:0,follow:people.includes(solo)}
+      const q={soups:3,gates:0,tea:0,served:false,used:0,stun:0,follow:people[0].bot!==people[1].bot}
       reset(q,0)
-      for(const p of people)place(p,endOf(q,p.side),q.a+(p.side?Math.PI:0))
+      for(const p of people)place(p,endOf(q,p.side),q.a+(p.side?0:Math.PI))
       return q
     })
   },
-  critical:(s,p)=>!soloPlayer(s)&&!s.field.tables[p.pair].served,
+  critical:(s,p)=>!s.field.tables[p.pair].served&&s.players.some(q=>
+    q!==p&&q.pair===p.pair&&!q.bot&&s._.idle[q.i]<3-1e-6),
   tick(s,keys,dt){
     laneKeys(s,keys)
-    const f=s.field,solo=soloPlayer(s)
+    const f=s.field
     for(const [j,q] of f.tables.entries()){
       const pair=s.players.filter(p=>p.pair===j).sort((a,b)=>a.side-b.side)
       if(q.served)continue
       const handles=pair.map(p=>keys[p.i])
-      q.follow=solo?.pair===j
-      if(q.follow)handles[1-solo.side]=mirrorEnd(q,handles[solo.side],solo.side)
+      // An odd guest or a returning player must have the same control of
+      // their table as in practice. A relief hand cannot pull on its own.
+      q.follow=pair[0].auto!==pair[1].auto
+      if(q.follow){
+        const side=pair[0].auto?1:0
+        handles[1-side]=mirrorEnd(q,handles[side],side)
+      }
       const [a,b]=handles
-      q.pivot=a.K?1:b.K?2:0
+      q.pivot=(a.K?1:0)|(b.K?2:0)
       q.stun=Math.max(0,q.stun-dt)
-      if(!q.stun&&move(q,a,b,dt)&&q.press>=1-1e-6){
+      const motion=q.stun?null:move(q,a,b,dt)
+      if(motion?.blocked&&q.press>=1-1e-6){
         q.soups--;q.press=0;q.stun=.6
         fx(s,'spill',q,q.soups,pair[0].i)
         if(q.soups===0){
@@ -135,8 +147,8 @@ export const carry={
       }
       const atSeat=q.gates===3&&distance(q,SERVE)<TABLE.serve
       const stall=atSeat&&q.soups<2?2:TEA.findIndex((t,i)=>q.gates>i&&!(q.used&(1<<i))&&distance(q,t)<TABLE.tea)
-      q.tea=stall>=0&&q.soups<3&&q.speed<.22?q.tea+dt:0
-      if(q.tea>=2){q.soups++;q.used|=1<<stall;q.tea=0;fx(s,'join',q,1,pair[0].i)}
+      q.tea=stall>=0&&q.soups<3&&motion?.still?q.tea+dt:0
+      if(q.tea>=2-1e-6){q.soups++;q.used|=1<<stall;q.tea=0;fx(s,'join',q,1,pair[0].i)}
       if(atSeat&&q.soups>=2){
         q.served=true;fx(s,'pass',q,0,pair[0].i)
       }
@@ -149,7 +161,7 @@ export const carry={
   score:(s,p)=>s.field.tables[p.pair].gates,
   bot(s,p,b){
     const q=s.field.tables[p.pair]
-    if(q.served||s.time<1.35||q.stun||soloPlayer(s)?.pair===p.pair)return {}
+    if(q.served||s.time<1.35||q.stun||s.players.some(a=>a.pair===p.pair&&!a.bot))return {}
     if(q.gates===3&&q.soups<2&&distance(q,SERVE)<TABLE.serve)return {dash:true,hold:true}
     if(q.soups<2&&TEA.some((t,i)=>q.gates>i&&!(q.used&(1<<i))&&distance(q,t)<1.1))return {dash:true,hold:true,goal:q}
     // Both carriers aim for the next pose of the tabletop, never teleport.

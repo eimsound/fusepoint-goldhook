@@ -129,7 +129,7 @@ export function createRange(me,roster=[],settings={}){
             home=revive=true
             rest(p,u);Object.assign(p,HOME)
             p.recoil=p.recoilX=p.recoilY=0;u.punch=calm()
-            p.pin=p.throwing=0;u.release=false;u.disarm=!!(key.fire||key.ads)
+            p.pin=p.throwing=0;u.primeWait=u.release=false;u.disarm=!!(key.fire||key.ads)
             r.home++;r.marks=[];r.last=null
             info(s,'返回射击线 · 记录保留')
             break
@@ -232,11 +232,6 @@ export function updateRange(b,s,p){
     if(button&&button.getAttribute('aria-pressed')!==on)button.setAttribute('aria-pressed',on)
   }
   if(p.slot===4)return // The standard pin, power and release prompts still apply.
-  const ammo=r.hits+' / '+r.shots+' 发命中'
-  const line=s.t<r.until?r.message:p.reload?'正在换弹 · 备弹无限':
-    p.slot===3?'短刃 · '+(b.touchMode?'点重击或开火':'左键轻击　右键重击'):
-    r.last&&s.t-r.last.at<1?(r.last.head?'头部 · ':'命中 · ')+r.last.damage+' 伤害':
-    r.shots?ammo+(p.ammo<5?' · '+(b.touchMode?'点换弹':'按 R 换弹'):''):
-    '6 / 15 / 30 米 · '+(b.touchMode?'点 B 换枪':'按 B 换枪')
+  const line=s.t<r.until?r.message:r.last&&s.t-r.last.at<.8?(r.last.head?'爆头 ':'命中 ')+r.last.damage:''
   set('hint',line)
 }

@@ -1,7 +1,8 @@
 import {clamp,distance,fx,go,pick,place,pose,walk} from '../rules.js'
 import {stencil,castPiece,comparePapers,WIDTH,HEIGHT,standAt,U} from '../stencil.js'
-import {soloPlayer} from './solo.js'
+import {noteHands,teammatePlaying} from './ice-help.js'
 export const PAPER_MIN=.5
+const edge=z=>Math.min(8.25,7.94/(1+.065*z))
 
 // Infer a fit from the ink outlines, not from the correct pose. Compare
 // both faces and all quarter-turns against the visible cut on the cloth.
@@ -30,21 +31,41 @@ export const shadow={
     s._.secret.mask=new Uint16Array(WIDTH*HEIGHT)
     for(const p of s.players){
       const cut=art.parts[p.i]
-      place(p,{x:clamp(cut.home.x+(s._.rng()<.5?-1:1)*(1.4+s._.rng()*1.65),-7.8,7.8),
-        z:clamp(cut.home.z+(s._.rng()<.5?-1:1)*(1.15+s._.rng()*1.4),-4.3,4.3)},-Math.PI/2)
+      const x=cut.home.x+(s._.rng()<.5?-1:1)*(1.4+s._.rng()*1.65)
+      const z=clamp(cut.home.z+(s._.rng()<.5?-1:1)*(1.15+s._.rng()*1.4),-4.3,4.3)
+      place(p,{x:clamp(x,-edge(z),edge(z)),z},-Math.PI/2)
       f.rotation.push((cut.angle+pick(s,[1,2,3]))%4)
       f.flip.push(s._.rng()<.5)
     }
+    // Large centre cuts can already clear their meter after a random
+    // quarter turn. Move only those cuts outwards, preserving their pose
+    // and the random sequence for the next act.
+    const mask=s._.secret.mask
+    f.ratio=comparePapers(s,mask,f.fit)
+    for(const p of s.players)if(f.fit[p.i]>=PAPER_MIN){
+      const home=art.parts[p.i].home
+      const dir=Math.sign(p.x-home.x)||1,bound=edge(p.z)
+      // The three-person butterfly has a single very broad pair of
+      // wings. Test the actual projection again before settling it.
+      for(const x of [p.x+dir*2.8,p.x+dir*3.9,-dir*(bound-.4)]){
+        p.x=clamp(x,-bound,bound)
+        f.ratio=comparePapers(s,mask,f.fit)
+        if(f.fit[p.i]<PAPER_MIN)break
+      }
+    }
   },
-  critical:(s,p)=>!soloPlayer(s)&&s.field.fit[p.i]<PAPER_MIN,
+  // In a duet, half of a missing ear can still leave the whole picture
+  // well short of 80%. Keep assisting until the room can hold its pose.
+  critical:(s,p)=>teammatePlaying(s,p)&&(s.field.fit[p.i]<PAPER_MIN||s.field.ratio<.8&&s.field.fit[p.i]<1),
   tick(s,keys,dt){
+    noteHands(s,keys)
     const f=s.field
     for(const p of s.players){
       const i=p.i,c=keys[i]
       walk(p,c,dt,[-8.25,8.25,-4.45,4.45],3.95)
       // The hanging screen narrows the reachable strip near the lamp.
       // Keep the registration pin on the lit fabric in every pose.
-      const bound=7.94/(1+.065*p.z)
+      const bound=edge(p.z)
       p.x=clamp(p.x,-bound,bound)
       if(c.j||c.k){
         if(c.j)f.rotation[i]=(f.rotation[i]+1)%4

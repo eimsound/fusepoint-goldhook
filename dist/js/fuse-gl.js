@@ -253,12 +253,16 @@ export class PortView{
     const p=watching||self
     if(watching){a=p.angle;b=p.pitch||0;ads=p.ads}
     const gun=GUNS[p.gun]
-    // The view climbs with a little under half of the spray, bullets go further.
-    a+=(p.recoilX||0)*.45;b+=(p.recoilY||0)*.45
     const cycling=gun?.mode==='bolt'&&cast?.arms?.id===p.gun&&cast.arms.motion.shot<.945
-    this.zoom+=((ads&&!cycling&&(!s.hex||gun?.zoom)&&!p.dead&&!p.reload&&!p.draw&&p.slot!==3&&p.slot!==4?1:0)-this.zoom)*(1-exp(-dt*20))
+    this.zoom+=((ads&&!cycling&&(!s.hex||gun?.zoom)&&!p.dead&&!p.work&&!p.reload&&!p.draw&&p.slot!==3&&p.slot!==4?1:0)-this.zoom)*(1-exp(-dt*20))
     const f=focal(0,w,h)*(1+this.zoom*((gun?.zoom||1.55)-1))
-    const scope=this.zoom>.64&&!!gun?.zoom
+    // A floating reticle carries the remaining kick when firing from
+    // the hip. Transfer that share to the optic as it comes into view,
+    // so the fixed cross stays on the bore throughout a scoped burst.
+    const follow=this.prefs?.followRecoil!==false,cut=.64
+    const scope=this.zoom>cut&&!!gun?.zoom
+    const offset=follow&&s.hex&&gun?.zoom ? .55*(1-min(1,this.zoom/cut)) : .55
+    a+=(p.recoilX||0)*(1-offset);b+=(p.recoilY||0)*(1-offset)
     if(world){
       // A fast draft, a reconnect or a classic match can skip the augment
       // warm-up. Give hidden materials the remaining intro time as well.
@@ -289,7 +293,7 @@ export class PortView{
       c.save();c.textAlign='center';c.fillStyle='#fff';c.font='bold 14px system-ui'
       c.fillText(world.missing?'地图细节包缺失 · 仅显示基础地形':'正在加载场景细节…',w/2,h*.81);c.restore()
     }
-    renderHUD(c,s,p.id,w,h,a,touch,dt,{pitch:b,f:h*f*.5,dpi:this.dpi,sights:gun?.zoom?scope:undefined,dock:touch?this.dock:0,steady:this.prefs?.steady!==false,watching:!!watching,localId:id,practice:this.practice,route:this.route,follow:this.prefs?.followRecoil!==false})
+    renderHUD(c,s,p.id,w,h,a,touch,dt,{pitch:b,f:h*f*.5,dpi:this.dpi,sights:gun?.zoom?scope:undefined,dock:touch?this.dock:0,steady:this.prefs?.steady!==false,watching:!!watching,localId:id,practice:this.practice,route:this.route,follow,offset})
     if(watching){
       c.save();c.font='bold 15px system-ui';c.textAlign='center'
       c.fillStyle='#191731dc';c.fillRect(w/2-110,h*.74-16,220,32)

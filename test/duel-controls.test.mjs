@@ -372,3 +372,37 @@ test('lowering a bolt-action scope restores unzoomed mouse and touch gain withou
   b.port.zoom=0;near(b.turnGain(),.003*1.5);near(b.turnGain(true),.0067*1.5)
   assert.ok(b.zooming())
 })
+
+test('a quick knife secondary attack between simulation frames lasts one sample on mouse and touch',t=>{
+  const {b,mouse}=controls(t)
+  b.me='you'
+  b.state={hex:true,deal:1,players:[{id:'you',slot:3,gun:'knife'}]}
+  mouse('mousedown',{button:2,buttons:2})
+  mouse('mouseup',{button:2,buttons:0})
+  assert.equal(b.input().ads,true)
+  assert.equal(b.input().fire,false)
+  b.spent()
+  assert.equal(b.input().ads,false)
+  b.secondary(true,true);b.secondary(false,true)
+  assert.equal(b.input().ads,true)
+  b.spent()
+  assert.equal(b.input().ads,false)
+  b.person.gun='awp';b.person.slot=1
+  b.secondary(true);b.secondary(false)
+  assert.equal(b.input().ads,false,'a short scope press must not be converted to a secondary strike')
+})
+
+test('a held scope lowers for a plant or defuse and is restored after the interaction',t=>{
+  const {b}=controls(t)
+  b.me='you'
+  b.state={hex:true,deal:1,players:[{id:'you',slot:1,gun:'awp'}]}
+  b.secondary(true)
+  assert.equal(b.zooming(),true)
+  for(const work of [1,2]){
+    b.person.work=work
+    assert.equal(b.zooming(),false)
+    assert.equal(b.input().ads,true,'the raw held input is preserved')
+    b.person.work=0
+    assert.equal(b.zooming(),true)
+  }
+})

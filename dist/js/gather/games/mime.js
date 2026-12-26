@@ -1,5 +1,6 @@
 import {teammatePlaying,noteHands} from './ice-help.js'
 import {hideSeat} from './minds.js'
+import {soloPlayer} from './solo.js'
 import {at,count,distance,go,pick,place,pose,range,rowOf,shuffle,ticked,walk} from '../rules.js'
 
 // Each prompt has a stage mark, an action pattern (hands / waist / both) and
@@ -15,6 +16,14 @@ export const marks=[at(-5,-2.6),at(0,-2.6),at(5,-2.6)]
 export const answers=marks.map(q=>at(q.x,3.2))
 export const ANSWER={x:2.39,z:1.86}
 export const answerAt=p=>answers.findIndex(q=>Math.abs(p.x-q.x)<=ANSWER.x&&Math.abs(p.z-q.z)<=ANSWER.z)
+export const STAGE_REACH=1.95
+const actions={up:1,bow:2,both:3,sweep:5}
+function gesture(a,seen=0,vx=a.vx){
+  if(a.pose==='raise')seen|=Math.abs(vx)>1?5:1
+  if(a.pose==='bend')seen|=2
+  return seen
+}
+const performed=(seen,action)=>(seen&actions[action])===actions[action]
 // With human spectators, their guesses decide it. If the only person
 // is on stage, the computer audience still has to read the performance.
 function audience(s){
@@ -30,27 +39,39 @@ export const mime={
     f.jury=audience(s).length;f.need=Math.floor(f.jury/2)+1;f.answered=0
     const shuffled=shuffle(s,[0,1,2])
     f.options=shuffled;f.clue=''
-    s._.secret={key:pick(s,[0,1,2]),votes:range(n,()=>-1)}
+    s._.secret={key:pick(s,[0,1,2]),votes:range(n,()=>-1),withdrawn:range(n,()=>false)}
     for(const p of s.players){
       if(p.i===f.actor)place(p,at(0,-2.2))
       else place(p,at(rowOf(p.i,n,Math.min(2,13/n)),1.4),-Math.PI/2)
     }
   },
-  critical:(s,p)=>p.i===s.field.actor||s.time>=7.5&&s._.secret.votes[p.i]<0&&teammatePlaying(s,p),
+  critical(s,p){
+    if(p.i===s.field.actor)return soloPlayer(s)!==p
+    return s.time>=8-1e-6&&s._.secret.votes[p.i]<0&&!s._.secret.withdrawn[p.i]&&teammatePlaying(s,p)
+  },
   tick(s,cmds,dt){
-    noteHands(s,cmds)
     const f=s.field,h=s._.secret
+    // A held vote entering the stage is not a gesture. Mask the command
+    // only; keep the original press duration until the player lets go.
+    const actor=cmds[f.actor],elapsed=s.time+dt+1e-6
+    h.rearm=actor.hj>elapsed||actor.hk>elapsed
+    if(h.rearm)
+      cmds[f.actor]={...actor,J:actor.J&&actor.hj<=elapsed,K:actor.K&&actor.hk<=elapsed}
+    noteHands(s,cmds)
     for(const p of s.players){
       const c=cmds[p.i]
       if(p.i===f.actor){
+        const before=p.x
         walk(p,c,dt,[-7.5,7.5,-4.7,-.35],5.5)
-        if(c.J)pose(p,'raise',.52)
-        else if(c.K)pose(p,'bend',.52)
+        if(c.J||c.K)pose(p,c.K&&(!c.J||c.hk<c.hj)?'bend':'raise',.52)
+        const [,spot]=SKITS[f.q][f.options[h.key]]
+        if(distance(p,marks[spot])<=STAGE_REACH)h.seen=gesture(p,h.seen,(p.x-before)/dt)
         if(!c.move)p.a=Math.PI/2
       }else{
         walk(p,c,dt,[-7.7,7.7,1,5.4],6.8)
-        if(c.j&&answerAt(p)>=0)h.votes[p.i]=answerAt(p)
-        if(c.k)h.votes[p.i]=-1
+        const answer=answerAt(p)
+        if(c.k&&h.votes[p.i]>=0){h.votes[p.i]=-1;h.withdrawn[p.i]=true}
+        else if(!c.k&&c.j&&answer>=0){h.votes[p.i]=answer;h.withdrawn[p.i]=false}
       }
     }
     // Private booths cannot bump each other out of an answer.
@@ -68,9 +89,17 @@ export const mime={
   view(s,me,v){
     if(s.phase==='play'||s.phase==='intro')for(const q of v.players){
       if(q.i!==s.field.actor&&q.i!==me?.i)hideSeat(q)
+      // Each skit has a unique stage mark. Show the performance, but
+      // keep a computer actor's destination private until it gets there.
+      if(q.i===s.field.actor&&q.i!==me?.i)delete q.intent
     }
     if(!me)return
-    if(me.i===s.field.actor)v.field.task=s._.secret.key
+    if(me.i===s.field.actor){
+      v.field.task=s._.secret.key
+      v.field.rearm=!!s._.secret.rearm
+      const [,,act]=SKITS[v.field.q][v.field.options[v.field.task]]
+      v.field.performed=performed(s._.secret.seen,act)
+    }
     else v.field.vote=s._.secret.votes[me.i]
   },
   bot(s,p,b){
@@ -88,14 +117,24 @@ export const mime={
     // Infer from the live actor's path and gestures, including a change of
     // direction. The visible prop at eight seconds is the only fallback.
     const a=s.players[f.actor]
-    if(s.time<1.5)return {}
+    // In practice a prop cannot play the human's skit for them. Watch the
+    // visible gestures at each mark from the opening beat, even a short tap.
+    if(soloPlayer(s)===a){
+      const seen=b.actions??=[0,0,0]
+      for(const [i,[,spot,act]] of skits.entries()){
+        if(distance(a,marks[spot])>STAGE_REACH)continue
+        seen[i]=gesture(a,seen[i])
+        if(performed(seen[i],act))b.guess=i
+      }
+      if(b.guess==null)return {}
+    }
     if(a.pose==='raise')b.up=true
     if(a.pose==='bend')b.down=true
     if(Math.abs(a.vx)>1&&a.pose)b.moving=true
     if(s.time<3.2+p.i*.26)return {}
-    const guess=f.clue?skits.findIndex(k=>k[3]===f.clue):
+    const guess=b.guess??(f.clue?skits.findIndex(k=>k[3]===f.clue):
       skits.map(([,pos,act])=>distance(a,marks[pos])+(act==='sweep'&&!b.moving?2:0)+(act==='up'&&!b.up||act==='bow'&&!b.down?3:0))
-        .map((v,i)=>({v,i})).sort((a,b)=>a.v-b.v)[0].i
+        .map((v,i)=>({v,i})).sort((a,b)=>a.v-b.v)[0].i)
     if(f.vote===guess)return {}
     const q=answers[guess]
     const j=p.i>f.actor?p.i-1:p.i

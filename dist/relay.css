@@ -14,10 +14,8 @@
 .voteOptions button:hover:enabled{border-color:white}
 .voteOptions span{color:#d2493c}.voteOptions [aria-pressed=true] span{color:#ffda84}
 .voteOptions b{font-size:clamp(17px,2.6vh,24px);white-space:normal}
-.voteOptions small{display:block;max-width:100%;white-space:normal;line-height:1.5;font-size:13px;text-wrap:balance;overflow-wrap:anywhere}
 .voteOptions em{margin-top:auto;background:#48152c16;border-radius:18px;padding:5px 15px;font-weight:850;font-style:normal}
 .voteOptions [aria-pressed=true] em{background:#ffde88;color:#651833}
-.lanternBallot p{color:#ffddb0;text-align:center;font-size:14px;margin:5px 0}
 .relayRank{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px}
 .relayRank>div{display:flex;align-items:center;gap:10px;border-radius:9px;padding:5px 12px;background:#ffffff0d;min-width:0}
 .relayRank>div.here{background:#a4314c;box-shadow:inset 0 0 0 1px #ffc665}
@@ -45,15 +43,44 @@
  .gamePool{grid-template-columns:repeat(3,minmax(0,1fr));font-size:13px}
  .poolLine .group.wrap:has([data-act^="map:"]){width:100%;display:grid;grid-template-columns:1fr 1fr}
  .voteOptions{gap:6px}.voteOptions button{padding:12px 3px;gap:12px;border-width:2px}
- .voteOptions small{display:none}.voteOptions b{font-size:15px}.voteOptions em{padding:5px 6px;font-size:13px}
+ .voteOptions b{font-size:15px}.voteOptions em{padding:5px 6px;font-size:13px}
  .relayRank{grid-template-columns:1fr;gap:3px}.relayRank>div{padding:3px 9px;font-size:14px}
  .relayRank .portrait{width:27px;height:27px}.lanternBallot p{font-size:12px}
  #phase.intermission{padding:12px}
 }
 @media(max-height:570px){
  #phase.intermission{padding:8px 16px}.lanternBallot{gap:6px}.lanternBallot h1{font-size:19px;margin:0}
- .voteOptions small,.voteOptions span{display:none}.voteOptions button{padding:5px;gap:2px;border-radius:10px}
+ .voteOptions span{display:none}.voteOptions button{padding:5px;gap:2px;border-radius:10px}
  .voteOptions em{padding:2px 7px;font-size:12px}.lanternBallot p{font-size:12px}
  .relayRank>div{padding:0 8px;font-size:13px}.relayRank .portrait{width:24px;height:24px}
  #voteSecs{width:39px;height:39px;font-size:22px}
+}
+
+.voteOptions button{justify-content:center;gap:12px;padding:clamp(14px,3.4vh,26px) 10px}
+.voteOptions span{min-height:55px;display:grid;place-items:center}
+.voteOptions em{margin-top:auto;font-variant-numeric:tabular-nums}
+.voteOptions button:disabled{flex-direction:row;max-width:none;padding:12px 16px}
+.voteStandings{margin-top:6px}
+.voteStandings summary{display:flex;align-items:center;gap:10px;background:#ffffff0e;color:#fff2d6;font-weight:750;cursor:pointer;padding:12px 15px;border-radius:13px}
+.voteStandings summary::-webkit-details-marker{display:none}
+.voteStandings summary em{color:#ffce77;font-style:normal;margin-left:auto}
+.voteStandings summary:after{content:"";width:7px;height:7px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg);margin:0 2px 3px 7px}
+.voteStandings[open] summary:after{transform:rotate(225deg);margin-block:3px 0}
+.voteStandings .relayRank{margin-top:8px}
+.voteStandings .portrait{flex-shrink:0}
+@media(max-width:530px) and (orientation:portrait){
+ .lanternBallot header{gap:8px}.lanternBallot h1{font-size:21px}
+ .voteOptions{flex-direction:column;gap:10px}
+ .voteOptions button{flex:auto;max-width:none;flex-direction:row;justify-content:flex-start;gap:9px;padding:7px 10px}
+ .voteOptions span{min-height:43px;min-width:40px}
+ .voteOptions span :is(.villagePic,svg){width:40px;height:40px}
+ .voteOptions button[aria-pressed=true]{transform:none}
+ .voteOptions b{text-align:left;overflow-wrap:anywhere}
+ .voteOptions em{flex:none;margin:auto 0 auto auto;min-width:3.6em}
+ .voteStandings summary{font-size:15px}
+}
+@media(max-height:480px) and (orientation:landscape){
+ .voteOptions button{padding:8px 4px;gap:4px}.voteOptions span{min-height:32px}
+ .voteOptions span :is(.villagePic,svg){width:32px;height:32px}
+ .voteOptions b{font-size:15px}.voteStandings summary{padding:8px 12px}
 }

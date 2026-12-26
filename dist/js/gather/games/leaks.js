@@ -1,4 +1,5 @@
 import {at,distance,fx,go,grid,near,place,pose,range,shuffle,walk} from '../rules.js'
+import {noteHands,teammatePlaying} from './ice-help.js'
 
 export const RAIN={empty:1.8,fix:1.4,catch:.98,snap:1.05,reach:1.9,capacity:6,repair:2,
   backflow:7.5,unclog:1.1,dry:1.6,rate:.22}
@@ -25,27 +26,35 @@ export const leaks={
     s._.storm=s.part<s.parts?storm(s,n):null
     f.holes=positions.map(q=>({...q,fixed:false,fix:0,covered:false}))
     f.basins=s.players.map(()=>({held:true,x:0,z:0,fill:0}))
-    for(const p of s.players)place(p,s._.shelter?.[p.i]||at((p.i-(n-1)/2)*1.35,0))
+    // The end seats at a full table used to spawn inside a drain. Keep
+    // the opening row in the hall and preserve deliberate later positions.
+    const spacing=Math.min(1.35,10.8/(n-1))
+    for(const p of s.players)place(p,s._.shelter?.[p.i]||at((p.i-(n-1)/2)*spacing,0))
   },
   end(s){s._.shelter=s.players.map(p=>at(p.x,p.z))},
-  critical:(s,p)=>s.players.length<=3&&!s.field.preview,
+  critical:(s,p)=>!s.field.preview&&(s.players.length<=3||teammatePlaying(s,p)),
   tick(s,keys,dt){
+    noteHands(s,keys)
     const f=s.field,working=new Set()
     let pumping=null
     const needPlayer=s.players.some(q=>!q.bot)
     for(const p of s.players){
       const k=keys[p.i],b=basinAt(s,p)
       walk(p,k,dt,[-8.7,8.7,-4.65,4.65],7.2)
+      const drop=k.j&&b.held
+      if(k.j&&!b.held&&distance(p,b)<RAIN.reach){
+        b.held=true;pose(p,'bend');fx(s,'pick',p,0,p.i)
+      }
       if(b.held){
+        // A basin lifted from the floor is already in the carrier's
+        // hands when this frame's draining and rain are evaluated.
         b.x=p.x;b.z=p.z
         if(near(WINDOWS,p,RAIN.empty)&&b.fill>0){b.fill=0;fx(s,'splash',p,0,p.i)}
-        if(k.j){
+        if(drop){
           const pos=under(s,p)||p
           b.held=false;b.x=pos.x;b.z=pos.z;pose(p,'bend')
           fx(s,'step',b,0,p.i)
         }
-      }else if(k.j&&distance(p,b)<RAIN.reach){
-        b.held=true;pose(p,'bend');fx(s,'pick',p,0,p.i)
       }
       const h=ladderAt(s,p)
       if(k.K&&drainAt(s,p)&&(!needPlayer||!p.auto)&&(!f.clear||canDry(s))&&!pumping){

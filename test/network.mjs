@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import WebSocket from 'ws';
 import { createPartyServer } from '../server.mjs';
 import { Net } from '../dist/js/net.js';
+import { GUNS, MATCH, price } from '../dist/js/fuse-arms.js';
 
 let memory = process.argv.includes('--memory');
 const marathon = process.argv.includes('--marathon');
@@ -86,16 +87,24 @@ async function runRunes() {
   await waitFor(()=>clients.every(c=>c.state?.phase==='augment'),'starting');
   const start=Date.now(), rounds=new Set(), rerolls=new Set(),shops=new Set(),auctions=new Set();
   let shooting=false, grabbing=false, sighted=false;
-  while(Date.now()-start<620000 && host.state.phase!=='result'){
+  // Four full tactical rounds include the freeze and a possible late
+  // plant. Allow six mining legs, nine drafts and all five shops too.
+  const limit=4*(MATCH.shop+MATCH.limit+MATCH.blast+3)+6*(4+45+3)+9*16+5*18+10;
+  while(Date.now()-start<limit*1000 && host.state.phase!=='result'){
     for(const [i,c] of clients.entries()){
       const s=c.state, p=s.players.find(k=>k.id===c.me), a=s.t+i*1.222;
       const input={x:Math.cos(a*.8),y:Math.sin(a*.92),fire:Math.sin(a*7)>.02,
         dash:Math.sin(a*2)>.94,ax:Math.cos(a),ay:Math.sin(a),
-        pitch:.07*Math.sin(a),ads:s.t%3>.5,choice:-1,deal:s.deal};
+        pitch:.07*Math.sin(a),ads:s.t%3>.5,choice:-1,deal:s.deal,matchId:c.room.matchId};
       if(s.phase==='augment'){
         if(s.t<.35) input.reroll=i%3;
         else input.choice=i%3;
         if(p.rerolled)rerolls.add(s.deal);
+      }
+      if(s.mode==='fuse'&&s.phase==='intro'&&!p.ready){
+        // Neither starter pistol has a scope. Equip a scoped rifle after
+        // earning enough and use the same Ready action as the purchase UI.
+        input.ops=p.money>=price(p,'scout')&&!p.guns[1]?['buy:scout','ready']:['ready'];
       }
       if(s.phase==='mineShop'){
         shops.add(s.deal)
@@ -106,12 +115,13 @@ async function runRunes() {
         assert.ok(p.tickets>=0)
       }
       if(s.phase==='play'){
+        if(!rounds.has(s.deal))console.log('Playing',s.mode,s.stage+'/'+s.rounds,'with',s.players.length,'users');
         rounds.add(s.deal);
         assert.ok(p.augments.length>=s.stage-(s.mode==='mine'?1:0));
         if(s.mode==='mine'&&s.stage===1)assert.equal(p.augments.length+p.gear.length,0)
         if(s.mode==='mine'&&[3,6].includes(s.stage))assert.ok(s.players.some(q=>q.gear.includes('echo')||q.mark||q.x))
         if(s.mode==='fuse'){
-          sighted ||= p.ads && Math.abs(p.pitch)>0;
+          sighted ||= !!GUNS[p.gun]?.zoom&&p.ads&&Math.abs(p.pitch)>0;
           shooting ||= p.ammo<p.mag;
         }else if(s.mode==='mine')grabbing ||= p.hauled>0;
       }

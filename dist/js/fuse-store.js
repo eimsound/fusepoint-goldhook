@@ -42,24 +42,23 @@ function thumbnail(id){
   if(id==='dual')html='<span class="pairThumb">'+html+html+'</span>'
   thumbs.set(id,html);return html
 }
-const help={vest:'抵消一部分躯干伤害，耐久上限 100。',helmet:'补满护甲并保护头部，满甲时只付头盔差价。',
-  kit:'将拆除用时从 10 秒缩短到 5 秒。',he:'爆炸造成范围伤害，墙体可以阻挡。',flash:'干扰视野，转身背向闪光能缩短影响时间。',
-  smoke:'遮挡视线和声呐以外的目标标记，熄灭附近火焰。',fire:'形成持续 6 秒的火区。',decoy:'制造枪声，干扰对方判断。'}
+const attributes={vest:'护甲 100',helmet:'头部防护 · 护甲 100',kit:'拆除 5s',
+  he:'范围伤害',flash:'致盲',smoke:'遮蔽 · 灭火',fire:'燃烧 6s',decoy:'模拟枪声'}
 const mode={auto:'全自动',semi:'半自动',pump:'泵动',bolt:'栓动'}
 function detail(id,p){
   const w=GUNS[id]
-  const traits=w?[mode[w.mode],w.quiet?'消音':'',w.burst?'V 切三连发':'',w.zoom?w.zoom+' 倍镜':'',w.tube?'逐发装填':'',w.charge?'蓄力':''].filter(Boolean).join(' · '):''
+  const traits=w?[mode[w.mode],w.quiet?'消音':'',w.burst?'三连发':'',w.zoom?w.zoom+' 倍镜':'',w.tube?'逐发装填':'',w.charge?'蓄力':''].filter(Boolean).join(' · '):''
   const cost=price(p,id)
-  const blurb=GRENADES[id]?help[id]+' 按住拉环，松手投出。':traits||help[id]
+  const blurb=traits||attributes[id]||''
   return `<div class="storeHero" id="turntable">${thumbnail(id)}
-    <div class="turnControls"><small>拖动旋转</small><button data-look="parts" aria-pressed="false">分解</button><button data-look="zoom">放大</button><button data-look="reset">复位</button></div>
+    <div class="turnControls"><button data-look="parts" aria-pressed="false">分解</button><button data-look="zoom">放大</button><button data-look="reset">复位</button></div>
     </div><div class="armName"><b>${CATALOG[id].name}</b><strong>$${cost}</strong></div><small>${blurb}</small>`+
     (w?`<div class="armStats">${[['伤害',w.damage+(w.pellets>1?' × '+w.pellets:'')],['射速',w.rpm+' RPM'],['弹量',w.mag+' / '+w.reserve],['穿甲',Math.round(w.penetration*100)+'%']].map(([label,v])=>'<span>'+label+'<strong>'+v+'</strong></span>').join('')}</div>`:'')
 }
 function inventory(p){
   return [p.guns[1],p.guns[2],p.guns[5]].filter(Boolean).map(g=>GUNS[g.id].name)
     .concat(p.armor?[(p.helmet?'头盔 + ':'')+'护甲 '+p.armor]:[],p.kit?['拆除工具']:[],
-      Object.entries(p.bag).filter(([,n])=>n).map(([k,n])=>GRENADES[k].name+(n>1?' ×'+n:''))).join('　')
+      Object.entries(p.bag).filter(([,n])=>n).map(([k,n])=>GRENADES[k].name+(n>1?' ×'+n:'')))
 }
 export function store(b,show){
   const s=b.state,p=b.person,el=document.getElementById('phase')
@@ -68,10 +67,18 @@ export function store(b,show){
   if(!on){el.classList.remove('buyScreen');if(b.phase==='play'){el.innerHTML='';el.hidden=true}if(changed)b.onGuardSync?.(true);return}
   if(document.pointerLockElement)document.exitPointerLock?.()
   const intro=s.phase==='intro',ct=role(s,p),ready=s.players.filter(q=>q.ready||q.bot).length
-  const key=[s.map,s.stage,ct,intro,!!s.range,b.group,p.money,p.armor,p.helmet,p.kit,p.refunds,p.slot,p.ready,ready,inventory(p)].join('/')
-  if(el.dataset.store===key&&el.classList.contains('buyScreen')){if(changed)b.onGuardSync?.(true);return}
-  el.dataset.store=key;el.classList.add('buyScreen');el.hidden=false
   const cat=b.group||'pistol'
+  const equipped=inventory(p)
+  const key=[s.map,s.stage,ct,intro,!!s.range,cat,p.money,p.armor,p.helmet,p.kit,p.refunds,p.slot,p.ready,...equipped].join('/')
+  const status=document.getElementById('armReady')
+  const count=ready+'/'+s.players.length
+  if(status&&p.ready&&status.textContent!==count)status.textContent=count
+  if(el.dataset.store===key&&el.classList.contains('buyScreen')){if(changed)b.onGuardSync?.(true);return}
+  const same=el.classList.contains('buyScreen')&&el.dataset.group===cat
+  const listY=same?el.querySelector('.armList')?.scrollTop:0
+  const modelY=same?el.querySelector('aside')?.scrollTop:0
+  const focus=el.contains(document.activeElement)?document.activeElement.dataset.store:null
+  el.dataset.group=cat;el.dataset.store=key;el.classList.add('buyScreen');el.hidden=false
   const list=Object.keys(CATALOG).filter(id=>{
     const w=CATALOG[id]
     if(w.side>=0&&w.side!==ct||id==='knife')return false
@@ -79,27 +86,25 @@ export function store(b,show){
     if(cat==='gear')return !GRENADES[id]&&!!EQUIPMENT[id]||w.group==='gear'
     return w.group===cat||cat==='heavy'&&w.group==='shotgun'
   }).sort((a,c)=>price(p,a)-price(p,c))
-  const inspected=list.includes(b.inspect)?b.inspect:list.includes(p.gun)?p.gun:list[0]
+  const owned=list.find(id=>p.guns[GUNS[id]?.slot]?.id===id||p.bag[id]>0)
+  const inspected=list.includes(b.inspect)?b.inspect:list.includes(p.gun)?p.gun:owned||list[0]
   const map=mapFor(s.map).name,rs=s.rounds
   const stage=s.range?'试枪场':s.stage>rs?'加时 '+(s.stage-rs)+'/6':'第 '+s.stage+' / '+rs+' 轮'
   const roleText=ct?'防守方':s.raid.carrier===p.id?'进攻方 · 携带晶核':'进攻方'
-  const team=p.team?'二队':'一队'
-  const use=b.touchMode?'长按互动':'按住 E '
-  const tip=s.range?'点击装备立即切换 · 备弹和投掷物无限':ct?'靠近晶核，'+use+'拆除。':'带晶核进 A 或 B，停稳后'+use+'安装。'
-  const rule=s.range?'试用免费':s.raid.halfStart?'换边 · 资金与装备重置':s.stage>1?'上轮结算 +$'+p.earned:'每人一命'
+  const rule=s.range?'':s.raid.halfStart?'换边':s.stage>1?'+$'+p.earned:''
   const left=()=>Math.ceil(intro?s.left:buyTime(s)-s.t)
   el.innerHTML=`<section class="armory" aria-label="武器商店">
-   <header><div><small>${map}　/　${stage}　/　${team} · ${roleText}</small><h1>${s.range?'试用装备':'购买装备 <i>'+s.raid.teams.join('　∶　')+'</i>'}</h1></div>
-    <div class="balance"><small>${rule}</small><strong>$${p.money}</strong></div>${s.range?'<button class="rangeSide" data-range="side">换阵营</button>':'<div class="armTime"><strong id="buyTime">'+left()+'</strong><small>'+(intro?'开局':'购买')+'倒计时</small></div>'}</header>
+   <header><div><small>${map} · ${stage}</small><h1>${roleText}<i>${s.range?'':s.raid.teams.join(' ∶ ')}</i></h1></div>
+    <div class="balance">${rule?'<small>'+rule+'</small>':''}<strong>${s.range?'∞':'$'+p.money}</strong></div>${s.range?'<button class="rangeSide" data-range="side">换阵营</button>':'<div class="armTime"><strong id="buyTime" aria-label="剩余秒数">'+left()+'</strong></div>'}</header>
    <nav>${Object.entries(groups).map(([k,name])=>`<button data-store="group:${k}" aria-pressed="${k===cat}">${name}</button>`).join('')}</nav>
    <div class="armBody"><div class="armList ${list.length<=3?'shortList':''}">${list.map(id=>{
      const why=reasonToSkip(s,p,id)
-     return `<button class="armCard" data-ware="${id}" data-focus="${id===inspected}" data-store="buy:${id}" aria-disabled="${!!why}" data-own="${why==='已装备'}"><span>${CATALOG[id].name}</span>${thumbnail(id)}<footer><b>$${price(p,id)}</b><small>${why||(s.range?'试用':'购买')}</small></footer></button>`
+     return `<button class="armCard" data-ware="${id}" data-focus="${id===inspected}" data-store="buy:${id}" aria-label="${CATALOG[id].name} ${s.range?'':'$'+price(p,id)} ${why||(s.range?'试用':'购买')}" aria-disabled="${!!why}" data-own="${why==='已装备'}"><span>${CATALOG[id].name}</span>${thumbnail(id)}<footer><b>${s.range?'':'$'+price(p,id)}</b>${why?'<small>'+why+'</small>':''}</footer></button>`
    }).join('')}</div>
-   <aside><div id="itemInfo">${detail(inspected,p)}</div><div class="armLoad"><small>当前装备</small>${inventory(p)}</div></aside></div>
-   <div class="armActions"><div><b>${p.lastPick.map(id=>RUNES[id].name).join(' · ')}</b><small>${tip}</small>${b.touchMode?'':'<div id="fpsStoreGuard" class="fpsInlineGuard" hidden></div>'}</div>
+   <aside><div id="itemInfo">${detail(inspected,p)}</div><div class="armLoad" aria-label="当前装备">${equipped.map(label=>'<span>'+label+'</span>').join('')}</div></aside></div>
+   <div class="armActions"><div>${b.touchMode?'':'<div id="fpsStoreGuard" class="fpsInlineGuard" hidden></div>'}</div>
    ${s.range?'':'<button data-store="undo" '+(intro&&p.refunds?'':'disabled')+'>撤销</button><button data-store="auto">推荐购买</button>'}
-   <button class="go" data-store="${intro?'ready':'close'}">${intro?(p.ready?'已就绪 '+ready+'/'+s.players.length:'就绪 ↵'):'关闭 B'}</button></div>
+   <button class="go" data-store="${intro?'ready':'close'}">${intro?(p.ready?'已就绪 <span id="armReady">'+ready+'/'+s.players.length+'</span>':'就绪'):'关闭'}</button></div>
   </section>`
   b.onGuardSync?.(true)
   b.inspect=inspected
@@ -114,7 +119,22 @@ export function store(b,show){
     inspect(b,item)
   }
   el.onfocusin=display
-  el.onpointerover=display
+  // Replacing a card underneath a stationary pointer also fires pointerover.
+  // Only a real pointer move should change the newly purchased preview.
+  el.onpointermove=e=>{if(e.pointerType!=='touch'&&(e.movementX||e.movementY))display(e)}
+  el.onpointerdown=display
+  // Buying or receiving a state update must not move the row under the
+  // pointer. A category switch deliberately starts at the top.
+  if(listY)el.querySelector('.armList').scrollTop=listY
+  if(modelY)el.querySelector('aside').scrollTop=modelY
+  if(focus)Array.from(el.querySelectorAll('[data-store]')).find(q=>q.dataset.store===focus)?.focus({preventScroll:true})
+  if(same&&focus?.startsWith('buy:')){
+    const list=el.querySelector('.armList'),card=list.querySelector('[data-focus=true]')
+    if(card){
+      const outside=list.getBoundingClientRect(),inside=card.getBoundingClientRect()
+      list.scrollTop+=Math.max(0,inside.bottom-outside.bottom)+Math.min(0,inside.top-outside.top)
+    }
+  }
 }
 export function names(ids){
   const counts=new Map()
@@ -128,5 +148,5 @@ export function scorePanel(b){
     const heading=(team?'二队':'一队')+' · '+(team===r.attacker?'进攻':'防守')+(list[0]?' · 失利补偿 $'+lossPay(list[0].streak):'')
     return `<div class="armyRow head"><strong>${heading}　${r.teams[team]}</strong><span>击倒 / 阵亡 / 助攻</span><span>资金</span><span>得分</span></div>`+
       list.map(p=>`<div class="armyRow ${p.id===b.me?'self':''}"><b>${p.dead?'× ':p.id===r.carrier&&p.team===b.person.team?'◆ ':''}${b.esc(p.name)}</b><span>${p.kills} / ${p.deaths} / ${p.assists}</span><span>${p.team===b.person.team?'$'+p.money:'—'}</span><span>${p.score}</span></div>`).join('')
-  }).join('')+'<div class="gearLine">'+names(b.person.augments)+'</div>'
+  }).join('')+(b.person.augments.length?'<div class="gearLine">'+names(b.person.augments)+'</div>':'')
 }

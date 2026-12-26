@@ -5,10 +5,11 @@ import {createGame,step,snapshot,MODES} from '../sim.js'
 import {ClassicView} from './view.js'
 import {Hud} from './hud.js'
 import {PartyAudio} from './audio.js'
+import {icon} from '../icons.js'
 const $=id=>document.getElementById(id)
 const query=new URLSearchParams(globalThis.location?.search||''),LEVEL=['low','medium','high']
 import {showPress} from '../play/press.js'
-import {instructions} from './rules.js'
+import {instructions,playSeconds} from './rules.js'
 export const classicGuide=(touch,mode,s,p)=>s?instructions(s,p,touch):touch?'左手移动，右侧两个按钮随关卡变化':'WASD 移动，左右键或 J 和 K 使用本关动作，V 切换全景'
 export const defaultWide=(mode,w,h,phase)=>phase==='intro'&&['ball','zone'].includes(mode)&&w>=h*1.25&&h>=520
 export class ClassicBattle extends BaseBattle{
@@ -24,7 +25,6 @@ export class ClassicBattle extends BaseBattle{
   teardown(){
     this.accuse=null;this.tock=null;this.view?.sweep()
     this.hud.style.media='not all'
-    this.hud.rail=null
     const hud=$('hud');if(hud)delete hud.dataset.arena
     $('mobile')?.classList.remove('rhythm')
   }
@@ -48,9 +48,10 @@ export class ClassicBattle extends BaseBattle{
   }
   incoming(){this.view?.fresh()}
   update(s,p){
-    const sec=Math.ceil(s.left);if(sec!==this.lastSec){this.lastSec=sec;const e=$('count');if(e)e.textContent=s.phase==='intro'?Math.min(3,sec):sec;if(s.phase==='intro'&&sec<=3||s.phase==='play'&&sec<=5&&sec>0)this.audio.play('tok',s.phase==='play'?1.2:1)}
+    const sec=s.phase==='play'?playSeconds(s):Math.ceil(s.left)
+    if(sec!==this.lastSec){this.lastSec=sec;const e=$('count');if(e)e.textContent=s.phase==='intro'?Math.min(3,sec):sec;if(s.phase==='intro'&&sec<=3||s.phase==='play'&&!s.reveal&&sec<=5&&sec>0)this.audio.play('tok',s.phase==='play'?1.2:1)}
     if(s.phase==='draft')this.hud.picked(p.choice>=0?p.choice:this.choice)
-    if(s.phase==='play'){this.hud.tick(s,p,this.previewAim(p));this.sound.urgent?.(s.left<10&&s.mode!=='rhythm')}
+    if(s.phase==='play'){this.hud.tick(s,p,this.previewAim(p));this.sound.urgent?.(sec<=10&&!s.reveal&&s.mode!=='rhythm')}
     // The tune shares the drum's clock, one bar per downbeat.
     if(s.phase==='play'&&s.beat&&!s.beat.finished)this.sound.sync?.(s.beat.n*s.beat.duration-s.beat.time,240/s.beat.duration)
   }
@@ -60,7 +61,6 @@ export class ClassicBattle extends BaseBattle{
     this.view?.event(e,s,this.me)
     const own=e.pid===this.me,far=Math.hypot(e.x-p.x,e.y-p.y),near=own?1:Math.max(.16,.62-far/1500)
     this.hud.event(e,s,p)
-    if(own&&e.type==='judge')this.hud.judge(e.text,s.beat?.n)
     if(own&&this.touchMode){
       if(e.type==='judge'&&e.text==='完美')this.buzz?.(16)
       else if(e.type==='kick'||e.type==='hit'||e.type==='shield'||e.type==='burst')this.buzz?.(24)
@@ -88,7 +88,7 @@ export class ClassicBattle extends BaseBattle{
     return this.mouse
   }
   previewAim(p){
-    const m=this.assist||this.keys.has('KeyK')||this.pad.dash?null:this.touchMode?this.manual&&this.drag:this.mouseAim(p)
+    const m=this.assist||this.keys.has('KeyK')||this.padFire||this.padDash?null:this.touchMode?this.manual&&this.drag:this.mouseAim(p)
     return m?Math.atan2(m[1],m[0]):undefined
   }
   input(){
@@ -111,8 +111,8 @@ export class ClassicBattle extends BaseBattle{
     this.accuse=null
     // A keyboard shot uses goal assist all the way through key-up. A mouse
     // resting elsewhere must not change the shot on the release tick.
-    if(k.fire)this.assist=this.primaryKey||this.keys.has('KeyJ')||this.pad.fire
-    const auto=!this.touchMode&&this.assist||this.secondaryKey||this.keys.has('KeyK')||this.pad.dash
+    if(k.fire)this.assist=this.primaryKey||this.keys.has('KeyJ')||this.padFire
+    const auto=!this.touchMode&&this.assist||this.secondaryKey||this.keys.has('KeyK')||this.padDash
     const directional=['ball','loot','bomb'].includes(this.state.mode)||this.state.voteTime
     const act=k.fire||k.dash
     this.hold=act?.35:Math.max(0,this.hold-1/30)
@@ -139,8 +139,9 @@ export class ClassicBattle extends BaseBattle{
     const b=$('pLens')
     if(!this.view||!b)return
     if(toggle){this.view.full=!this.view.full;this.lensChanged=true}
-    b.textContent=this.view.full?'跟随':'全景'
-    b.setAttribute('aria-label','切换到'+b.textContent+'视角')
+    b.innerHTML=icon(this.view.full?'eye':'full')
+    const name=this.view.full?'切换到跟随视角':'切换到全景视角'
+    b.setAttribute('aria-label',name);b.title=name+(this.touchMode?'':' (V)')
   }
   // Remember a flick that starts and ends between two 30 Hz samples.
   onAimRelease(){this.releaseAim=this.drag}

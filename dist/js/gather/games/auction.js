@@ -33,17 +33,20 @@ export function seal(s){
 // two seconds; holding through the reveal never spends on the next lot.
 const repeats=t=>t<.38-1e-6?0:1+Math.floor((t-.38+1e-6)/.135)
 function amount(s,p,c,dt){
-  const prior=s.field.bids[p.i],max=s.bank[p.team]
+  const prior=s.field.bids[p.i],max=s.bank[p.team],repeat=s._.secret.repeat
   if(c.taps){
     // Exact prices and increment/decrement taps share the same sequence.
     // Clamp each step: a minus at zero cannot cancel the next plus.
     let value=prior
     for(const key of c.taps)value=clamp(key==='j'?value+1:key==='k'?value-1:Number(key),0,max)
+    // Choosing a number supersedes an earlier held adjustment.
+    repeat[p.i]=c.taps.at(-1)
     return value
   }
   if(c.J===c.K)return prior
-  const held=c.J?c.hj:c.hk
-  if(held>s.time+dt+1e-6)return prior
+  const held=c.J?c.hj:c.hk,key=c.J?'j':'k'
+  if(c.j||c.k)repeat[p.i]=key
+  if(repeat[p.i]!==key)return prior
   const step=c.j||c.k?1:repeats(held)-repeats(held-dt)
   return clamp(prior+(c.J?step:-step),0,max)
 }
@@ -60,6 +63,8 @@ export const auction={
     }
     f.value=VALUES[s.lots[s.part-1]]+s.pot
     f.bids=s.players.map(()=>0);f.sealed=null
+    s._.secret.repeat=[]
+    s._.secret.called=[]
     // Both teams plan from the public list. Their appetite for this
     // particular lot varies, and the opposing team never sees it.
     f.appetite=range(2,()=>s._.rng()*1.8-.9)
@@ -74,14 +79,21 @@ export const auction={
     const f=s.field
     if(f.sealed)return
     const leads=[caller(s,0),caller(s,1)]
+    const {called}=s._.secret
     for(const p of s.players){
       if(p.bot&&leads[p.team])continue
-      const value=amount(s,p,keys[p.i],dt)
+      const c=keys[p.i],value=amount(s,p,c,dt)
+      if(!p.bot&&(c.j||c.k||c.taps?.length))called[p.i]=true
       if(value!==f.bids[p.i])pose(p,value>f.bids[p.i]?'raise':'bend')
       f.bids[p.i]=value
     }
-    // A lone human speaks for this side, even on the final tick. At a
-    // table of friends all votes still participate in the median.
+    // Helpers follow an explicit unanimous call even at the bell. A
+    // default zero from somebody who has not bid yet is not a vote to
+    // withdraw. Disagreement still leaves every seat in the median.
+    for(const team of [0,1])if(!leads[team]){
+      const seats=s.players.filter(q=>q.team===team&&!q.bot)
+      if(seats.length&&seats.every(p=>called[p.i]&&f.bids[p.i]===f.bids[seats[0].i]))leads[team]=seats[0]
+    }
     for(const p of s.players)if(p.bot&&leads[p.team])f.bids[p.i]=f.bids[leads[p.team].i]
     if(ticked(s.time,dt,SEAL_AT))seal(s)
   },

@@ -52,20 +52,23 @@ export const mapPool=classic=>Object.keys(classic?DISTRICTS:MAPS)
 // The top rail of the perimeter fence reaches 59 units.
 export function raycast(x,y,dx,dy,slope=0,walls=WALLS,elev) {
   if(walls.solid)return terrainRay(walls,x,y,dx,dy,slope,elev)
+  const eye=32+(elev||0)
   const ix=dx===0?Infinity:1/dx, iy=dy===0?Infinity:1/dy
   const endX=((dx<0?0:W)-x)*ix,endY=((dy<0?0:H)-y)*iy
   let d=Math.min(endX,endY), axis=endX<endY?'x':'y',index=-1
-  if(slope>0&&32+slope*d>59)d=Infinity
+  if(eye+slope*d>59)d=Infinity
   for(let i=0;i<walls.length;i++){
     const w=walls[i]
     if(!dx&&(x<w.x||x>w.x+w.w)||!dy&&(y<w.y||y>w.y+w.h))continue
     const nearX=dx?(w.x+(dx<0?w.w:0)-x)*ix:-Infinity
     const nearY=dy?(w.y+(dy<0?w.h:0)-y)*iy:-Infinity
-    const entry=Math.max(nearX,nearY)
-    if(entry>=d||entry<0||32+entry*slope>w.height)continue
+    // A downward ray can clear the front edge and still hit the lid.
+    const top=slope<0?(w.height-eye)/slope:-Infinity
+    const entry=Math.max(nearX,nearY,top)
+    if(entry>=d||entry<0||eye+entry*slope>w.height+1e-6)continue
     if(dx&&entry>(w.x+(dx<0?0:w.w)-x)*ix)continue
     if(dy&&entry>(w.y+(dy<0?0:w.h)-y)*iy)continue
-    index=i;d=entry;axis=nearX>nearY?'x':'y'
+    index=i;d=entry;axis=entry===top?'z':nearX>nearY?'x':'y'
   }
   return {d,index,axis}
 }
@@ -75,6 +78,13 @@ export function raycast(x,y,dx,dy,slope=0,walls=WALLS,elev) {
 export function clear(a,b,pad=0,walls=WALLS){
   if(walls.solid)return terrainClear(walls,a,b,pad)
   const dx=b.x-a.x,dy=b.y-a.y
+  // Movement always uses the footprint. An airborne projectile or a
+  // launched player may have a genuine line of sight over a low crate.
+  if(!pad&&(a.z!=null||b.z!=null||a.air||b.air||a.elev||b.elev)){
+    const height=p=>p.z??((p.elev||0)+(p.air||0)+(p.hp==null?10:32-(p.crouch||0)*10))
+    const za=height(a),zb=height(b),d=Math.hypot(dx,dy)
+    if(d>.001&&Math.max(za,zb)>59)return raycast(a.x,a.y,dx/d,dy/d,(zb-za)/d,walls,za-32).d>=d
+  }
   const minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x)
   const minY=Math.min(a.y,b.y),maxY=Math.max(a.y,b.y)
   for(const w of walls){

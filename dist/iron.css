@@ -79,14 +79,14 @@ body[data-game=fuse]{--paper:#e9eff5;--muted:#a0aeba;--brass:#a5dfe6;--edge:#a5b
   .armyRow{font-size:12px;grid-template-columns:1fr 100px 54px 35px;padding:1px 4px}
   #mobile .armPad button{width:41px;height:40px;font-size:12px}
 }
-@media(max-width:600px){
+@media(max-width:600px) and (orientation:portrait){
   .armBody{display:flex;flex-direction:column}.armList{grid-template-columns:repeat(2,minmax(0,1fr));flex:1}
   .armBody aside{max-height:17vh;gap:3px}.storeHero,.armStats,.armory h1 i{display:none}
   #itemInfo>b,#itemInfo small{display:inline;margin-right:6px}.armLoad{padding:2px}.armLoad small{display:none}
   .armory header small{font-size:10px}.armory header>div:first-child{max-width:51%}
   .armActions{flex-wrap:wrap}.armActions>div{width:100%}.armActions>button{flex:1}
-  #mobile .armPad{bottom:calc(var(--bottom) + 128px)}
 }
+@media(max-width:600px){#mobile .armPad{bottom:calc(var(--bottom) + 128px)}}
 
 body[data-game=fuse] #phase.augment{--brass:#c2e3ef;--muted:#a9b9c4;color:#f1f5fb}
 body[data-game=fuse] #phase.augment .rune{--rim:#a5b6c4}
@@ -125,10 +125,7 @@ body[data-game=fuse] #mobile #fireKey{background:#374857bf;border-color:#c3dfea}
 @media(max-width:735px) and (orientation:landscape){
  #mobile .armPad button{width:clamp(31px,calc((100vw - 320px)/6 - 4px),41px)}
 }
-#fpsGuard{position:absolute;top:calc(max(11px,env(safe-area-inset-top)) + 55px);right:max(16px,env(safe-area-inset-right));z-index:2;display:inline-flex;align-items:center;gap:6px;padding:2px 3px 2px 8px;border-radius:5px;font-size:11px;line-height:1.35;pointer-events:auto}
-#fpsGuard.warn{background:#181c22e8;border:1px solid #d4b59852;color:#ffe6cc}
-#fpsGuard.busy{background:#0c1119e8;border:1px solid #798ea088;color:#d6e7f2}
-#fpsGuard.ok{background:#0c1719cc;border:1px solid #6cc3a677;color:#c7f2e3;padding:3px 10px;font-size:12px;pointer-events:none}
+#fpsGuard{z-index:2;pointer-events:auto}
 #fpsGuard span,.fpsInlineGuard span{display:inline-flex;align-items:center;gap:6px}
 #fpsGuard button,.fpsInlineGuard button{padding:4px 10px;height:auto;min-height:28px;border:0;border-radius:3px;background:#bedde4;color:#10191f;font-size:12px;font-weight:720;pointer-events:auto;flex:none}
 #fpsGuard button{display:flex;align-items:center;gap:4px;padding:2px 6px;min-height:24px;font-size:11px}
@@ -136,16 +133,9 @@ body[data-game=fuse] #mobile #fireKey{background:#374857bf;border-color:#c3dfea}
 .fpsInlineGuard.warn{background:#231411cc;border:1px solid #ff947c80;color:#ffe6de}
 .fpsInlineGuard.ok{background:#0c1719cc;border:1px solid #6cc3a666;color:#c7f2e3}
 .fpsInlineGuard.busy{background:#0c1119cc;border:1px solid #798ea077;color:#d6e7f2}
-@media(max-height:600px) and (orientation:landscape){
- #fpsGuard{top:calc(max(6px,env(safe-area-inset-top)) + 44px);right:max(10px,env(safe-area-inset-right))}
-}
-@media (max-width:760px) and (orientation:portrait){
- #fpsGuard{top:auto;bottom:76px}
-}
-@media (max-width:740px) and (orientation:landscape){
- #fpsGuard button svg{display:none}
- #fpsGuard{font-size:10px;gap:3px;padding-left:4px}
-}
+#fpsStoreGuard.compact{margin:0;padding:0}
+#fpsStoreGuard.compact button{width:36px;height:36px;padding:0;background:#243241;color:#bce4ed}
+#fpsStoreGuard.compact button svg{width:17px;height:17px}
 
 /* Countertop display. Categories and purchases stay accessible while inspecting. */
 #phase.buyScreen{background:radial-gradient(ellipse at 72% 44%,#253745e8,transparent 56%),#0b1018ee}
@@ -168,7 +158,7 @@ body[data-game=fuse] #mobile #fireKey{background:#374857bf;border-color:#c3dfea}
 #turntable canvas{position:absolute;inset:0;width:100%;height:calc(100% - 22px);touch-action:none;cursor:grab;filter:drop-shadow(3px 12px 7px #0006)}
 #turntable canvas:active{cursor:grabbing}
 #turntable canvas:focus-visible{outline:1px solid #b8e3ec;outline-offset:-1px}
-.turnControls{display:flex;gap:5px;align-items:center;position:absolute;right:6px;left:10px;bottom:5px;pointer-events:none}
+.turnControls{display:flex;gap:5px;align-items:center;justify-content:flex-end;position:absolute;right:6px;left:10px;bottom:5px;pointer-events:none}
 .turnControls small{margin-right:auto;color:#c0d6df;font-size:11px;letter-spacing:.06em}
 .turnControls button{font-size:12px;color:#d5e7f0;pointer-events:auto;padding:4px 10px;border-radius:3px;background:#101921cc;border:1px solid #7b99aa66;touch-action:manipulation}
 .turnControls button[aria-pressed=true],.turnControls button:hover{background:#aee3ec;color:#0c1920}
@@ -198,7 +188,7 @@ body[data-game=fuse] #mobile #fireKey{background:#374857bf;border-color:#c3dfea}
   .armActions>div{font-size:11px}
   .armActions>button{padding-inline:11px}
 }
-@media(max-width:600px){
+@media(max-width:600px) and (orientation:portrait){
   .armory{width:100%;min-height:450px;gap:6px}
   .armBody{gap:6px;min-height:0}
   .armBody aside{order:-1;max-height:none;padding:6px;gap:4px}
@@ -219,9 +209,31 @@ body[data-game=fuse] #mobile #fireKey{background:#374857bf;border-color:#c3dfea}
   .armActions>div{font-size:11px}
   .armory nav button{font-size:11px}
 }
-@media(max-width:600px) and (max-height:710px){
+@media(max-width:600px) and (orientation:portrait) and (max-height:710px){
   .armStats{display:none}
   #turntable{height:103px}
+}
+/* Short landscape screens keep the live preview right of the inventory.
+   Scrolling the inventory must never take the clock or Ready off screen. */
+@media(orientation:landscape) and (max-height:480px){
+  #phase.buyScreen{grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr);
+    padding:max(6px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(7px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+  .armory{height:100%;min-height:0;gap:5px}
+  .armBody{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:6px}
+  .armBody aside{min-height:0;min-width:0;gap:4px;padding:6px}
+  .armList{min-height:0;grid-auto-rows:minmax(76px,1fr);scrollbar-width:thin}
+  .armCard{gap:2px;padding:4px 6px}
+  .armCard footer,.armCard span{font-size:12px}
+  #turntable{height:clamp(74px,25vh,110px);min-height:74px;margin:0}
+  #itemInfo{min-width:0;gap:2px}
+  .armBody .armLoad{flex-wrap:nowrap;overflow-x:auto;gap:8px;font-size:11px;scrollbar-width:thin}
+  .armActions{padding-top:4px}
+  .armory .turnControls{left:3px;right:3px;bottom:3px;justify-content:center;gap:4px}
+  .turnControls button{padding:3px 7px;font-size:11px}
+}
+@media(orientation:landscape) and (max-height:360px){
+  .armStats{display:none}
+  .armory nav button{padding:6px 0;font-size:12px}
 }
 #hud #routeKey{--radar:clamp(123px,14.9vw,196px);position:absolute;top:calc(93px + var(--radar) * var(--radar-ratio));left:24px;width:var(--radar);height:31px;border-radius:3px;background:#091622e0;color:#b1f3ed;border:1px solid #6595a076;font:700 14px system-ui;white-space:pre}
 #hud #routeKey:disabled{opacity:1;color:#ffe5a8}
@@ -237,3 +249,50 @@ body[data-game=fuse] #mobile #fireKey{background:#374857bf;border-color:#c3dfea}
 .armory .rangeSide{padding:10px 14px;background:#233c4a;color:#c3f3fa;font-size:14px;border:1px solid #7196a6;border-radius:3px;white-space:nowrap}
 body[data-game=fuse] #extras [data-act=range]{color:#c1f1fa}
 @media(max-width:640px){body[data-game=fuse] #extras{gap:min(6vw,25px);white-space:nowrap}.armory .rangeSide{padding:7px;font-size:12px}}
+
+/* One score opener, one clock and contextual actions only. */
+body[data-game=fuse] #hud .combatBar .matchCenter{padding:6px 12px;flex-direction:column;gap:3px;min-height:0}
+.combatBar .fightClock,.combatBar .alive{display:flex;align-items:center;justify-content:center}
+.combatBar .fightClock{gap:12px}
+.combatBar .alive{font-size:15px;line-height:1;font-weight:750;gap:5px}
+.combatBar .alive:before{content:'';width:5px;height:11px;background:currentColor;transform:skewX(-12deg)}
+.combatBar .ally{color:#83e0e8}.combatBar .rival{color:#ff9c80}
+body[data-game=fuse] #hud .combatBar #timer.armed{color:#ff967e}
+.combatBar #hint{font-size:12px;color:#ffdfa9;font-weight:650}
+.combatBar #fpsGuard.compact{position:static;background:none;padding:0;max-width:none;display:flex;align-self:stretch}
+.combatBar #fpsGuard.compact button{height:100%;min-height:32px;padding:0;display:flex}
+.combatBar #fpsGuard.compact svg{display:block;width:17px;height:17px}
+.combatBar .matchTools{align-items:stretch}
+@media(max-width:760px){
+ .combatBar .fightClock{gap:7px}.combatBar .alive{font-size:13px}
+ .combatBar .alive:before{width:3px;height:9px}
+ body[data-game=fuse] #hud .combatBar .matchSide{padding:4px 9px}
+ .combatBar .matchTools{gap:5px}
+}
+@media(max-height:480px) and (orientation:landscape){
+ body[data-game=fuse] #hud .combatBar .matchCenter{padding:4px 9px}
+ .combatBar #hint{font-size:11px}
+}
+
+.armActions>div:empty,.armActions>div:has(#fpsStoreGuard[hidden]){display:none}
+.armory h1{font-size:clamp(18px,3.4vh,30px)}
+.armTime strong:after{content:'s';color:#b4c9d5;font-size:.56em;margin-left:2px}
+.armCard footer{gap:4px}
+.armCard:focus-visible,.armory nav button:focus-visible{outline:2px solid #aee3ec;outline-offset:-3px}
+.armCard[data-own=true] small{color:#b7fdf4}
+.armActions .go{gap:6px}
+#armReady{font-variant-numeric:tabular-nums}
+@media(max-width:600px){
+ .armActions:has(#fpsStoreGuard.compact:not([hidden]))>div{width:auto}
+ .armActions>button{padding-inline:6px}
+ .armory h1{font-size:16px;letter-spacing:.015em}
+ .armory .balance strong{font-size:clamp(17px,5.4vw,24px)}
+ .armCard footer b,.armCard footer small{font-size:12px}
+ .draftTime{white-space:nowrap}
+}
+.armBody .armLoad{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;min-width:0}
+.armLoad span{white-space:nowrap}
+@media(max-width:600px){
+ .armBody .armLoad{flex-wrap:nowrap;gap:10px;overflow-x:auto;scrollbar-width:thin}
+ .armLoad span{flex:none}
+}

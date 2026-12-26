@@ -6,7 +6,7 @@ import {HUD} from './hud.js'
 import {cellOf} from './games/fog.js'
 import {aimTile} from './games/print.js'
 import {selected} from './games/bridge.js'
-import {actionTopic} from './decision-input.js'
+import {actionTopic,boardTurn} from './decision-input.js'
 
 const $=id=>document.getElementById(id)
 const soundFor={call:'join',join:'pick',hold:'tap',mismatch:'bonk',step:'tap',swap:'card',turn:'gong',gate:'score',
@@ -39,6 +39,11 @@ export class GatheringBattle extends BaseBattle{
     super.reset()
     this.click=null;this.detail=null;this.pendingCell=null;this.pendingActions=[]
   }
+  incoming(s){
+    // Day and night share a scene. A finger on the old board has never
+    // seen the next one, even if it is still down when it arrives.
+    if(this.phase==='play'&&s.phase==='play'&&boardTurn(s)!==boardTurn(this.state))this.reset()
+  }
   onActionTap(key){
     const topic=actionTopic(this.state)
     if(this.phase!=='play'||!topic||this.pendingActions.length>=8)return
@@ -56,10 +61,15 @@ export class GatheringBattle extends BaseBattle{
     // Clicking with a mouse also commits the ordinary left/right action.
     el.addEventListener('pointerdown',e=>{
       if(!this.active||this.phase!=='play'||this.paused||!$('overlay').hidden||e.target.closest('[data-act],[data-pad]'))return
-      if(!['fog','print','bridge'].includes(this.state.mode))return
+      if(!boardTurn(this.state))return
       const q={id:e.pointerId,x:e.clientX,y:e.clientY}
-      if(e.pointerType==='mouse')this.pick(q)
-      else this.click=q
+      if(e.pointerType==='mouse'){
+        if(e.button===0||e.button===2)this.pick(q)
+      }else if(!this.click&&this.holds.has(e.pointerId))this.click=q
+    })
+    el.addEventListener('pointermove',e=>{
+      const q=this.click
+      if(q&&q.id===e.pointerId&&Math.hypot(e.clientX-q.x,e.clientY-q.y)>=9)this.click=null
     })
     el.addEventListener('pointerup',e=>{
       const q=this.click
@@ -67,10 +77,12 @@ export class GatheringBattle extends BaseBattle{
       this.click=null
       if(Math.hypot(e.clientX-q.x,e.clientY-q.y)<9)this.pick(q)
     })
-    el.addEventListener('pointercancel',()=>{this.click=null})
+    for(const type of ['pointercancel','lostpointercapture'])el.addEventListener(type,e=>{
+      if(this.click?.id===e.pointerId)this.click=null
+    })
   }
   pick({x,y}){
-    const point=this.view.ground(x,y)
+    const point=this.view?.ground(x,y)
     if(!point||!this.person)return
     const mode=this.state.mode
     if(mode==='fog'&&this.person.i!==this.state.field.guide)return
@@ -84,6 +96,8 @@ export class GatheringBattle extends BaseBattle{
   input(){
     const k=super.input()
     if(this.phase==='play'){
+      const board=boardTurn(this.state)
+      if(board)k.deal=board
       if(this.pendingCell!=null)k.ops=['cell:'+this.pendingCell]
       if(actionTopic(this.state)){
         k.deal=this.state.part
@@ -171,7 +185,7 @@ export class GatheringBattle extends BaseBattle{
   }
   draw(s,dt){
     if(!this.view||!this.person)return
-    this.view.render(s,this.person,dt,{touch:this.touchMode,steady:this.prefs?.steady!==false,
+    this.view.render(s,this.person,dt,{touch:this.touchMode,bounds:this.hud.bounds,steady:this.prefs?.steady!==false,
       age:this.driven||this.game?this.elapsed:undefined,detail:this.detail})
     if(s.mode==='album')this.shutter(s)
     else if(s.phase==='recap'&&s.left<2.07&&!this.captured&&this.view.stage.painted&&this.view.stage.hold<=performance.now()&&

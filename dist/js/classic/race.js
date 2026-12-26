@@ -102,7 +102,7 @@ export default class Race extends Arena{
       const pos={x:mx(z.x),z:mz(z.y)},own=z.owner===p.id,age=s.t-z.start
       const progress=clamp(age/RIBBON.arm)
       strips[i].at(pos.x,pos.z,z.r/40,own?.52:progress).v(-z.angle,0,0,0).color(own?ACTION:'#ff3155')
-      if(!own)this.cues.disc(pos,z.r/40,{style:age<RIBBON.arm?'warn':'live',color:HAZARD,progress,alpha:p.hop>0?.62:.93})
+      if(!own&&!(p.clearUntil>s.t))this.cues.disc(pos,z.r/40,{style:age<RIBBON.arm?'warn':'live',color:HAZARD,progress,alpha:p.hop>0?.62:.93})
     })
     for(const z of s.zones)if(z.type==='warning'){
       this.cues.disc({x:mx(z.x),z:mz(z.y)},z.r/40,{style:'warn',color:HAZARD,progress:z.progress})
@@ -115,7 +115,7 @@ export default class Race extends Arena{
     if(!v.out&&v.y>64&&v.y<o.h-38)o.text(String(gate.n),v.x,v.y,{size:16,color:'#15202a',chip:'#ffcf66',line:null,weight:850})
   }
   targets(s,p){
-    const g=this.gates(s),a=g[(p.next||1)-1],b=g[(p.next||1)%6]
+    const a=this.gates(s)[(p.next||1)-1]
     if(a&&p.returnUntil>s.t)return [{x:mx(a.x),z:mz(a.y),label:'回'+a.n,color:'#78efce',ink:'#12242a',big:true}]
-    return a?[{x:mx(a.x),z:mz(a.y),label:String(a.n),color:'#ffb52e',big:true},{x:mx(b.x),z:mz(b.y),label:String(b.n),color:'#a78ae0',ink:'#fff'}]:[]}
+    return a?[{x:mx(a.x),z:mz(a.y),label:String(a.n),color:'#ffb52e',big:true}]:[]}
 }

@@ -20,6 +20,13 @@ export const LAST={soonest:50,wait:6,each:.6,close:10,call:2.6,reach:3.2,help:20
 export const TURNS=[[40.8,44.3],[59.3,63.7],[71.3,75.5],[81.2,84.3]]
 export const HILL_GAP={from:246,to:248.6,call:242.8,land:251.4}
 export const DOOR_GAP={from:366,to:368.4,call:363.15}
+// The final half-second reaches farther back onto the platform. Only a
+// jumping rider can use the wider rescue zone painted in front of the door.
+export function boardingWindow(train,doors,t){
+  if(t>=doors[1])return {rescue:true,half:7,line:FINISH-9}
+  if(t>=doors[1]-LAST.call)return {rescue:true,half:train.half+LAST.reach,line:FINISH-5}
+  return {rescue:false,half:train.half+.4,line:368.6}
+}
 export const turnAt=u=>TURNS.findIndex(([start,end])=>u>=start&&u<=end)
 export function landingFor(c,j){
   const first=c.cps[1].x
@@ -227,14 +234,14 @@ function dashUseful(s,p){
   return s.players.some(q=>q!==p&&!finished(s,q)&&q.ground&&p.z-q.z>.3&&p.z-q.z<4.4&&Math.abs(q.x-p.x)<1.45)
 }
 function respawn(s,api,p){
-  delete p.crossTo
+  delete p.crossTo;delete p.glide;p._.leaping=false
   if(finished(s,p)){const T=s._.act.course.train;api.place(p,{x:T.x+(api.rng()-.5)*20,y:4.6,z:-370.7,a:Math.PI/2});return}
   const m=p._,c=s._.act.course,at=m.cp===0&&m.security?c.security:c.cps[m.cp],b=m.brain
   // On the short ledge at the foot of the hill, spawning in mid-air
   // would carry a gliding rider off the lip before they could jump.
   const short=at.u>=HILL_GAP.call&&at.u<HILL_GAP.from
   api.place(p,{x:at.x+(api.rng()-.5)*Math.min(at.hw,4)*1.5,y:at.y+(short?0:1.5),z:-at.u,a:-Math.PI/2})
-  if(short){p.ground=true;m.coyote=.1;delete p.glide}
+  if(short){p.ground=true;m.coyote=.1}
   m.boost=0;m.clean=0;m.dirty=true;b.wp=at.wp;b.path=null;b.best=at.u;b.bestT=s.t
 }
 function turnJump(s,p,k,dt){
@@ -243,7 +250,7 @@ function turnJump(s,p,k,dt){
     delete p.crossTo
     return
   }
-  if(k.jump&&!m.jump&&p.vy>5){
+  if(m.takeoff){
     const j=turnAt(u)
     if(j>=0){
       const q=landingFor(c,j)
@@ -298,7 +305,7 @@ function depart(s,api,p){
   s.act.doors=s._.act.course.doors=[Math.max(s.t,end-LAST.close),end-SHUT].map(v=>Math.round(v*100)/100)
   api.say(p.name+' 第一个上车，列车 '+Math.ceil(s.left)+' 秒后开！',p)
 }
-const leaping=(p,T,side)=>!p.ground&&p.y>-1.5&&p.vz<-2&&Math.abs(p.x-T.x)<side
+const leaping=(p,T,side)=>p._.leaping&&!p.ground&&!p.tumble&&p.y>-1.5&&p.vz<-2&&Math.abs(p.x-T.x)<side
 function restoreDash(p){
   if(p._.dashMod==null)return
   p._.mods.dash=p._.dashMod;p._.dashMod=null;p._.dashOk=false
@@ -436,6 +443,7 @@ export default {
     a.poseAt=t+dt;pose(c,a.poseAt,a.fall);rolling(c,a.poseAt,rolls)
     rides(s,api)
     const bun=bunAt(c,t+dt),lead=Math.max(...s.players.map(p=>finished(s,p)?0:p._.best))
+    const door=boardingWindow(c.train,c.doors,t)
     for(const p of s.players){
       const m=p._,u=-p.z
       m.padT=Math.max(0,m.padT-dt);m.boost=Math.max(0,m.boost-dt);m.shelter=Math.max(0,m.shelter-dt)
@@ -457,8 +465,10 @@ export default {
         m.dirty=false
       }
       const T=c.train
+      if(p.ground||p.tumble)m.leaping=false
+      else if(p.vy>0&&u>350)m.leaping=true
       if(u>368.6&&p.y<3&&p.y>-1&&Math.abs(p.x-T.x)<T.half+.4){board(s,api,p);continue}
-      if(t>=c.doors[1]-LAST.call&&u>FINISH-5&&leaping(p,T,T.half+LAST.reach)){board(s,api,p,true);continue}
+      if(door.rescue&&u>door.line&&leaping(p,T,door.half)){board(s,api,p,true);continue}
       if(p.ground){
         for(const q of c.tiles)if(!q.drop&&inside(p,q,.1)&&p.y<.2)a.fall.push([q.i,Math.round(t*100)/100]),q.drop=.01
         for(const row of c.gates)for(const q of row.doors)if(q.rise&&inside(p,q,-.05)){
@@ -515,8 +525,6 @@ export default {
     const m=p._,k=m.input||{},T=s._.act.course.train
     m.slow=0;m.inRoof=true
     if(p.y<2.4){respawn(s,api,p);return}
-    if(p.dash>0&&!m.flip){m.flip=true;m.dx*=-1;m.dz*=-1;p.a+=Math.PI}
-    if(p.dash<=0)m.flip=false
     if(p.tumble<=0&&p.dash<=0){
       const n=Math.max(1,Math.hypot(k.x||0,k.y||0));p.vx=-(k.x||0)/n*7.4;p.vz=-(k.y||0)/n*5.4
       p.a=Math.PI/2+clamp(-p.vx*.05,-.5,.5)
@@ -524,8 +532,6 @@ export default {
     }
   },
   end(s,api){
-    const T=s._.act.course.train
-    for(const p of s.players)if(!finished(s,p)&&-p.z>FINISH-9&&leaping(p,T,7))board(s,api,p,true)
     if(s.act.leap.length)return
     const p=s.players.filter(q=>!finished(s,q)).sort((a,b)=>a.z-b.z)[0],gap=p?Math.max(1,Math.round(FINISH+p.z)):99
     if(gap<40)api.say(p.name+' 离车门只差 '+gap+' 米！',p)
@@ -538,7 +544,12 @@ export default {
   },
   canDash(s,p){return p.ground||finished(s,p)},
   prepare(s,api,p,k,dt=1/30){
-    if(finished(s,p)){restoreDash(p);return}
+    if(finished(s,p)){
+      restoreDash(p)
+      // The reversed roof camera also applies to the first frame of a dash.
+      if(p.dash===TUNE.dashTime){p._.dx*=-1;p._.dz*=-1;p.a+=Math.PI}
+      return
+    }
     if(!p.bot)turnJump(s,p,k,dt)
     // Ease out sideways drift on narrow platforms without braking forward.
     // Moving belts keep their longitudinal speed and a slide stays committed.

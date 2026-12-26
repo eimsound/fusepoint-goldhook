@@ -46,7 +46,6 @@ button{font:inherit;cursor:pointer;color:inherit}
 #allGames .libSplit{display:grid;grid-template-columns:177px minmax(0,1fr);gap:24px;align-items:start}
 #allGames .libTabs{display:grid;grid-template-columns:1fr;gap:4px}
 #allGames .libTabs button{height:45px;padding:0 13px;text-align:left;justify-content:flex-start;font-size:15px;letter-spacing:.02em}
-#allGames .libTabs small{margin-left:auto;opacity:.71;font-size:13px}
 #allGames .libTabs button[aria-pressed=true]{background:#ffe7ba;color:#471526}
 #allGames .libItems{display:grid;gap:16px;align-content:start}
 #allGames nav{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
@@ -54,8 +53,6 @@ button{font:inherit;cursor:pointer;color:inherit}
 #allGames a span{display:grid;gap:4px;flex:1}
 #allGames a:hover{background:#ffdda5}
 #allGames a>b,#allGames a b{font-weight:750}
-#allGames a small{font-size:13px;color:#835340;letter-spacing:0;font-weight:550}
-#allGames a em{font-style:normal;color:#764535;font-size:14px}
 #allGames footer{justify-content:flex-end;gap:10px}
 #allGames footer button{padding:0 18px;font-size:15px}
 #allGames footer button:last-child{color:#4c1915;background:linear-gradient(#ffdf87,#ffb343);box-shadow:inset 0 1px 1px #fff9,0 2px 0 #9d4415}
@@ -69,14 +66,13 @@ button{font:inherit;cursor:pointer;color:inherit}
   #allGames .libSplit{grid-template-columns:minmax(0,1fr);gap:14px}
   #allGames .libTabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
   #allGames .libTabs button{min-height:34px;height:37px;font-size:13px;padding:0 4px;justify-content:center;border-radius:10px;background:#ffffff0b}
-  #allGames .libTabs svg,#allGames .libTabs small{display:none}
+  #allGames .libTabs svg{display:none}
   #allGames .libItems{gap:11px}
   #allGames nav{gap:6px}
   #allGames a{min-height:56px;font-size:16px;line-height:1.24;padding:6px 9px;gap:9px;border-radius:12px}
   #allGames .villagePic,#allGames .oldIcon{width:44px;height:44px}
   #allGames a span{gap:3px}
-  #allGames a small{font-size:12px}
-  #allGames a em{font-size:11px}
+
   #allGames a>svg{display:none}
   #allGames footer{justify-content:space-between}
   #allGames footer button{min-width:0;padding:0 10px;font-size:14px}
@@ -88,12 +84,12 @@ button{font:inherit;cursor:pointer;color:inherit}
   #allGames .libSplit{grid-template-columns:repeat(1,minmax(0,1fr));gap:8px}
   #allGames .libTabs{grid-template-columns:repeat(9,1fr);gap:2px}
   #allGames .libTabs button{padding:0 2px;min-height:31px;height:31px;justify-content:center;font-size:13px;border-radius:10px}
-  #allGames .libTabs small,#allGames .libTabs svg{display:none}
+  #allGames .libTabs svg{display:none}
   #allGames nav{grid-template-columns:repeat(3,minmax(0,1fr))}
   #allGames a{font-size:15px;gap:7px;padding:5px 10px;min-height:57px}
   #allGames .villagePic,#allGames .oldIcon{width:42px;height:42px}
-  #allGames a>svg,#allGames a em{display:none}
-  #allGames a small{font-size:12px}
+  #allGames a>svg{display:none}
+
 }
 @media(max-width:390px) and (max-height:690px){
   #allGames{padding:11px;max-height:96dvh;width:calc(100% - 20px)}
@@ -102,7 +98,6 @@ button{font:inherit;cursor:pointer;color:inherit}
   #allGames .libSplit{gap:9px}
   #allGames .libTabs button{height:34px;font-size:12px}
   #allGames a{min-height:47px;gap:7px;padding:5px 7px;font-size:14px}
-  #allGames a small,#allGames a em{font-size:11px}
   #allGames .oldIcon,#allGames .villagePic{width:35px;height:35px}
   #allGames .libItems{gap:6px}
   #allGames footer{position:sticky;bottom:-11px;padding:5px 0 9px;background:#36172e}
@@ -117,8 +112,7 @@ button{font:inherit;cursor:pointer;color:inherit}
   #allGames nav{grid-template-columns:repeat(3,minmax(0,1fr))}
   #allGames a{min-height:49px;padding:5px 7px;gap:4px;font-size:13px}
   #allGames .oldIcon,#allGames .villagePic{width:32px;height:32px}
-  #allGames a small{font-size:11px}
-  #allGames a em{display:none}
+
   #allGames .libItems{gap:6px}
 }
 @media(max-width:900px),(max-height:480px){
@@ -148,8 +142,12 @@ h1 i:nth-child(1){rotate:-5deg}h1 i:nth-child(2){rotate:3deg;animation-delay:.09
 @keyframes plop{from{transform:translateY(-.7em) scale(1.25,.7);opacity:0}60%{transform:scale(1.1,.9)}}
 h2{font-size:min(12cqw,27cqh);text-shadow:0 .06em 0 #0006,0 .16em .3em #0008}
 p{font-weight:650;font-size:clamp(13px,1.15vw,19px);text-shadow:0 1px 6px #000a;color:#f5e3d8}
-.tag{display:inline-block;margin-bottom:.8em;padding:.4em .9em;border-radius:8px;background:var(--lamp);color:#241247;font-weight:850;rotate:-2.500deg;text-shadow:none;box-shadow:0 3px 0 var(--deep)}
 .play{display:inline-flex;margin-top:clamp(12px,2.6vh,28px);padding:.62em 1.5em;border-radius:14px;background:linear-gradient(#ffd05a,var(--lamp) 55%,#ff9a22);color:var(--ink);font-weight:900;font-size:clamp(17px,1.7vw,27px);letter-spacing:.06em;box-shadow:0 5px 0 var(--deep),0 12px 22px #0006,inset 0 2px 0 #fff7;transition:transform .1s,box-shadow .1s}
+#door small:empty{display:none}
+#allGames.library .libItems{gap:12px}
+#allGames.library a span{min-width:0}
+#allGames.library a b{line-height:1.35}
+#allGames.library :is(a,button):focus-visible{outline:3px solid var(--lamp);outline-offset:2px}
 .card:active .play{transform:translateY(4px);box-shadow:0 1px 0 var(--deep)}
 .card:focus-visible{outline:4px solid var(--lamp);outline-offset:-4px}
 @media(hover:hover){.card:hover .art{transform:scale(1.045)}.card:hover h2{color:var(--lamp)}}
@@ -174,18 +172,18 @@ label:focus-within .next{border-color:var(--red);animation:blink 1s steps(2) inf
  form small{display:none}
  .digits{gap:4px}.digits i{width:min(9.400vw,46px);height:clamp(42px,11.500vw,56px)}
 }
-@media(max-height:480px) and (orientation:landscape){form{padding:6px 8px 6px 12px;margin-bottom:12px}.digits i{height:38px;width:30px;font-size:22px}form b{font-size:13px}.hero .words{translate:0 -15cqh}h1{font-size:min(17cqw,31cqh)}.tag{margin-bottom:.4em;font-size:11px}.play{margin-top:9px;font-size:15px}.hero p:not(.tag){font-size:12px}}
+@media(max-height:480px) and (orientation:landscape){form{padding:6px 8px 6px 12px;margin-bottom:12px}.digits i{height:38px;width:30px;font-size:22px}form b{font-size:13px}.hero .words{translate:0 -15cqh}h1{font-size:min(17cqw,31cqh)}.play{margin-top:9px;font-size:15px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}@view-transition{navigation:none}}
 </style>
 </head>
 <body>
-<a class="card hero" href="feast.html"><div class="art" data-scene="feast"><div class="view"></div></div><div class="words"><p class="tag">全村就一张主桌</p><h1 aria-label="开席！"><i>开</i><i>席</i><i>！</i></h1><p>十个亲戚，抢完年货抢座位</p><span class="play">入席</span></div></a>
+<a class="card hero" href="feast.html"><div class="art" data-scene="feast"><div class="view"></div></div><div class="words"><h1 aria-label="开席！"><i>开</i><i>席</i><i>！</i></h1><span class="play">入席</span></div></a>
 <nav class="hubNav" aria-label="更多入口">
   <button type="button" id="pickGame" aria-haspopup="dialog" aria-controls="allGames"><svg aria-hidden="true" viewBox="0 0 22 22"><rect x="1" y="1" width="8.5" height="8.5" rx="2"/><rect x="12.5" y="1" width="8.5" height="8.5" rx="2"/><rect x="1" y="12.5" width="8.5" height="8.5" rx="2"/><rect x="12.5" y="12.5" width="8.5" height="8.5" rx="2"/></svg>全部玩法</button>
   <a class="cabinet" href="models.html"><img alt="" src="covers/whale.png">年味图鉴</a>
 </nav>
 <dialog id="allGames" aria-labelledby="pickTitle">
-  <header><h2 id="pickTitle">想玩哪一关？</h2><button id="closeGames" aria-label="关闭" type="button">×</button></header>
+  <header><h2 id="pickTitle">全部玩法</h2><button id="closeGames" aria-label="关闭" type="button">×</button></header>
   <h3>开席五幕</h3>
   <nav aria-label="开席五幕">
     <a href="party.html?mode=market">抢年货</a><a href="party.html?mode=dumpling">饺子大战</a><a href="party.html?mode=rush">末班春运</a><a href="party.html?mode=dance">谁偷吃了</a><a href="party.html?mode=nian">年兽来了</a>
@@ -197,10 +195,10 @@ label:focus-within .next{border-color:var(--red);animation:blink 1s steps(2) inf
   <h3>强化对战</h3>
   <nav aria-label="强化对战"><a href="fuse.html">海克斯爆破</a><a href="mine.html">金钩夺宝</a></nav>
 </dialog>
-<form id="door" autocomplete="off"><b><span id="say">有房间号？</span><small id="more">哪个游戏都能进</small></b><label><input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="6" enterkeyhint="go" aria-label="6 位房间号"><span class="digits" aria-hidden="true"></span></label></form>
-<a class="card" href="party.html"><div class="art" data-scene="party"></div><div class="words"><h2>年味派对</h2><p>44 个小游戏，投票选下一局</p></div></a>
-<a class="card" href="fuse.html"><div class="art" data-scene="fuse"></div><div class="words"><h2>海克斯爆破</h2><p>三张地图，四轮攻守，一人一命</p></div></a>
-<a class="card" href="mine.html"><div class="art" data-scene="mine"></div><div class="words"><h2>金钩夺宝</h2><p>深井采掘，多人抢矿</p></div></a>
+<form id="door" autocomplete="off"><b><span id="say">房间号</span><small id="more"></small></b><label><input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="6" enterkeyhint="go" aria-label="6 位房间号"><span class="digits" aria-hidden="true"></span></label></form>
+<a class="card" href="party.html"><div class="art" data-scene="party"></div><div class="words"><h2>年味派对</h2></div></a>
+<a class="card" href="fuse.html"><div class="art" data-scene="fuse"></div><div class="words"><h2>海克斯爆破</h2></div></a>
+<a class="card" href="mine.html"><div class="art" data-scene="mine"></div><div class="words"><h2>金钩夺宝</h2></div></a>
 <script type="module" src="js/pages/hub.js"></script>
 </body>
 </html>

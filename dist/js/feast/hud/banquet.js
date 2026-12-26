@@ -34,16 +34,15 @@ export class Banquet{
     this.view.clearLevel();this.stage.setMood?.('night');this.stage.weather?.({snow:.5,fireworks:.15})
     this.set=new THREE.Group();this.stage.scene.add(this.set);this.fixed=[];this.guests=this.list.map((p,i)=>this.seat(p,i));this.build()
     this.eye=new THREE.Vector3(0,4.2,11);this.look=new THREE.Vector3(0,1,0);this.shift=[0,0]
-    $('phase').innerHTML=`<div class="gala"><div class="galaTitle"><small>五幕打完，论功行赏</small><b>开席</b></div><div class="award" hidden></div><button class="skip" data-act="skip">直接看座次 ${icon('forward',18)}</button></div><section class="seating" hidden>${this.board()}</section>`
-    if(s.total!==5)$('phase').querySelector('.galaTitle small').textContent=s.total===3?'三幕打完，论功行赏':'打完收工，论功行赏'
+    $('phase').innerHTML=`<div class="gala"><div class="galaTitle"><b>开席</b></div><div class="award" hidden></div><button class="skip" data-act="skip">座次 ${icon('forward',18)}</button></div><section class="seating" hidden>${this.board()}</section>`
     this.b.sound.play('roll')
   }
   rank(p){return this.list.findIndex(q=>q.points===p.points)+1}
   board(){
     const {esc,portrait}=this.b,n=this.list.length,me=this.list.find(p=>p.id===this.me),rank=this.rank(me),last=me===this.list[n-1]&&n>1
-    const head=rank===1?['今天你坐主位','鱼头朝你，酒先敬你']:last?['你去小孩那桌','可乐管够，明年再来']:['你坐第 '+rank+' 席',rank<=3?'离主位就差一屁股':'夹得到肉，够意思了']
-    return `<header><h2>${head[0]}</h2><p>${head[1]}</p></header><div class="seats">${this.list.map((p,i)=>{const r=this.rank(p),[name,proof]=(p.title||'低调干饭人').split('·')
-      return `<div class="seatRow ${p.id===this.me?'self':''} ${r===1?'boss':''} ${i===n-1&&n>1?'kid':''}" style="--i:${i}"><strong>${r===1?icon('medal',22):r}</strong>${portrait(p.skin)}<span><b>${esc(p.name)}</b><small>${esc(name)}${proof?'　'+esc(proof):''}</small></span><em>${p.points}<i>分</i></em></div>`}).join('')}</div>${this.actions}`
+    const head=rank===1?'你坐主位':last?'你坐小孩那桌':'你坐第 '+rank+' 席'
+    return `<header><h2>${head}</h2></header><div class="seats">${this.list.map((p,i)=>{const r=this.rank(p),[name,proof]=(p.title||'低调干饭人').split('·')
+      return `<div class="seatRow ${p.id===this.me?'self':''} ${r===1?'boss':''} ${i===n-1&&n>1?'kid':''}" style="--i:${i}"><strong>${r===1?icon('medal',22):r}</strong>${portrait(p.skin)}<span><b>${esc(p.name)}</b><small>${esc(name)}${proof&&name!=='低调干饭人'?' · '+esc(proof):''}</small></span><em>${p.points}<i>分</i></em></div>`}).join('')}</div>${this.actions}`
   }
   // Everything that never moves ends up in a few baked meshes.
   build(){

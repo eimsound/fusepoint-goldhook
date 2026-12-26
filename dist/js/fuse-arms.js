@@ -61,6 +61,10 @@ export const ruleRounds=n=>[12,24].includes(n)?n:4
 // Series length controls side changes and overtime, never weapon handling.
 export const tactical=s=>!!s.hex
 export const MATCH=Object.freeze({shop:15,buy:20,limit:115,blast:40,plant:3.2,defuse:10,kit:5,start:800,overtime:10000})
+// The canonical reason belongs to the winning side and drives settlement.
+// Describe the same play from the local team's perspective in the HUD.
+const losses={'守住阵地':'未及时安装','引爆成功':'晶核被引爆','拆除成功':'对方已拆除','全歼攻方':'攻方全员出局','清场获胜':'防守方全员出局'}
+export const roundReason=(reason,won)=>(won?reason:losses[reason]||reason)||'回合结束'
 export const role=(s,p)=>p.team===s.raid.attacker?0:1
 export const balance=(p,amount)=>p.money=Math.max(0,Math.min(16000,p.money+amount))
 export const roundsPerHalf=s=>s.rounds/2
@@ -102,7 +106,7 @@ export function equip(p,slot,draw=.31){
   p.slot=slot;p.gun=w?.id||p.nade;p.weapon=w?.name||GRENADES[p.nade].name
   p.mag=w?.mag||1;p.ammo=g?.ammo??1;p.reserve=g?.reserve??(p.bag[p.nade]-1)
   p.reloadMax=w?.reload||0;p.reload=p.recoil=p.recoilX=p.recoilY=p.charge=p.burstLeft=0
-  p.burst=!!g?.burst;p.draw=draw;p.fireCd=Math.max(p.fireCd||0,draw)
+  p.burst=!!g?.burst;p.draw=p.drawMax=draw;p.fireCd=Math.max(p.fireCd||0,draw)
   p.range=(w?.range??((p.elev!=null?1800:720)+p.rangeBonus))
   return true
 }
@@ -127,6 +131,7 @@ export function newRound(s,p){
   p.spawn={x:p.x,y:p.y,z:p.elev||0}
   p.gun='';p.slot=0;p.nade=null;p.ready=!!p.bot
   p.flash=p.singe=p.blind=p.air=p.crouch=p.switchCd=p.jumpCd=0
+  p.work=p.done=p.workLeft=p.cone=0
   p.refunds=0;p.use=false;p.walk=false;p.survived=false
   equip(p,p.guns[1]?1:2,0)
 }
@@ -176,7 +181,10 @@ export function autoBuy(s,p,i=0,buy=purchase){
   if(ct&&p.money>=600)take('kit')
   if(!p.guns[1]&&p.money>=400)take(p.money>=800?'deagle':'p250')
   for(const id of ['smoke','flash','he','fire'])take(id)
-  equip(p,p.guns[1]?1:2,s.phase==='intro'?0:.28)
+  // Buying utilities cannot interrupt a reload or erase a running spray.
+  // A new firearm is already drawn by purchase(). During the freeze the
+  // recommendation can also select the best weapon carried into the round.
+  if(s.phase==='intro')equip(p,p.guns[1]?1:2,0)
 }
 // Money at the end of a round, by the rules of gamemode_competitive.cfg.
 export const lossPay=n=>1400+500*Math.max(0,Math.min(4,n))

@@ -1,7 +1,7 @@
 // One set of round rules powers practice, rooms and the bot tournament tests.
 // All distances are world pixels. Clocks are simulation seconds.
 import {SPECIAL,SPECIAL_MODES} from './expansion.js'
-import {FESTIVAL,STEAL,beatName,canCut,rivalBall,stealTower,guardTower,repairTower,handTarget,stolen,deposit,REACH,MAGNET,BANK,expressRange,PARRY,SPRINT,canSprint,RIBBON,TOWER,BOSS_CONTACT,WIND,CORRECTION,returning,passTarget,strikePoint,inspectTarget,squadGoal} from './classic/rules.js'
+import {FESTIVAL,STEAL,beatName,canCut,rivalBall,stealTower,guardTower,repairTower,handTarget,stolen,deposit,REACH,MAGNET,BANK,expressRange,PARRY,canParry,passPossible,SPRINT,canSprint,RIBBON,TOWER,BOSS_CONTACT,VOTE_TIME,REVEAL_TIME,canRibbon,CORRECTION,returning,passTarget,pitchBounds,shotTarget,strikePoint,inspectTarget,squadGoal} from './classic/rules.js'
 export const MODES = {
   ...SPECIAL_MODES,
   loot: {name:'年货夺金',duration:38,desc:FESTIVAL.loot.desc},
@@ -64,11 +64,11 @@ function warnings(s,api,dt,power) {
     Object.assign(api.fx('burst',z.x,z.y),{r:z.r,caller:z.caller});
     if(z.caller){
       const p=getPlayer(s,z.caller)
-      if(p&&s.boss&&dist(s.boss,z)<s.boss.r+z.r){
+      if(p&&s.boss?.hp>0&&dist(s.boss,z)<s.boss.r+z.r){
         const m=data(s),duet=m.lastCaller!==p.id&&s.t-m.lastStrike<.55
-        hurtBoss(s,api,p,duet?4:3)
+        const dealt=hurtBoss(s,p,duet?4:3)
         m.lastCaller=p.id;m.lastStrike=s.t
-        api.fx('score',z.x,z.y,p,duet?'合奏 −4':'雷中 −3')
+        api.fx('score',z.x,z.y,p,(duet?'合奏 −':'雷中 −')+dealt)
       }
       s.zones.splice(i,1)
       continue
@@ -113,12 +113,14 @@ function makeTeams(s,api) {
 
 // Red envelopes. Depositing at five or ten units rewards a riskier route.
 function scatter(s,api,rich=false) {
-  let q;
-  for(let i=0;i<8;i++) {
-    q=api.point();
-    if(dist(q,s.zones[0])>160 && s.players.every(p=>dist(p,q)>70)) break;
+  // Keep the visible choices separate. A later magnet may still sweep
+  // several packets together, but a fresh drop never hides another one.
+  for(let i=0;i<32;i++) {
+    const q=api.point()
+    if(dist(q,s.zones[0])<=160||s.players.some(p=>dist(p,q)<=70)||s.items.some(o=>dist(o,q)<42))continue
+    api.item(q.x,q.y,'coin',rich || api.rng()<.105?3:1,22)
+    return
   }
-  api.item(q.x,q.y,'coin',rich || api.rng()<.105?3:1,22);
 }
 function startLoot(s,api) {
   const m=data(s);
@@ -135,14 +137,20 @@ function tickLoot(s,api,dt) {
   const m=data(s),z=s.zones[0];
   Object.assign(z,bankAt(m.side,s.t))
   z.next=bankAt(m.side,s.t+BANK.lead)
-  for(const p of s.players)if(p.magnet>0){
-    p.magnet=max(0,p.magnet-dt)
-    for(const q of s.items){
-      const d=dist(q,p)
-      if(d>MAGNET.reach||d<1)continue
-      const f=min(1,dt*540/d)
-      q.x+=(p.x-q.x)*f;q.y+=(p.y-q.y)*f
+  // Pick one magnet from the original positions before moving a packet.
+  // Equal pulls cancel, so a contested item never favours the last seat.
+  const magnets=s.players.filter(p=>p.magnet>0)
+  for(const p of magnets)p.magnet=max(0,p.magnet-dt)
+  if(magnets.length)for(const q of s.items){
+    let winner,best=Infinity
+    for(const p of magnets){
+      const d=dist(p,q)
+      if(d<best){best=d;winner=p}
+      else if(d===best)winner=null
     }
+    if(!winner||best>MAGNET.reach||best<1)continue
+    const f=min(1,dt*540/best)
+    q.x+=(winner.x-q.x)*f;q.y+=(winner.y-q.y)*f
   }
   for(const p of s.players) if(p.bag>0) {
     const direct=inside(p,z)
@@ -175,7 +183,7 @@ function tickLoot(s,api,dt) {
 function hitLoot(s,api,a,v,type) {
   if(!v.bag) return;
   if(type==='dash') {
-    const n=stolen(v.bag);
+    const n=local(s,v).loss??stolen(v.bag);
     v.bag-=n; a.bag+=n;
     const take=api.fx('score',a.x,a.y,a,'抢到 '+n)
     take.from=v.id;take.duel='从 '+v.name+' 那儿掏到 '+n+' 包'
@@ -185,6 +193,30 @@ function hitLoot(s,api,a,v,type) {
     const q=field(v.x+Math.cos(angle)*76,v.y+Math.sin(angle)*76);
     api.item(q.x,q.y,'coin',1,12);
     v.bag--;
+  }
+}
+// All pockets still contain their starting amounts when these hands meet.
+// A packet just taken from a third player can't be stolen again this tick.
+function grabBags(s,api,hands){
+  const bids=[]
+  for(const [p,q] of hands){
+    if(hands.some(([a,b])=>a===q&&b===p)){
+      api.fx('score',p.x,p.y,p,'两手空空')
+    }else if(!q.bag){
+      p.dashCd=.6;api.fx('score',p.x,p.y,p,'空口袋！')
+    }else if(q.magnet>MAGNET.unguarded){
+      api.fx('shield',q.x,q.y,q,'护住了！').duel='挡住了 '+p.name+' 的掏包'
+      api.fx('score',p.x,p.y,p,'扑空！').duel=q.name+' 护住了红包'
+    }else bids.push({p,q,d:dist(p,q),n:stolen(q.bag)})
+  }
+  for(const {p,q,d,n} of bids){
+    if(bids.some(b=>b.p!==p&&b.q===q&&b.d<=d+.001)){
+      p.dashCd=.6;api.fx('score',p.x,p.y,p,'扑空！')
+      continue
+    }
+    local(s,q).loss=n
+    api.hit(p,q,'dash',q.x-p.x,q.y-p.y,55)
+    delete local(s,q).loss
   }
 }
 function lootTarget(s,api,p) {
@@ -207,6 +239,13 @@ function lootTarget(s,api,p) {
   return coin?{x:coin.x,y:coin.y,fire:scoop}:z;
 }
 
+// The action phase has already advanced s.t, but tickBomb still has to
+// burn this frame of fuse. Decide once per lock, before the room rounds
+// the three timers independently for each client.
+function lockPass(s,delay,elapsed=0){
+  s.passLock=data(s).passAfter=s.t+delay
+  s.canHandoff=s.fuse-elapsed+1e-6>=delay
+}
 // A countdown makes early handoffs safe, late ones powerful. No one sits out.
 function lightFuse(s,api,previous) {
   const m=data(s);
@@ -224,11 +263,10 @@ function lightFuse(s,api,previous) {
   s.holder=next.id;
   const remaining=s.phase==='intro'?MODES.bomb.duration:s.left;
   s.fuse=min(remaining-.15,3+api.rng()*4);
-  m.passAfter=s.t+.35;
+  lockPass(s,.35)
   m.thrower=null;
   m.splash=null;
   s.thrower=null;
-  s.passLock=m.passAfter;
   next.mult=1.12;
 }
 function startBomb(s,api) {
@@ -238,17 +276,17 @@ function startBomb(s,api) {
   for(const p of s.players){p.parry=0;p.sprint=0}
   lightFuse(s,api);
 }
-function hitBomb(s,api,a,v,type) {
+function hitBomb(s,api,a,v,type,elapsed=0) {
   const m=data(s);
-  if(a.id!==s.holder || type==='pet' || s.t<m.passAfter) return;
+  if(a.id!==s.holder||type==='pet'||!passPossible(s)||s.t<m.passAfter)return
   if(s.players.length>=3 && m.thrower===v.id) return;
   if(v.parry>0){
-    v.parry=0;m.passAfter=s.t+.48;s.passLock=m.passAfter
-    api.fx('shield',v.x,v.y,v);api.score(v,2)
+    v.parry=0;lockPass(s,.48,elapsed)
+    api.fx('shield',v.x,v.y,v).parried=true;api.score(v,2)
     api.event(v.name+' 把鞭炮拍回去了！',v)
     return
   }
-  m.thrower=a.id; m.passAfter=s.t+.62; s.thrower=a.id; s.passLock=m.passAfter;
+  m.thrower=a.id;s.thrower=a.id;lockPass(s,.62,elapsed)
   m.latePass=s.fuse<1.5;
   a.mult=1;a.sprint=0;v.mult=1.12;
   s.holder=v.id;
@@ -292,7 +330,7 @@ function tickBomb(s,api,dt) {
   api.event(carrier.name+' 引爆鞭炮'+(victims.length>1?' · 波及 '+(victims.length-1)+' 人':''),carrier);
   carrier.mult=1;carrier.sprint=0;
   m.splash=victims.map(p=>p.id); m.boom=carrier.id; m.relight=s.t+1.2; m.latePass=false;
-  s.holder=null; s.thrower=null;
+  s.holder=null;s.canHandoff=false;s.thrower=m.thrower=null;s.passLock=m.passAfter=0;
 }
 function bombTarget(s,api,p) {
   const z=s.zones[0], carrier=getPlayer(s,s.holder), state=data(s);
@@ -349,11 +387,23 @@ function restartBall(s,delay){
     local(s,p).touch=0
   }
 }
+const kickFactor=(m,p)=>(p.cards.includes('power')?1.12:1)*(p.team===m.minority&&m.size===2?1.23:1)
+// On a rail, roll the ball around the player's foot to the nearest legal
+// side. Merely clamping the centre embeds the ball inside a player's body.
+function trap(b,p,dx=b.x-p.x,dy=b.y-p.y){
+  const angle=dx||dy?Math.atan2(dy,dx):p.angle
+  const turn=dx*p.vy-dy*p.vx<0?-1:1
+  for(let i=0;i<=24;i++){
+    const a=angle+turn*(i%2?1:-1)*Math.ceil(i/2)*Math.PI/12
+    b.x=p.x+Math.cos(a)*55;b.y=p.y+Math.sin(a)*55
+    if(!pitchBounds(b,b.r)||dist(b,p)>=53)break
+  }
+}
 function kick(s,api,p,x,y,force) {
   const b=s.ball, m=data(s);
   if(s.t<m.kickoff) return;
   const [nx,ny]=norm(x,y);
-  const factor=(p.cards.includes('power')?1.12:1)*(p.team===m.minority && m.size===2 ? 1.23 : 1);
+  const factor=kickFactor(m,p)
   b.vx=b.vx*.32+nx*force*factor;
   b.vy=b.vy*.32+ny*force*factor;
   if(p.id!==b.last) {
@@ -378,28 +428,65 @@ function tickBall(s,api,dt) {
     api.event('平局！金球决胜，先进先赢')
   }
 }
-function rollBall(s,api,dt) {
-  const b=s.ball, m=data(s);
-  if(s.t<m.kickoff) return;
-  const drag=Math.pow(.52,dt);
-  b.vx*=drag; b.vy*=drag;
+function receiveBall(s,api,p){
+  const b=s.ball
+  kick(s,api,p,0,0,0)
+  b.vx=b.vy=0;b.trapUntil=s.t+BALL.receive
+  local(s,p).touch=0
+}
+function deflectBall(s,api,p,nx,ny){
+  const b=s.ball,incoming=-(b.vx*nx+b.vy*ny)
+  const intention=clamp((p.vx*nx+p.vy*ny)/205,0,1)
+  if(dist(p,b)<53)trap(b,p,nx,ny)
+  if(incoming>450&&getPlayer(s,b.last)?.team!==p.team)api.fx('shield',b.x,b.y,p)
+  // A fast shot must leave the blocking foot, even when the keeper is
+  // still. At least a quarter of its normal speed rebounds into play.
+  kick(s,api,p,nx,ny,max(298+intention*167,incoming*.57/kickFactor(data(s),p)))
+  local(s,p).touch=s.t+.22
+}
+// A full-power shot travels over a body radius per frame. Resolve the
+// first contact along its path, including on the frame it was kicked.
+function fastContact(s,b,dt){
+  const dx=b.vx*dt,dy=b.vy*dt,length=dx*dx+dy*dy
+  let time=Infinity,hit
+  const test=(q,r)=>{
+    const x=b.x-q.x,y=b.y-q.y,c=x*x+y*y-r*r,d=x*dx+y*dy
+    if(d>=0&&!(c<=0&&(q.type==='goal'||q.id===b.passTo)))return
+    const delta=d*d-length*c
+    if(delta<0)return
+    const t=max(0,(-d-Math.sqrt(delta))/length)
+    if(t<=1&&t<time){time=t;hit=q}
+  }
+  for(const g of s.zones)test(g,g.r)
+  for(const p of s.players)if(!(s.t<local(s,p).touch))test(p,p.id===b.passTo?70:b.r+24)
+  if(hit){b.x+=dx*time;b.y+=dy*time}
+  return hit
+}
+function travelBall(s,api,dt){
+  const b=s.ball,m=data(s)
+  if(b.passTo!=null&&(s.t>b.receiveBy||m.pass!==b.last||!getPlayer(s,b.passTo)))clearPass(s)
+  const drag=Math.pow(.52,dt)
+  b.vx*=drag;b.vy*=drag
+  if(!(s.t<b.trapUntil)&&Math.hypot(b.vx,b.vy)>=450){
+    const hit=fastContact(s,b,dt)
+    if(hit){
+      if(hit.type==='goal')return hit
+      if(hit.id===b.passTo){receiveBall(s,api,hit);trap(b,hit)}
+      else{
+        const [nx,ny]=norm(b.x-hit.x,b.y-hit.y)
+        deflectBall(s,api,hit,nx,ny)
+      }
+      pitchBounds(b,b.r,true)
+      return
+    }
+  }
   b.x+=b.vx*dt; b.y+=b.vy*dt;
-  if(b.x<b.r || b.x>1200-b.r) {
-    b.x=clamp(b.x,b.r,1200-b.r); b.vx*=-.76;
-  }
-  if(b.y<b.r || b.y>720-b.r) {
-    b.y=clamp(b.y,b.r,720-b.r); b.vy*=-.8;
-  }
+  pitchBounds(b,b.r,true)
   // A real pass is caught at the receiver's feet, not immediately
   // rebounded in a random direction by the passive collision below.
   if(b.passTo!=null){
     const q=getPlayer(s,b.passTo)
-    if(!q||s.t>b.receiveBy||m.pass!==b.last)clearPass(s)
-    else if(dist(q,b)<70&&!s.players.some(r=>r.team!==q.team&&dist(r,b)<min(dist(q,b),b.r+24))){
-      kick(s,api,q,0,0,0)
-      b.vx=b.vy=0;b.trapUntil=s.t+BALL.receive
-      local(s,q).touch=0
-    }
+    if(dist(q,b)<70&&!s.players.some(r=>r.team!==q.team&&dist(r,b)<min(dist(q,b),b.r+24)))receiveBall(s,api,q)
   }
   for(const p of s.players) {
     if(m.boot===s.t)break
@@ -414,20 +501,21 @@ function rollBall(s,api,dt) {
       continue
     }
     if(guard||p.charge>0&&speed<450){
-      const [dx,dy]=norm(b.x-p.x,b.y-p.y)
-      b.x=p.x+dx*55;b.y=p.y+dy*55;b.vx=p.vx;b.vy=p.vy
+      trap(b,p);b.vx=p.vx;b.vy=p.vy
       continue
     }
     const [nx,ny]=norm(b.x-p.x,b.y-p.y);
     if((b.vx-p.vx)*nx+(b.vy-p.vy)*ny>50) continue;
-    const intention=clamp((p.vx*nx+p.vy*ny)/205,0,1);
-    kick(s,api,p,nx,ny,298+intention*167);
-    u.touch=s.t+.22;
+    deflectBall(s,api,p,nx,ny)
   }
-  const net=s.zones.find(g=>inside(b,g));
+}
+function rollBall(s,api,dt) {
+  const b=s.ball, m=data(s);
+  if(s.t<m.kickoff) return;
+  const net=travelBall(s,api,dt)||s.zones.find(g=>inside(b,g));
   if(net) {
     const winning=1-net.team;
-    const scorer=getPlayer(s,b.last), assist=getPlayer(s,m.assist);
+    const scorer=getPlayer(s,b.last),assist=scorer?.team===winning?getPlayer(s,m.assist):null
     if(scorer?.team===winning) api.goal?.(scorer);
     s.teams[winning]++;
     for(const p of s.players) if(p.team===winning) {
@@ -450,6 +538,18 @@ function ballTarget(s,api,p) {
   const goalie=(u.teamSize>=3 || (s.players.length===5 && u.teamSize===2)) && seatDuty(s,p)===p;
   const offside=(b.x-p.x)*dir<-15;
   const defend=goalie && (b.x-600)*dir>-70;
+  // In a full team one or two strikers contest the ball. Everyone else
+  // offers a passing lane instead of forming a stationary scrum.
+  if(!goalie&&u.teamSize>=3&&p.id!==b.passTo&&!(p.id===b.last&&s.t<b.trapUntil)){
+    const keeper=seatDuty(s,p)
+    const closer=s.players.filter(q=>q.team===p.team&&q!==keeper&&q!==p&&dist(q,b)<d-8).length
+    const wing=closer-(u.teamSize===5?1:0)
+    if(wing>0){
+      const side=wing===1?-1:1
+      const where=field(b.x+dir*(wing===1?209:165),360+side*179+(b.y-360)*.35)
+      return {...where,aimX:b.x,aimY:b.y}
+    }
+  }
   let target;
   if(defend) {
     target={x:p.team?978:222,y:360+(b.y-360)*.55};
@@ -464,7 +564,8 @@ function ballTarget(s,api,p) {
   }
   const pass=aligned&&d<90&&s.players.some(q=>q!==p&&q.team===p.team&&(q.x-p.x)*dir>145)&&api.rng()<.26
   const cut=canCut(s,p)&&p.dashCd<=0&&(goalie||api.rng()<.36)
-  return {...target,aimX:goal.x,aimY:goal.y,fire:!cut&&!pass&&aligned&&d<110&&p.charge<(s.t<b.trapUntil?.85:.5),dash:pass||cut};
+  const aim=d<140&&aligned?shotTarget(s,p):goal
+  return {...target,aimX:aim.x,aimY:aim.y,fire:!cut&&!pass&&aligned&&d<110&&p.charge<(s.t<b.trapUntil?.85:.5),dash:pass||cut};
 }
 
 // The monster is a public target. A traitor can secretly trade damage for healing.
@@ -479,23 +580,20 @@ function startBoss(s,api) {
     :(s.difficulty==='easy'?34:s.difficulty==='hard'?48:41);
   const hp=(s.spy?challenge:challenge+6)*fighters+gear;
   m.gearBonus=Math.round(.74*gear/fighters);
-  s.boss={...center,r:73,hp,maxHp:hp};
-  s.voteTime=false; s.reveal=false;
   m.telegraph=1.4; m.phase=api.rng()*TAU;
+  s.boss={x:600,y:360+126*Math.sin(m.phase),r:73,hp,maxHp:hp};
+  s.voteTime=false; s.reveal=false;
   for (const p of s.players) {
     p.vote=null; p.suspect=0;
     Object.assign(local(s,p),{clues:new Map(),notes:[]})
   }
 }
-function hurtBoss(s,api,p,amount) {
+function hurtBoss(s,p,amount) {
   const b=s.boss;
-  if(!b || b.hp<=0 || !p || s.voteTime) return;
-  b.hp=max(0,b.hp-amount);
-  p.score+=amount;
-  if(s.t>(data(s).hitNotice||0)) {
-    api.fx('score',b.x,b.y-33,p,'−'+amount);
-    data(s).hitNotice=s.t+.46;
-  }
+  if(!b || b.hp<=0 || !p || s.voteTime)return 0
+  const dealt=min(b.hp,amount)
+  b.hp-=dealt;p.score+=dealt
+  return dealt
 }
 function hitBoss(s,api,a,v,type) {
   if(type==='pet' || s.reveal) return;
@@ -531,15 +629,16 @@ function hitBoss(s,api,a,v,type) {
       seen.set(q.id,(seen.get(q.id)||0)+1)
     }
   }
-  u.notice='偷补 +'+heal+' · '+group.length+' 人沾药'
+  u.notice='偷补 +'+heal
   u.noticeUntil=s.t+1.3
 }
 
-function inspectMist(s,p){
+function inspectMist(s,p,fresh){
   const u=local(s,p),q=inspectTarget(s,p)
   const cloud=q?.suspect>0?local(s,q).cloud:null
   if(!cloud||u.notes.at(-1)===cloud){
-    u.notice=cloud?'这团药雾已查过':'靠近有药味的人再照妖'
+    if(!fresh)return
+    u.notice=cloud?'已查过':'无药雾'
     u.noticeUntil=s.t+.72;p.dashCd=.45
     return
   }
@@ -548,7 +647,7 @@ function inspectMist(s,p){
   u.notes.push(cloud)
   if(u.notes.length>2)u.notes.shift()
   for(const id of cloud.names)if(id!==p.id)u.clues.set(id,(u.clues.get(id)||0)+2)
-  u.notice='照妖 +3 · 已记下 '+cloud.names.length+' 人'
+  u.notice='照妖 +3'
   u.noticeUntil=s.t+1.3
 }
 
@@ -597,11 +696,19 @@ function tickBoss(s,api,dt) {
   for(const p of s.players) p.suspect=max(0,p.suspect-dt);
   if(s.reveal) return;
   if(s.voteTime) {
-    if(s.left<1.75) revealVote(s,api);
+    if(s.left<REVEAL_TIME) revealVote(s,api);
     return;
   }
   if(!b) return;
-  if(b.hp<=0 || s.left<=(s.spy?9:.12)) {
+  const deadline=s.left<=(s.spy?VOTE_TIME:0)+1e-6
+  // A bolt reaching the floor on the last combat frame still counts.
+  // Resolve it before clearing the arena, and never start another windup.
+  if(b.hp>0){
+    b.x=600+205*Math.sin(s.t*.66)
+    b.y=360+126*Math.sin(s.t*1.03+m.phase)
+    warnings(s,api,dt,170)
+  }
+  if(b.hp<=0||deadline) {
     const won=b.hp<=0;
     s.bossWon=won;
     s.zones.length=0; s.shots.length=0;
@@ -615,7 +722,7 @@ function tickBoss(s,api,dt) {
       m.spyBonus=16;
     }
     if(s.spy) {
-      s.voteTime=true; s.left=min(s.left,9);
+      s.voteTime=true; s.left=min(s.left,VOTE_TIME);
       for(const p of s.players){p.fireCd=0;p._.brain.think=0}
       api.event((won?'年兽已击败':'年兽逃脱')+' · 点名字投票');
     } else {
@@ -625,8 +732,6 @@ function tickBoss(s,api,dt) {
     return;
   }
   const phase=b.hp/b.maxHp<.45;
-  b.x=600+205*Math.sin(s.t*.66);
-  b.y=360+126*Math.sin(s.t*1.03+m.phase);
   for(const p of s.players) {
     const u=local(s,p);
     if(dist(p,b)>b.r+BOSS_CONTACT) continue;
@@ -639,7 +744,6 @@ function tickBoss(s,api,dt) {
     for(const p of targets) danger(s,p.x,p.y,phase?118:104,phase ? .94 : 1.21);
     m.telegraph+=phase?1.96:2.62;
   }
-  warnings(s,api,dt,170);
 }
 function bossTarget(s,api,p) {
   const b=s.boss, u=local(s,p);
@@ -669,7 +773,7 @@ function bossTarget(s,api,p) {
 }
 
 export function startMode(s,api) {
-  for(const k of ['squads','teams','ball','golden','holder','fuse','boss','spy','voteTime','reveal','caught','bossWon','beat','thrower','passLock','sprintUsed']) delete s[k];
+  for(const k of ['squads','teams','ball','golden','holder','fuse','boss','spy','voteTime','reveal','caught','bossWon','beat','thrower','passLock','canHandoff','sprintUsed']) delete s[k];
   s.zones=[];
   privateState.set(s,{personal:new Map(s.players.map((p,i)=>[p,{style:i}]))});
   switch(s.mode) {
@@ -688,7 +792,7 @@ function cutBall(s,api,commands){
   const b=s.ball,m=data(s)
   if(s.t<m.kickoff||s.t<b.trapUntil)return
   const eligible=s.players.filter(p=>commands.get(p).dash&&!local(s,p).right&&p.stun<=0&&
-    p.dashCd<=1e-6&&s.players.some(q=>q!==p&&q.team===p.team)&&canCut(s,p))
+    p.dashCd<=1e-6&&canCut(s,p))
   const p=nearest(eligible,b)
   if(!p)return
   const from=nearest(s.players,b,q=>q.team!==p.team&&q.charge>0&&dist(q,b)<107?dist(q,b):Infinity)||getPlayer(s,b.last)
@@ -696,11 +800,26 @@ function cutBall(s,api,commands){
     q.charge=0;local(s,q).touch=s.t+.32
   }
   const [nx,ny]=norm(s.zones[1-p.team].x-p.x,360-p.y)
-  move(b,clamp(p.x+nx*54,b.r,1200-b.r),clamp(p.y+ny*54,b.r,720-b.r))
+  trap(b,p,nx,ny);b.vx=b.vy=0
   clearPass(s);b.last=p.id;b.trapUntil=s.t+BALL.guard;m.assist=null
   p.cut=BALL.cut;p.dashCd=.32;p.charge=0;p.fireCd=0
   api.fx('shield',p.x,p.y,p,'断球！').duel='抢断成功，快反击！'
   if(from&&from.team!==p.team)api.fx('score',from.x,from.y,from,'被断了').duel=p.name+' 断走了球'
+}
+// Estimate flight time from the same drag as rollBall. Longer lanes need
+// more pace to reach the receiving radius before the pass expires. Lead
+// follows the receiver's current run only, so either team can still turn.
+function leadPass(m,p,b,to){
+  let x=to.x,y=to.y,force=620
+  const drag=-Math.log(.52),factor=kickFactor(m,p)
+  for(let i=0;i<4;i++){
+    const d=Math.hypot(x-b.x,y-b.y)
+    force=clamp(d*1.05,620,1050)
+    const time=min(1.7,-Math.log(max(.01,1-d*drag/(force*factor)))/drag)
+    x=clamp(to.x+to.vx*time,24,1176)
+    y=clamp(to.y+to.vy*time,24,696)
+  }
+  return {x:x-b.x,y:y-b.y,force}
 }
 // A contested release must not make two successive shots in roster order.
 // An interception has already taken priority. For a true dead heat the
@@ -716,18 +835,24 @@ function releaseBall(s,api,feet){
   }
   const u=local(s,p)
   if(pass&&!to){
-    const [nx,ny]=norm(b.x-p.x,b.y-p.y)
-    b.x=p.x+nx*55;b.y=p.y+ny*55
-    b.vx=b.vy=0;u.touch=s.t+.48;clearPass(s)
+    trap(b,p)
+    // A solo stop owns the same short protected touch as a received pass.
+    // Without ownership, the next passive collision could undo the stop.
+    b.vx=b.vy=0;u.touch=0;clearPass(s)
+    b.last=p.id;b.trapUntil=s.t+BALL.receive;m.assist=null
     p.dashCd=p.dashMax
     api.fx('score',p.x,p.y,p,'稳稳接住！')
     return
   }
-  const goal=s.zones[1-p.team]
-  const x=to?to.x+to.vx*.16-b.x:dir?dir[0]:goal.x-b.x
-  const y=to?to.y+to.vy*.16-b.y:dir?dir[1]:goal.y-b.y
   if(p.id===b.last)clearPass(s)
-  kick(s,api,p,x,y,to?620:490+560*charge)
+  if(to){
+    const {x,y,force}=leadPass(m,p,b,to)
+    b.vx=b.vy=0
+    kick(s,api,p,x,y,force)
+  }else{
+    const goal=dir?null:shotTarget(s,p)
+    kick(s,api,p,dir?dir[0]:goal.x-b.x,dir?dir[1]:goal.y-b.y,490+560*charge)
+  }
   delete b.trapUntil
   u.touch=s.t+.26;p.fireCd=p.fireMax
   if(to){
@@ -741,9 +866,19 @@ function releaseBall(s,api,feet){
 export function modeActions(s,api,commands,dt){
   const m=data(s),mode=s.mode
   const hands=[],feet=[],inspectors=[]
+  let sprint
   if(mode==='ball'){
     for(const p of s.players)p.cut=max(0,p.cut-dt)
     cutBall(s,api,commands)
+  }
+  // Choose from the defences visible before this tick. A simultaneous
+  // parry or magnet should still work, irrespective of the defender's seat.
+  if(mode==='loot'||mode==='bomb')for(const p of s.players){
+    const k=commands.get(p),u=local(s,p)
+    if(mode==='loot'?k.dash&&p.dashCd<=.100001&&(!u.right||p.bot):p.id===s.holder&&(k.fire||u.pass)){
+      const aim=u.pass||k
+      u.target=handTarget(s,p,aim.ax,aim.ay)
+    }
   }
   for(const p of s.players){
     const k=commands.get(p),u=local(s,p)
@@ -768,23 +903,29 @@ export function modeActions(s,api,commands,dt){
           p.fireCd=p.fireMax;p.magnet=MAGNET.span
           api.fx('score',p.x,p.y,p,'财来！')
         }
-        if(secondary&&(alt||p.bot)){
+        // Remember the selected pocket during the last 100 ms of recovery.
+        // A crossing bystander cannot become the target of that old tap.
+        if(alt)u.grab=null
+        if(alt&&!p.bot&&ready&&p.dashCd<=.100001&&p.dashCd>1e-6&&u.target?.bag){
+          u.grab={target:u.target,until:s.t+.11}
+        }
+        if(u.grab&&(!ready||u.grab.until<s.t||!u.grab.target.bag||dist(p,u.grab.target)>REACH.loot))u.grab=null
+        if((secondary&&(alt||p.bot))||(u.grab&&p.dashCd<=1e-6)){
+          const target=u.grab?.target||u.target
+          u.grab=null
           p.dashCd=p.dashMax
-          const other=handTarget(s,p,k.ax,k.ay)
-          if(other){
-            hands.push([p,other])
-            if(!other.bag)p.dashCd=.6
-          }else{p.dashCd=.45;api.fx('score',p.x,p.y,p,'靠近再掏！')}
+          if(target)hands.push([p,target])
+          else{p.dashCd=.45;api.fx('score',p.x,p.y,p,'靠近再掏！')}
         }
         break
       }
       case 'bomb':{
-        if(alt&&ready&&canSprint(s,p)){
-          p.sprint=SPRINT.duration;s.sprintUsed=true
-          api.fx('dash',p.x,p.y,p,'抢跑！')
-        }
-        if(secondary&&alt&&s.holder&&p.id!==s.holder){
-          p.parry=PARRY;p.dashCd=p.dashMax
+        if(alt&&ready&&canSprint(s,p))sprint=p
+        if(!passPossible(s)){u.pass=u.parry=null;break}
+        if(alt&&ready&&canParry(s,p)&&p.dashCd<=.100001)u.parry={holder:s.holder,until:s.t+.11}
+        if(u.parry&&(!ready||!canParry(s,p)||u.parry.holder!==s.holder||u.parry.until<s.t))u.parry=null
+        if(u.parry&&p.dashCd<=1e-6){
+          u.parry=null;p.parry=PARRY;p.dashCd=p.dashMax
           api.fx('shield',p.x,p.y,p)
         }
         // A fresh press in the final 100 ms of a handoff survives the lock.
@@ -792,7 +933,7 @@ export function modeActions(s,api,commands,dt){
         if(p.id!==s.holder||u.pass?.until<s.t)u.pass=null
         if(tap&&p.id===s.holder&&m.passAfter>s.t&&m.passAfter-s.t<=.100001)u.pass={until:m.passAfter+.04,ax:k.ax,ay:k.ay}
         if(ready&&(p.bot?primary:tap||u.pass)&&p.id===s.holder&&s.t>=m.passAfter){
-          const aim=u.pass||k,q=handTarget(s,p,aim.ax,aim.ay)
+          const q=u.target
           u.pass=null
           if(q){p.fireCd=p.fireMax;hands.push([p,q])}
           else api.fx('score',p.x,p.y,p,s.players.length>=3&&m.thrower?'刚甩过，换个人！':'够不着！')
@@ -805,13 +946,12 @@ export function modeActions(s,api,commands,dt){
         const b=s.ball,d=dist(p,b)
         if(!ready||s.t<m.kickoff||s.t<b.trapUntil&&b.last!==p.id){p.charge=0;break}
         // A pass must not work as a second steal while the first one recharges.
-        if(secondary&&alt&&p.cut>0&&rivalBall(s,p))break
+        const pass=secondary&&alt&&!(p.cut>0&&rivalBall(s,p))
         if(primary){
           p.charge=min(1,p.charge+dt/.76)
           u.aim=k.ax||k.ay?[dx,dy]:null
         }
-        if((secondary&&alt||release&&p.charge>0)&&d<REACH.ball){
-          const pass=secondary&&alt
+        if((pass||release&&p.charge>0)&&d<REACH.ball){
           feet.push({p,d,pass,to:pass?passTarget(s,p,k.ax,k.ay):null,charge:p.charge,dir:k.ax||k.ay?[dx,dy]:u.aim})
           p.charge=0
         }else if(release||alt){
@@ -850,34 +990,40 @@ export function modeActions(s,api,commands,dt){
           if(p.id===s.spy){
             const q=inspectTarget(s,p)
             if(!q||s.boss.hp>=s.boss.maxHp){
-              u.notice=q?'年兽满血':'靠近一位亲戚再偷补';u.noticeUntil=s.t+.7
+              if(alt){u.notice=q?'年兽满血':'无人掩护';u.noticeUntil=s.t+.7}
               break
             }
             p.dashCd=p.dashMax
             hitBoss(s,api,p,q,'dash')
-          }else inspectors.push(p)
+          }else inspectors.push({p,fresh:alt})
         }
         break
       }
       case 'zone':{
         const order=k.deploy||((tap||alt)?(alt?2:1):0)
-        if(order!==1&&order!==2||p.bot)break
+        if(!ready||order!==1&&order!==2||p.bot)break
         u.trickOrder=order
         // Reserve the command now. A thief on a later seat may start a
         // takeover on this exact tick, giving a defender first refusal.
-        u.used=order===1?!!(guardTower(s,p)||repairTower(s,p)):
-          !!stealTower(s,p)||s.zones.some(z=>z.raider===p.id)
+        u.used=order===1?!!(guardTower(s,p)||repairTower(s,p)):!!stealTower(s,p)
         break
       }
       case 'race':{
         p.hop=max(0,(p.hop||0)-dt)
         p.tailwind=max(0,(p.tailwind||0)-dt)
-        const moving=Math.hypot(p.vx,p.vy)>80
-        if(alt&&ready&&p.dashCd<=.100001)u.jumpUntil=s.t+.11
-        if(!ready)u.jumpUntil=0
-        if(u.jumpUntil>=s.t&&p.dashCd<=1e-6){
-          u.jumpUntil=0;p.hop=.62;p.dashCd=p.dashMax;api.fx('score',p.x,p.y,p,'起！')
+        // Steering continues to push into a wall or a stopped pack. Only
+        // the part of that motion actually travelled can build wind.
+        const dx=p.x-u.lastX,dy=p.y-u.lastY
+        if(dx*dx+dy*dy<(p.vx*p.vx+p.vy*p.vy)*dt*dt){
+          p.vx=dx/dt;p.vy=dy/dt
         }
+        u.lastX=p.x;u.lastY=p.y
+        const moving=Math.hypot(p.vx,p.vy)>80
+        // A gate can refresh the jump on this very tick. Buffer the edge,
+        // then recheck after the gate credit, never on a continued hold.
+        if(alt&&ready)u.jumpUntil=s.t+.11
+        if(!ready)u.jumpUntil=0
+        jump(s,api,p,u)
         if(primary&&moving&&!(p.tailwind>0)&&!returning(s,p,k.x,k.y)){
           const slip=s.players.some(q=>q!==p&&dist(q,p)<155&&(q.x-p.x)*p.vx+(q.y-p.y)*p.vy>1)
           p.wind=min(1,p.wind+dt*(slip?1.9:.98))
@@ -886,7 +1032,7 @@ export function modeActions(s,api,commands,dt){
         }else p.draft=false
         if(release&&p.wind<=.05)p.wind=0
         if(release&&p.wind>.05){
-          if(p.wind>=WIND&&ready&&moving&&!(p.ribbonReadyAt>s.t)){
+          if(canRibbon(s,p)){
             p.ribbonReadyAt=s.t+3.4
             const [nx,ny]=norm(p.vx,p.vy)
             const {x,y}=field(p.x-nx*25,p.y-ny*25)
@@ -908,23 +1054,20 @@ export function modeActions(s,api,commands,dt){
   }
   // Read a fresh cloud after every attempted heal, including the last
   // seat. An inspection never lights up a single body for other viewers.
-  for(const p of inspectors)inspectMist(s,p)
+  for(const {p,fresh} of inspectors)inspectMist(s,p,fresh)
   if(feet.length)releaseBall(s,api,feet)
-  for(const [p,q] of hands){
-    if(mode==='bomb'){
-      hitBomb(s,api,p,q,'pass')
-      if(s.holder===q.id){
-        p._.stats.pass++
-        if(s.fuse<1)api.event(p.name+' 压秒甩锅！',p)
-      }
-    }else if(hands.some(([a,b])=>a===q&&b===p)){
-      api.fx('score',p.x,p.y,p,'两手空空')
-    }else if(q.bag&&q.magnet>MAGNET.unguarded){
-      api.fx('shield',q.x,q.y,q,'护住了！').duel='挡住了 '+p.name+' 的掏包'
-      api.fx('score',p.x,p.y,p,'扑空！').duel=q.name+' 护住了红包'
-    }else if(q.bag){
-      api.hit(p,q,'dash',q.x-p.x,q.y-p.y,55)
-    }else api.fx('score',p.x,p.y,p,'空口袋！')
+  if(mode==='loot'&&hands.length)grabBags(s,api,hands)
+  if(mode==='bomb')for(const [p,q] of hands){
+    hitBomb(s,api,p,q,'pass',dt)
+    if(s.holder===q.id){
+      p._.stats.pass++
+      if(s.fuse<1)api.event(p.name+' 压秒甩锅！',p)
+    }
+  }
+  // A simultaneous successful throw leaves the shared sprint unused.
+  if(sprint&&canSprint(s,sprint)){
+    sprint.sprint=SPRINT.duration;s.sprintUsed=true
+    api.fx('dash',sprint.x,sprint.y,sprint,'抢跑！')
   }
 
 }
@@ -956,7 +1099,7 @@ export function onShot(s,api,q) {
     return true;
   }
   if(s.boss && dist(q,s.boss)<=s.boss.r+12) {
-    hurtBoss(s,api,getPlayer(s,q.owner),1);
+    hurtBoss(s,getPlayer(s,q.owner),1);
     return true;
   }
   return false;
@@ -976,13 +1119,28 @@ export function onAction(s,api,p,type) {
     // Both buttons can arrive on one tick. Keep just the final judgement.
     if(u.pendingJudge?.at===s.t)u.pendingJudge.event.text=text
     else u.pendingJudge={at:s.t,event:api.fx('judge',p.x,p.y,p,text)}
+    u.pendingJudge.event.beat=b.n
   }
-  if(u.miss)return
+  const hand=type==='fire'?1:2
+  if(u.miss||u.taps&hand)return
   if(left>b.perfect&&b.n>1&&left>b.duration-.48)return feedback('慢了')
   if(!inside(p,s.zones[0]))return feedback('先上鼓')
-  if(left>b.perfect)return feedback('早了')
-  if(left< -b.perfect)return feedback('慢了')
-  u.taps=(u.taps||0)|(type==='fire'?1:2)
+  // At either edge a two-handed chord may span two room samples. At
+  // least one hand must land inside the window, on the current drum.
+  const slop=1/30+1e-6
+  if(left>b.perfect+1e-6){
+    if(b.note===3&&left<=b.perfect+slop&&!u.early){
+      u.early={hand,until:s.t+slop}
+      return
+    }
+    u.early=null
+    return feedback('早了')
+  }
+  const closing=b.note===3&&u.taps===3-hand&&left>=-b.perfect-slop
+  if(left< -b.perfect-1e-6&&!closing)return feedback('慢了')
+  if(u.early?.until>=s.t)u.taps=u.early.hand
+  u.early=null
+  u.taps=(u.taps||0)|hand
   u.miss=!!(u.taps&~b.note)
   u.perfect=u.taps===b.note
   feedback(u.miss?'敲错鼓':u.perfect?'完美':type==='fire'?'补蓝鼓':'补红鼓')
@@ -1020,7 +1178,16 @@ export function endMode(s,api) {
 }
 export function modeHint(s,p) {
   if(!p) return MODES[s.mode]?.name || '';
-  if(SPECIAL[s.mode]) return s.phase==='augment'?'选择你的专属强化':SPECIAL[s.mode].hint(s,p);
+  if(SPECIAL[s.mode]){
+    // A caller requesting help always gets context. The live overlay uses
+    // the shorter action cue directly and can stay empty between actions.
+    if(s.phase==='augment')return '选择强化'
+    if(s.phase==='mineShop')return '矿道商店'
+    const cue=SPECIAL[s.mode].hint(s,p)
+    if(cue)return cue
+    if(s.mode==='fuse'&&s.raid)return p.team===s.raid.attacker?'进攻 A / B':'防守 A / B'
+    return MODES[s.mode].name
+  }
   switch(s.mode) {
     case 'loot': return p.bag?'携带 '+p.bag+' · 进金圈存 '+deposit(p.bag)+' 分 · 背太多会被掏走四成':'拾取红包 · 进金圈存分 · 别把大包背太久';
     case 'bomb': return s.holder===p.id?'你拿着鞭炮！靠近后点一下甩锅':'留在圈里，远离鞭炮。带炮的人圈里不加分';
@@ -1067,7 +1234,7 @@ function intercept(s,api,q) {
 }
 function rally(s,api,p,guard){
   const unit=s.squads.find(q=>q.owner===p.id)
-  if(!unit)return
+  if(!unit||unit.hp<=0||unit.ttl<=0||p.stun>0)return
   const u=local(s,p)
   u.base=squadGoal(s,p,guard);u.rally=s.t+1.3;u.hold=guard
   unit.hp=min(unit.maxHp,unit.hp+(guard?2:1))
@@ -1079,6 +1246,7 @@ function tickSquads(s,api,dt) {
   for(const p of s.players) {
     p.deployCd=max(0,p.deployCd-dt);
     const u=local(s,p);
+    if(p.stun>0)continue
     if(p.bot&&p.deployCd>1&&p.fireCd<=0&&s.t>=u.nextRally){
       const unit=s.squads.find(q=>q.owner===p.id)
       if(unit)rally(s,api,p,unit.hp<unit.maxHp&&unit.type===1)
@@ -1154,7 +1322,7 @@ function startZone(s,api) {
   s.zones[2].owner=s.players.find(p=>p.team===1)?.id;
   for(const p of s.players){
     const home=s.zones[p.team?2:0];
-    move(p,home.x+(p.team?-36:36),home.y+(home.y>360?-78:78)+(local(s,p).index-(local(s,p).teamSize-1)/2)*46);
+    move(p,home.x+(p.team?-36:36),home.y+(home.y>360?-78:78)+(local(s,p).index-(local(s,p).teamSize-1)/2)*50);
   }
   m.guns=s.zones.map(()=>0);
 }
@@ -1182,7 +1350,7 @@ function sabotage(s,api,z,i,dt){
   }
   if(!z.raider&&!z.gunner&&!(z.sealed>s.t)){
     const thief=nearest(s.players,z,p=>{
-      if(stealTower(s,p)!==z)return Infinity
+      if(p.stun>0||stealTower(s,p)!==z)return Infinity
       if(p.bot?api.rng()>1-(1-.043)**(dt*30):order(p)!==2)return Infinity
       return dist(z,p)
     })
@@ -1194,7 +1362,7 @@ function sabotage(s,api,z,i,dt){
   if(!z.raider)return
   const p=getPlayer(s,z.raider)
   const guard=nearest(s.players,z,q=>{
-    if(q.team!==z.team||dist(q,z)>TOWER.guard)return Infinity
+    if(q.stun>0||q.team!==z.team||dist(q,z)>TOWER.guard)return Infinity
     if(q.bot?(s.t<z.trigger-.65||api.rng()>1-(1-(s.difficulty==='easy'?.018:s.difficulty==='hard'?.09:.041))**(dt*30)):order(q)!==1)return Infinity
     return dist(q,z)
   })
@@ -1223,9 +1391,21 @@ function tickZone(s,api,dt) {
   for(const [i,z] of s.zones.entries())if(z.team!==-1)sabotage(s,api,z,i,dt)
   for(const p of s.players){
     const u=local(s,p)
-    if(u.trickOrder&&!u.used){
+    // A fresh command supersedes a buffered one, including an emergency
+    // repair or catch. Do not replace a unit after the commander is hit.
+    if(u.trickOrder||p.stun>0){u.pendingRally=null;u.deploy=0}
+    if(u.trickOrder&&!u.used&&p.stun<=0){
       if(p.deployCd<=.100001)u.deploy=u.trickOrder
       else if(p.fireCd<=0)rally(s,api,p,u.trickOrder===1)
+      else if(p.fireCd<=.100001){
+        const unit=s.squads.find(q=>q.owner===p.id)
+        if(unit)u.pendingRally={unit,guard:u.trickOrder===1,until:s.t+.11}
+      }
+    }
+    const order=u.pendingRally
+    if(order){
+      if(s.t>order.until||!s.squads.includes(order.unit)||p.deployCd<=0)u.pendingRally=null
+      else if(p.fireCd<=1e-6){rally(s,api,p,order.guard);u.pendingRally=null}
     }
     if(u.deploy&&!p.bot&&p.deployCd<=1e-6){
       onDeploy(s,api,p,u.deploy);u.deploy=0
@@ -1309,6 +1489,23 @@ function zoneTarget(s,api,p) {
   return {x:z.x+Math.cos(a)*41,y:z.y+Math.sin(a)*41,dash:d>243};
 }
 
+// An arc gives everybody the same run to gate one. Rotate the whole grid
+// in from a rail instead of squeezing several riders onto the same spot.
+function startingArc(first,last,n,radius){
+  const heading=Math.atan2(last.y-first.y,last.x-first.x)
+  const gap=2*Math.asin(25/radius)
+  for(let turn=0;turn<=360;turn++){
+    const angle=heading+(turn%2?1:-1)*Math.ceil(turn/2)*Math.PI/180
+    const row=[]
+    for(let i=0;i<n;i++){
+      const a=angle+(i-(n-1)/2)*gap
+      const x=first.x+Math.cos(a)*radius,y=first.y+Math.sin(a)*radius
+      if(x<45||x>1155||y<45||y>675)break
+      row.push({x,y})
+    }
+    if(row.length===n)return row
+  }
+}
 // Short alternating circuits. The next gate is personal; crossing it refreshes
 // part of the jump cooldown so racers can clear the danger ahead.
 function startRace(s,api) {
@@ -1323,32 +1520,42 @@ function startRace(s,api) {
   const custom=s._.course;
   if(custom) s.zones=custom.map(({x,y},i)=>zone('gate',x,y,79,{n:i+1}));
   const [first]=s.zones, last=s.zones[5];
-  const [nx,ny]=norm(first.x-last.x,first.y-last.y);
-  // Two staggered lanes on the straight. Outside a gate, start from equal range.
   const order=shuffled(s.players,api), n=order.length;
+  // Preserve the custom start line if it fits. A 215 px fan also fits
+  // all ten riders at the tightest legal editor corner (110, 100).
+  const grid=custom&&startingArc(first,last,n,dist(first,last))||startingArc(first,last,n,215)
   for(const [i,p] of order.entries()) {
-    const lane=(i%5-(min(n,5)-1)/2)*47;
-    const back=(custom?dist(first,last):215)+Math.floor(i/5)*48;
-    const q=field(first.x-nx*back-ny*lane,first.y-ny*back+nx*lane);
+    const q=grid[i]
     move(p,q.x,q.y);
-    p.angle=Math.atan2(ny,nx);p.next=p.lap=1;p.wind=p.tailwind=p.hop=0
-    Object.assign(local(s,p),{closest:dist(p,first),legStart:0})
+    p.angle=Math.atan2(first.y-p.y,first.x-p.x);p.next=p.lap=1;p.wind=p.tailwind=p.hop=0
+    Object.assign(local(s,p),{closest:dist(p,first),legStart:0,lastX:p.x,lastY:p.y})
   }
   data(s).hazard=4.5;
 }
+function jump(s,api,p,u){
+  if(!(u.jumpUntil>=s.t)||p.dashCd>1e-6)return
+  u.jumpUntil=0;p.hop=.62;p.dashCd=p.dashMax;api.fx('score',p.x,p.y,p,'起！')
+}
+// A fast rider can skim the rim and be outside at both sample points.
+function crossed(p,z,dt){
+  const dx=p.x-z.x,dy=p.y-z.y
+  const back=clamp((dx*p.vx+dy*p.vy)/(p.vx*p.vx+p.vy*p.vy||1),0,dt)
+  return (dx-p.vx*back)**2+(dy-p.vy*back)**2<=z.r*z.r
+}
 // A streamer stays across the road for one pursuer. A clean jump turns the
 // leader's trap into a slingshot. Brief grace covers a pile-up at one gate.
-function ribbons(s,api){
+function ribbons(s,api,dt){
   for(let i=s.zones.length-1;i>=6;i--){
     const z=s.zones[i]
     if(z.type!=='ribbon')continue
     const age=s.t-z.start
     if(age>RIBBON.life){s.zones.splice(i,1);continue}
     if(age<RIBBON.arm)continue
-    const p=nearest(s.players,z,q=>q.id===z.owner||local(s,q).clear>s.t||!inside(q,z)?Infinity:dist(q,z))
+    const active=min(dt,age-RIBBON.arm)
+    const p=nearest(s.players,z,q=>q.id===z.owner||q.clearUntil>s.t||!crossed(q,z,active)?Infinity:dist(q,z))
     if(!p)continue
     const maker=getPlayer(s,z.owner)
-    local(s,p).clear=s.t+1.25
+    p.clearUntil=s.t+1.25
     if(p.hop>0){
       p.tailwind=max(p.tailwind,1.02);p.dashCd=max(0,p.dashCd-.65)
       api.fx('shield',p.x,p.y,p,'越带借风！').duel='跳过 '+maker.name+' 的彩带，借风反超！'
@@ -1362,7 +1569,6 @@ function ribbons(s,api){
   }
 }
 function tickRace(s,api,dt) {
-  ribbons(s,api)
   const front=max(...s.players.map(p=>p.lap*6+p.next))
   for(const p of s.players) {
     if(p.snag>0)p.snag=max(0,p.snag-dt)
@@ -1375,7 +1581,7 @@ function tickRace(s,api,dt) {
       // once for a leg and only steering back toward the gate adds speed.
       u.helped=true;p.returnUntil=s.t+CORRECTION.grace
     }
-    if(inside(p,gate)) {
+    if(crossed(p,gate,dt)) {
       // A missed gate still needs to be taken in order. Give a distant
       // chaser a gust on the way out, without awarding any free gates.
       if(front-(p.lap*6+p.next)>=2){
@@ -1388,10 +1594,12 @@ function tickRace(s,api,dt) {
       delete p.returnUntil
       Object.assign(u,{helped:false,legStart:s.t,closest:dist(p,s.zones[p.next-1])})
       p.dashCd=max(0,p.dashCd-.76);
+      jump(s,api,p,u)
       api.score(p,lap?8:5);
       if(lap) api.fx('score',p.x,p.y-36,p,'第 '+p.lap+' 圈');
     }
   }
+  ribbons(s,api,dt)
   const m=data(s);
   if(s.t>=m.hazard) {
     const lead=nearest(s.players,center,p=>-p.score+dist(p,s.zones[p.next-1])/1000);
@@ -1435,7 +1643,7 @@ function newPad(s,api) {
   b.landed=false
   for(const p of s.players) {
     const u=local(s,p);
-    u.perfect=u.onPad=u.miss=false;u.taps=0;
+    u.perfect=u.onPad=u.miss=false;u.taps=0;u.early=null
     u.tap=api.rng()<(s.difficulty==='easy' ? .25 : s.difficulty==='hard' ? .88 : .57);
   }
 }
@@ -1453,11 +1661,18 @@ function tickRhythm(s,api,dt) {
   if(b.finished)return
   b.time=b.n*b.duration-s.t;
   z.progress=clamp(1-b.time/b.duration,0,1);
+  if(b.note===3)for(const p of s.players){
+    const u=local(s,p)
+    if(s.t>u.early?.until){
+      u.early=null
+      if(!p.bot)api.fx('judge',p.x,p.y,p,'早了').beat=b.n
+    }
+  }
   if(b.time<=1e-6&&!b.landed){
     b.landed=true
     for(const p of s.players)if(inside(p,z))local(s,p).onPad=true
   }
-  if(b.time>-b.perfect) return;
+  if(b.time>=-b.perfect-1e-6)return
   // Wait out the late window. One shared pulse regardless of player count,
   // so the first tap can never push a second player off before judging them.
   const leaders=s.players.filter(p=>local(s,p).perfect)

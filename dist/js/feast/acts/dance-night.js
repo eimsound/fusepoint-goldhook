@@ -11,6 +11,10 @@ export const SIGHT=3.45,NEAR=2.5,DUCK=.55
 export const CHECK=.6,BITE=.8,SECOND_BITE=1.4
 export const PAY={perfect:2,good:1,combo:1,packet:1,watch:3,dish:3,vote:12,caught:3,escape:7,framed:3,safe:6}
 export const FULL='1'.repeat(18)
+// A poll and its runoff can both accept the same two names. Use a small
+// public identifier, independent of the clocks rounded in room snapshots.
+export const dancePoll=s=>s?.actId==='dance'&&s.phase==='play'&&s.act?.step==='vote'?
+  2*s.act.loop+Number(!!s.act.runoff):0
 const secret=(s,p)=>s._.act.who[p.id]
 export const seatAt=p=>p.ground&&!p.tumble&&Math.abs(p.z-SEAT.z)<=SEAT.halfDepth&&Math.abs(p.x)<=3*SEAT.halfWidth?
   p.x<-SEAT.halfWidth?0:p.x>=SEAT.halfWidth?2:1:-1
@@ -37,7 +41,8 @@ export function blackout(s,api){
     const row=i<front?front:order.length-front
     p.x=((i%front)-(row-1)/2)*1.63;p.z=i<front?-.35:1.7
     // Three good steps make the first envelope this night worth double.
-    Object.assign(w,{bonus:w.res.filter(q=>q>0).length>=3,packets:0,watch:-1,zone:-1,hold:0,serving:null,note:'',noteUntil:0})
+    Object.assign(w,{bonus:w.res.filter(q=>q>0).length>=3,packets:0,watch:-1,zone:-1,hold:0,serving:null,note:'',noteUntil:0,
+      release:!!p._.input?.fire})
     Object.assign(p._,{tiptoe:0,dab:false,step:null})
     p._.brain.dark=null
   }
@@ -60,9 +65,9 @@ function take(s,w){
   const seat=SEATS[w.zone]
   const distances=s.players.map(p=>[p.id,distanceToSeat(p,seat)])
   const sorted=distances.map(([,d])=>d).sort((a,b)=>a-b)
-  const closest=n=>distances.filter(([,d])=>d<=sorted[Math.max(3,n)-1]).map(([id])=>id)
+  const closest=n=>distances.filter(([,d])=>d<=sorted[Math.max(2,n)-1]).map(([id])=>id)
   const size=Math.min(4,s.players.length-1)
-  w.serving={zone:w.zone,count:1,groups:[closest(size),closest(size-1),closest(size-2)]}
+  w.serving={zone:w.zone,count:1,groups:[closest(size),closest(3),closest(2)]}
   s._.act.incidents.push(w.serving)
 }
 
@@ -71,6 +76,9 @@ function tend(s,api,p,dt){
   const quiet=m.input?.dash&&p.ground&&p.tumble<=0
   m.tiptoe=quiet?m.tiptoe+dt:0
   m.slow=quiet?.48:1
+  // A raised hand held through the cut must not use up the one stakeout
+  // or start a theft at the first seat the dancer walks across.
+  if(!m.input?.fire)w.release=false
   if(zone!==w.zone){w.zone=zone;w.hold=0}
   if(zone<0)return
   if(!(w.packets&(1<<zone))){
@@ -79,18 +87,18 @@ function tend(s,api,p,dt){
     note(s,w,'红包 +'+n,.75)
   }
   const extra=w.serving,watch=w.role==='good'
-  if(!m.input?.fire||w.watch>=0||extra&&(extra.count>=2||zone!==extra.zone)){w.hold=0;return}
+  if(w.release||!m.input?.fire||w.watch>=0||extra&&(extra.count>=2||zone!==extra.zone)){w.hold=0;return}
   w.hold+=dt/(watch?CHECK:extra?SECOND_BITE:BITE)
   if(w.hold<1-1e-6)return
   w.hold=0
   if(watch){
     w.watch=zone
-    note(s,w,'已查'+SEATS[zone].name+'，亮灯看记录')
+    note(s,w,'已查'+SEATS[zone].name)
   }else{
     if(extra)extra.count++
     else take(s,w)
     w.ate++;api.stat(p,'eaten')
-    note(s,w,extra?'两盘到手，脚印更清楚了':'松手收筷，贪吃会留印',1.3)
+    note(s,w,extra?'夹满两盘':'再夹会留印',1.3)
   }
 }
 
@@ -109,14 +117,14 @@ function smudges(s,api){
     p._.dab=false
     const w=secret(s,p)
     if(!w.oil||busy(p)||s.act.until-s.t<.6)continue
-    const q=api.near(p,s.players,q=>!busy(q)&&!A.grease.has(q.id)&&Math.abs(q.y-p.y)<1.6,NEAR)
-    if(!q)continue
+    const q=api.near(p,s.players,q=>!busy(q)&&!A.grease.has(q.id)&&shadowVisible(p,q)&&Math.abs(q.y-p.y)<1.6,NEAR)
+    if(!q){note(s,w,'没抹到',.6);continue}
     w.oil=0
     const other=secret(s,q)
     if(q._.dab&&other.oil&&!A.grease.has(p.id)){
       other.oil=0;q._.dab=false
       stain(p,q);stain(q,p)
-      for(const who of [w,other])note(s,who,'撞个正着，都沾油了！')
+      for(const who of [w,other])note(s,who,'双方沾油')
     }else A.dabs.push({from:p,to:q,at:s.t+DUCK})
   }
   A.dabs=A.dabs.filter(({from,to,at})=>{
@@ -125,7 +133,7 @@ function smudges(s,api){
     const [winner,face]=duck?[to,from]:[from,to]
     stain(face,winner)
     note(s,secret(s,winner),duck?'反抹成功！':'抹上了！')
-    note(s,secret(s,face),'沾了油，可能留下假脚印')
+    note(s,secret(s,face),'沾油了')
     api.stat(winner,duck?'wipeBack':'smudges')
     return false
   })
@@ -139,7 +147,7 @@ export function nightTick(s,api,dt){
   for(const e of s.events)e._.dark=true
 }
 
-function report(s,watch){
+function report(s,watch,viewer){
   const A=s._.act,cases=[]
   for(const [zone,at] of SEATS.entries()){
     const incidents=A.incidents.filter(e=>e.zone===zone)
@@ -148,7 +156,13 @@ function report(s,watch){
     let lost=0
     for(const e of incidents){
       lost+=e.count
-      for(const id of e.groups[e.count-1+Number(watch===zone)])near.add(id)
+      // Public pages always show at least three names. A stakeout can
+      // narrow a small table or a second helping further, provided that
+      // ruling out the witness still leaves two possible diners.
+      const checked=watch===zone
+      const tight=checked&&(e.count===2||s.players.length===4)
+      const group=tight&&e.groups[2].filter(id=>id!==viewer).length>=2?2:checked?1:e.count-1
+      for(const id of e.groups[group])near.add(id)
     }
     for(const mark of A.stains){
       if(!A.incidents.some(e=>flat(mark,SEATS[e.zone])<flat(mark,at)))near.add(mark.id)
@@ -172,7 +186,7 @@ export function lightsOn(s,api){
   // public from the dance, independent of where anyone ended the night.
   for(const p of s.players){
     const w=secret(s,p)
-    w.book.push(w.watch<0?page:report(s,w.watch))
+    w.book.push(w.watch<0?page:report(s,w.watch,p.id))
     if(page.cases.some(c=>c.zone===w.watch))p.score+=PAY.watch
     resetPosition(p)
   }
@@ -184,7 +198,7 @@ export function nightView(state,s,me,w){
   if(w){
     const dab=A.dabs.find(d=>d.to===me)
     Object.assign(a.mine,{zone:w.zone,packets:w.packets,bonus:w.bonus,watch:w.watch,bites:w.serving?.count||0,
-      seat:w.serving?.zone??-1,progress:Math.round(w.hold*100)/100,
+      seat:w.serving?.zone??-1,progress:Math.round(w.hold*100)/100,...(w.release?{release:true}:{}),
       oil:s.t<=a.until-.6?w.oil:0,duck:!!dab,until:dab?.at,wiping:A.dabs.some(d=>d.from===me),note:w.noteUntil>s.t?w.note:''})
   }
   // No global radar. Nearby unnamed shadows are rounded and never keep
@@ -201,12 +215,14 @@ export function nightView(state,s,me,w){
 
 // Desktop captions, touch pads and the personal countdown use one rule.
 export function nightAction(m={}){
+  if(m.release)return '松开再按'
   if(m.role==='thief')return m.bites>=2?'已夹满':m.bites?'再夹':'夹菜'
   return m.watch>=0?'已查过':'查席'
 }
 export function nightHint(m={}){
   if(m.duck)return '有人抹油！按踮脚反抹'
   if(m.wiping)return '正在抹油'
+  if(m.release)return nightAction(m)
   if(m.watch>=0||m.bites>=2){
     if(m.oil)return '靠近黑影抹油'
     return m.packets===7?'踮脚藏身防抹油':'去别席领红包'

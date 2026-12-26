@@ -3,15 +3,16 @@ import {AMBER,MINT,LIGHT,PANEL,ROSE,TEAM,SIDES,atY,high} from './overlay.js'
 import {giveSpace} from './performers.js'
 import {box,dot} from './sheets.js'
 import {INK,brick,petalPosition,petalAt,mayPaint,mayWash,guardable} from '../games/ink.js'
-import {ROOF,ballAt,landing,roofHeight,eligible,teammate,smash,spikeDrift,outside} from '../games/volley.js'
+import {ROOF,ballAt,landing,roofHeight,leap,eligible,playable,setTarget,smash,spikeDrift,outside} from '../games/volley.js'
 import {TEE,HOUSE,suggestAt,shotPreview,RING,STONE,ICE,eligibleBrush,releasePower} from '../games/curling.js'
-import {PLANK,selected,boardPos,buildable,reachBridge,saboteur,protection,loadBearing} from '../games/bridge.js'
+import {PLANK,selected,boardPos,buildable,reachBridge,saboteur,protection,afterStrike} from '../games/bridge.js'
 import {BITE,flags,bitePoint,biteTarget,bodyScreen} from '../games/dragon.js'
 
 const PI=Math.PI
 export function ink(v){
   const {s,p,f}=v,sel=petalAt(p)
   giveSpace(v,1.21,.7)
+  const petals=v.cache.petals??=[]
   for(const [i,tile] of f.bricks.entries()){
     const q=brick(i),sealed=tile.owner>=0
     const tint=sealed?TEAM[tile.owner]:i===f.gold?'#ffce51':'#d9d7bb'
@@ -25,7 +26,13 @@ export function ink(v){
         const petal=petalPosition(i,j)
         v.pad(atY(petal,.302),.41,TEAM[owner.team],{rect:owner.team===1,fill:.64,alpha:.95})
       }
-      if(!sealed&&k===p.i)v.pad(atY(petalPosition(i,j),.2),.168,MINT,{fill:1,thick:.16})
+      const index=i*4+j
+      if(!sealed&&k===p.i){
+        const point=petalPosition(i,j)
+        v.pad(atY(point,.342),.168,MINT,{fill:1,thick:.16})
+        if(petals[index]===-1)v.cues.impact(point,.64,{y:.37,color:MINT,life:.22})
+      }
+      petals[index]=k
     }
     if(sealed){
       const age=INK.lock-tile.expires+s.time
@@ -35,6 +42,11 @@ export function ink(v){
       if(age<.24)v.cues.box(q,1.92,1.78,{y:.2,style:'impact',progress:age/.24,alpha:1-age/.24,color:TEAM[tile.owner]})
       if(i===sel.n||age<.45)v.tag(high(q,1.35),SIDES[tile.owner],{size:11,bg:TEAM[tile.owner],fg:PANEL})
     }else if(i===f.gold)v.tag(high(q,.66),'双分',{size:12,bg:AMBER,fg:PANEL,edge:true,priority:4})
+  }
+  for(const e of s.events)if(e.type==='shield'&&s.t-e.t<.52){
+    const age=clamp((s.t-e.t)/.52)
+    v.prop('guardSigil',e.x,.4+.71*age,e.z,.68*(1-age**3),0,undefined,-.63)
+    v.cues.disc(e,.67,{style:'charge',y:.37,alpha:1-age,color:MINT})
   }
   for(const w of f.spray){
     const tile=f.bricks[w.n]
@@ -51,7 +63,6 @@ export function ink(v){
     const q=petalPosition(sel.n,sel.j),tile=f.bricks[sel.n]
     const opponent=s.players[tile.petals[sel.j]]?.team===1-p.team&&tile.owner<0
     const defend=guardable(s,p,sel.n,sel.j)
-    if(defend)v.tag(high(q,1.34),'护瓣',{priority:7,bg:ROSE,fg:PANEL,bar:(defend.at-s.time)/INK.wash})
     const usable=opponent?mayWash(s,p,sel.n,sel.j):mayPaint(s,p,sel.n,sel.j)||defend
     if(usable){
       const color=opponent?'#91efff':MINT
@@ -80,9 +91,9 @@ export function volley(v){
   for(const a of s.players){
     const q=v.at(a)
     q.floor=roofHeight(q.x)
-    q.y=q.floor+Math.sin(PI*clamp((f.jump[a.i]-v.now)/.54))*1.18
+    q.y=q.floor+leap(f,a.i,v.now)
     if(q.y>q.floor+.08)q.pose='spike'
-    if(f.last===a.i&&a.team===p.team)v.tag(high(q,2.64),'已触球',{size:11})
+    if(f.last===a.i&&a.team===p.team&&a!==p)v.tag(high(q,2.64),'已触球',{size:11})
   }
   if(!b)return
   // Only the flying mesh and its trail advance between snapshots. Contact
@@ -96,22 +107,27 @@ export function volley(v){
     const a=ballAt(b,v.now-.035*i)
     v.prop('point',a.x,a.h,a.z,.145-.021*i,0,b.fast?AMBER:'#eff6df')
   }
-  const own=b.side===p.team,can=eligible(s,p)&&f.last!==p.i&&f.touches<3
+  const own=b.side===p.team,can=eligible(s,p,point)&&f.last!==p.i&&f.touches<3
   const off=outside(to),save=!off&&f.saves[b.side]&&Math.abs(to.x)>ROOF.save
   const color=can?MINT:off?ROSE:tint
   v.cues.disc(to,.66,{style:'charge',y:floor+.066,progress:r,color,alpha:own?.98:.57})
   if(own){
     // A landing point and the area in which the ball can be played now
     // are different. The latter follows the flying ball, not its shadow's end.
-    const playable=r>ROOF.delay&&point.h-roofHeight(p.x)<ROOF.height&&f.last!==p.i&&f.touches<3
-    if(playable)v.cues.disc(point,ROOF.reach,{style:can?'charge':'range',color:can?MINT:AMBER,y:roofHeight(point.x)+.07})
-    if(!can)v.tag(high(to,1.65),off?'出界':save?'护檐':b.fast?'快球':'落点',{size:12,edge:true,priority:6,bg:color,fg:PANEL})
-    if(f.buffer[p.i]?.until>s.time)v.cues.disc(p,1.06,{style:'charge',color:LIGHT,y:roofHeight(p.x)+.093,progress:(f.buffer[p.i].until-s.time)/ROOF.buffer})
+    if(playable(s,p,point)&&f.last!==p.i&&f.touches<3)v.cues.disc(point,ROOF.reach,{style:can?'charge':'range',color:can?MINT:AMBER,y:roofHeight(point.x)+.07})
+    if(!can&&(off||save||b.fast))v.tag(high(to,1.65),off?'出界':save?'护檐':'快球',{size:12,edge:true,priority:6,bg:color,fg:PANEL})
+    const armed=f.buffer[p.i]
+    if(armed?.until>s.time)v.cues.disc(p,1.06,{style:'charge',color:armed.spike?AMBER:LIGHT,y:roofHeight(p.x)+.093,progress:(armed.until-s.time)/(armed.spike?ROOF.jump:ROOF.buffer)})
   }
-  if(can){
-    const mate=v.at(teammate(s,p)),boost=f.touches>0
+  // Show the intended pass while the receiver can still turn. A held
+  // reception resolves immediately on entering reach, before another frame.
+  if(own&&f.last!==p.i&&f.touches<3&&(can||r>ROOF.delay&&distance(p,to)<ROOF.reach)){
+    const boost=f.touches>0
     const aim=landing({to:smash(p,boost),side:1-p.team,slide:spikeDrift(boost)})
-    if(f.touches<2)v.link(high(v.at(p),1.52),high(mate,1.44),MINT,{arch:1.01,dash:true})
+    if(f.touches<2){
+      const mate=setTarget(s,p)
+      v.link(high(v.at(p),1.52),atY(mate,roofHeight(mate.x)+1.44),MINT,{arch:1.01,dash:true})
+    }
     v.cues.disc(aim,.63,{style:'target',color:AMBER,y:roofHeight(aim.x)+.08})
   }
 }
@@ -157,6 +173,14 @@ export function curling(v){
       const onIce=aimPoint(f,v.cache),risky=onIce.out
       v.cues.arrow(TEE,onIce,{style:'route',width:.25,color:'#214e6d'})
       v.cues.disc(onIce,STONE,{style:onIce.hit?'target':'range',color:risky?ROSE:onIce.hit?AMBER:color})
+      if(onIce.hit){
+        for(const {from,end} of [{from:onIce,end:onIce.rest},onIce.struck]){
+          if(distance(from,end)<STONE*.55)continue
+          const tint=end.out?ROSE:TEAM[end.team]
+          v.link(from,end,tint,{dash:true,width:.044,y:.08})
+          v.pad(end,STONE,tint,{dash:7,alpha:.92,fill:.13,thick:.11})
+        }
+      }
       if(mine&&risky)v.tag(high(onIce,.78),'出界',{bg:ROSE,fg:PANEL,size:12})
     }
     if(mine){
@@ -191,10 +215,8 @@ export function curling(v){
       const active=eligibleBrush(f,p),angle=Math.atan2(current.vz,current.vx)
       v.cues.cap(current,ICE.brush,angle,-ICE.slack/Math.max(.001,speed),{style:active?'charge':'range',color:active?MINT:'#205875',alpha:.86})
     }
-    // Keep the stone visible under a sweeper, with no persistent label
-    // across the thrower's own foot or the target rings.
-    if(s.players.some(q=>distance(q,current)<1.43))
-      v.tag(high(current,1.16),'壶',{bg:color,fg:PANEL,edge:true,size:11,dx:current.x>0?-29:29})
+    v.layer?.reserve(high(current,.35),STONE)
+    if(s.players.some(q=>distance(q,current)<1.43))v.cues.disc(current,.76,{style:'target',color,y:.16})
   }
   for(const a of s.players){
     const q=v.at(a),broom=f.mode!=='measure'&&a.i!==f.thrower&&a.team===f.team
@@ -220,7 +242,8 @@ function opposite(c,w,h,board,color,tip){
 }
 export function bridge(v){
   const {s,p,f}=v,attack=f.night&&saboteur(s,p),side=attack?1-p.team:p.team
-  const board=f.board[side],mark=selected(p),seen=reachBridge(board).seen
+  const board=f.board[side],mark=selected(p),{seen,furthest}=reachBridge(board)
+  const preview=f.night&&board[mark]?afterStrike(board,mark):null
   const night=clamp(f.night?(s.time-PLANK.night)*2.8:0)
   v.stage.sun.intensity=v.config.mood.sunPower*(1-.49*night)
   v.stage.sun.color.set(night>.5?'#80acfe':v.config.mood.sun)
@@ -237,14 +260,17 @@ export function bridge(v){
     const width=Math.abs(right.x-left.x)
     o.block((left.x+right.x)/2,left.y,width,width*.4)
   })
-  v.tag(high(at(-4.91,-6.13),.34),attack?'我方进度':'对岸进度',{size:11,leader:false})
+  v.tag(high(at(-4.91,-6.13),.34),SIDES[1-side],{size:11,bg:TEAM[1-side],fg:PANEL,leader:false})
   for(const [i,b] of board.entries()){
     const q=boardPos(i)
     const can=!f.night&&(f.begun[p.team]?buildable(board,i,f.placed[p.i]):i%5<2&&Math.floor(mark/5)===Math.floor(i/5))
     if(b)v.prop('plank',q.x,0,q.z,[1.12,1.1,1.291])
     const y=b?.182:-.346,x=PLANK.w/2,z=PLANK.d/2
     const valid=f.night?b:!f.begun[p.team]||can
-    if(b&&seen.has(i))v.pad(atY(q,.151),1.29,TEAM[side],{rect:true,alpha:.65,fill:.17,thick:.019})
+    if(b&&seen.has(i)){
+      const cut=preview&&mark!==i&&!preview.seen.has(i)
+      v.pad(atY(q,.151),1.29,cut?ROSE:TEAM[side],{rect:true,alpha:cut?.94:.65,fill:cut?.31:.17,thick:cut?.061:.019,dash:cut?8:0})
+    }
     if(can||mark===i||f.night&&f.vote[p.i]===i){
       const locked=f.night&&f.vote[p.i]===i
       const color=locked?attack?ROSE:MINT:mark===i?valid?MINT:ROSE:AMBER
@@ -258,9 +284,9 @@ export function bridge(v){
       v.pad(high(q,.24),1.33,guarded?MINT:ROSE,{rect:true,fill:.19,dash:9,alpha:clamp(2-s.time)})
       v.tag(high(q,2.29),guarded?'守住了':'被拆',{size:12,bg:guarded?MINT:ROSE,fg:PANEL})
     }
-    if(f.night&&mark===i&&loadBearing(board,i)&&f.vote[p.i]!==i)v.tag(high(q,1.77),'关键板',{priority:6,bg:AMBER,fg:PANEL})
+    if(mark===i&&furthest===5&&preview?.furthest<5&&f.vote[p.i]!==i)v.tag(high(q,1.77),'关键板',{priority:6,bg:AMBER,fg:PANEL})
     if(f.night&&f.vote[p.i]===i)v.tag(high(q,1.919),attack?'拆':'守',{priority:6,bg:attack?ROSE:MINT,fg:PANEL})
-    if(!f.night&&i===f.placed[p.i])v.tag(high(q,.33),'我的板',{size:11})
+    if(!f.night&&i===f.placed[p.i])v.cues.box(q,x-.12,z-.12,{y:.2,color:MINT,style:'charge'})
   }
   for(const a of s.players){
     if(a.hidden)continue
@@ -281,7 +307,7 @@ export function bridge(v){
   const y=fly?3.19+Math.sin(PI*s.time*.5):2.33
   v.prop('magpie',x,y,0,1.65,1.57)
   for(const d of [-1,1])v.prop('wing',x,y,0,1.65,d===1?1.57:-1.57,undefined,0,d*(fly?.92*Math.sin(v.t*16):.21))
-  v.tag(atY(at(7.52,0),1.84),'彼岸',{edge:true})
+  if(!f.night)v.cues.arrow(at(6.37,0),at(7.73,0),{width:.23,color:MINT,y:.32})
 }
 export function dragon(v){
   const {s,f,p,t}=v
@@ -304,14 +330,16 @@ export function dragon(v){
       v.cues.arrow(lead,target,{width:.24,color:flag?MINT:AMBER})
       if(flag)v.cues.disc(flag,.58,{style:'target',color:MINT})
     }
+    if(own&&f.turn[lead.i]>s.time){
+      v.pad(lead,1.06,AMBER,{progress:clamp(1-(f.turn[lead.i]-s.time)/BITE.turn),alpha:.82,thick:.078})
+    }
     if(team!==p.team&&!safe&&!lean&&distance(p,target)<4.2){
       v.cues.disc(target,BITE.reach,{style:flag?'live':'range',color:ROSE,alpha:flag?1:.61})
     }
-    if(!own&&team===p.team)v.tag(high(head,2.58),'龙头',{size:11,bg:col,fg:PANEL,edge:true})
     for(const [j,q] of flags(s,team).entries()){
       v.link(high(tail,.704),high(q,.863),col,{width:.079})
       v.prop('pennant',q.x,.836,q.z,j?1.11:.82,-.35,col,0,.13*Math.sin(4*t+j))
-      if(!j&&p.team!==team)v.tag(high(q,2.89),'尾旗',{edge:true,bg:AMBER,fg:PANEL,priority:5})
+      if(!j&&p.team!==team&&f.chains[p.team][0]===p.i)v.tag(high(q,2.89),'尾旗',{edge:true,bg:AMBER,fg:PANEL,priority:5})
     }
     if(safe)v.cues.disc(tail,1.35,{style:'charge',color:MINT,progress:(f.safe-s.time)/(f.last==null?BITE.opening:BITE.shield)})
     for(const i of order.slice(1,-1))if(f.length[i]<1.58)v.cues.disc(s.players[i],bodyScreen(f,i),{style:'charge',color:col,alpha:.78})

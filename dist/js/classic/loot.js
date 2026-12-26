@@ -94,7 +94,7 @@ export default class Loot extends Arena{
     if(p.id!==me&&p.bag>=5)o.text('×'+p.bag,x,y+12*o.unit,{size:12,color:'#ffdf91',chip:'#2c231ed9',line:null})
   }
   targets(s,p){
-    const out=[{x:this.z.x,z:this.z.z,label:'存',color:'#ffc23a',big:true,hot:p.bag>=5}]
+    const out=p.bag?[{x:this.z.x,z:this.z.z,label:'存',color:'#ffc23a',big:true,hot:p.bag>=5}]:[]
     let rich,best=Infinity
     for(const item of s.items)if(item.value>1){
       const d=(item.x-p.x)**2+(item.y-p.y)**2

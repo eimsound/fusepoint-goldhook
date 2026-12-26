@@ -1,11 +1,12 @@
 import {mistAt} from './haze.js'
 import {giveSpace} from './performers.js'
-import {at,clamp,count,rowOf} from '../rules.js'
+import {at,clamp,rowOf} from '../rules.js'
 import {AMBER,MINT,ROSE,LIGHT,PANEL,atY,high} from './overlay.js'
 import {motif,glyph,box,dot,stroke,poly,PALETTE} from './sheets.js'
-import {cellOf,cellPos,flagPit,flagReach,sight,MAZE} from '../games/fog.js'
+import {cellOf,cellPos,flagPit,flagReach,path,sight,MAZE} from '../games/fog.js'
 import {letterSpot,tileSpot,closestLetter,hintedLetter} from '../games/couplet.js'
 import {projectPaper} from '../stencil.js'
+import {PAPER_MIN} from '../games/shadow.js'
 import {shadowCloth} from './cloth.js'
 import {PANS,sackSpot,onPan,bagAt,panAt,SCALE,balanced} from '../games/weigh.js'
 import {tile,aimTile,PRINT} from '../games/print.js'
@@ -22,7 +23,6 @@ export function fog(v){
       v.cues.box(q,MAZE.step/2,MAZE.step/2,{style:'live',color:ROSE,alpha:.95})
       if(f.danger.includes(i)){
         v.prop('wayflag',q.x,.01,q.z,.66,0,ROSE)
-        if(!guide||i!==center)v.tag(high(q,1.77),'坑',{size:11,bg:ROSE,fg:PANEL})
       }
     }
     if(d===3){
@@ -35,7 +35,7 @@ export function fog(v){
   for(const [j,k] of f.flags.entries()){
     const q=cellPos(k),last=j===f.flags.length-1
     v.prop('wayflag',q.x,.11,q.z,last?.829:.57,-.12,last?AMBER:'#b5acad')
-    if(last)v.tag(high(q,2.28),f.checkpoints.includes(k)?'近处路旗':'路旗',{edge:true,priority:7,bg:AMBER,fg:PANEL})
+    if(last)v.tag(high(q,2.28),f.checkpoints.includes(k)?'✓':'⚑',{edge:true,priority:7,bg:AMBER,fg:PANEL})
   }
   // A stack of identical calls should never cover a corridor.
   const call=f.calls.findLast(q=>q.i!==p.i)
@@ -43,10 +43,11 @@ export function fog(v){
     v.cues.box(cellPos(call.n),MAZE.step/2,MAZE.step/2,{style:'charge',color:MINT,progress:(call.until-s.time)/2.3})
     v.tag(high(cellPos(call.n),1.41),'集合',{bg:MINT,fg:PANEL,edge:true})
   }
-  if(v.cache.revision!=null&&v.cache.revision!==f.revision&&f.flags.length>v.cache.flags){
-    v.cues.impact(cellPos(f.flags.at(-1)),MAZE.step/2,{depth:MAZE.step/2,color:AMBER})
+  const flag=s.events.findLast(e=>e.type==='flag'&&e.t>=s.t-s.time-1e-6)
+  if(flag&&flag.id!==v.cache.flag&&flag.n===f.flags.at(-1)){
+    v.cues.impact(cellPos(flag.n),MAZE.step/2,{depth:MAZE.step/2,color:AMBER,age:s.t-flag.t})
+    v.cache.flag=flag.id
   }
-  v.cache.revision=f.revision;v.cache.flags=f.flags.length
   if(guide){
     const q=cellPos(center),hero=v.at(p)
     hero.x=v.tall?0:-10.4;hero.z=v.tall?-8.3:.42;hero.y=2.24;hero.a=v.tall?1.52:1.04;hero.noMark=true;hero.pose='point'
@@ -61,11 +62,20 @@ export function fog(v){
     const close=flagReach(s,center),ok=close&&(f.tiles[center]===0||f.tiles[center]===3)
     if(ok)v.prop('wayflag',q.x,.14,q.z,.475,.26,MINT)
     else v.pad(q,.73,ROSE,{stripe:true,y:1.09,fill:.68,rect:true})
-    v.tag(high(q,1.93),ok?'插旗':!close?'太远':f.tiles[center]===2?'有坑':'换一格',{priority:8,bg:ok?MINT:ROSE,fg:PANEL,size:12})
+    if(!ok)v.tag(high(q,1.93),!close?'太远':f.tiles[center]===2?'坑':'墙',{priority:8,bg:ROSE,fg:PANEL,size:12})
   }else{
     const pit=flagPit(s,p)
     if(pit&&!f.danger.includes(pit.n))v.tag(high(pit,.45),'坑',{priority:4,bg:ROSE,fg:PANEL})
     if(p.pose==='dizzy')v.cues.disc(p,.93,{style:'charge',color:ROSE,progress:p.anim/.55})
+    else if(!f.arrived[p.i]){
+      // Draw only the next visible step. A distant flag is not permission
+      // to draw a shortcut through a wall or give away the hidden street.
+      const goal=call?.n??f.flags.at(-1)
+      if(goal!=null&&f.tiles[goal]>=0){
+        const next=path(f.tiles,center,goal)[1]
+        if(next!=null)v.cues.arrow(p,cellPos(next),{style:'route',color:call?MINT:AMBER,width:.23})
+      }
+    }
   }
   const cells=new Map()
   for(const q of s.players){
@@ -136,12 +146,14 @@ export function couplet(v){
     if(hot||hint)v.pad(m,1.21,hot?MINT:AMBER,{y:.96,tilt:-Math.PI/2+.5,depth:1.29,rect:true,fill:.08,dash:hot?0:14})
     if(hot)v.cues.arrow(v.at(p),at(q.x,-3.74),{style:'route',color:MINT,width:.26})
     if(right&&v.cache.filled&&!v.cache.filled[i])v.cues.impact(q,.91,{depth:.33,color:AMBER,y:1.03})
-    if(reader)v.tag(high(at(q.x,q.z-1.08),1.85),String(i+1),{size:11,bg:hint?AMBER:PANEL,fg:hint?PANEL:LIGHT})
   }
   v.cache.filled=f.filled.slice()
   for(const [i,t] of f.tiles.entries()){
-    if(!t||f.hands.includes(i))continue
     const q=tileSpot(i,k);q.z=4.03
+    if(!t||f.hands.includes(i)){
+      if(!reader&&f.hands[p.i]>=0&&low?.i===i)v.cues.box(q,.89,.99,{style:'target',color:AMBER})
+      continue
+    }
     if(low?.i===i&&!reader){
       v.cues.box(q,.99,1.04,{style:'target',color:MINT})
       if(!top)v.cues.arrow(v.at(p),at(q.x,q.z-.75),{style:'route',color:MINT,width:.23})
@@ -152,9 +164,9 @@ export function couplet(v){
   for(const a of s.players){
     const q=v.at(a),hand=f.hands[a.i]
     if(hand>=0){
-      const word=f.tiles[hand],high=f.ask[a.i]>s.time
-      q.pose=high?'raise':'hold'
-      if(high&&(reader||a===p))v.cues.disc(q,.97,{style:'charge',color:AMBER,progress:(f.ask[a.i]-s.time)/2.4})
+      const word=f.tiles[hand],raised=f.ask[a.i]>s.time
+      q.pose=raised?'raise':'hold'
+      if(raised&&(reader||a===p))v.cues.disc(q,.97,{style:'charge',color:AMBER,progress:(f.ask[a.i]-s.time)/2.4})
       const mine=a===p
       // Hold my tile beside the shoulder. The stretched portrait costume
       // used to hide the tile while the name tag covered its destination.
@@ -165,7 +177,7 @@ export function couplet(v){
         const side=Math.abs(x*v.layout.x+offset*outward)>limit?-outward:outward
         v.cache.handSide=side;x+=side*offset/v.layout.x
       }
-      const z=q.z+(mine?.47:0),y=mine?(high?2.58:1.62):(high?2.91:2.43)
+      const z=q.z+(mine?.47:0),y=mine?(raised?2.58:1.62):(raised?2.91:2.43)
       const tile={x,y:y+.13,z:z+.125}
       v.prop('letter',x,y,z,.77,0,'#fff0c7',.67)
       v.sheet('hand'+a.i,tile,.88,1.02,word,(c,w,h)=>paper(c,w,h,word,'#352137'),{angle:-.9,res:164})
@@ -173,8 +185,7 @@ export function couplet(v){
         v.layer?.reserve(tile,.63,.74)
         q.noPin=true
         const below=q.z<.24
-        v.tag({x:q.x,y:below?.025:q.size*2.25,z:q.z+(below?q.size*1.15:0)},'我',
-          {bg:MINT,fg:PANEL,size:12,priority:10,leader:false})
+        if(!below)v.layer?.pin(high(q,q.size*2.25))
       }
     }
     if(f.readers[a.i])v.prop('brush',q.x+.61,1.04,q.z+.12,.66,-q.a,undefined,.28,.38)
@@ -194,7 +205,10 @@ export function shadow(v){
     q.z=(v.tall?3.35:1.88)+q.z*.439;q.x*=.875;q.size*=a===p?1.117:.83;q.pose='hold'
     if(a===p){
       const dot=projectPaper(a.x,a.z)
-      v.link(high(q,1.64),{x:dot.x,y:6.17-dot.z,z:-5.42},'#ffe9a9',{dash:true,width:.021,steps:19})
+      const pin={x:dot.x,y:6.17-dot.z,z:-5.42},fits=f.fit[a.i]>=PAPER_MIN
+      v.link(high(q,1.64),pin,fits?MINT:'#ffe9a9',{dash:true,width:.021,steps:19})
+      if(fits&&v.cache.fits===false)v.cues.impact(pin,.59,{y:pin.y,upright:true,color:MINT})
+      v.cache.fits=fits
     }
   }
   if(f.held>0)v.cues.box(at(0,-5.49),8.62,5.61,{style:'charge',color:MINT,upright:true,y:6.17,progress:f.held})
@@ -205,7 +219,7 @@ export function weigh(v){
   const {s,p,f,t}=v,log=f.logs.at(-1),show=log&&s.time<f.until&&!f.voting
   if(f.logs.length)v.paint((c,o)=>{
     const k=clamp(o.unit,.86,1.23),x=o.w/2,phone=o.w<610
-    const y=phone?Math.max(112,o.h*.235):o.ceiling+17*k,spacing=144*k
+    const y=phone&&v.tall?Math.max(o.ceiling+17*k,o.h*.183):o.ceiling+17*k,spacing=144*k
     for(const [i,r] of f.logs.entries()){
       const cx=x+rowOf(i,f.logs.length,spacing)
       box(c,cx-68*k,y-14*k,136*k,27*k,7*k,'#261c2cef')
@@ -228,7 +242,7 @@ export function weigh(v){
     v.prop('pan',q.x,y,q.z)
     for(const k of [-1,1])v.rod({x:q.x+1.19*k,y:y+.28,z:q.z},{x:q.x,y:y+2.52,z:q.z},.021,AMBER)
     const bags=show?i?log.right:log.left:onPan(f,i)
-    if(!f.voting)v.tag(high(q,3.65),(i?'右  ':'左  ')+(bags.map(j=>j+1).join('·')||'空'),{bg:i?'#234977':'#923f31',priority:4,edge:true})
+    if(!f.voting&&!show&&bags.length)v.tag(high(q,3.65),bags.map(j=>j+1).join('·'),{bg:i?'#234977':'#923f31',priority:4,edge:true})
     for(const [k,j] of bags.entries()){
       const x=q.x+rowOf(k,bags.length,.77)
       v.prop('sachet',x,y+.24,q.z,.716,0,PALETTE[j])
@@ -242,7 +256,7 @@ export function weigh(v){
     }else if(!f.voting&&balanced(f)&&f.proposal>=0)v.cues.disc(q,1.28,{style:'target',color:AMBER})
   })
   for(const [j,k] of f.bags.entries()){
-    const q=sackSpot(j),hot=bagAt(p)===j,votes=count(f.vote,v=>v===j)
+    const q=sackSpot(j),hot=bagAt(p)===j&&(k===-1||k===p.i+2)&&!show
     if(k===-1&&!(show&&(log.left.includes(j)||log.right.includes(j)))){
       v.prop('sachet',q.x,0,q.z,1.04,.057*Math.sin(t*2+j),PALETTE[j]);v.shade(q.x,0,q.z,.82)
     }else if(k>=2){
@@ -250,17 +264,19 @@ export function weigh(v){
       v.prop('sachet',a.x,1.1,a.z+.65,.74,0,PALETTE[j])
     }
     const voted=f.voting&&f.vote[p.i]===j
-    if(hot&&!show){
+    if(f.leaders?.includes(j))v.cues.disc(q,1.31,{style:'target',color:AMBER})
+    if(hot){
       v.cues.disc(q,SCALE.bag,{color:AMBER,alpha:.72})
       v.cues.disc(q,.93,{style:'target',color:AMBER})
     }else if(voted)v.cues.disc(q,.94,{style:'charge',color:MINT})
     else v.pad(q,.98,MINT,{alpha:.25,fill:.11})
-    v.tag(high(q,1.97),String(j+1)+(votes?' · '+votes+' 票':''),{priority:5,size:14,bg:hot?AMBER:f.vote[p.i]===j?MINT:PANEL,fg:hot||f.vote[p.i]===j?PANEL:LIGHT})
+    v.tag(high(q,1.97),String(j+1)+(voted?' ✓':''),{priority:5,size:14,bg:voted?MINT:hot?AMBER:PANEL,fg:hot||voted?PANEL:LIGHT})
   }
-  if(f.proposal>=0)v.tag(high(v.at(f.proposal),2.97),'请确认',{bg:AMBER,fg:PANEL,priority:5})
+  if(f.proposal>=0&&f.proposal!==p.i)v.tag(high(v.at(f.proposal),2.97),'称重？',{bg:AMBER,fg:PANEL,priority:5})
 }
 export function print(v){
   const {s,p,f}=v,selected=aimTile(p)
+  const arrived=v.cache.stamps??=[]
   for(let i=0;i<9;i++){
     const q=tile(i),id=f.sheet[i],stamp=f.stamps[i],done=f.found[i],wet=f.stain[i]>s.time,hot=selected===i
     const key=[id,done,wet,hot,stamp?.value,Number(!f.visited[i]&&s.time>=20)].join('_')
@@ -287,7 +303,9 @@ export function print(v){
       v.cues.box(q,x,z,{style:'charge',y:.102,progress,color:wet?ROSE:MINT})
     }
     if(hot&&!done)v.cues.box(q,x-.095,z-.1,{style:'target',color:wet?ROSE:AMBER,y:.123})
-    if(f.sent[i]&&!done&&!stamp)v.cues.box(q,x-.21,z-.2,{style:'range',color:MINT,y:.13})
+    if(f.sent[i]&&!done&&!stamp)v.cues.box(q,x-.21,z-.2,{style:'charge',progress:(f.sent[i]-s.time)/PRINT.stamp,color:MINT,y:.13})
+    if(stamp&&hot&&arrived[i]!==stamp.end)v.cues.impact(q,x,{depth:z,color:MINT,y:.14,age:s.time+PRINT.stamp-stamp.end})
+    arrived[i]=stamp?.end
     if(done&&v.cache.found&&!v.cache.found[i])v.cues.impact(q,x,{depth:z,color:MINT,y:.126})
   }
   v.cache.found=f.found.slice()
@@ -308,8 +326,8 @@ export function print(v){
   if(f.stamps[selected]||v.detail?.until>performance.now()&&v.detail.part===s.part&&v.detail.cell===selected){
     const j=selected,stamp=f.stamps[j]
     v.paint((c,o)=>{
-      const r=Math.min(78,o.w*.173,o.h*.11),pt=o.project(tile(j)),span=stamp?2*r:r
-      const x=pt.x<o.w/2?o.w-span-20:span+20,y=o.ceiling+r+13
+      const r=Math.min(72,o.w*.173,o.h*.11),pt=o.project(tile(j)),span=stamp?2*r:r
+      const x=v.tall?o.w*.5:pt.x<o.w/2?o.w-span-20:span+20,y=o.ceiling+r+13
       const a=x-(stamp?r:0)
       box(c,a-r-9,y-r-9,r*(stamp?4:2)+18,r*2+18,21,PANEL)
       for(const [k,id] of [f.sheet[j],stamp?.value].entries())if(id!=null){

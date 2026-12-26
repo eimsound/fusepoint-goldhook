@@ -222,12 +222,11 @@ export default class DanceView{
     const {hud}=this,name=id=>s.players.find(p=>p.id===id)?.name||'',intro=s.phase==='intro',dancing=(step==='ready'||step==='dance')&&s.phase==='play'
     const opening=a.loop===2&&step==='ready'&&Math.abs((a.from||0)-(a.beat.at||0))<.05
     const reading=intro||opening&&this.age<1.35&&now<a.beat.at+3
-    if(mine.role)hud.identity(mine.role,mine.mates?.map(name).join('、')||'',reading,intro,a.thiefCount)
-    if(intro||s.phase==='tally'){hud.role.hidden=true;hud.card.hidden=true}
+    hud.identity(mine.role,mine.mates?.map(name).join('、')||'',!!mine.role&&reading&&!intro&&s.phase==='play')
     const hot=hud.beats(a.moves||[],now,mine.res||'',dancing&&!reading,mine.lag||0)
-    if(!dancing)hud.keys(hot,false,step==='dark'||step==='vote'?step:'',mine)
+    if(!dancing||reading)hud.keys(hot,false,step==='dark'||step==='vote'?step:'')
     hud.stations(step==='dark',mine,p=>this.project(p))
-    if(step==='dark')for(const jar of s.items){
+    if(step==='dark'&&!mine.oil)for(const jar of s.items){
       const [x,y]=this.project({x:jar.x,y:1.55,z:jar.z})
       hud.tag('jar'+jar.id,x,y,'油罐')
     }
@@ -238,7 +237,7 @@ export default class DanceView{
       this.said=a.loop
       const real=out.thieves.map(id=>name(id)+' '+out.ate[id]+' 盘').join('、')
       const prank=Object.entries(out.smears||{}).map(([id,by])=>name(by)+'给'+name(id)+'抹油')
-      const title=out.safe?'一盘没少！':out.guilty?'抓对了！':out.id?'冤枉啊！':'偷吃鬼溜了'
+      const title=out.safe?'一盘没少！':out.guilty?'偷吃鬼落网！':out.id?'冤枉啊！':'偷吃鬼溜了'
       const personal=mine.role==='thief'?(mine.ate?out.id===me?'被抓了，夹菜分清零':'保住了 '+mine.ate+' 盘':'你没动筷'):
         out.safe?'守住了年夜饭 +'+PAY.safe:mine.vote?('你投给了 '+name(mine.vote)+(out.thieves.includes(mine.vote)?' · 猜中 +'+PAY.vote:' · 猜错了')):mine.firstVote?'首投 '+name(mine.firstVote)+' · 未复投':'你没投票'
       hud.shout(title,(real?'偷吃 · '+real+'\n':'')+personal+(prank.length?'\n'+prank.join('、'):''),out.guilty||out.safe?'#8dffbc':'#ffb285',4)
@@ -247,10 +246,11 @@ export default class DanceView{
     const tally={};if(out&&step==='tally'){let n=0;for(const v of Object.values(out.v))if(this.age>(n++)*.09+.4)tally[v]=(tally[v]||0)+1}
     const c=this.stage.camera;c.updateMatrixWorld()
     for(const p of s.players){
-      const h=this.heads.get(p.id);if(!h||h.y==null||intro||p.id===me||step==='dance'||step==='ready')continue
-      if(step==='dark'||step==='fly'&&p.id!==out?.id)continue
+      const h=this.heads.get(p.id);if(!h||h.y==null||s.phase!=='play'||p.id===me||!['vote','tally','fly'].includes(step))continue
+      if(step==='fly'&&p.id!==out?.id)continue
+      if(step==='vote'&&this.assist!==p.id)continue
       const lift=1.98*(p.size||1)
-      const [x,y,z]=this.project({x:h.x,y:h.y+lift,z:h.z});if(z>1||step==='load'&&p.id!==out?.id||x<-20||x>this.stage.w+20)continue
+      const [x,y,z]=this.project({x:h.x,y:h.y+lift,z:h.z});if(z>1||x<-20||x>this.stage.w+20)continue
       const mark=step==='vote'&&this.assist===p.id
       const stagger=step==='vote'?(s.players.indexOf(p)%2)*14:0
       hud.tag(p.id,clamp(x,26,this.stage.w-26),y-stagger,p.name,{me:p.id===me,big:step==='vote'||step==='lit'||step==='tally',votes:tally[p.id]||0,hot:!!mark})

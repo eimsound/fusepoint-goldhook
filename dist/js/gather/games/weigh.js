@@ -1,5 +1,6 @@
 import {at,count,fx,go,near,pick,place,pose,range,rowOf,walk} from '../rules.js'
 import {hideSeat} from './minds.js'
+import {noteHands,teammatePlaying} from './ice-help.js'
 import {soloPlayer} from './solo.js'
 
 export const SCALE={pan:2.15,bag:1.75,settle:1.35}
@@ -19,6 +20,12 @@ export function tied(f){
   const n=range(6,i=>count(f.vote,q=>q===i)),top=Math.max(...n)
   return top===0?[]:range(6).filter(i=>n[i]===top)
 }
+function ballot(s){
+  const f=s.field
+  // A relief clerk's tie-break is not an extra vote. A later human edit
+  // can remove a candidate or resolve the tie altogether.
+  return s._.secret.tieBreak?tied({vote:f.vote.filter((_,i)=>i!==f.shop)}):tied(f)
+}
 function weigh(s){
   const f=s.field,j=s._.secret.heavy
   if(f.logs.length>=2||!balanced(f))return
@@ -26,6 +33,35 @@ function weigh(s){
   f.logs.push({left,right,side:left.includes(j)?-1:right.includes(j)?1:0})
   f.bags.fill(-1);f.proposal=-1;f.until=s.time+SCALE.settle
   fx(s,'weigh',at(0,-2),f.logs.at(-1).side)
+}
+function sample(s,keys){
+  const f=s.field
+  let moved=false
+  // Grab the sack visible on the hook or on top of the pan. Reaching for
+  // an empty pan cannot pick up a bag another player just put there.
+  const moves=s.players.filter(p=>keys[p.i].j).map(p=>{
+    const hold=f.bags.indexOf(p.i+2),side=panAt(p)
+    const bag=hold>=0?hold:side>=0?onPan(f,side).at(-1):bagAt(p)
+    return {p,hold,side,bag}
+  }).filter(({hold,side,bag})=>hold>=0||f.bags[bag]===side)
+  moves.sort((a,b)=>Number(a.p.auto)-Number(b.p.auto))
+  for(const {p,hold,side,bag} of moves){
+    if(hold<0&&f.bags[bag]!==side)continue
+    f.bags[bag]=hold>=0?side:p.i+2
+    moved=true;f.proposal=-1;fx(s,'pick',p,bag,p.i);pose(p,'bend')
+  }
+  // Every hand gets to move before consent is resolved. Changing the
+  // sample cancels a pending confirmation regardless of seating order.
+  if(moved||!balanced(f))return
+  const callers=s.players.filter(p=>keys[p.i].k&&p.i!==f.proposal)
+  const caller=callers.find(p=>!p.auto)||callers[0]
+  if(!caller)return
+  if(f.proposal>=0){
+    if(!caller.auto||s._.secret.consent||s.players.every(p=>p.bot))weigh(s)
+  }else{
+    s._.secret.consent=!caller.auto
+    f.proposal=caller.i;pose(caller,'wave');fx(s,'call',caller,0,caller.i)
+  }
 }
 // In practice the shopkeeper chooses the sample. One assistant mirrors
 // a placement on the other pan, never taking another bag while one is held.
@@ -49,48 +85,46 @@ export const weighBags={
     s._.secret.heavy=pick(s,range(6))
     for(const p of s.players)place(p,at(rowOf(p.i,n,Math.min(2,13/n)),.5))
   },
-  critical:(s,p)=>!soloPlayer(s)&&(s.players.length===2||s.field.voting&&p.i===s.field.shop&&tied(s.field).length>1),
+  critical(s,p){
+    if(!teammatePlaying(s,p))return false
+    const f=s.field
+    if(f.voting)return p.i===f.shop&&(f.vote[p.i]<0||s._.secret.tieBreak)&&ballot(s).length>1
+    if(f.bags.includes(p.i+2))return true
+    // One missing counter-signature blocks the entire table, however
+    // many empty seats there are. Reserve a single relief clerk for it.
+    const idle=s.players.filter(q=>!q.bot&&s._.idle[q.i]>=3-1e-6)
+    return idle.length===s.players.length-1&&idle[0]===p
+  },
   tick(s,keys,dt){
-    const f=s.field,proposer=f.proposal
-    const decided=f.logs.length===2||f.logs.length===1&&candidates(f.logs).length===1
-    if(!f.voting&&(s.time>=19-1e-6||decided&&s.time>=f.until)){
-      f.voting=true;f.since=s.time;f.bags.fill(-1);f.proposal=-1
+    noteHands(s,keys)
+    const f=s.field
+    for(const p of s.players)walk(p,keys[p.i],dt,[-8,8,-4.4,4.6],8.15)
+    if(!f.voting){
+      // Resolve the last visible scale frame before opening the ballot.
+      // A confirmation still counts and a grab cannot become a vote.
+      if(s.time>=f.until&&s.time<19-1e-6)sample(s,keys)
+      const decided=f.logs.length===2||f.logs.length===1&&candidates(f.logs).length===1
+      if(s.time+dt>=19-1e-6||decided&&s.time+dt>=f.until){
+        f.voting=true;f.since=s.time+dt;f.bags.fill(-1);f.proposal=-1
+      }
+      return
     }
+    const people=s.players.filter(p=>!p.bot)
+    if(!s._.secret.active.size&&people.length)return
     for(const p of s.players){
       const i=p.i,c=keys[i]
-      walk(p,c,dt,[-8,8,-4.4,4.6],8.15)
-      if(s.time<f.until&&!f.voting)continue
-      const j=bagAt(p),side=panAt(p)
-      if(f.voting){
-        if(j>=0&&(c.j&&f.vote[i]<0||c.k&&f.vote[i]>=0)&&f.vote[i]!==j){
-          f.vote[i]=j;fx(s,'vote',sackSpot(j),j,i);pose(p,'point')
-        }
-        continue
-      }
-      if(c.j){
-        const hold=f.bags.indexOf(i+2)
-        let changed=true
-        if(hold!==-1){f.bags[hold]=side}
-        else if(j>=0&&f.bags[j]===-1){f.bags[j]=i+2}
-        else if(side>=0&&onPan(f,side).length)f.bags[onPan(f,side).at(-1)]=i+2
-        else changed=false
-        if(changed){f.proposal=-1;fx(s,'pick',p,hold,i);pose(p,'bend')}
-      }
-      if(c.k&&balanced(f)){
-        // A second thumb pressed in the same frame as a proposal hasn't
-        // seen the request yet. Two bots must not ratify it in one tick.
-        if(proposer>=0&&f.proposal===proposer&&proposer!==i){weigh(s);break}
-        if(f.proposal<0){f.proposal=i;pose(p,'wave');fx(s,'call',p,0,i)}
+      if(f.vote[i]<0?!c.j:!c.k)continue
+      const j=bagAt(p)
+      if(j>=0&&f.vote[i]!==j){
+        if(i===f.shop)s._.secret.tieBreak=p.auto&&people.length>0
+        f.vote[i]=j;fx(s,'vote',sackSpot(j),j,i);pose(p,'point')
       }
     }
-    if(f.voting){
-      const solo=soloPlayer(s)
-      if(solo?f.vote[solo.i]>=0:f.vote.every(k=>k>=0))f.closeAt??=Math.min(s.span,s.time+2.5)
-      if(f.closeAt!=null&&s.time+dt>=f.closeAt)s._.skip=true
-    }
+    if((people.length?people:s.players).every(p=>f.vote[p.i]>=0))f.closeAt??=Math.min(s.span,s.time+2.5)
+    if(f.closeAt!=null&&s.time+dt>=f.closeAt)s._.skip=true
   },
   end(s){
-    const f=s.field,leaders=tied(f),n=f.vote[f.shop],heavy=s._.secret.heavy
+    const f=s.field,leaders=ballot(s),n=f.vote[f.shop],heavy=s._.secret.heavy
     const answer=leaders.length===1?leaders[0]:leaders.includes(n)?n:-1
     if(leaders.length>1&&answer<0){s.reveal={heavy,answer,tie:true};return false}
     s.reveal={heavy,answer}
@@ -105,7 +139,7 @@ export const weighBags={
     v.events=v.events.filter(e=>e.type!=='vote'||e.who===me?.i)
     for(const p of v.players)if(p.i!==me?.i)hideSeat(p)
     if(me?.i===f.shop&&(f.closeAt!=null||s.time>=s.span-2.5)){
-      const leaders=tied(f)
+      const leaders=ballot(s)
       if(leaders.length>1)v.field.leaders=leaders
     }
   },
@@ -115,12 +149,15 @@ export const weighBags={
     const remaining=candidates(f.logs)
     const solo=soloPlayer(s)
     if(f.voting){
-      if(solo)return {}
       const leaders=f.leaders||[]
+      // An assistant cannot outvote the people at the table. Only an
+      // unattended shopkeeper can break an actual tie at closing time.
+      const attended=s.players.some(q=>!q.bot)
+      if(attended&&leaders.length<2)return {}
       const options=remaining.filter(i=>leaders.includes(i))
-      const goal=p.i===f.shop&&leaders.length>1&&s.time>23?options[0]??leaders[0]:remaining[0]
+      const goal=leaders.length>1?options[0]??leaders[0]:remaining[0]
       if(f.vote[p.i]===goal)return go(p,at(rowOf(p.i,s.players.length,1.32),.66),.47)
-      if(s.time<f.since+1.62+.231*p.i)return {}
+      if(!attended&&s.time<f.since+1.62+.231*p.i)return {}
       return go(p,sackSpot(goal),.65,{fire:f.vote[p.i]<0,dash:f.vote[p.i]>=0})
     }
     if(f.logs.length===2||remaining.length===1)return {}

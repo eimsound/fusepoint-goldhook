@@ -1,5 +1,7 @@
 import {count,fx,go,grid,place,pose,range,shuffle,slot,walk} from '../rules.js'
 import {hideSeat} from './minds.js'
+import {noteHands} from './ice-help.js'
+import {coverRole} from './puzzle-help.js'
 import {soloPlayer} from './solo.js'
 export const motifNames=['锦鲤','门神','灯笼','寿桃','折扇','喜鹊','铜钱','兔子','福字']
 export const PRINT={w:4.35,d:3.25,stamp:4,block:2,review:3}
@@ -20,30 +22,42 @@ export const print={
     f.stain=range(9,()=>0)
     for(const p of s.players)place(p,tile((4+Math.floor(p.i/2)*2)%9))
   },
-  critical:(s,p)=>!soloPlayer(s)&&s.players.length<=3&&s.players.filter(q=>sideAt(s,q)===sideAt(s,p)).length===1,
+  critical:(s,p)=>coverRole(s,p,q=>sideAt(s,q)===sideAt(s,p)),
   tick(s,keys,dt){
-    const f=s.field,{panels,ink,retry}=s._.secret,solo=soloPlayer(s)
+    noteHands(s,keys)
+    const f=s.field,{panels,ink,retry}=s._.secret,attended=s.players.some(q=>!q.bot)
+    const send=[],reports=new Map()
     for(const p of s.players){
       const c=keys[p.i],side=sideAt(s,p)
       if(c.cell!=null&&c.cell<9)place(p,tile(c.cell))
       else walk(p,c,dt,[-5.95,5.95,-4.65,4.65],7.7)
       const j=aimTile(p)
       if(f.found[j]||f.stain[j]>s.time)continue
-      if(c.j){
-        ink[1-side][j]={value:panels[side][j],end:s.time+PRINT.stamp};f.visited[j]=true;pose(p,'raise')
+      if(c.j)send.push({p,side,j})
+      if(c.k&&(!p.auto||!attended)&&retry[p.i]<=s.time&&ink[side][j]?.end>s.time){
+        if(!reports.has(j))reports.set(j,[])
+        reports.get(j).push(p)
       }
-      if(c.k&&retry[p.i]<=s.time&&(!solo||p===solo)&&ink[side][j]?.end>s.time){
-        if(ink[side][j].value!==panels[side][j]){
-          f.found[j]=true;s.progress++
-          fx(s,'join',tile(j),j,p.i)
-        }else{
-          // Misses cost the caller a moment to compare the next print.
-          // The other workshop can keep looking and reporting as usual.
-          retry[p.i]=s.time+PRINT.review
-          f.stain[j]=s.time+PRINT.block;fx(s,'ink',tile(j),j,p.i)
-        }
-        ink[0][j]=ink[1][j]=null;pose(p,'point')
+    }
+    // A shared find counts once. An incorrect report holds only the
+    // people who made it, even when both workshops call on the same tick.
+    for(const [j,callers] of reports){
+      const side=sideAt(s,callers[0]),found=ink[side][j].value!==panels[side][j]
+      if(found){f.found[j]=true;s.progress++}
+      else f.stain[j]=s.time+PRINT.block
+      for(const p of callers){
+        if(!found)retry[p.i]=s.time+PRINT.review
+        pose(p,'point')
       }
+      fx(s,found?'join':'ink',tile(j),j,callers[0].i)
+      ink[0][j]=ink[1][j]=null
+    }
+    // Everyone judges the rubbings visible at the start of this frame.
+    // A simultaneous delivery cannot trigger an unseen hit or a penalty.
+    for(const {p,side,j} of send){
+      if(f.found[j]||f.stain[j]>s.time)continue
+      ink[1-side][j]={value:panels[side][j],end:s.time+PRINT.stamp}
+      f.visited[j]=true;pose(p,'raise')
     }
     if(count(f.found,Boolean)===3)s._.skip=true
   },
@@ -68,9 +82,9 @@ export const print={
     const ix=range(9).filter(i=>!f.found[i]&&f.stain[i]<=s.time)
     const others=s.players.filter(q=>!q.hidden&&q.auto)
     const seat=others.indexOf(p)
-    if(soloPlayer(s)){
-      // Return a requested rubbing, even when it matches. In solo games
-      // the verdict belongs to the person looking at both drawings.
+    if(s.players.some(q=>!q.bot)){
+      // Return a requested rubbing even when it matches. The people
+      // looking at the drawings decide what to report.
       b.last??=range(9,()=>0)
       for(const i of ix)if(f.sent[i])b.last[i]=f.sent[i]
       const queue=ix.filter(i=>!f.sent[i]).sort((i,j)=>Number(!!f.stamps[j])-Number(!!f.stamps[i])||b.last[i]-b.last[j])
@@ -85,9 +99,7 @@ export const print={
     const at=aimTile(p)
     if(p.pose==='raise')b.last[at]=s.time
     const order=ix.filter(i=>b.last[i]<s.time-3.1).sort((i,j)=>Number(f.visited[i])-Number(f.visited[j])||b.last[i]-b.last[j])
-    // A human already comparing this tile should get a moment to react.
-    const humans=s.players.filter(a=>!a.hidden&&!a.auto)
-    const k=order.filter(i=>!humans.some(q=>aimTile(q)===i)||s.time>13)[seat]
+    const k=order[seat]
     if(k==null)return {}
     return go(p,tile(k),.66,{fire:true})
   }

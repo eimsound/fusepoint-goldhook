@@ -28,7 +28,8 @@ export function tradeSlot(p,kind){
   }
   return -1
 }
-export const aboard=(p,tri)=>!!tri&&Math.abs(p.x-tri.x)<BED.w/2+BED.lip&&Math.abs(p.z)<BED.d/2+BED.lip&&p.y>BED.h-BED.lip
+export const aboard=(p,tri)=>!!tri&&p.ground&&Math.abs(p.y-BED.h)<BED.lip&&
+  Math.abs(p.x-tri.x)<BED.w/2+BED.lip&&Math.abs(p.z)<BED.d/2+BED.lip
 export const takeCount=(p,q)=>Math.max(0,Math.min(q.stack.length>=5?2:1,q.stack.length-1,(p.capacity??RULE.cap)-p.stack.length))
 const distance=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z)
 export function nearbyBench(s,p){
@@ -88,9 +89,9 @@ export function destination(s,p,level){
     }
     return {...near,key:'fire',icon:'fire',label:'烤火',y:1.9,color:'#ff8c31'}
   }
-  if(p.swap!=null){
-    const o=s.items?.find(q=>q.id===p.swap)
-    if(o&&o.kind===activeOrder(s,p)?.k)return {key:'order',icon:'star',label:'可换单',x:o.x,z:o.z,y:o.y+1.25,color:'#ff8d42'}
+  if(p.swap!=null||p.request!=null){
+    const o=s.items?.find(q=>q.id===(p.swap??p.request))
+    if(o&&o.kind===activeOrder(s,p)?.k)return {key:'order',icon:'star',label:p.swap!=null?'可换单':GOODS[o.kind],x:o.x,z:o.z,y:o.y+1.25,color:'#ff8d42'}
   }
   if(n&&home)return {key:'home',icon:'home',label:'你家',x:home.x,z:home.z,y:2.2,color:'#ffcf4a'}
   if(p.bench||p.canGrab||p.snatcher||s.players?.some(q=>q.snatcher===p.id))return

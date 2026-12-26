@@ -13,7 +13,8 @@ const {abs,min,max,hypot,sin}=Math
 // A press just before landing should work once. Only another key-down
 // queues the next jump. The recovery runs in the air as well as on the floor.
 export function jumpIntent(u,pressed,grounded,busy,dt){
-  u.leap=busy?0:pressed&&!u.pressed ? .12 : max(0,(u.leap||0)-dt)
+  // A fresh jump can interrupt core work. An old buffered jump cannot.
+  u.leap=pressed&&!u.pressed ? .12 : busy?0:max(0,(u.leap||0)-dt)
   u.pressed=!!pressed
   u.tired=max(0,(u.tired||0)-dt*2.2)
   if(!u.leap||!grounded||u.tired>.6)return false

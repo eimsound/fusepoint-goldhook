@@ -27,6 +27,7 @@
   mask:repeating-conic-gradient(from 12deg,black 0 66deg,transparent 66deg 90deg)
 }
 .oreLock:after{inset:4px;border:1px solid #fff5d170}
+.oreLock.braked:before{mask:none;box-shadow:0 0 0 2px #241722aa,inset 0 0 0 1px #24172299}
 .oreLock.lead:after{border:2px dashed currentColor}
 .oreLock.steal:after{inset:22%;border-radius:3px;transform:rotate(45deg);border:2px solid currentColor}
 .oreLock.stone:after{border-radius:25%}
@@ -60,12 +61,6 @@
 .mineBar #contract{background:linear-gradient(90deg,#ffce6d var(--time),#4613218a var(--time)) left bottom / 100% 2px no-repeat;padding:0 3px 4px}
 .mineBar #contract.rush{color:#fff6bc}
 .mineBar #hint{font-size:13px}
-.mineBar #winch{
-  position:relative;top:auto;left:auto;transform:none;margin:3px 0 0;width:100%;height:11px;
-  border-color:#2d1714;box-shadow:0 0 0 1px #ecb75d9c;
-  background:linear-gradient(90deg,#481d20 var(--enter),#fff 0 calc(var(--enter) + 2px),#56e997 0 calc(var(--exit) - 2px),#fff 0 var(--exit),#481d20 0)
-}
-.mineBar #winch i{width:4px;transform:translateX(-50%);background:white;box-shadow:0 0 3px 1px #260e13}
 .mineBar .matchCenter.ready{background:linear-gradient(110deg,#114234,#167451);border-color:#90ffc3}
 .mineBar .matchCenter.ready #hint{color:white}
 #mobile #fireKey.pull{--progress:0deg!important}
@@ -78,7 +73,6 @@
 @media(max-height:530px) and (orientation:landscape){
   .mineBar.matchBar .matchCenter{top:-6px;min-width:0;padding:9px 13px 6px;gap:10px}
   .mineBar #hint,.mineBar #contract,.mineBar .matchSide span{font-size:12px}
-  .mineBar #winch{position:absolute;top:100%;width:74%;margin-top:0}
   .oreStar{width:8px;height:8px}
   .oreStar:before{box-shadow:inset 0 0 0 1px #612e0e,0 1px 4px #160807}
   .oreSelf{font-size:10px;padding:1px 5px}
@@ -99,7 +93,6 @@
 .pitSign small{font-weight:800;letter-spacing:.14em;font-size:14px;color:var(--accent)}
 .pitSign h1{font-size:clamp(38px,7vh,70px);color:var(--accent);font-weight:950;letter-spacing:.09em;margin:.15em auto .18em;text-shadow:0 3px #7d351e,0 5px 0 #1e0a12}
 .pitSign strong{font-size:clamp(14px,2.5vh,19px);font-weight:750}
-.pitSign p{line-height:1.55;font-size:14px;color:#ffdfb5;margin:0}
 .pitSign .pitReceipt{display:block;margin-top:5px;letter-spacing:0;font-size:13px}
 .pitSign #count{margin:12px auto 0;display:grid;place-items:center;height:46px;width:64px;font-size:24px;color:#341421;text-shadow:none;border-radius:14px;background:linear-gradient(#ffe8aa,var(--accent));box-shadow:0 3px #9a442c}
 .pitRoute{width:86%;height:64px;position:relative;margin:8px auto 17px}
@@ -129,7 +122,7 @@
   --coin:#ffce73;--muted:#dfbec1;width:min(935px,100%);margin:auto;display:grid;
   grid-template-columns:minmax(0,1fr);gap:clamp(10px,2.2vh,20px)
 }
-.pitShop :is(header,footer,.pitInfo,.pitSlots,.pitBid,.pitPreview){display:flex;align-items:center;gap:12px}
+.pitShop :is(header,footer,.pitInfo,.pitSlots,.pitBid){display:flex;align-items:center;gap:12px}
 .pitShop header>div:first-child{flex:1}
 .pitShop header small{color:#ffd185;letter-spacing:.09em;font-size:14px;font-weight:800}
 .pitShop h1{font-size:clamp(30px,5.4vh,48px);line-height:1.15;margin:4px 0 0;letter-spacing:.06em;color:#fff2ca;text-shadow:0 3px #a9452a}
@@ -160,9 +153,8 @@
 .pitItem.bought strong{color:#9bffce}
 .pitItem.bought:disabled,.pitSlots button:disabled{opacity:1}
 .pitPerks{grid-template-columns:1fr 1fr}
-.pitSlots,.pitBid,.pitPreview{border:1px solid #ffa96870;padding:15px;border-radius:14px;background:#291322e8;min-width:0}
+.pitSlots,.pitBid{border:1px solid #ffa96870;padding:15px;border-radius:14px;background:#291322e8;min-width:0}
 .pitPerks b{font-size:16px;color:#ffe3a7}
-.pitPreview>svg{color:#ffc871}
 .pitPerks button,.pitShop #pitGo{
   min-height:43px;font-size:15px;font-weight:900;border:1px solid #ffeca3;border-radius:10px;flex:none;
   padding:0 14px;background:linear-gradient(#ffe28b,#f4a449);color:#501922;box-shadow:0 3px #994720
@@ -180,7 +172,7 @@
 .pitShop #pitGo{min-height:49px;min-width:178px;font-size:18px}
 @media(max-width:860px){
   .pitShelf,.pitPerks{gap:9px}.pitItem span{font-size:12px}
-  .pitShop :is(.pitSlots,.pitBid,.pitPreview){gap:8px;padding:10px}
+  .pitShop :is(.pitSlots,.pitBid){gap:8px;padding:10px}
   .pitPerks span,.pitShop footer span,#cashNote{font-size:12px}
   .pitPerks button{padding:0 9px}.pitPerks b,.pitInfo{font-size:13px}
 }
@@ -192,7 +184,7 @@
   .pitItem{gap:4px;min-height:136px;padding:9px 5px}.pitItem small{display:none}
   .pitItem i{width:36px}.pitItem svg{width:23px}.pitItem b{margin-top:1px;font-size:16px}
   .pitItem strong{font-size:14px;padding:4px}.pitShop .pitInfo{gap:4px;flex-wrap:wrap;padding:5px 0;font-size:12px}
-  .pitPerks{grid-template-columns:1fr}.pitPerks .pitPreview{display:none}
+  .pitPerks{grid-template-columns:1fr}
   .pitShop #pitGo{min-width:100px;font-size:15px}.pitShop footer b{font-size:14px}
   .pitShop footer span{line-height:1.3}.pitShop footer{gap:6px}
   #pitDrums i{width:22px;height:30px}#pitDrums svg{width:16px}
@@ -206,7 +198,7 @@
   .pitItem{gap:3px;min-height:122px;padding:5px 4px;border-radius:11px}
   .pitItem i{width:32px}.pitItem svg{width:20px}.pitItem b{font-size:15px;margin-top:1px}
   .pitItem span{font-size:12px}.pitItem strong{font-size:13px;padding:3px}
-  .pitShop :is(.pitSlots,.pitBid,.pitPreview){padding:5px 8px}
+  .pitShop :is(.pitSlots,.pitBid){padding:5px 8px}
   .pitPerks button,.pitShop #pitGo{min-height:35px;font-size:14px}
   .pitPerks span,#bidLead,.pitShop footer span{font-size:11px;line-height:1.3}
   .pitShop footer b{font-size:13px}#pitDrums i{width:23px;height:28px}
@@ -222,8 +214,6 @@
   left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:4px;
   white-space:nowrap
 }
-#kitBar>span{font-size:12px;display:inline-block;padding:0 8px}
-#kitBar:has(>span){left:var(--side);transform:none}
 #kitBar button,.kitLink{padding:6px 9px;gap:5px;border-radius:9px;line-height:1.1;min-width:0}
 #kitBar{width:max-content;max-width:calc(100% - 16px)}
 #kitBar button svg{min-width:0}
@@ -241,7 +231,6 @@
   padding:10px 15px;pointer-events:none;line-height:1.5;text-align:left
 }
 #kitTip b,#kitPage header b{color:#ffd379}
-#kitBar:has(>span) .kitAll b{display:none}
 #kitPage{
   position:absolute;right:max(var(--side),12px);top:max(78px,env(safe-area-inset-top));z-index:8;
   width:min(355px,94vw);display:flex;flex-direction:column;max-height:calc(100% - 158px);
@@ -263,25 +252,18 @@
 #kitList strong:empty,#kitTip strong:empty{display:none}
 /* Long loadouts keep every equipment button and its hover/focus tooltip.
    Repeated item names belong in the existing details panel. */
-#kitBar:has(.kitBadge:nth-of-type(5)) .kitBadge b{display:none}
 @media(min-width:1241px) and (pointer:fine){
   #kitBar:has(.kitBadge:nth-of-type(5)) .kitBadge{min-width:35px;padding-inline:8px}
 }
-@media(max-width:1240px),(pointer:coarse){
-  #kitBar .kitBadge b{display:none}
-  #kitBar:has(>span)+#controlsHint{display:none}
-}
 @media(orientation:portrait){
-  #kitBar,#kitBar:has(>span){bottom:calc(var(--bottom) + 112px);left:50%;transform:translateX(-50%);gap:2px}
-  #kitBar .kitAll b{display:none}
+  #kitBar{bottom:calc(var(--bottom) + 112px);left:50%;transform:translateX(-50%);gap:2px}
   #kitBar button{padding:7px clamp(4px,1.5vw,8px)}
   #kitPage{top:124px;right:3vw;max-height:calc(100% - 306px)}
 }
 @media(max-height:530px) and (orientation:landscape){
-  #kitBar,#kitBar:has(>span){left:calc(50% - 24px);transform:translateX(-50%);bottom:5px;gap:2px;padding:3px}
+  #kitBar{left:calc(50% - 24px);transform:translateX(-50%);bottom:5px;gap:2px;padding:3px}
   #kitBar{max-width:calc(100% - 300px)}
   #kitBar button{padding:6px 5px}
-  #kitBar .kitAll b{display:none}
   #kitPage{top:45px;right:12px;max-height:calc(100% - 101px);width:min(45vw,340px)}
   #kitPage header{padding:5px 10px}
 }
@@ -295,7 +277,6 @@
 #kitPage.compact header{padding-block:6px}
 #kitPage.compact header b{font-size:15px}
 #kitPage.compact #kitList{padding:4px 8px 8px}
-#kitBar .kitBadge b{max-width:8em;overflow:hidden;text-overflow:ellipsis}
 .pitItem i{flex-shrink:0}
 .pitItem i svg{height:auto;max-height:90%}
 #kitMission{color:#ffe1a4;margin-top:8px;line-height:1.5}
@@ -365,3 +346,23 @@
 .pitShop #pitMarks button{background:#230f18;color:#ffedc7;box-shadow:none;border:1px solid #ffffff36;font-size:13px;min-height:32px;padding:3px 8px}
 .pitShop #pitMarks button[aria-pressed=true]{color:#361e0e;background:#ffda8a;border-color:#ffe8be}
 @media(max-height:500px){.pitShop #pitMarks button{min-height:26px;font-size:12px;padding:2px 6px}}
+
+.mineBar.matchBar .matchCenter{min-width:0;padding-inline:14px}
+#phase .pitPerks:not(:has(.pitBid)){grid-template-columns:minmax(0,1fr)}
+#phase .pitInfo:has(>span:empty){border:0;padding:0}
+#phase .pitInfo:has(>span:empty) .kitLink{margin-left:auto}
+.pitInfo>span:first-child:empty,#bidLead:empty{display:none}
+.pitBid>div{min-width:0}
+.pitBid #bidLead,.pitReceipt{overflow-wrap:anywhere}
+.pitShop .pitSlots span{font-variant-numeric:tabular-nums}
+#kitBar .kitAll{min-width:31px;min-height:31px}
+#kitBar .kitBadge{min-width:30px;min-height:31px}
+@media(max-width:480px){
+ #phase .pitShop header small{letter-spacing:0;font-size:11px}
+ #phase .pitShop .pitWallet{padding-right:6px}
+ #phase .pitShop .pitSlots span{font-size:11px;line-height:1.2}
+ #phase .pitShop .pitSlots{gap:5px}
+ #phase .pitShop footer b{font-size:13px}
+ #phase .pitShop .pitShelf .pitItem small{display:none}
+ #phase .pitShop #pitGo{min-width:82px}
+}

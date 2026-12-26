@@ -33,10 +33,10 @@ const soundWorker=esbuild.buildSync({
   format:'iife',target:'es2020',write:false,minify:true,charset:'utf8'
 }).outputFiles[0].text
 const games=[
-  ['fuse','Fusepoint-3D','海克斯爆破','FUSEPOINT','十二张地图　·　战术攻防　·　逐轮强化','#0b0e10'],
-  ['mine','GoldHook-3D','金钩夺宝','GOLD HOOK','六轮夺宝　·　商店竞拍','#120f0c'],
-  ['party','NewYearParty-3D','年味派对','44 个小游戏，投票选出今晚','默认五局 · 投票选关','#1b1030'],
-  ['feast','Feast-3D','开席！','全村就一张主桌','抢完年货抢座位，十人争主桌','#1b1030']
+  ['fuse','Fusepoint-3D','海克斯爆破','FUSEPOINT','#0b0e10'],
+  ['mine','GoldHook-3D','金钩夺宝','GOLD HOOK','#120f0c'],
+  ['party','NewYearParty-3D','年味派对','44 款游戏','#1b1030'],
+  ['feast','Feast-3D','开席！','全村就一张主桌','#1b1030']
 ]
 // Offline pages cannot fetch sibling audio over file://. Keep only the
 // recordings reachable from each page, including its lobby and results.
@@ -52,7 +52,7 @@ function packAudio(playlist){
 const scenery=id=>has(`js/${id}3d/backdrop.js`)?`import {attach} from './js/launch.js'
 import * as backdrop from './js/${id}3d/backdrop.js'
 attach({backdrop})`:''
-function buildGame([id,base,title,sub,tag,tint],playlist){
+function buildGame([id,base,title,sub,tint],playlist){
   const extra=scenery(id)
   const scripts=`<script type="module" src="js/launch.js"></script>
 <script type="module" src="js/pages/${id}.js"></script>${extra?`
@@ -78,9 +78,9 @@ ${extra}
 <div id="game">
   <div id="stage"><div class="art"><div class="view"></div></div><div class="glow"></div></div>
   <div id="home" class="screen">
-    <div id="identity"></div><div class="topRight" id="tools"></div>
+    <div class="homeBar"><div id="identity"></div><div class="topRight" id="tools"></div></div>
     <main class="launcher">
-      <div class="wordmark"><small>${sub}</small><h1>${[...title].map(c=>`<i>${c}</i>`).join('')}</h1><p>${tag}</p></div>
+      <div class="wordmark"><h1 aria-label="${title}">${[...title].map(c=>`<i>${c}</i>`).join('')}</h1></div>
       <div id="menu"></div>
     </main>
     <div id="extras"></div>

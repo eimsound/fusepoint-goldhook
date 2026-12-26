@@ -1,5 +1,6 @@
 import {at,count,fx,go,grid,near,pick,place,pose,range,slot,walk} from '../rules.js'
 import {hideSeat} from './minds.js'
+import {noteHands,teammatePlaying} from './ice-help.js'
 import {soloPlayer} from './solo.js'
 
 export const MAZE={w:9,h:7,step:1.9}
@@ -78,10 +79,16 @@ export const fog={
     f.checkpoints=[];f.lastCall=null
     s.players.forEach(p=>place(p,cellPos(map.start)))
   },
-  critical:(s,p)=>!soloPlayer(s)&&p.i===s.field.guide,
+  critical:(s,p)=>!s.field.arrived[p.i]&&teammatePlaying(s,p),
   tick(s,keys,dt){
+    noteHands(s,keys)
     const f=s.field,{tiles,start,stun,scouted}=s._.secret
-    f.guided=soloPlayer(s)?.i===f.guide
+    const operators=s.players.filter(q=>!q.bot&&!q.auto)
+    const waiting=!s._.secret.departed&&s.players.some(q=>!q.bot)
+    // A tower with no other active operator still has to lead the walk.
+    // A room of empty scout seats should work like solo practice.
+    f.guided=operators.length===1&&operators[0].i===f.guide
+    f.escort=operators.length===1&&!f.guided?operators[0].i:-1
     f.calls=f.calls.filter(q=>q.until>s.time)
     for(const p of s.players){
       const i=p.i,c=keys[i]
@@ -91,6 +98,7 @@ export const fog={
         else walk(p,c,dt,box,11)
         const n=cellOf(p)
         if(c.j&&tiles[n]!==1&&!f.danger.includes(n)&&flagReach(s,n)){
+          if(!p.auto&&n!==start)s._.secret.departed=true
           f.flags=f.flags.filter(j=>j!==n);f.flags.push(n)
           if(f.flags.length>4)f.flags.shift()
           f.revision++
@@ -103,17 +111,22 @@ export const fog={
       if(c.j){
         const q=flagPit({...s,field:{...f,tiles}},p)
         if(q){
+          if(!p.auto)s._.secret.departed=true
           f.danger.push(q.n);fx(s,'warn',q,q.n,i);pose(p,'point')
           if(f.flags.includes(q.n)){f.flags=f.flags.filter(n=>n!==q.n);f.revision++}
         }
       }
       if(c.k){
+        if(!p.auto)s._.secret.departed=true
         f.calls=f.calls.filter(q=>q.i!==i)
         f.calls.push({i,n:cellOf(p),until:s.time+2.3});pose(p,'wave')
       }
-      if(f.arrived[i])continue
+      // At a large table the helpers alone can make up the arrival quota.
+      // They can warn about pits while the crew is choosing its first move.
+      if(f.arrived[i]||waiting&&p.auto)continue
       move(p,c,tiles,dt)
       const n=cellOf(p)
+      if(!p.auto&&n!==start)s._.secret.departed=true
       if(tiles[n]===2){
         // An unreported pit never appears on the tower map. A flag on it
         // cannot become a checkpoint, even if the guide guessed wrong.
@@ -155,7 +168,9 @@ export const fog={
       if(!route?.length)return {}
       const bend=route.findIndex((k,i)=>i>0&&i<route.length-1&&route[i+1]-k!==k-route[i-1])
       if(b.revision!==f.revision){b.to=null;b.revision=f.revision}
-      if(b.to==null||!safe(f.tiles[b.to]))b.to=route[Math.min(3,bend>0?bend:route.length-1)]
+      // The walking view only spans two cells until the fog lifts. Keep
+      // each instruction inside it and replan after a reported shortcut.
+      if(!route.includes(b.to))b.to=route[Math.min(sight(s),bend>0?bend:route.length-1)]
       if(b.to===f.flags.at(-1)){b.to=null;return {}}
       return go(p,cellPos(b.to),.38,{fire:true})
     }
@@ -170,11 +185,14 @@ export const fog={
     const target=b.tiles.indexOf(3)
     if(cell===f.flags.at(-1))b.passed=f.revision
     const flag=b.passed===f.revision?null:f.flags.at(-1)
-    const solo=soloPlayer(s)
+    const solo=f.escort>=0?s.players[f.escort]:soloPlayer(s)
     // Scouts can navigate lighted streets. Without a guide's next signal
     // they report a pit and wait instead of solving an unexplored map.
-    if(f.guided&&target<0&&flag==null)return {}
+    if(f.guided&&target<0&&flag==null)return go(p,cellPos(cell))
     const caller=f.calls.findLast(c=>c.i!==p.i)
+    // Stay at a live rendezvous. A zero-length route means we got there,
+    // not that the caller is unreachable and exploration should resume.
+    if(target<0&&caller?.n===cell)return go(p,cellPos(cell))
     let route=path(b.tiles,cell,target>=0?target:caller?.n??flag)
     if(route.length<2&&flag!=null)route=path(b.tiles,cell,flag)
     let to=route[1]

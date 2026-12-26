@@ -1,5 +1,6 @@
 // 节拍擂台: a lacquered opera stage where a giant drum pops up somewhere new each bar.
 import {nextDrum} from './rules.js'
+import {drumMask} from './status.js'
 import {Arena,Signs,mood,mx,mz,clamp} from './arena.js'
 import {prop,batch,place,commit,clock} from './sculpt.js'
 const RISE=.46
@@ -52,7 +53,7 @@ export default class Rhythm extends Arena{
     this.close=this.decal(r*2+9,`
       float u=V.x,speed=V.y,w=k*speed,ring_=R+u*speed;
       if(abs(d-R)>max(w+1.21,u*speed+.19))discard;
-      float bright=V.z;
+      float bright=step(abs(u),k),hands=V.z;
       vec3 c=V.w<1.5?vec3(1.,.25,.12):V.w<2.5?vec3(.25,.61,1.):vec3(1.,.76,.14);
       put(o,paint(vec3(.014,.008,.025),band(d-R,w+.08)*.73));
       put(o,paint(c,band(d-R,w)*(.23+.42*bright)));
@@ -64,7 +65,7 @@ export default class Rhythm extends Arena{
       // Keep the stick silhouette beyond the scoring rim. Even with ten
       // people on the drum, the left, right and double beats remain distinct.
       float side=p.x<0.?1.:2.;
-      if(V.w>2.5||abs(V.w-side)<.1){
+      if(hands>2.5||abs(hands-side)<.1){
         vec2 q=vec2(abs(p.x),p.y)-vec2(.64,.7684)*(R+w+.57);
         float d0=length(q*vec2(1.,.8));
         put(o,paint(vec3(.014,.008,.025),edge(d0-.45)*.94));
@@ -79,7 +80,10 @@ export default class Rhythm extends Arena{
     const sg=new Signs(['节拍擂台']);sg.put('节拍擂台',0,5.36,-11.6,4.4);this.root.add(sg.mesh(1.7))
   }
   // Seconds to the next downbeat, advanced locally between snapshots.
-  left(s){return s.beat.time-Math.min(.12,this.actors.age)}
+  left(s){return s.beat.time-Math.min(.12,this.actors?.age||0)}
+  event(e,s,me){
+    if(e.type==='judge'&&e.pid===me)this.feedback={n:e.beat??s.beat?.n,text:e.text}
+  }
   height(p,a){
     const surface=this.pads[this.pad].position
     if(Math.hypot(a.x-surface.x,a.z-surface.z)>this.r+.1)return 0
@@ -97,7 +101,7 @@ export default class Rhythm extends Arena{
       this.n=b.n;this.hit=false;this.skin=0;this.wave=1
       this.fx.burst('dust',x,.2,y,2.2)
     }
-    const downbeat=!this.hit&&b.time<=1e-6&&s.phase==='play'
+    const downbeat=!this.hit&&this.left(s)<=1e-6&&s.phase==='play'
     if(downbeat){
       this.hit=true;this.skin=1;this.wave=0;this.cheer=1
       this.stage.kick(.16);this.onBeat?.()
@@ -118,7 +122,8 @@ export default class Rhythm extends Arena{
     this.skin=Math.max(0,this.skin-dt*3.4);this.wave=Math.min(1,this.wave+dt*1.9)
     const top=Math.max(0,this.pads[this.pad].position.y)+.03,win=Math.abs(u)<=b.perfect?1:0,count=clamp(Math.floor((b.duration-u)/.5)+1,0,4),inside=Math.hypot(p.x-z.x,p.y-z.y)<=z.r
     this.actors.marks.put(0,x,y,this.r*1.25,{alpha:.78})
-    this.face.at(x,y,this.r).v(u,win,count,b.note);this.face.mesh.position.y=top;this.close.at(x,y,this.r,b.perfect).v(u,2.05,win,b.note);this.close.mesh.position.y=top+.012
+    this.face.at(x,y,this.r).v(u,win,count,b.note);this.face.mesh.position.y=top
+    this.close.at(x,y,this.r,b.perfect).v(u,2.05,drumMask(s,this.feedback),b.note);this.close.mesh.position.y=top+.012
     this.hit&&this.wave<1?this.boom.at(x,y,this.r).v(this.wave,0,0,0):this.boom.hide();this.ray.at(x,y,this.r,inside?0:.22)
     // Flanking drums strike on every half second, louder on the downbeat.
     const half=((u%.5)+.5)%.5,thump=Math.pow(half/.5,3)*(u>1.5||u<0?1:.5);[-1,1].forEach((k,i)=>place(this.side,i,k*14.3,1.35,-10.6,{rx:Math.PI/2-.45,rz:-k*.2,s:[1+thump*.12,1-thump*.2,1+thump*.12]}));commit(this.side,2)

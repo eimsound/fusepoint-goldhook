@@ -17,7 +17,7 @@ function takeBack(s,i,slot){
 function lock(s){
   const f=s.field
   f.lock=true
-  const order=[...s.players].sort((a,b)=>Number(b.bot)-Number(a.bot)||
+  const order=[...s.players].sort((a,b)=>Number(b.bot)-Number(a.bot)||Number(b.auto)-Number(a.auto)||
     (a.i+s.part)%s.players.length-(b.i+s.part)%s.players.length)
   for(const p of order){
     const sent=f.sent[p.i]
@@ -50,14 +50,18 @@ export const windows={
     allowHelp(s,keys)
     if(s.part===5&&ticked(s.time,dt,STREET.reveal))f.quota[2]=s._.secret.quota[2]
     if(!f.lock&&s.time>=STREET.lock-1e-6)lock(s)
-    for(const p of s.players){
+    // A helper may have set off before a person filled the last space.
+    // Recheck its destination without preventing people from overfilling.
+    const order=[...s.players].sort((a,b)=>Number(a.auto)-Number(b.auto))
+    for(const p of order){
       const i=p.i,c=keys[i],sent=f.sent[i]
+      const selected=c.j?towerAt(p):-1
       walk(p,c,dt,[-8.2,8.2,-3.55,4.5],7.3)
-      const j=towerAt(p)
+      const j=selected>=0?selected:towerAt(p)
       for(const key of c.taps??(c.k?'k':c.j?'j':'')){
         if(key==='k'&&sent.length&&!f.lock){
           takeBack(s,i,sent.length-1)
-        }else if(key==='j'&&j>=0&&sent.length<2&&(!f.lock||f.light[j]<quota(s,j))){
+        }else if(key==='j'&&j>=0&&sent.length<2&&(!f.lock&&!p.auto||f.light[j]<quota(s,j))){
           sent.push(j);f.light[j]++;pose(p,'raise');fx(s,'light',TOWERS[j],j,i)
         }
       }

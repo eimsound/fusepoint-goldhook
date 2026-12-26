@@ -1,4 +1,4 @@
-import {at,circle,count,fx,place,pose,shuffle,ticked} from '../rules.js'
+import {at,circle,count,fx,place,pose,range,shuffle,ticked} from '../rules.js'
 import {soloPlayer} from './solo.js'
 import {readTaps} from '../decision-input.js'
 export const POLL={seconds:3,hold:.72,reveal:1.55}
@@ -11,26 +11,31 @@ function close(s,bust){
   f.closed=true;f.bust=bust;f.leave=s.time+POLL.reveal
   fx(s,bust?'spill':'serve',at(0,0),f.saved)
 }
-export function resolveDraw(s){
+// Only these requests can be funded. The visible shield and the actual
+// payout must agree when more hands reach for insurance than plates remain.
+export function insuredSeats(s){
   const f=s.field,n=s.players.length
+  return range(n,j=>(s.part-1+f.poll+j)%n).filter(i=>f.requests[i]&&!s.used[i]).slice(0,f.plates)
+}
+export function resolveDraw(s,dt=0){
+  const f=s.field
   if(f.closed)return
-  for(let j=0;j<n;j++){
-    const i=(s.part-1+f.poll+j)%n
-    if(f.requests[i]&&!s.used[i]&&f.plates>0){
-      s.used[i]=true;f.plates--;s.progress++;s.insured++;f.protected++
-      fx(s,'safe',s.players[i],1,i)
-    }
+  for(const i of insuredSeats(s)){
+    s.used[i]=true;f.plates--;s.progress++;s.insured++;f.protected++
+    fx(s,'safe',s.players[i],1,i)
   }
   f.poll++
   const humans=s.players.filter(p=>!p.bot)
   // With people at the table, helpers cannot force a risky draw.
-  // A seat absent for this entire poll abstains. A tie always banks.
-  const voters=humans.length?humans.filter(p=>f.vote[p.i]||s._.idle[p.i]<POLL.seconds-1e-6):s.players
+  // Only a choice in this poll counts at the bell. Stick movement or a
+  // button held through the last flip cannot silently count as a veto.
+  const fullPoll=s.time+dt>=f.poll*POLL.seconds-1e-6
+  const voters=humans.length?humans.filter(p=>f.vote[p.i]||!fullPoll):s.players
   const yes=count(voters,p=>f.vote[p.i]===1)
   f.last=count(f.vote,v=>v===1);f.vote.fill(0);f.requests.fill(false);f.hold.fill(0)
   if(yes<=voters.length/2)return close(s,false)
   const more=s._.secret.deck.pop()
-  f.cards--
+  f.cards--;f.flipped=s.time+dt
   if(!more)return close(s,true)
   f.plates+=2;f.wins++
   fx(s,'flip',at(0,0),2)
@@ -64,7 +69,7 @@ export const harvest={
       f.hold[i]=c.K&&f.vote[i]===-1&&!s.used[i]&&!f.requests[i]?Math.min(1,c.hk/POLL.hold):0
       if(f.hold[i]===1){f.requests[i]=true;pose(p,'hold',.5)}
     }
-    if(ticked(s.time,dt,(f.poll+1)*POLL.seconds))resolveDraw(s)
+    if(ticked(s.time,dt,(f.poll+1)*POLL.seconds))resolveDraw(s,dt)
   },
   bot(s,p){
     const f=s.field,i=p.i

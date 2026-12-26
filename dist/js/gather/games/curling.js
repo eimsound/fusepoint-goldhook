@@ -79,7 +79,7 @@ export function hitStone(a,b){
 }
 export function eligibleBrush(f,p){
   const b=f.stones.at(-1)
-  return f.mode==='slide'&&b&&!b.out&&p.i!==f.thrower&&p.team===f.team&&distance(p,b)<ICE.brush&&
+  return f.mode==='slide'&&b&&!b.out&&Math.hypot(b.vx,b.vz)>.05&&p.i!==f.thrower&&p.team===f.team&&distance(p,b)<ICE.brush&&
     (p.x-b.x)*b.vx+(p.z-b.z)*b.vz>=-ICE.slack
 }
 function thrownStone(f,power){
@@ -97,15 +97,22 @@ function moveStones(stones,dt,swept,touch){
     for(let j=0;j<i;j++)if(hitStone(q,stones[j]))touch?.(q,stones[j])
   }
 }
-// Use the same fixed-step friction, collisions and boundaries. Stop a
-// preview at first contact. Brushing and subsequent deflections are live.
+// The solid route ends on contact. Continue the same unswept simulation
+// for the two projected resting spots, including any further collisions.
 export function shotPreview(f,power){
   const stones=f.stones.map(q=>({...q})),q=thrownStone(f,power)
   stones.push(q)
-  let hit=false
-  const contact=a=>{if(a===q)hit=true}
-  for(let i=0;i<120&&!hit&&!q.out&&(q.vx||q.vz);i++)moveStones(stones,1/30,null,contact)
-  return {x:clamp(q.x,-ICE.width,ICE.width),z:clamp(q.z,ICE.back,ICE.front),hit,out:!!q.out}
+  let first,struck
+  const spot=a=>({x:clamp(a.x,-ICE.width,ICE.width),z:clamp(a.z,ICE.back,ICE.front),team:a.team,out:!!a.out})
+  const contact=(a,b)=>{
+    if(a!==q||first)return
+    first=spot(a);struck=b
+  }
+  for(let i=0;i<120;i++){
+    moveStones(stones,1/30,null,contact)
+    if(!first&&(q.out||!q.vx&&!q.vz))break
+  }
+  return {...(first||spot(q)),hit:!!first,rest:spot(q),struck:struck&&{from:spot(f.stones[stones.indexOf(struck)]),end:spot(struck)}}
 }
 function slide(s,keys,dt){
   const f=s.field
@@ -126,7 +133,7 @@ function advanceStone(s,keys,dt){
   f.sweeper=close?.i??-1
   if(close){
     pose(close,'sweep',.2)
-    if(keys[close.i].K&&Math.hypot(b.vx,b.vz)>.05)b.vx+=clamp(close.x-b.x,-1,1)*dt*1.65
+    if(keys[close.i].K)b.vx+=clamp(close.x-b.x,-1,1)*dt*1.65
   }
   moveStones(f.stones,dt,close&&keys[close.i].J?b:null,q=>fx(s,'clink',q))
 }
@@ -145,27 +152,25 @@ export const curling={
       }
       return
     }
-    if(n!==f.shot){
-      turn(s,n)
-      // Holding a broom or a marker over a role change is not a throw.
+    if(n!==f.shot||s.time===0){
+      if(n!==f.shot)turn(s,n)
+      // The first throw of a new end is also a role change. A held
+      // broom must be released before it can start a new charge.
       const k=keys[f.thrower]
       f.cancel=k.J&&!k.j
     }
+    let revised=false
     for(const p of s.players){
       const c=keys[p.i]
-      if(p.i===f.thrower){
-        if(f.mode!=='aim')continue
-        f.angle=clamp(f.angle+dt*c.x*.49,-.36,.36)
-        p.a=f.angle-Math.PI/2
-        if(c.k){f.power=0;f.charging=false;f.cancel=true}
-        if(c.J&&!f.cancel){f.charging=true;f.power=clamp(f.power+dt*.76)}
-        if(c.upJ&&f.charging)shoot(s,f.power)
-        else if(aimLeft(s)<=dt+1e-6)shoot(s,releasePower(f))
-        if(!c.J)f.cancel=false
-      }else if(p.team===f.team){
+      if(p.i===f.thrower)continue
+      if(p.team===f.team){
         walk(p,c,dt,[-4.15,4.15,-9.05,6],8.25)
         if(f.mode==='aim'){
-          if(c.j)f.markers[p.i]=at(p.x,p.z)
+          if(c.j){
+            const prev=f.markers[p.i]
+            if(prev&&distance(prev,p)>.01)revised=true
+            f.markers[p.i]=at(p.x,p.z)
+          }
           if(c.k)f.markers[p.i]=null
         }
       }
@@ -174,6 +179,21 @@ export const curling={
         if(c.j)f.markers[p.i]=suggestAt(p)
         if(c.k)f.markers[p.i]=null
       }
+    }
+    // Resolve markers before a release regardless of seat order. Withdrawing
+    // a solo shot call cancels the helper's charge, including on release.
+    if(f.mode==='aim'){
+      const p=s.players[f.thrower],c=keys[f.thrower]
+      f.angle=clamp(f.angle+dt*c.x*.49,-.36,.36)
+      p.a=f.angle-Math.PI/2
+      // A replacement call may arrive on the very frame the partner
+      // releases. A charge for the old distance cannot serve the new call.
+      const redirect=revised&&p.bot&&soloPlayer(s)?.team===p.team
+      if(c.k||needsMarker(s,p)||redirect){f.power=0;f.charging=false;f.cancel=!redirect}
+      else if(c.J&&!f.cancel){f.charging=true;f.power=clamp(f.power+dt*.76)}
+      if(c.upJ&&f.charging)shoot(s,f.power)
+      else if(aimLeft(s)<=dt+1e-6)shoot(s,releasePower(f))
+      if(!c.J)f.cancel=false
     }
     if(f.mode==='slide')slide(s,keys,dt)
   },
@@ -198,9 +218,11 @@ export const curling={
       const enemy=near(f.stones,HOUSE,2,q=>q.team!==p.team&&!q.out)
       const mark=f.markers.find(Boolean)
       const target=enemy&&f.shot===3?Math.atan2(enemy.x,TEE.z-enemy.z):offset
-      const aim=mark?Math.atan2(mark.x,TEE.z-mark.z):openAngle(f,target)
+      const aim=mark?clamp(Math.atan2(mark.x,TEE.z-mark.z),-.36,.36):openAngle(f,target)
       const strength=mark?clamp((Math.sqrt(2*DRAG*distance(mark,TEE))-4.78)/4.08):aim!==target?.46:enemy&&f.shot===3?.67:.437+offset*.76
-      return {goal:HOUSE,x:clamp((aim-f.angle)*8,-1,1),fire:f.power<strength,hold:true}
+      const turn=Math.abs(aim-f.angle)
+      const aligned=!mark||f.charging||turn<.49*(.2+strength/.76)
+      return {goal:mark||HOUSE,x:clamp((aim-f.angle)*8,-1,1),fire:aligned&&(!f.charging||f.power<strength),hold:true}
     }
     if(p.i===f.thrower||f.mode!=='slide'||p.team!==f.team)return {}
     const b=f.stones.at(-1)

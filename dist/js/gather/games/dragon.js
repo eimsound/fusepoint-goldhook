@@ -1,15 +1,33 @@
 import {at,ahead,bearing,clamp,distance,fx,go,mix,near,place,pose,range,walk} from '../rules.js'
+import {soloPlayer} from './solo.js'
 
 const box=[-9.5,9.5,-6.3,6.3]
 export const headOf=(s,t)=>s.players[s.field.chains[t][0]]
 export const tailOf=(s,t)=>s.players[s.field.chains[t].at(-1)]
+// A pennant dragged against the fence trails along it. In a corner turn
+// it back into the yard, keeping its length and both late flags distinct.
+function pennant(tail,angle,len){
+  let dx=len*Math.cos(angle),dz=len*Math.sin(angle)
+  const x=clamp(dx,box[0]-tail.x,box[1]-tail.x),z=clamp(dz,box[2]-tail.z,box[3]-tail.z)
+  if(x===dx&&z===dz)return at(tail.x+dx,tail.z+dz)
+  const side=(v,origin,edge,width)=>{
+    const sign=Math.abs(v)>.001?Math.sign(v):origin>0?-1:1
+    return Math.abs(origin+sign*width)<=edge?sign*width:-sign*width
+  }
+  if(x!==dx&&(z===dz||Math.abs(dx)>=Math.abs(dz))){
+    dx=x;dz=side(dz,tail.z,box[3],Math.sqrt(Math.max(0,len*len-x*x)))
+  }else{
+    dz=z;dx=side(dx,tail.x,box[1],Math.sqrt(Math.max(0,len*len-z*z)))
+  }
+  return at(tail.x+dx,tail.z+dz)
+}
 export function flags(s,t){
   const chain=s.field.chains[t],tail=tailOf(s,t),prev=s.players[chain.at(-2)]
   const dir=bearing(prev,tail)
   const slack=(s.field.length[tail.i]-1.77)*.42
-  return (s.left<=15?[.78,1.84]:[.78]).map((len,i)=>at(tail.x+(len+slack)*Math.cos(dir+i*.31),tail.z+(len+slack)*Math.sin(dir+i*.31)))
+  return (s.left<=15+1e-6?[.78,1.84]:[.78]).map((len,i)=>pennant(tail,dir+i*.31,len+slack))
 }
-export const BITE={offset:1.36,reach:1.47,opening:4,shield:3,miss:.5,block:.75}
+export const BITE={offset:1.36,reach:1.47,opening:4,shield:3,miss:.5,block:.75,turn:1.45,sprint:.26}
 export const bodyScreen=(f,i)=>BITE.block+clamp((1.77-f.length[i])/.59)*.38
 export const bitePoint=p=>at(p.x+Math.cos(p.a)*BITE.offset,p.z+Math.sin(p.a)*BITE.offset)
 function guarded(s,p,q){
@@ -58,6 +76,11 @@ export const dragon={
   start(s){
     const f=s.field
     f.chains=range(2,t=>s.players.filter(p=>p.team===t).map(p=>p.i))
+    const human=soloPlayer(s)
+    if(human){
+      const order=f.chains[human.team]
+      order.push(...order.splice(0,order.indexOf(human.i)))
+    }
     f.length=s.players.map(()=>1.77);f.rotate=15;f.safe=BITE.opening;f.miss=s.players.map(()=>0);f.turn=f.miss.slice()
     f.chains.forEach((chain,t)=>chain.forEach((j,i)=>place(s.players[j],at((t?1:-1)*(2+i*1.73),t?1.7:-1.7),t?Math.PI:0)))
   },
@@ -69,10 +92,10 @@ export const dragon={
         if(index===0){
           if(f.miss[i]>s.time)continue
           if(c.k&&f.turn[i]<=s.time){
-            p.a=c.move?Math.atan2(c.z,c.x):p.a+Math.PI;f.turn[i]=s.time+1.45
+            p.a=c.move?Math.atan2(c.z,c.x):p.a+Math.PI;f.turn[i]=s.time+BITE.turn
             fx(s,'dash',p,0,p.i)
           }
-          const boost=f.turn[i]-s.time>1.19
+          const boost=f.turn[i]-s.time>BITE.turn-BITE.sprint
           walk(p,boost?{x:Math.cos(p.a),z:Math.sin(p.a)}:c,dt,box,boost?10.4:5.95)
         }else{
           f.length[i]=mix(f.length[i],c.J?1.18:c.K?2.65:1.77,1-Math.exp(-dt*7.4))
@@ -149,6 +172,6 @@ export const dragon={
     const target=last?at(behind.x+.48*(behind.x-enemy.x)+dodge,behind.z+.48*(behind.z-enemy.z)+dodge):
       at(mix(tail.x,enemy.x,.41)+Math.sin(i*1.57)*1.47,mix(tail.z,enemy.z,.41)+Math.cos(i*1.57)*1.47)
     target.x=clamp(target.x,-7.78,7.78);target.z=clamp(target.z,-5.35,5.35)
-    return {...go(p,target),fire:!last&&distance(enemy,p)<3.4,dash:last&&distance(enemy,p)<3.6,hold:true}
+    return {...go(p,target),fire:distance(enemy,p)<(last?3.6:3.4),hold:true}
   }
 }

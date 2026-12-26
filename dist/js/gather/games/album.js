@@ -4,15 +4,15 @@ import {at,clamp,count,distance,fx,go,mix,near,pick,place,pose,range,rowOf,separ
 
 export const PHOTO_REACH=1.15,PHOTOGRAPHER=1.25
 export const PHOTO_BOX=[-9,9,-5.4,5.3]
-export function assignFrames(players,frames){
+export function assignFrames(players,frames,previous=[]){
   const edges=[]
   for(const p of players)for(const [i,q] of frames.entries()){
     const d=distance(p,q)
-    if(d<PHOTO_REACH)edges.push({seat:p.i,i,d,helper:!!p.bot})
+    if(d<PHOTO_REACH)edges.push({seat:p.i,i,d,helper:!!(p.bot||p.auto),owner:previous[i]===p.i})
   }
   // A footprint cannot count twice, even on the exact seam of two frames.
   const owners=frames.map(()=>-1)
-  for(const {seat,i} of edges.sort((a,b)=>Number(a.helper)-Number(b.helper)||a.d-b.d)){
+  for(const {seat,i} of edges.sort((a,b)=>a.helper-b.helper||b.owner-a.owner||a.d-b.d)){
     if(owners[i]<0&&!owners.includes(seat))owners[i]=seat
   }
   return owners
@@ -53,10 +53,12 @@ export const album={
     order[0].slide=-1.8;order[n-1].slide=1.8
     f.crouch=range(n,()=>false)
     f.lead=soloPlayer(s)?.i??-1
+    const helpers=count(s.players,p=>p.bot)
+    f.waiting=helpers>=f.need&&helpers<n&&f.lead<0
     f.ready=0
-    if(s.part===1||f.lead>=0)s.players.forEach((p,i)=>place(p,at(rowOf(i,n,Math.min(2.5,15/n)),4.45),-Math.PI/2))
+    if(s.part===1||helpers&&helpers<n)s.players.forEach((p,i)=>place(p,at(rowOf(i,n,Math.min(2.5,15/n)),4.45),-Math.PI/2))
     f.owners=assignFrames(s.players,f.frames)
-    f.wave=null
+    f.wave=null;f.waves=[]
     if(s.part===5)f.photographer={x:0,z:7.5,target:n<=4?2.24:-.2}
   },
   tick(s,cmds,dt){
@@ -75,11 +77,6 @@ export const album={
         f.crouch[p.i]=!f.crouch[p.i]
         fx(s,'step',p,Number(f.crouch[p.i]),p.i)
       }
-      if(c.k&&f.lead<0){
-        const q=near(f.frames,p,Infinity,q=>f.owners[f.frames.indexOf(q)]<0)
-        if(q){f.wave={index:f.frames.indexOf(q),until:t+1.5};fx(s,'call',q,0,p.i)}
-        pose(p,'wave')
-      }
       if(!c.move)p.a=Math.PI/2
       if(f.photographer&&distance(p,f.photographer)<PHOTOGRAPHER){
         const d=Math.max(.05,distance(p,f.photographer))
@@ -87,8 +84,15 @@ export const album={
         p.z=clamp(p.z+(p.z-f.photographer.z)*dt*7/d,-5.4,5.3)
       }
     }
-    separate(s.players,.88,PHOTO_BOX,.28)
-    f.owners=assignFrames(s.players,f.frames)
+    // Helpers crossing the set should yield to a posed guest. Between
+    // guests a frame stays claimed until its owner actually steps out.
+    separate(s.players.filter(p=>!p.auto),.88,PHOTO_BOX,.28)
+    separate(s.players.filter(p=>p.auto),.88,PHOTO_BOX,.28)
+    f.owners=assignFrames(s.players,f.frames,f.owners)
+    if(f.waiting&&(!s.players.some(p=>!p.bot)||s.players.some(p=>!p.auto&&(f.owners.includes(p.i)||cmds[p.i].k))))f.waiting=false
+    // Resolve calls after everyone has moved, including a caller stepping
+    // into a frame on the very tick they signal for help.
+    if(f.waves.length)f.waves=f.waves.filter(w=>w.until>=t&&f.owners[w.index]<0)
     if(f.lead>=0){
       const i=f.lead,frame=f.frames[f.owners.indexOf(i)]
       const right=frame&&frame.low===f.crouch[i]
@@ -97,8 +101,19 @@ export const album={
         f.lead=-1;f.ready=0
         fx(s,'call',s.players[i],0,i)
       }
+    }else for(const p of s.players){
+      if(!cmds[p.i].k)continue
+      const q=near(f.frames,p,Infinity,q=>f.owners[f.frames.indexOf(q)]<0)
+      if(!q)continue
+      const index=f.frames.indexOf(q),wave=f.waves.find(w=>w.index===index)
+      if(wave)wave.until=t+1.5
+      else {
+        f.waves.push({index,until:t+1.5})
+        fx(s,'call',q,0,p.i)
+      }
+      pose(p,'wave')
     }
-    if(f.wave?.until<t)f.wave=null
+    f.wave=f.waves.at(-1)??null
     if(ticked(s.time,dt,9))fx(s,'slide',f.frames.find(q=>q.slide>0))
   },
   end(s){
@@ -109,7 +124,7 @@ export const album={
   },
   bot(s,p,b){
     const f=s.field
-    if(f.lead>=0)return {}
+    if(f.lead>=0||f.waiting)return {}
     const i=f.owners.indexOf(p.i),q=i<0?targets(s)[p.i]:f.frames[i]
     if(!q||s.time<.82+.135*p.i)return {}
     const group=s.players.filter(a=>a.auto)
@@ -118,7 +133,7 @@ export const album={
     // The threshold must never require the caller to wave at two at once.
     const shy=!soloPlayer(s)&&p.bot&&group.length<s.players.length&&s.part!==1&&
       ((group.indexOf(p)+s.part)%group.length)<missing
-    if(f.wave?.index===f.frames.findIndex(a=>a.home===q.home&&a.z===q.z))b.called=true
+    if(f.waves.some(w=>f.frames[w.index].home===q.home&&f.frames[w.index].z===q.z))b.called=true
     if(shy&&!b.called){
       // The shy relative walks to the apron first, so a late wave can
       // actually save the photograph. Reserve one empty pose for a guest.

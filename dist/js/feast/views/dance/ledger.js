@@ -53,7 +53,12 @@ export class Ledger{
     this.el.className='dcLedger dcBallot'
     this.el.setAttribute('aria-label','两晚脚印与投票')
     const title=node('header','')
-    title.append(node('strong','',runoff?'平票复投':'近席脚印'),node('small','',runoff?'入围票保留，可改投':'点名字投票，可改票'))
+    title.append(node('strong','',runoff?'平票复投':'投票'))
+    if(mine.mates?.length){
+      const names=mine.mates.map(id=>s.players.find(q=>q.id===id)?.name).join('、')
+      title.append(node('small','','同伙 '+names))
+    }
+    this.el.setAttribute('aria-description','第一夜和第二夜的脚印，可改票')
     const list=node('div','dcSuspects')
     this.el.append(title)
     book.forEach((page,i)=>{
@@ -82,7 +87,7 @@ export class Ledger{
       button.title=label+' · '+detail.join(' · ');button.setAttribute('aria-description',detail.join('，'))
       list.append(button);this.buttons.set(p.id,button)
     })
-    this.el.append(list,node('footer','',mine.mates?.length?'同伙也有脚印，别投错了':'脚印只说明靠近，抹油能留假印'))
+    this.el.append(list)
   }
 }
 
@@ -96,15 +101,15 @@ export const LEDGER_CSS=`
 #hud .dcLedger[hidden],#hud:has(#liveScores:not([hidden]),#talk:not([hidden])) .dcLedger{display:none}
 .dcLedger header,.dcTrail,.dcLoss{display:flex;align-items:center;gap:9px}
 .dcLedger header strong{font-size:17px;font-weight:800}
-.dcLedger header small,.dcLedger footer{font-size:12px;color:#c3cbd5;font-weight:500}
-.dcLedger header small{margin-left:auto}
+.dcLedger header small{font-size:12px;color:#c3cbd5;font-weight:500}
+.dcLedger header small{margin-left:auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .dcLedger em{color:#78f2d2;font-size:12px;font-style:normal;margin-left:auto;white-space:nowrap}
 .dcLedger header b,.dcLoss i,.dcPrint,.dcTrail b{padding:3px 6px;background:#ffcf7f1c;color:#ffd383;border-radius:6px;font-size:12px;font-style:normal;font-weight:700;white-space:nowrap}
-#hud .dcReceipt{left:50%;transform:translateX(-50%);top:76px;width:max-content;min-width:min(310px,94vw);max-width:min(94vw,530px);padding:11px 16px}
+#hud .dcReceipt{left:50%;transform:translateX(-50%);top:calc(var(--roof) + var(--unit) + 16px);width:max-content;min-width:min(310px,94vw);max-width:min(94vw,530px);padding:11px 16px}
 .dcTrail{margin-top:6px}
 .dcTrail span{line-height:1.4;color:#f1f3f5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .dcTrail b{font-weight:600;background:#ffffff12;color:#ced9ee}
-#hud .dcBallot{top:calc(var(--roof) + 106px);left:var(--inset);width:260px}
+#hud .dcBallot{top:calc(var(--roof) + var(--unit) + 16px);left:var(--inset);width:260px}
 .dcLoss{margin-top:6px}
 .dcLoss:nth-child(3) i,.dcPrint:last-child{color:#96cbff;background:#72b5ff20}
 .dcSuspects{display:grid;gap:4px;margin-top:10px;grid-template-columns:minmax(0,1fr)}
@@ -123,18 +128,24 @@ export const LEDGER_CSS=`
 #hud .dcPerson:enabled:active{transform:scale(.98)}
 #hud .dcPerson:enabled[aria-pressed=true]{background:#78f2d2;color:#10232a}
 #hud .dcPerson[aria-pressed=true] .dcPrint{background:#0e354620;color:#14232d}
+#hud .dcPerson[aria-pressed=true] .portrait{position:relative;overflow:visible}
+#hud .dcPerson[aria-pressed=true] .portrait:before{border-radius:inherit}
+#hud .dcPerson[aria-pressed=true] .portrait:after{
+  content:"✓";position:absolute;right:-2px;bottom:-1px;width:14px;height:14px;
+  color:white;background:#064b3b;border:1px solid #99ffe2;border-radius:50%;
+  font:800 10px/13px system-ui;text-align:center
+}
 #hud .dcPrint{display:block;text-align:center;padding:4px 0;font-size:12px}
 #hud .dcPrint.empty{background:none;color:currentColor;opacity:.34}
-.dcLedger footer{margin:9px 0 0;text-align:center}
-@media(max-width:1030px),(max-height:710px){
-  #hud .dcBallot{top:120px;left:50%;transform:translateX(-50%);width:min(94vw,460px);padding:11px}
+@media(max-width:1030px),(max-height:780px){
+  #hud .dcBallot{top:calc(var(--roof) + var(--unit) + 16px);left:50%;transform:translateX(-50%);width:min(94vw,460px);padding:11px}
   .dcSuspects{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
   #hud .dcPerson{height:43px;grid-template-columns:26px minmax(0,1fr) 28px 28px;gap:4px}
   #hud .dcPerson .portrait{width:26px}
   #hud .dcPerson .dcPersonName{font-size:13px}
 }
 @media(max-width:700px){
-  #hud .dcReceipt{top:118px;padding:10px 12px}
+  #hud .dcReceipt{padding:10px 12px}
   #hud .dcReceipt header{gap:6px}
   #hud .dcReceipt header strong{font-size:14px}
   #hud .dcReceipt .dcTrail{font-size:12px}
@@ -144,16 +155,51 @@ export const LEDGER_CSS=`
   #hud .dcPerson .portrait{width:21px}
   #hud .dcPrint{font-size:11px}
 }
+/* Ten voters still leave an unobstructed jump pad on a short phone. */
+@media(max-height:650px) and (orientation:portrait){
+  #hud .dcBallot{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:7px;top:calc(var(--roof) + 48px);padding:7px 8px}
+  .dcBallot header{grid-row:1/3;display:grid;align-content:center;gap:0;max-width:58px}
+  .dcBallot header strong{font-size:14px}
+  .dcBallot header small{font-size:11px;margin:0}
+  .dcBallot .dcLoss{margin-top:0;gap:4px;font-size:11px}
+  .dcBallot .dcLoss i,.dcBallot .dcLoss em{padding:1px 4px;font-size:11px}
+  .dcSuspects{grid-column:1/-1;margin-top:5px;gap:4px}
+  #hud .dcPerson{height:clamp(32px,7.2svh,42px)}
+}
 @media(max-height:520px) and (orientation:landscape){
-  #hud .dcReceipt,#hud .dcBallot{top:55px;max-width:55vw;padding:7px 10px;border-radius:12px}
+  #hud .dcReceipt,#hud .dcBallot{top:calc(var(--roof) + 46px);max-width:min(60vw,460px);padding:6px 9px;border-radius:12px}
+  #hud .dcBallot{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px}
+  .dcBallot header{grid-row:1/3;display:grid;align-content:center;gap:0;max-width:90px}
+  .dcBallot header small{margin:0}
+  .dcSuspects{grid-column:1/-1}
   .dcLedger header strong{font-size:14px}
-  .dcLedger .dcLoss,.dcLedger footer{font-size:11px;margin-top:3px;line-height:1.2}
+  .dcLedger .dcLoss{font-size:11px;margin-top:3px;line-height:1.2}
   .dcLedger .dcLoss i,.dcLedger .dcLoss em{padding:1px 4px;font-size:11px}
   .dcSuspects{gap:3px;margin-top:5px}
   #hud .dcPerson{height:clamp(31px,9.6vh,40px);padding:2px 5px;grid-template-columns:23px minmax(0,1fr) 25px 25px;gap:3px}
   #hud .dcPerson .portrait{width:23px}
   #hud .dcPrint{font-size:11px}
-  #battle #hud[data-scene=dance] .signal{max-width:calc(22vw - 15px)}
-  #battle #hud[data-scene=dance] .signal b{display:none}
 }
+@media(max-height:360px) and (orientation:landscape){
+  #hud .dcBallot{padding:4px 7px}
+  #hud .dcPerson{height:30px}
+}
+/* Leave an honest gap to the thumbs, including the last row of ten.
+   The left stick needs 89px while the two right actions need 139px. */
+@media(max-height:520px) and (orientation:landscape) and (max-width:720px){
+  #hud:has(+#mobile:not([hidden])) .dcBallot{
+    left:calc(50% - 25px);max-width:min(60vw,100vw - 2 * var(--side) - 242px)
+  }
+  #hud .dcPerson{grid-template-columns:21px minmax(0,1fr) 22px 22px;padding-inline:4px}
+  #hud .dcPerson .portrait{width:21px}
+}
+@media(max-height:520px) and (orientation:landscape) and (max-width:535px){
+  #hud:has(+#mobile:not([hidden])) .dcBallot{
+    left:50%;max-width:calc(100vw - 2 * var(--side) - 190px)
+  }
+  #hud[data-scene=dance][data-step=vote]+#mobile #dashKey{
+    right:calc(var(--side) + 12px);bottom:calc(var(--bottom) + 150px)!important
+  }
+}
+@media(prefers-reduced-motion:reduce){#hud .dcPerson{transition:none}}
 `

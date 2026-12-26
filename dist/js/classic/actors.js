@@ -201,7 +201,7 @@ export class Actors{
     for(const p of s.players){
       if(s.mode==='ball'&&(p.id===me||p.id!==s.ball.last||!(s.t<s.ball.trapUntil||p.charge>.2)))continue
       if(s.mode==='loot'&&(p.id===me||p.bag<5))continue
-      if(s.mode==='bomb'&&(p.id===me||p.id!==s.holder))continue
+      if(s.mode==='bomb'&&p.id!==s.holder)continue
       const a=this.pos(p.id);if(!a)continue
       const q=o.at(a.x,a.y+2.32+(arena.crown?.(p)||0),a.z)
       if(q.out||q.x<0||q.x>o.w)continue
@@ -210,12 +210,12 @@ export class Actors{
         if(visible.some(d=>Math.abs(d.x-q.x)<49*o.unit&&Math.abs(d.y-badgeY)<25*o.unit))continue
         visible.push({x:q.x,y:badgeY})
       }
-      const identify=p.id!==me&&(s.mode==='ball'||s.mode==='boss'&&(p.suspect>0||s.voteTime&&!selected||p.id===selected))
+      const identify=p.id!==me&&(s.mode==='ball'||s.mode==='boss'&&!s.reveal&&(s.voteTime?p.id===selected:p.suspect>0))
       if(identify&&!visible.some(d=>Math.abs(d.x-q.x)<72*o.unit&&Math.abs(d.y-q.y)<24*o.unit)){
         visible.push(q)
         o.text(p.name,q.x,q.y-4*o.unit,{size:12,color:'#fff',chip:'#111921db',line:null,weight:600})
       }
-      if(p.id!==me||s.mode==='boss')arena.badge?.(p,q.x,q.y-18*o.unit,o,me)
+      if(p.id!==me||s.mode==='boss'||s.mode==='bomb')arena.badge?.(p,q.x,q.y-18*o.unit,o,me)
     }
   }
   sweep(){for(const h of this.heroes.values())h.dispose();this.heroes.clear();this.turrets.clear();for(const m of [...Object.values(this.m),this.bell])commit(m,0);this.marks.begin();this.streaks.begin();this.finish()}

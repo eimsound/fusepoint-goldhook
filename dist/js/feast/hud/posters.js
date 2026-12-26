@@ -1,4 +1,4 @@
-// One film poster per act: a drawn key image, a tagline and mock credits.
+// One film poster per act: an illustration and one objective.
 const times=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('')
 const seeded=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 const INK='#2a0d10'
@@ -44,11 +44,11 @@ const ART={
     ${kin(146,438,.44,'#3f74b5','#e6e9ee',{mouth:'M-11 2h22v16h-22z',arms:'M-34 20q-30-20-30-54M34 20q30-20 30-54'})}${kin(200,444,.48,'#7c4fc0','#ff8fb0',{hat:BUN,mouth:'M-11 2h22v16h-22z',arms:'M-34 20q-30-20-30-54M34 20q30-20 30-54'})}${kin(256,438,.44,'#eef0ee','#d8362c',{mouth:'M-11 2h22v16h-22z',arms:'M-34 20q-30-20-30-54M34 20q30-20 30-54',hat:'<path d="M-28-50q-14-34 12-34 16-14 32 0 26 0 12 34z" fill="#fff"/>'})}<path d="M300 420l30-60" stroke="#e2332b" stroke-width="15" stroke-linecap="round"/><path class="spark" d="M334 338l6 12 13-3-8 11 8 10-13-2-5 12-5-12-13 2 8-11-7-10 12 3z" fill="#ffd34d"/>`
 }
 export const art=id=>`<svg class="posterArt" viewBox="0 0 400 560" preserveAspectRatio="xMidYMin slice" aria-hidden="true">${(ART[id]||ART.market)()}</svg>`
-// Shout is the tagline. The credits rotate who gets the blame.
+// Put the objective next to the illustration. Full controls live in Pause.
 export const POSTER={
-  market:{shout:'凑齐四样，多得六分',rule:['出金圈揽货','回家进金圈得分'],crew:'导演 你二大爷　武术指导 广场舞队',ink:'#c9231d',paper:'#ffb12e'},
-  dumpling:{shout:'皮薄，馅大，脾气爆',rule:['踩盘选馅招兵','占灶攻敌锅'],crew:'导演 三舅姥爷　擀面杖特效 你妈',ink:'#8f1a1c',paper:'#f29a3c'},
-  rush:{shout:'这趟不上，明年再上',rule:['转弯跳换台','滑翔抢先上车'],crew:'导演 春运小哥　行李由 你姑 赞助',ink:'#16407a',paper:'#7fc2ff'},
-  dance:{shout:'鱼呢？我那么大一条鱼呢？',rule:['跟拍赢红包','熄灯查席，按两晚脚印投票'],crew:'导演 楼下大妈　灯光 跳闸了',ink:'#4a1f7a',paper:'#ffd45c'},
-  nian:{shout:'它饿了一整年',rule:['捡零件装炮','把它轰上天'],beast:['撞灭引线','撑到最后就赢'],crew:'导演 村口大喇叭　特效 全村爆竹队',ink:'#7d0c10',paper:'#ff6a3a'}
+  market:{rule:['揽年货','送回自家金圈'],ink:'#c9231d',paper:'#ffb12e'},
+  dumpling:{rule:['踩盘招兵','占灶攻敌锅'],ink:'#8f1a1c',paper:'#f29a3c'},
+  rush:{rule:['跳跃换台','滑翔抢先上车'],ink:'#16407a',paper:'#7fc2ff'},
+  dance:{rule:['跟拍赢红包','两晚后投票'],ink:'#4a1f7a',paper:'#ffd45c'},
+  nian:{rule:['捡零件装炮','击败年兽'],beast:['撞灭引线','撑到最后'],ink:'#7d0c10',paper:'#ff6a3a'}
 }

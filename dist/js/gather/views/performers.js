@@ -94,9 +94,7 @@ export function animate(v,dt){
       }
       if(local)v.pad(atY(q,floor),q.size*(theme?.825:1.04),MINT,{
         self:true,heading:aimModes.has(s.mode)?q.a:null,fill:.069,thick:.049,alpha:.94,y:.051})
-      if(local&&!q.noPin&&s.phase==='play'){
-        v.tag(high(q,h.height),'我',{bg:MINT,fg:'#12342f',size:12,priority:10,dy:-11,leader:false})
-      }
+      if(local&&!q.noPin&&s.phase==='play')v.layer?.pin(high(q,h.height))
     }
     if(!local&&p.auto&&p.intent?.[2]&&p.team===me.team&&s.phase==='play'){
       const [x,z,key]=p.intent

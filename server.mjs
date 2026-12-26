@@ -11,7 +11,7 @@ import { gzip } from 'node:zlib';
 import { execFile } from 'node:child_process';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createGame, step, snapshot, isPrivate } from './dist/js/sim.js';
-import { CAP, roomPath, editionError, profile, settings, roster, receiveInput, expireInputs, consumeInputs, trimFloats } from './dist/js/room.js';
+import { canSeat, roomPath, editionError, profile, settings, roster, receiveInput, expireInputs, consumeInputs, trimFloats } from './dist/js/room.js';
 
 const ROOT = fileURLToPath(new URL('./dist/', import.meta.url));
 const KEPT_MAPS = fileURLToPath(new URL('./standalone/fuse-maps/', import.meta.url));
@@ -94,7 +94,7 @@ function transmit(ws, msg) {
 function problem(ws,message) { transmit(ws, {type:'error', message}); }
 function announce(room) {
   const players = roster(room);
-  const details = {code:room.code,host:room.host,players,playing:!!room.game,
+  const details = {code:room.code,host:room.host,players,playing:!!room.game,matchId:room.game?room.matchId:null,
     settings:{...room.settings,bots:players.filter(p => p.bot).length}};
   for (const p of room.people.values()) if (p.ws) {
     transmit(p.ws, {type:'room', room:{...details, shareUrl:p.ws.base+roomPath(room.settings)+'?room='+room.code},
@@ -189,19 +189,17 @@ export function createPartyServer() {
       if (m.type === 'resume') {
         const q = r.people.get(m.id);
         if (!q || typeof m.resume !== 'string' || q.resume !== m.resume) return problem(ws,'座位已失效，请重新加入');
+        if (!canSeat(r,q.id)) return problem(ws,'房间已满，最多 10 人');
         if (q.ws) {
           const old = q.ws;
           q.ws = null;
           old.room = old.player = null;
           old.close(4001,'replaced');
         }
-        if (!r.game && [...r.people.values()].filter(x=>x.ws).length >= CAP) {
-          return problem(ws,'房间已满，最多 10 人');
-        }
         return changeRoom(ws,r,q);
       }
       if (r.game && r.game.phase !== 'result') return problem(ws,'这桌正在对战，等这局打完或房主返回房间后再加入');
-      if ([...r.people.values()].filter(x=>x.ws).length >= CAP) return problem(ws,'房间已满，最多 10 人');
+      if (!canSeat(r)) return problem(ws,'房间已满，最多 10 人');
       const player = {id:'p'+randomBytes(5).toString('hex'), resume:randomBytes(20).toString('hex'), ...profile(m)};
       r.people.set(player.id,player);
       return changeRoom(ws,r,player);
@@ -228,6 +226,7 @@ export function createPartyServer() {
       room.inputs = {};
       room.tick = 0;
       room.game = createGame(list, {...room.settings,modes:[...room.settings.modes],avoid:room.game?.played});
+      room.matchId = randomBytes(10).toString('hex');
       announce(room);
       publish(room,true);
     } else if (m.type === 'lobby') {

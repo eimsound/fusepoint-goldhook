@@ -19,13 +19,17 @@ export function waitingForCook(s){
     (s.progress+1>=s.goal||f.dishes.filter(d=>d.where!=='done').length===1)
 }
 export const warmFree=f=>!f.dishes.some(d=>d.where==='warm'||d.where==='slide'&&d.to<0)
+const canReceive=(f,i)=>i<0?warmFree(f):!carrying(f,i)&&!f.dishes.some(d=>d.where==='slide'&&d.to===i)
 const assist=(f,p)=>{if(!p.bot&&!p.auto&&f.cook<0)f.cook=p.i}
 export function relayTarget(s,p){
-  const f=s.field
-  const waiting=!warmFree(f)
-  const free=s.players.filter(q=>q!==p&&!carrying(f,q.i)&&!f.dishes.some(d=>d.where==='slide'&&d.to===q.i))
+  const f=s.field,d=carrying(f,p.i)
+  const free=s.players.filter(q=>q.i!==p.i&&canReceive(f,q.i))
   const candidates=free.map(q=>({x:q.x,z:q.z,i:q.i}))
-  if(!waiting)candidates.push({...WARMER,i:-1})
+  // A hot dish without a stamp needs a different pair of hands. Sliding
+  // it straight back onto the warmer after pickup only burns transit time.
+  // Keep the direct set-down and a distant fallback when all hands are busy.
+  const pass=d&&!d.seal&&plateReady(d)
+  if(warmFree(f)&&(!pass||!free.length&&station(s,p)!=='warm'))candidates.push({...WARMER,i:-1})
   let target=null,best=Infinity
   for(const q of candidates){
     const cost=distance(p,q)-ahead(p,q)*5+(q.i<0?1.9:0)
@@ -58,7 +62,8 @@ export function station(s,p){
 // station and what the cook picks up on a press.
 export function atCounter(f,spot){
   if(!spot||spot==='door')return
-  return f.dishes.filter(d=>d.where===spot&&(spot!=='pot'||plateReady(d)))
+  if(spot!=='pot')return f.dishes.find(d=>d.where===spot)
+  return f.dishes.filter(d=>d.where==='pot'&&plateReady(d))
     .sort((a,b)=>(b.heat-ovenTime[b.food])-(a.heat-ovenTime[a.food]))[0]
 }
 export function orderFor(s,p){
@@ -82,35 +87,21 @@ export const kitchen={
   },
   critical:(s,p)=>!!carrying(s.field,p.i)||s.players.length===2,
   tick(s,keys,dt){
-    const f=s.field,door=Math.floor(s.time/KITCHEN.move)%3
-    if(door!==f.door){f.door=door;fx(s,'turn',OUTLETS[door])}
-    for(const d of f.dishes){
-      if((d.where==='hand'||d.where==='slide')&&d.hot!=null){
-        d.hot=Math.max(0,d.hot-dt)
-        if(d.hot<=1e-6){
-          d.heat=0;d.cold=true;d.hot=null
-          fx(s,'miss',s.players[d.who],d.food,d.who)
-        }
-      }
-      if(d.where==='pot'){
-        d.heat+=dt
-        if(d.heat>=ovenTime[d.food]+KITCHEN.burn){
-          d.heat=0;fx(s,'smoke',STOVE,d.food)
-        }
-      }else if(d.where==='slide'&&d.until<=s.time){
-        if(d.to<0)d.where='warm'
-        else grab(d,s.players[d.to])
-      }
-    }
+    const f=s.field,prior=f.dishes.map(d=>d.where)
     // A simultaneous press by a player at the counter takes precedence
     // over the helper who is about to pick that same plate.
     for(const p of s.players)walk(p,keys[p.i],dt,[-8,8,-5,5.35],6.9)
-    for(const p of [...s.players].sort((a,b)=>Number(a.auto)-Number(b.auto))){
-      const i=p.i,c=keys[i]
-      const d=carrying(f,i),spot=station(s,p)
+    // Lock the highlighted recipient before resolving simultaneous passes.
+    // If two cooks aim for one pair of hands, the other keeps their dish.
+    const actions=s.players.filter(p=>keys[p.i].j||keys[p.i].k).map(p=>{
+      const d=carrying(f,p.i),spot=station(s,p),c=keys[p.i]
+      return {p,c,d,spot,q:c.k&&d&&relayTarget(s,p),dish:!d&&c.j&&atCounter(f,spot)}
+    })
+    actions.sort((a,b)=>Number(a.p.auto)-Number(b.p.auto))
+    for(const {p,c,d,spot,q,dish} of actions){
+      const i=p.i
       if(c.k&&d){
-        const q=relayTarget(s,p)
-        if(q){
+        if(q&&canReceive(f,q.i)){
           assist(f,p)
           d.to=q.i;d.where='slide';d.from=at(p.x,p.z);d.until=s.time+KITCHEN.slide
           pose(p,'push');fx(s,'throw',p,q.i,i)
@@ -129,13 +120,34 @@ export const kitchen={
           assist(f,p)
           d.where='warm';pose(p,'bend')
         }else if(spot==='door')fx(s,'mismatch',p,d.seal?1:0,i)
-      }else if(c.j&&!f.dishes.some(d=>d.where==='slide'&&d.to===i)){
-        const dish=atCounter(f,spot)
-        if(dish&&!(p.auto&&spot==='warm'&&waitingForCook(s))){
+      }else if(dish&&dish.where===spot&&canReceive(f,i)){
+        if(!(p.auto&&spot==='warm'&&waitingForCook(s))){
           assist(f,p);grab(dish,p);fx(s,'pick',p,dish.food,i)
         }
       }
     }
+    // Act on the counter and heat the player saw. A last-frame serving
+    // beats cooling, and a catch cannot trigger a second, unseen action.
+    for(const [j,d] of f.dishes.entries()){
+      if((prior[j]==='hand'||prior[j]==='slide')&&(d.where==='hand'||d.where==='slide')&&d.hot!=null){
+        d.hot=Math.max(0,d.hot-dt)
+        if(d.hot<=1e-6){
+          d.heat=0;d.cold=true;d.hot=null
+          fx(s,'miss',s.players[d.who],d.food,d.who)
+        }
+      }
+      if(d.where==='pot'&&prior[j]==='pot'){
+        d.heat+=dt
+        if(d.heat>=ovenTime[d.food]+KITCHEN.burn-1e-6){
+          d.heat=0;fx(s,'smoke',STOVE,d.food)
+        }
+      }else if(d.where==='slide'&&d.until<=s.time+dt+1e-6){
+        if(d.to<0)d.where='warm'
+        else grab(d,s.players[d.to])
+      }
+    }
+    const door=Math.min(OUTLETS.length-1,Math.floor((s.time+dt+1e-6)/KITCHEN.move))
+    if(door!==f.door){f.door=door;fx(s,'turn',OUTLETS[door])}
     if(f.dishes.every(d=>d.where==='done'))serveTable(s)
   },
   bot(s,p){
@@ -148,17 +160,21 @@ export const kitchen={
       }
       if(d.seal)return go(p,OUTLETS[f.door],.75,{fire:true})
       const target=relayTarget(s,p)
-      return target?{dash:true,goal:target}:go(p,WARMER,.5)
+      return target?{dash:true,goal:target}:go(p,WARMER,.5,{fire:warmFree(f)})
     }
-    const human=s.players.find(a=>!a.auto&&!carrying(f,a.i))
-    if(human&&s.time-f.called<1.17)return {}
-    const idle=s.players.filter(q=>q.auto&&!carrying(f,q.i)&&!f.dishes.some(d=>d.where==='slide'&&d.to===q.i))
-    const work=f.dishes.filter((d,i)=>['warm','pot','rack'].includes(d.where)&&
-      !(d.where==='warm'&&waitingForCook(s))&&
-      !(d.where==='rack'&&i===0&&s.time-f.called<(s.players.length>2?4.1:1.8)))
-    const reserved=human&&work.find(d=>d.where===station(s,human)&&
-      (d.where==='pot'?d.heat<ovenTime[d.food]+1.4:s.time-f.called<3.36))
-    const jobs=work.filter(d=>d!==reserved).sort((a,b)=>+plateReady(b)-+plateReady(a)||(a.where==='rack'?-1:0)-(b.where==='rack'?-1:0))
+    const cooks=s.players.filter(a=>!a.auto&&canReceive(f,a.i))
+    if(cooks.length&&s.time-f.called<1.17)return {}
+    const idle=s.players.filter(q=>q.auto&&canReceive(f,q.i))
+    // A counter offers its front tray to everyone. Reserving just one
+    // dish let a helper sent for the second tray take the first instead.
+    const reserved=new Set()
+    for(const cook of cooks){
+      const spot=station(s,cook),dish=atCounter(f,spot)
+      if(dish&&(spot==='pot'?dish.heat<ovenTime[dish.food]+1.4:s.time-f.called<3.36))reserved.add(spot)
+    }
+    const work=f.dishes.filter(d=>['warm','pot','rack'].includes(d.where)&&!reserved.has(d.where)&&
+      !(d.where==='warm'&&waitingForCook(s)))
+    const jobs=work.sort((a,b)=>+plateReady(b)-+plateReady(a)||(a.where==='rack'?-1:0)-(b.where==='rack'?-1:0))
     for(const dish of jobs){
       if(!idle.length)break
       const goal=dish.where==='pot'?STOVE:dish.where==='rack'?pantry(s):WARMER

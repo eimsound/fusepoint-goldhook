@@ -42,6 +42,10 @@ export function guard(win=globalThis.window||globalThis){
   }
   const nonPrimary=e=>Number.isInteger(e.button)&&e.button>0
   const prevent=e=>{
+    // A scrollable score or equipment sheet owns vertical drags. A second
+    // finger or modified wheel still belongs to the browser zoom guard.
+    const scroll=e.type==='wheel'?!e.ctrlKey&&!e.metaKey:e.type==='touchmove'&&e.touches?.length===1
+    if(scroll&&closest(e.target,'[data-scroll]'))return
     if(e.cancelable&&live()&&!editable(e))e.preventDefault()
   }
   const options={capture:true,passive:false}

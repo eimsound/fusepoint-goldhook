@@ -18,9 +18,9 @@ import Race from './race.js'
 import Rhythm from './rhythm.js'
 const ARENAS={loot:Loot,bomb:Bomb,ball:Ball,boss:Boss,zone:Zone,race:Race,rhythm:Rhythm}
 const FRAMES={
-  desk:{close:16,fov:33,pad:{left:46,right:46,top:120,bottom:92}},
-  flat:{close:15.5,fov:31,pad:{left:40,right:40,top:98,bottom:40}},
-  tall:{close:6.8,fov:40,pad:{left:30,right:30,top:150,bottom:210}}
+  desk:{close:16,fov:33,pad:{left:46,right:46,top:96,bottom:64}},
+  flat:{close:15.5,fov:31,pad:{left:40,right:40,top:76,bottom:40}},
+  tall:{close:6.8,fov:40,pad:{left:34,right:34,top:90,bottom:174}}
 }
 const PARTY=['yangge','hips','cheer','chicken','kick','squat','spin']
 const PLACES=[[0,1.15,-.6],[-2.1,.78,-.1],[2.1,.5,-.1]]
@@ -82,8 +82,17 @@ export class ClassicView{
     this.arena.tick(dt,s.phase==='play'&&!podium&&!s.reveal)
     const focus=(s.phase==='play'||s.phase==='intro')&&!s.reveal?this.playerFocus:null
     this.fx.update(dt,this.stage.h*this.stage.renderer.getPixelRatio());this.stage.render(dt,null,focus)
-    if(focus)focus.draw(s.mode,p,this.actors.heroes.get(p.id),{label:s.phase==='play'})
-    else if(this.playerFocus.pin)this.playerFocus.pin.hidden=true
+    if(focus){
+      // Let the actual fuse own the carrier's label. Otherwise put the
+      // changing load/combo on the existing pin, leaving the clock clear.
+      focus.draw(s.mode,p,this.actors.heroes.get(p.id),{label:s.phase==='play'&&s.holder!==p.id})
+      if(focus.pin&&!focus.pin.hidden){
+        const value=p.bag||(p.streak>1?p.streak:0),text=value?'×'+value:''
+        if(focus.pin.textContent!==text){
+          focus.pin.textContent=text;focus.pin.classList.toggle('payload',!!value)
+        }
+      }
+    }else if(this.playerFocus.pin)this.playerFocus.pin.hidden=true
     if(!podium){
       const pad=this.frame().pad;this.over.top=pad.top;this.arena.paintOver?.(s,p,this.over,me)
       this.actors.names(s,me,this.arena)

@@ -37,7 +37,8 @@ test('Escape and the pause button both open the intermission dialog, resume it a
     },
     submit(command){step(this.game,{you:command});this.state=snapshot(this.game,'you')}
   }
-  attach({controls:classicGuide,make:()=>controller})
+  let finish
+  attach({controls:classicGuide,make:services=>{finish=services.results;return controller}})
   const click=act=>{
     doc.closest=()=>({dataset:{act}})
     doc.dispatchEvent(new Event('click'))
@@ -51,6 +52,7 @@ test('Escape and the pause button both open the intermission dialog, resume it a
   assert.equal(get('overlay').hidden,false)
   assert.match(get('overlay').innerHTML,/投票/)
   assert.match(get('overlay').innerHTML,/刚才一局双倍/)
+  assert.doesNotMatch(get('overlay').innerHTML,/倒计时内可以改选|倒计时结束后进入下一关/)
   escape()
   assert.equal(get('overlay').hidden,true)
   assert.ok(!controller.paused)
@@ -62,4 +64,9 @@ test('Escape and the pause button both open the intermission dialog, resume it a
   assert.ok(!controller.paused)
   assert.equal(controller.state.phase,'result')
   assert.equal(controller.state.total,1)
+  finish(controller.state)
+  const result=get('phase').innerHTML
+  assert.equal((result.match(/class="scoreRow /g)||[]).length,controller.state.players.length)
+  assert.doesNotMatch(result,/最佳名次|拿下 1 局/)
+  assert.match(result,/再来一局/)
 })

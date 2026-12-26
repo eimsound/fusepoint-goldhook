@@ -87,7 +87,7 @@ export default class Boss extends Arena{
         const power=subject?.92:q.id===me?.46:.16
         this.actors.marks.put(6,a.x,a.z,subject?1.83:1.44,{c,y:.02,a:subject?1:0,alpha:power})
       }
-      if(q.suspect>0)this.actors.marks.put(1,a.x,a.z,1.5,{c:'#ff2a3a',alpha:clamp(q.suspect*2),y:.05})
+      if(o&&q.suspect>0)this.actors.marks.put(1,a.x,a.z,1.5,{c:'#ff2a3a',alpha:clamp(q.suspect*2),y:.05})
       if(q.vote&&s.voteTime){
         const g=this.actors.pos(q.vote),own=q.id===me
         if(g&&Math.hypot(g.x-a.x,g.z-a.z)>(own?.33:1.75)){
@@ -116,7 +116,7 @@ export default class Boss extends Arena{
   turn(p){if(!(this.s?.voteTime&&p.vote))return this.s?.reveal?Math.PI/2:null;const a=this.actors.pos(p.id),b=this.actors.pos(p.vote);return a&&b?Math.atan2(b.z-a.z,b.x-a.x):null}
   // The traitor goes up in the air, clear of the crowd, caged or gloating.
   height(p){const s=this.s;return s?.reveal&&this.slam&&p.id===s.spy?1.9:0}
-  badge(p,x,y,o){if(p.suspect>0)o.text('！',x,y-4*o.unit,{size:18,color:'#fff',line:null,chip:'#a23a29'})}
+  badge(p,x,y,o){if(this.boss&&p.suspect>0)o.text('！',x,y-4*o.unit,{size:18,color:'#fff',line:null,chip:'#a23a29'})}
   targets(s,p){
     if(s.voteTime&&p.vote){const a=this.actors.pos(p.vote);return a?[{x:a.x,z:a.z,label:'票',color:'#ff8a3a'}]:[]}
     return this.b&&s.boss?[{x:this.b.x,z:this.b.z,y:2,label:'兽',color:'#ff5a3a',ink:'#fff',big:true}]:[]

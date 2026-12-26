@@ -1,6 +1,6 @@
 import {GUNS} from './fuse-arms.js'
 import {clear,mapFor} from './fuse-map.js'
-import {LOUD,eyes} from './fuse-round.js'
+import {LOUD,eyes,ACTION_RANGE} from './fuse-round.js'
 import {EYES} from './fuse-terrain.js'
 import {report,timbre,pitchOf,gesture,blast} from './port-foley.js'
 
@@ -94,7 +94,7 @@ const NOISES={
 }
 export function noise(sound,name,q,ear,yaw,walls,own=false){
   const x=q.x-ear.x,z=q.y-ear.y,d=own?0:Math.hypot(x,z,(q.elev||0)-(ear.elev||0))
-  if(d>700||!ready(sound,'noise-'+name,.05))return
+  if(d>ACTION_RANGE||!ready(sound,'noise-'+name,.05))return
   const c=sound.ctx,[length,wave,level]=NOISES[name]
   let b=(name==='glass'&&sound.recordings?.segment('pane'))||sound.bank['noise-'+name]
   if(!b){
@@ -102,7 +102,7 @@ export function noise(sound,name,q,ear,yaw,walls,own=false){
     for(let i=0;i<n;i++)data[i]=Math.tanh(wave(i/rate,Math.random()*2-1))*Math.min(1,i/20,(n-i)/300)
   }
   const open=own||!walls||clear(ear,{x:q.x,y:q.y,elev:q.elev},0,walls)
-  play(sound,b,level*(1-(d/700)**2)*(open?1:.6),.97+Math.random()*.06,x,z,yaw,d,open?15000:1600)
+  play(sound,b,level*(1-(d/ACTION_RANGE)**2)*(open?1:.6),.97+Math.random()*.06,x,z,yaw,d,open?15000:1600)
 }
 // Whoever runs can be heard. Walking, crouching and jumping make no footfall,
 // by the same rule the computer players listen with.

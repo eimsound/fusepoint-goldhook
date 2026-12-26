@@ -1,5 +1,6 @@
-import {BAR,ROLL,PIT,SLUMP,REFORM,LAST,FINISH,gateLeft,barAngle,barWidth,barStart,barEnd,ballReach,rollReach,turnAt,landingFor,pivotPass,HILL_GAP,DOOR_GAP} from '../../acts/rush.js'
+import {BAR,ROLL,PIT,SLUMP,REFORM,boardingWindow,FINISH,gateLeft,barAngle,barWidth,barStart,barEnd,ballReach,rollReach,turnAt,landingFor,pivotPass,HILL_GAP,DOOR_GAP} from '../../acts/rush.js'
 import {TUNE} from '../../core.js'
+import {routeCue} from '../../hud/guidance.js'
 import {HAZARD,ACTION,READY,AIM} from '../../../play/telegraph.js'
 
 const CLOSING=.55
@@ -22,15 +23,20 @@ export function routeCues(v,s,p,t,bun){
   if(roof)return
   const jump=p.crossTo??turnAt(-p.z),pass=p.ground&&pivotPass(course,p)
   if(pass)c.arrow(p,pass,{style:'route',color:READY,width:.36})
-  if(jump>=0&&(p.ground||p.crossTo!=null)){
-    const landing=landingFor(course,jump)
-    c.arrow(p,landing,{style:'route',color:ACTION,width:.32,alpha:.9})
-    c.disc(landing,1.35,{style:'target',color:READY})
+  const route=routeCue(s,p,course)
+  const landing=jump>=0&&(p.ground||p.crossTo!=null)?landingFor(course,jump):
+    ['起跳点','月台','落点','断坡'].includes(route?.marker?.label)?route.marker:null
+  if(landing){
+    const floor=v.floor(landing.x,3,landing.z)
+    if(floor>PIT&&floor<=3){
+      c.arrow(p,landing,{style:'route',color:ACTION,width:.32,alpha:.9,y:Math.max(floor,p.ground?p.y:0)+.09})
+      c.disc(landing,1.12,{style:'target',color:READY,y:floor+.1})
+    }
   }
   for(const gap of [HILL_GAP,DOOR_GAP])if(-p.z>gap.from-10&&-p.z<gap.to){
     const door=gap===DOOR_GAP,x=door?course.train.x:0,width=door?course.train.half:6.4
     c.box({x,z:-gap.from+.12},width,.12,{style:'charge',color:ACTION})
-    c.arrow({x,z:-gap.call},{x,z:-gap.to-.4},{style:'route',width:.46,color:READY,y:.26})
+    if(!landing&&!door)c.arrow({x,z:-gap.call},{x,z:-gap.to-.4},{style:'route',width:.46,color:READY,y:.26})
   }
   if(p.rider)c.disc(p,1.08,{style:'charge',progress:(p.depart-s.t)/.86,color:HAZARD,y:p.y+.07})
   const near=(q,lead=15)=>q.z>p.z-lead&&q.z<p.z+3
@@ -82,9 +88,9 @@ export function routeCues(v,s,p,t,bun){
   }
   const T=course.train
   if(-p.z>FINISH-19){
-    const last=s.t>=course.doors[1]-LAST.call
-    const q={x:T.x,z:-(last?FINISH-5:368.6)}
-    c.box(q,T.half+(last?LAST.reach:.4),.14,{style:'charge',color:last?ACTION:READY,y:.1})
-    c.arrow({x:T.x,z:q.z+2.25},q,{width:.42,color:last?ACTION:READY,y:.1})
+    const {line,half,rescue}=boardingWindow(T,course.doors,s.t)
+    const q={x:T.x,z:-line}
+    c.box(q,half,.14,{style:'charge',color:rescue?ACTION:READY,y:.1})
+    c.arrow({x:T.x,z:q.z+2.25},q,{width:.42,color:rescue?ACTION:READY,y:.1})
   }
 }

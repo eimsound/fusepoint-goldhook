@@ -49,7 +49,7 @@ export const stalls={
     f.changed=[false,false];f.counts=null;f.totals=null
     // Seat order should not make the two teams play the same opening.
     s._.secret.plan=range(2,()=>shuffle(s,pick(s,formations[n/2])))
-    s._.secret.rearm=range(n,()=>false)
+    s._.secret.rearm=s._.input.map(c=>!!c.J)
     const row=[0,0]
     for(const p of s.players)place(p,at(rowOf(row[p.team]++,n/2,Math.min(2.84,12/(n/2))),3.7),-Math.PI/2)
   },
@@ -60,19 +60,25 @@ export const stalls={
       const i=p.i,t=p.team,c=keys[i]
       const rearm=s._.secret.rearm
       if(!c.J||c.j)rearm[i]=false
-      if(!f.counts&&f.seat[i]>=0&&c.k){
-        f.seat[i]=-1;rearm[i]=c.J;pose(p,'bend');continue
-      }
       const signup=f.seat[i]<0&&!f.counts
       const move=f.counts&&f.seat[i]>=0&&i===f.flex[t]&&!f.changed[t]
-      if(!signup&&!move)continue
-      walk(p,c,dt,[-8,8,-4.5,4.5],7.65)
-      const j=stallAt(p)
-      if(j<0)continue
-      // Hold while approaching to check in. A held undo cannot also
-      // change stalls when the bell rings: redeployment needs a new tap.
-      if(signup&&c.J&&!c.K&&!rearm[i]){f.seat[i]=j;pose(p,'raise')}
-      else if(move&&c.k&&j!==f.seat[i]){
+      // Confirm the mat that was lit when the key was pressed. Holding
+      // from outside still signs in on the first step into a mat.
+      const selected=stallAt(p)
+      const commit=selected>=0&&(signup&&c.j||move&&c.k&&selected!==f.seat[i])
+      if((signup||move)&&!commit)walk(p,c,dt,[-8,8,-4.5,4.5],7.65)
+      const j=commit?selected:stallAt(p)
+      if(!f.counts){
+        // A short tap may already be released, and a second tap may undo
+        // it in this same packet. A continuous hold still signs in on entry.
+        for(const key of c.taps??(c.k?'k':c.J&&!c.K&&!rearm[i]?'j':'')){
+          if(key==='k'&&f.seat[i]>=0){
+            f.seat[i]=-1;rearm[i]=c.J;pose(p,'bend')
+          }else if(key==='j'&&j>=0&&f.seat[i]<0){
+            f.seat[i]=j;rearm[i]=false;pose(p,'raise')
+          }
+        }
+      }else if(move&&c.k&&j>=0&&j!==f.seat[i]){
         f.seat[i]=j;f.changed[t]=true;pose(p,'wave')
       }
     }

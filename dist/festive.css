@@ -25,17 +25,13 @@ body[data-game=party]{--night:#2a1048}
 .profile{padding:4px 16px 4px 4px;border:0;border-radius:40px;background:#0e0a24b8;box-shadow:inset 0 0 0 1.5px #ffe6bd40;gap:10px}
 .profile .avatar{width:46px;height:46px;border:0;background:none}.profile .avatar:before{display:none}
 .avatar .portrait{width:100%;height:100%;font-size:1.15rem}
-.lv{font-family:inherit;font-weight:800}
 .launcher{width:min(37vw,64vh,560px);left:6.4vw}
-.wordmark small{font-family:inherit;font-weight:800;letter-spacing:.12em;color:var(--night);padding:.42em .95em;width:max-content;background:var(--lamp);border-radius:8px;transform:rotate(-2.500deg);box-shadow:0 3px 0 var(--lampDeep)}
-.wordmark small:before{display:none}
 .wordmark h1{display:flex;width:max-content;font-family:"Yuanti SC","STXinwei","YouYuan","PingFang SC","Microsoft YaHei",sans-serif;font-size:min(10.8vw,19vh,168px);line-height:1.12;letter-spacing:0;margin:.09em 0 .1em -.03em;color:#fff3d6;-webkit-text-stroke:0;font-weight:900}
 [data-game=party] .wordmark h1{font-size:min(8.300vw,15.500vh,132px)}
 .wordmark h1 i{font-style:normal;display:block;--deep:#a3161c;text-shadow:0 .018em 0 #ffb52e,0 .036em 0 #ff8a22,.0em .06em 0 var(--deep),.005em .08em 0 var(--deep),.01em .1em 0 #7b0f16,0 .17em .16em #000a;transform-origin:50% 90%;animation:plop .7s cubic-bezier(.2,1.7,.35,1) both;animation-delay:calc(var(--n,0)*90ms)}
 .wordmark h1 i:nth-child(1){--n:0;--r:-5deg}.wordmark h1 i:nth-child(2){--n:1;--r:3deg}.wordmark h1 i:nth-child(3){--n:2;--r:-3deg}.wordmark h1 i:nth-child(4){--n:3;--r:5deg}
 .wordmark h1 i{rotate:var(--r)}[data-game=feast] .wordmark h1 i:last-child{color:var(--lamp);--r:9deg;margin-left:-.08em;width:.62em}
 @keyframes plop{from{transform:translateY(-.7em) scale(1.25,.7);opacity:0}60%{transform:scale(1.1,.9)}}
-.wordmark p{padding-top:.3em;color:#f3dfe0;letter-spacing:.04em;font-weight:650}
 #menu{gap:15px 13px;margin-top:min(4.400vh,40px)}
 #menu .primary{padding-inline:1.1em;letter-spacing:.06em}#menu .primary:after{border-width:4px}
 #menu .custom{opacity:1}.glass,.custom{font-weight:700;color:#f7e6da}
@@ -68,7 +64,7 @@ input::placeholder{color:#a98a79}
 [data-screen=room] #toast{top:max(16px,env(safe-area-inset-top))}
 
 /* Lobby: the yard on one side, the table plan on the other */
-#room{background:none;backdrop-filter:none;justify-items:start;padding-inline:max(3.2vw,env(safe-area-inset-left)) max(17px,env(safe-area-inset-right))}
+#room{background:linear-gradient(90deg,#130e2cd6 0%,#130e2ca6 45%,#130e2c00 76%);backdrop-filter:none;justify-items:start;padding-inline:max(3.2vw,env(safe-area-inset-left)) max(17px,env(safe-area-inset-right))}
 .lobby{width:min(48vw,680px);margin-inline:0}
 .lobby>header h2{font-size:1.5rem;font-weight:900;color:var(--cream);text-shadow:0 3px 0 #0006}
 .ticket{border:0;border-radius:16px;color:var(--inkred);--muted:#8b5a4b;--brass:#c4241f;--paper:#3d1412;background:linear-gradient(90deg,transparent 0 calc(100% - 26px),#0000 0),var(--cream);box-shadow:0 8px 0 #c9a77d,0 16px 30px #0006;position:relative}
@@ -82,7 +78,7 @@ input::placeholder{color:#a98a79}
 .place .portrait{width:clamp(38px,4.4vw,54px);font-size:1.2rem}.place b{font-size:.92rem}
 .place.me{background:#ffb42e;color:var(--inkred);box-shadow:0 4px 0 var(--lampDeep)}.place.me small{color:#7a3410}
 .place.bot .portrait{filter:saturate(.55)}.place.empty{background:#0e0a2455;box-shadow:none;outline:2px dashed #ffe6bd38;outline-offset:-3px}
-.lobbyRules{color:var(--cream)}.lobbyRules .pill{background:#0e0a24a0;color:var(--cream);box-shadow:inset 0 0 0 1.5px #ffe6bd40}
+.lobbyRules{color:var(--cream)}.lobbyRules .note{color:inherit;text-shadow:0 1px 3px #120c2c}.lobbyRules .pill{background:#0e0a24a0;color:var(--cream);box-shadow:inset 0 0 0 1.5px #ffe6bd40}
 .games button{background:#0e0a2499;color:var(--muted);box-shadow:inset 0 0 0 1.5px #ffe6bd2e;font-weight:800}
 .games .selected{background:var(--cream);color:var(--red);box-shadow:0 3px 0 #c9a77d}
 .lobby .primary{min-height:62px;font-size:1.36rem;letter-spacing:.05em}
@@ -96,7 +92,7 @@ input::placeholder{color:#a98a79}
  .launcher{left:50%;width:min(88vw,470px);bottom:calc(var(--bottom) + 48px)}
  .wordmark{display:grid;justify-items:center;text-align:center}
  .wordmark h1{font-size:min(27vw,14.500vh)!important;margin:.08em 0 .1em}[data-game=party] .wordmark h1{font-size:min(20.500vw,11.500vh)!important}
- .wordmark p{font-size:min(4.200vw,2.1vh,19px)}
+
  #menu .custom{justify-self:center}
  #room{place-items:end center;padding:max(8px,env(safe-area-inset-top)) 14px max(12px,env(safe-area-inset-bottom));background:linear-gradient(transparent 16%,#120c2cd8 40%)}
  .lobby{width:min(100%,560px);margin:0 auto;min-height:100%;grid-template-rows:auto minmax(13vh,1fr)}
@@ -105,20 +101,20 @@ input::placeholder{color:#a98a79}
 }
 @media(max-width:730px){
  .panel>header{padding:10px 10px 17px 16px}.games button{font-size:.86rem;min-height:40px}.ticketMain .pill{padding:6px 10px;min-height:38px}
- .place b{font-size:12px}.ticketMain>small{font-size:12px}.ticketMain .roomCode{font-size:clamp(30px,9.400vw,40px)}
+ .place b{font-size:12px}.ticketMain .roomCode{font-size:clamp(30px,9.400vw,40px)}
 }
-@media(max-width:480px){.profile .lv,.profile .icon{display:none}.profile>span{max-width:5.4em}}
+@media(max-width:480px){.profile>span{max-width:5.4em}}
 @media(max-width:480px){.ticketMain .pill .icon{display:none}}
 @media(max-width:380px){.qrThumb{width:88px;height:88px}}
 @media(max-height:700px) and (max-aspect-ratio:1/1){.place{min-height:70px;gap:2px}.place .portrait{width:32px}.lobby{gap:8px}.lobby .primary{min-height:50px}.place small{font-size:11px}.lobbyRules .note{font-size:12.500px}}
 @media(max-height:600px) and (orientation:landscape){
  .launcher{width:min(44vw,360px);left:max(4.500vw,env(safe-area-inset-left));top:53%}
  .wordmark h1{font-size:min(11vw,25vh)}[data-game=party] .wordmark h1{font-size:min(9vw,20vh)}
- .wordmark small{font-size:11px}#menu{gap:10px;margin-top:2vh}.profile .avatar{width:34px;height:34px}
+ #menu{gap:10px;margin-top:2vh}.profile .avatar{width:34px;height:34px}
  .btn,#menu .primary,.btn.blue,#menu .secondary{box-shadow:0 4px 0 var(--lampDeep)}#menu .secondary,.btn.blue{box-shadow:0 4px 0 #c9a77d}
  #room{padding-block:8px}
  .lobby{width:58vw;grid-template-columns:minmax(0,1fr);gap:7px}.lobby>*{grid-column:1!important;grid-row:auto!important}
- .lobby>header h2{font-size:1.06rem}.ticket{padding:8px;box-shadow:0 4px 0 #c9a77d}.qrThumb{width:70px;height:70px}.ticketMain{gap:3px}.ticketMain>small{font-size:11px}.ticketMain .roomCode{font-size:26px}.ticketMain .pill{min-height:32px;padding:4px 10px;font-size:12px}
+ .lobby>header h2{font-size:1.06rem}.ticket{padding:8px;box-shadow:0 4px 0 #c9a77d}.qrThumb{width:70px;height:70px}.ticketMain{gap:3px}.ticketMain .roomCode{font-size:26px}.ticketMain .pill{min-height:32px;padding:4px 10px;font-size:12px}
  .roster{grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}.place{min-height:66px;gap:2px;padding:4px 1px}.place .portrait{width:30px;font-size:.9rem}.place b{font-size:10.500px;max-width:4em}.place small{font-size:10px}
  .lobbyRules{grid-template-columns:1.5fr 1fr;align-items:center}.games button{min-height:36px;font-size:12px}.lobbyRules .setting{min-height:0}.lobbyRules .note{font-size:11px;line-height:1.3}.lobbyRules .pill{min-height:34px;padding:4px 8px}
  .lobby .primary{min-height:44px;font-size:1.1rem}
@@ -135,3 +131,23 @@ input::placeholder{color:#a98a79}
 @media(min-aspect-ratio:1/1) and (min-height:601px){#overlay:is([data-kind=door],[data-kind=profile]) .panel{margin-left:5vw;width:min(47vw,580px)}}
 @media(max-aspect-ratio:1/1){#overlay:is([data-kind=door],[data-kind=profile]){place-items:end center;background:linear-gradient(transparent 30%,#120c2cd0)}#overlay:is([data-kind=door],[data-kind=profile]) .panel{margin:auto 0 0}}
 body:has(#overlay:is([data-kind=door],[data-kind=profile]):not([hidden])) .screen:is(#home,#room){visibility:hidden}
+
+#overlay .pauseHelp{border-color:#67321830;background:#fff9ed}
+#room .lobby .place.me{color:var(--inkred)}
+@media(max-width:670px) and (orientation:portrait){
+ #room .lobby{grid-template-rows:auto minmax(0,1fr);min-height:100%;gap:clamp(6px,1.5vh,13px)}
+ #room .lobby>header h2{font-size:clamp(15px,4.7vw,21px)}
+ #room .lobby .place{padding:5px 2px;gap:3px;min-height:65px}
+ #room .ticket:after{width:14px}
+ #room .ticketMain{padding-right:14px}
+ #room .lobby .ticketMain .pill{padding:4px 10px;min-height:32px}
+ #room .lobby .place .portrait{width:clamp(30px,9.5vw,43px)}
+}
+@media(max-height:480px) and (orientation:landscape){
+ #room .lobby{width:min(100%,max(488px,62vw))}
+ #room .lobby .lobbyRules{grid-template-columns:minmax(0,1fr) auto}
+ #room .lobby .games{gap:3px}
+ #room .lobby .games button{font-size:clamp(10px,1.72vw,13px)}
+ #room .lobby .setting .note{max-width:11em}
+ #room .lobby .place b{max-width:100%}
+}

@@ -130,7 +130,7 @@ export class GatheringView{
     if(this.cut){this.part=s.part;this.cache={};this.nextNearby=0;this.fx.clear();this.cues.clear()}
     this.tall=stage.w/stage.h<.85
     stage.steady=opt.steady;this.fx.inPlay=stage.inPlay=s.phase==='play'
-    this.layer.begin(opt.touch);this.props.begin();this.marks.begin();this.sheets.begin()
+    this.layer.begin(opt.touch,opt.bounds);this.props.begin();this.marks.begin();this.sheets.begin()
     this.land.sec.value=this.t
     if(s.mode==='boat')this.land.bank.value=this.f.x
     this.cues.begin(this.layout.x)

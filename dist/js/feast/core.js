@@ -279,6 +279,7 @@ export function moveBody(s,p,k,dt){
 
 export function updateBody(s,api,p,k,dt){
   const m=p._,mods=m.mods,act=s._.def
+  m.takeoff=false
   for(const key of ['dashCd','fireCd','tumble','inv'])p[key]=Math.max(0,p[key]-dt)
   m.noPick=Math.max(0,m.noPick-dt);m.byT=Math.max(0,m.byT-dt)
   if(!m.byT)m.by=null
@@ -292,8 +293,10 @@ export function updateBody(s,api,p,k,dt){
   // is locked. Never replay them on the first frame back on foot.
   if(!control||p.ice>0||s.act?.beast===p.id)m.buffer=m.dashBuffer=0
   else{
-    m.buffer=jump&&!m.jump ? .13 : Math.max(0,m.buffer-dt)
-    m.dashBuffer=Math.max(0,m.dashBuffer-dt)
+    m.buffer=jump&&!m.jump&&(act.canJump?.(s,p)??true) ? .13 : Math.max(0,m.buffer-dt)
+    // If the cooldown and the saved tap both expire in this frame, the
+    // press was still valid when the cooldown crossed zero.
+    if(p.dashCd>1e-9)m.dashBuffer=Math.max(0,m.dashBuffer-dt)
     // Save the direction at the press, even if both keys are up when the
     // cooldown ends. Choreography also uses the dash button while stationary.
     if(dash&&!m.dash&&p.dashCd<=TUNE.dashBuffer&&(m.slow||!p.dashCd)){
@@ -307,7 +310,7 @@ export function updateBody(s,api,p,k,dt){
     const turn=Math.atan2(Math.sin(want-p.a),Math.cos(want-p.a))
     p.a+=turn*(1-Math.exp(-dt*18))
     if(m.buffer>0&&m.coyote>0){
-      p.vy=TUNE.jump*mods.jump;p.ground=false;m.buffer=m.coyote=0;api.fx('jump',p,{pid:p.id})
+      p.vy=TUNE.jump*mods.jump;p.ground=false;m.takeoff=true;m.buffer=m.coyote=0;api.fx('jump',p,{pid:p.id})
     }
     if(m.dashBuffer>0&&p.dashCd<=1e-9){
       m.dashBuffer=0
@@ -332,16 +335,19 @@ export function updateBody(s,api,p,k,dt){
 }
 
 export function collide(s,api,dt){
-  const list=s.players
+  const list=s.players,stationary=s._.def?.stationaryAlt
   for(let i=0;i<list.length;i++)for(let j=0;j<i;j++){
     const p=list[i],q=list[j]
     if(p.down||q.down||Math.abs(p.y-q.y)>1.35*Math.max(p.size,q.size))continue
     const reach=TUNE.radius*(p.size+q.size),d=flat(p,q)
-    const slamming=p.dash>0||q.dash>0
+    const slamming=!stationary&&(p.dash>0||q.dash>0)
     if(d>reach+(slamming?TUNE.dashMargin:0))continue
     // A heavier body (_.mass) gives way less. Everyone weighs 1 by default.
     const share=(q._.mass||1)/((p._.mass||1)+(q._.mass||1)),[nx,nz]=unit(q.x-p.x,q.z-p.z),gap=Math.max(0,reach-d)
     p.x-=nx*gap*share;p.z-=nz*gap*share;q.x+=nx*gap*(1-share);q.z+=nz*gap*(1-share)
+    // A ladle has its own forward arc. Bodies still separate, but touching
+    // the cook from behind cannot count as a dash hit or cancel the swing.
+    if(!slamming)continue
     if(p.dash>0&&q.dash>0&&!allies(p,q)){
       p.dash=q.dash=0;api.hit(null,p,'slam',-nx,-nz,.8);api.hit(null,q,'slam',nx,nz,.8)
       api.fx('clash',{x:(p.x+q.x)/2,y:p.y+1,z:(p.z+q.z)/2});continue
@@ -402,10 +408,13 @@ export function updateItems(s,api,dt){
       if(o.y<-10)return false
     }
     if(m.wait)return true
-    let taker=null,best=act.pickupReach??TUNE.reach
+    const reach=act.pickupReach??TUNE.reach
+    let taker=null,best=Infinity
     for(const p of s.players){
       if(p.down||p.tumble>0||p._.noPick>0||Math.abs(p.y-o.y)>1.4)continue
-      const limit=act.pickupReach?Math.min(taker?best:Infinity,act.pickupReach*p._.mods.reach):best*p._.mods.reach
+      // Reach qualifies a player for the pickup. It never multiplies the
+      // distance of a previous candidate and changes a race by seat order.
+      const limit=Math.min(best,reach*p._.mods.reach)
       if(Math.abs(p.x-o.x)>=limit||Math.abs(p.z-o.z)>=limit)continue
       const d=flat(p,o);if(d<limit&&(!act.canPick||act.canPick(s,p,o))){best=d;taker=p}
     }

@@ -1,5 +1,6 @@
 import {ORE,grabRadius} from '../mine-field.js'
-import {activeHook,winch,appraisal,WINCH} from '../mine.js'
+import {activeHook,winch,appraisal,WINCH,TAP_WINDOW} from '../mine.js'
+import {hookPoint} from './space.js'
 
 // Small screen-space markers stay sharp on the low graphics preset. Pool by
 // role, not by ore id, so even a long playlist bounds the number of nodes.
@@ -65,7 +66,7 @@ export class Sight{
     const h=activeHook(me.raw),timing=winch(me.raw,h)
     if(timing){
       const draw=me.hooks.find(q=>q.id===h.id)
-      const [x,y]=point(draw)
+      const [x,y]=point(hookPoint(me,draw))
       const radius=Math.max(19,ORE[h.cargo.k].r*scale+7)
       this.reticle={x,y,r:radius+7}
       const ring=this.pin('orePull'+(timing.ready?' ready':timing.remaining<WINCH.exit?' late':''),x,y,radius)
@@ -83,12 +84,13 @@ export class Sight{
       const [x,y]=point(hit.lead||hit.holder?.f||o),r=grabRadius(me.raw,o)*scale
       const tone=rock?' stone':steal?' steal':hit.lead?' lead':''
       this.reticle={x,y,r:r+4}
-      const ring=this.pin('oreLock'+tone,x,y,r)
+      const steady=me.raw.steady&&me.fireCd<=TAP_WINDOW
+      const ring=this.pin('oreLock'+tone+(steady?' braked':''),x,y,r)
       const label=this.pin('oreTag'+tone,Math.max(42,Math.min(w-42,x)),y+r+14>scene.view.h-19?y-r-14:y+r+14)
       const value=rock?'原石 · 可敲':(steal?'截胡 ':hit.lead?'拦截 ':o.k==='rock'?'碎岩 ':me.raw.mark===o.k?'专属 ':'')+price.value+' 分'
       const text=x<0?'‹ '+value:x>w?value+' ›':value
       if(label.textContent!==text)label.textContent=text
-      ring.style.opacity=label.style.opacity=me.fireCd>.08?.42:1
+      ring.style.opacity=label.style.opacity=me.fireCd>TAP_WINDOW?.42:1
     }
     this.clear()
   }

@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import zlib from 'node:zlib'
 import {createGame,step,snapshot} from '../dist/js/sim.js'
 import {MAPS,mapPool,clear,raycast} from '../dist/js/fuse-map.js'
-import {DISTRICTS,bytes,district,onSite,walkOn,wayPoint,watchPosts,areaOf} from '../dist/js/fuse-terrain.js'
+import {DISTRICTS,bytes,district,packet,onSite,walkOn,wayPoint,watchPosts,areaOf} from '../dist/js/fuse-terrain.js'
 import {Solid} from '../dist/js/solid.js'
 import {stride,floorUnder,fits,drive,fallDamage} from '../dist/js/fuse-motion.js'
 import {readScene,cell} from '../dist/js/fuse3d/district-art.js'
@@ -283,4 +283,37 @@ test('ten computer players finish a classic match on every map with money, kills
     assert.equal(s.phase,'result',id);assert.ok(Math.max(...s.raid.teams)>=7)
     assert.ok(s.players.reduce((n,p)=>n+p.plants,0)>0,id+' nobody planted');assert.ok(s.players.reduce((n,p)=>n+p.kills,0)>25,id);assert.ok(cash.size>20)
   }
+})
+
+test('standalone maps use sibling packets even over HTTP and the hosted build keeps its fallback',async t=>{
+  const server=[],files=[],events=new EventTarget()
+  let offline=true,ok=true
+  const env={
+    location:{protocol:'http:'},
+    document:{
+      body:{hasAttribute:key=>offline&&key==='data-standalone'},
+      createElement:()=>({remove(){}}),
+      head:{append(tag){
+        files.push(tag.src)
+        events.dispatchEvent(Object.assign(new Event('ready'),{detail:['deck','local']}))
+      }}
+    },
+    fetch:async url=>{server.push(url);return {ok,json:async()=>['deck','hosted']}},
+    addEventListener:events.addEventListener.bind(events),
+    removeEventListener:events.removeEventListener.bind(events)
+  }
+  for(const [name,value] of Object.entries(env)){
+    const old=Object.getOwnPropertyDescriptor(globalThis,name)
+    Object.defineProperty(globalThis,name,{value,configurable:true})
+    t.after(()=>old?Object.defineProperty(globalThis,name,old):delete globalThis[name])
+  }
+  for(const file of ['deck-solid','deck'])assert.equal((await packet(file,'ready','deck'))[1],'local')
+  assert.deepEqual(server,[])
+  assert.deepEqual(files,['fuse-maps/deck-solid.js','fuse-maps/deck.js'])
+  offline=false
+  assert.equal((await packet('deck','ready','deck'))[1],'hosted')
+  assert.deepEqual(server,['/__cursor/assets/fuse-maps/deck.json'])
+  ok=false
+  assert.equal((await packet('deck','ready','deck'))[1],'local')
+  assert.equal(files.length,3)
 })

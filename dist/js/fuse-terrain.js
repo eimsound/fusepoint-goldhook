@@ -111,8 +111,8 @@ export async function packet(file,event,id){
   // Published copies keep the heavy map packets in app storage, because the
   // script files are too large for the site upload. Offline pages still use
   // the classic scripts beside the HTML.
-  const page=globalThis.location
-  if(page&&(page.protocol==='http:'||page.protocol==='https:')&&typeof fetch==='function'){
+  const page=globalThis.location,offline=globalThis.document?.body?.hasAttribute?.('data-standalone')
+  if(!offline&&page&&(page.protocol==='http:'||page.protocol==='https:')&&typeof fetch==='function'){
     try{
       const res=await fetch('/__cursor/assets/fuse-maps/'+file+'.json',{cache:'no-cache'})
       if(res.ok){
