@@ -9,7 +9,7 @@
 | 开席！ | 年味派对 |
 | --- | --- |
 | ![开席！抢年货](docs/shots/market.png) | ![年味派对投票](docs/shots/relay-vote.png) |
-| 五幕连着打，最后按总分入席 | 十四个独立玩法，可投票或随机接力 |
+| 五幕连着打，最后按总分入席 | 44 个独立玩法，支持按顺序、投票和随机接力 |
 | [下载单文件版](https://github.com/jiayuqi7813/fusepoint-goldhook/raw/refs/heads/main/standalone/Feast-3D.html) | [下载单文件版](https://github.com/jiayuqi7813/fusepoint-goldhook/raw/refs/heads/main/standalone/NewYearParty-3D.html) |
 
 | 海克斯爆破 | 金钩夺宝 |
@@ -45,10 +45,26 @@
 
 ## 年味派对怎么玩
 
-打开[年味派对](standalone/NewYearParty-3D.html)，在「练习设置」或房主的「改规则」里选玩法。默认全选 14 项。想单独玩某一关，点「清空」，再选一项即可。勾选海克斯爆破时，地图也可指定或随机。
+打开[年味派对](standalone/NewYearParty-3D.html)，在「练习设置」或房主的「改规则」里选玩法。首次默认从 44 项里玩 5 局。可以改成 3 局、7 局或全部，每项最多玩一次。想单独玩一款，从大厅的「全部玩法」直接选它，或在设置里点「清空」再勾选。勾选海克斯爆破时，地图也可指定或随机。
 
-首局随机。每局按名次获得 3 到 10 分，人物和总分带到下一局，装备、强化和身份随新玩法重置。所有选中的项目各玩一次，最后按总分排名。
+**新增的 [30 款团建游戏](docs/team-games.md)** 分六组。每组五关，可以按表中顺序连玩。还可以选[推荐混搭](standalone/NewYearParty-3D.html?series=mix)，从拍全家福、抬桌和雾中带路，玩到分队推壶，最后一起点亮全村。
 
+| 连玩五关 | 单独练习 |
+| --- | --- |
+| [一起破冰](standalone/NewYearParty-3D.html?series=1) | [全家福别眨眼](standalone/NewYearParty-3D.html?mode=album)、[大家想到一块儿](standalone/NewYearParty-3D.html?mode=minds)、[谁在演我](standalone/NewYearParty-3D.html?mode=mime)、[红线找搭子](standalone/NewYearParty-3D.html?mode=thread)、[让个座呗](standalone/NewYearParty-3D.html?mode=seats) |
+| [一起动手](standalone/NewYearParty-3D.html?series=2) | [八仙桌过巷](standalone/NewYearParty-3D.html?mode=carry)、[醒狮上桩](standalone/NewYearParty-3D.html?mode=lion)、[风筝借东风](standalone/NewYearParty-3D.html?mode=kite)、[一条船上](standalone/NewYearParty-3D.html?mode=boat)、[雪球别散架](standalone/NewYearParty-3D.html?mode=snowball) |
+| [拼线索](standalone/NewYearParty-3D.html?series=3) | [雾里赶集](standalone/NewYearParty-3D.html?mode=fog)、[对联修补铺](standalone/NewYearParty-3D.html?mode=couplet)、[灯影戏班](standalone/NewYearParty-3D.html?mode=shadow)、[福袋称重](standalone/NewYearParty-3D.html?mode=weigh)、[年画捉错](standalone/NewYearParty-3D.html?mode=print) |
+| [分工救场](standalone/NewYearParty-3D.html?series=4) | [流水席](standalone/NewYearParty-3D.html?mode=kitchen)、[漏雨的祠堂](standalone/NewYearParty-3D.html?mode=leaks)、[年货调度站](standalone/NewYearParty-3D.html?mode=tracks)、[锅盖救援队](standalone/NewYearParty-3D.html?mode=lids)、[一夜鱼龙舞](standalone/NewYearParty-3D.html?mode=lamps) |
+| [两队过招](standalone/NewYearParty-3D.html?series=5) | [彩墨争春](standalone/NewYearParty-3D.html?mode=ink)、[屋脊排球](standalone/NewYearParty-3D.html?mode=volley)、[冰面推壶](standalone/NewYearParty-3D.html?mode=curling)、[鹊桥拆招](standalone/NewYearParty-3D.html?mode=bridge)、[龙尾大作战](standalone/NewYearParty-3D.html?mode=dragon) |
+| [一起做决定](standalone/NewYearParty-3D.html?series=6) | [压岁钱拍卖会](standalone/NewYearParty-3D.html?mode=auction)、[见好就收](standalone/NewYearParty-3D.html?mode=harvest)、[集市换年礼](standalone/NewYearParty-3D.html?mode=gifts)、[三十六计赶大集](standalone/NewYearParty-3D.html?mode=stalls)、[万家灯火](standalone/NewYearParty-3D.html?mode=windows) |
+
+电脑用 WASD 或方向键移动，J、K 对应鼠标左右键。手机左手摇杆，右手点写着动作名的按钮。团建关使用固定或跟随镜头，换岗时动作随之切换。关键岗位闲置三秒后电脑可暂代，操作即可接回。缺人或人数不合适时临时补电脑，过关后这些席位不会带进下一局。
+
+![对联修补铺里两位玩家的不同视角](docs/shots/gather-couplet.jpg)
+
+每局结束后保留人物和累计积分，装备、强化和岗位跟着新玩法重新分配。团建关达标或获胜每人 10 分，平局 7 分，未达标或落败 4 分。末局双倍，单项练习也算末局。全员合作专场会显示共同通过的关数。战绩页出现「看合影」时可以查看本场照片，离开前点「保存这张」即可下载。
+
+- **按顺序**会照设置中显示的顺序直接进下一局。选「只玩这五关」会同时设置好顺序和局数。
 - **大家投票**时，从剩余玩法抽出最多三项。每位真人有 8 秒投票，可点选或按 1、2、3 改票。平票时在并列第一的选项中抽签，没人投票就在候选中随机选。可查看[电脑投票界面](docs/shots/relay-vote.png)和[手机竖屏](docs/shots/relay-mobile.png)。
 - **随机抽取**时，直接从所有未玩的项目中抽取。只剩一项时也直接进入 3.5 秒倒计时。
 
@@ -70,9 +86,11 @@
 
 ### 对局里怎么看
 
-开席五幕和经典七关按玩法调整镜头距离，角色单独打光，遇到人群和障碍遮挡时仍能看清自己。脚圈和「我」标识帮助定位。第一人称下隐藏自己的角色标记。按住 Tab 或点左上角分数展开排名，暂停菜单可查看当前操作。
+开席五幕、经典七关和团建关按玩法调整镜头距离，角色单独打光，遇到人群和障碍遮挡时仍能看清自己。脚圈和「我」标识帮助定位。第一人称下隐藏自己的角色标记。按住 Tab 或点左上角分数展开排名，暂停菜单可查看当前操作。
 
-左上角同一时间只保留一条提醒。红色「应对」优先显示需要马上反应的危险，琥珀色「限时」显示任务和剩余时间，蓝色「事件」显示本局特殊变化。普通拾取、分数和排名直接在原位更新。
+团建关的顶部显示当前目标和倒计时，底部只保留一条随岗位变化的提示，按键变亮时可以执行相应动作。
+
+开席五幕和经典七关的左上角同一时间只保留一条提醒。红色「应对」优先显示需要马上反应的危险，琥珀色「限时」显示任务和剩余时间，蓝色「事件」显示本局特殊变化。普通拾取、分数和排名直接在原位更新。
 
 ## 一个人先玩
 

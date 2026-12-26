@@ -8,6 +8,8 @@ import {MODES} from './sim.js'
 import {roomPath} from './room.js'
 import {doorOf,served} from './doors.js'
 import {GAMES,PLAY} from './catalog.js'
+import {CARDS as GATHER_CARDS,GROUPS,findSeries,isGather,picture,seriesFor,seatsFor} from './gather/cards.js'
+import {GUIDE as GATHER_GUIDE} from './gather/guide.js'
 import {marketGuide} from './feast/market-rules.js'
 import {poolFor,PROGRAM,CLASSICS,turnsFor} from './relay.js'
 import {MAPS,mapChoice,mapPool,W,H} from './fuse-map.js'
@@ -53,6 +55,8 @@ const sound=info.festive?new Festive():new Sound()
 const query=new URLSearchParams(location.search)
 const route=game==='party'&&(query.get('mode')||query.get('act'))
 const single=PROGRAM.includes(route)?route:null
+const series=game==='party'&&!single&&seriesFor(query.get('series'))
+let tab=single&&isGather(single)?GATHER_CARDS[single].group:0
 const hosted=/^https?:$/.test(location.protocol)&&!document.body.hasAttribute('data-standalone')
 let transport=query.get('peer')==='1'||!hosted?'peer':'server',afar=false
 // On a plain web host nobody runs rooms, so the players' own devices do.
@@ -67,9 +71,9 @@ if(fps){
 }
 if(fps||game==='party')config.map=mapChoice(query.get('map')||config.map)
 if(game==='party'){
-  config.pool=single?[single]:poolFor(config.pool)
-  config.order=config.order==='random'?'random':'vote'
-  config.turns=[0,3,5,7].includes(Number(config.turns))?Number(config.turns):5
+  config.pool=single?[single]:series?series.ids.slice():poolFor(config.pool)
+  config.order=series?'fixed':['random','fixed'].includes(config.order)?config.order:'vote'
+  config.turns=series?0:[0,3,5,7].includes(Number(config.turns))?Number(config.turns):5
 }
 if(game==='feast')config.length=config.length==='quick'?'quick':'full'
 let edit,skin,screen='home',dialog='',room=null,net=null,me=null,connecting=false
@@ -147,7 +151,7 @@ function stage(on){
   if(!backdrop||on===mounted)return
   mounted=on
   try{
-    if(on){const view=$('stage').querySelector('.view'),live=()=>{if(mounted)document.body.classList.add('live')},shown=set=backdrop.mount(view,{sound})
+    if(on){const view=$('stage').querySelector('.view'),live=()=>{if(mounted)document.body.classList.add('live')},shown=set=backdrop.mount(view,{sound,exhibit:battle?.exhibit?.(config)})
       view.addEventListener('webglcontextlost',()=>document.body.classList.remove('live'),true)
       if(shown?.then)shown.then(live,()=>{backdrop=null;mounted=false});else painted(view,live)
       backdrop.wear?.(user.skin);poseStage()}
@@ -173,8 +177,18 @@ function panel(title,body,wide=false,close='close'){
 }
 function modal(key,title,body,wide=false,close='close'){
   const el=$('overlay'),keep=dialog===key,pos=keep?el.scrollTop:0
+  const optionList=keep?el.querySelector('.gOptions.older'):null
+  const optionY=optionList?.scrollTop
+  const focused=optionList?.contains(document.activeElement)?document.activeElement.dataset.act:null
   dialog=key;el.hidden=false;el.dataset.kind=key;el.innerHTML=panel(title,body,wide,close)
   el.scrollTop=pos
+  if(optionY!=null){
+    const list=el.querySelector('.gOptions.older')
+    if(list){
+      list.scrollTop=optionY
+      if(focused)Array.from(list.children).find(q=>q.dataset.act===focused)?.focus({preventScroll:true})
+    }
+  }
   if(keep)el.firstElementChild.style.animation='none'
   el.setAttribute('role','dialog');el.setAttribute('aria-label',title)
   $(screen).inert=true;poseStage()
@@ -206,13 +220,16 @@ function identity(){
 import {VERBS} from './verbs.js'
 function home(){
   hide();show('home');identity()
-  if(single){
+  if(single||series){
     const selected=config.pool.length===1?PLAY[config.pool[0]].name:null
-    const title=selected||info.name
+    const title=selected||findSeries(config.pool)?.name||info.name
+    const stamp=document.querySelector('.wordmark')
+    stamp.style.setProperty('--glyphs',[...title].length)
+    stamp.classList.add('gWordmark')
     document.title=title+' · 年味派对'
-    document.querySelector('.wordmark small').textContent=selected?'年味派对 · 单项玩法':'年味派对 · 自选玩法'
+    document.querySelector('.wordmark small').textContent=selected?'年味派对 · 单项玩法':series?'年味派对 · 团建专场':'年味派对 · 自选玩法'
     document.querySelector('.wordmark h1').innerHTML=[...title].map(c=>'<i>'+esc(c)+'</i>').join('')
-    document.querySelector('.wordmark p').textContent=selected?VERBS[config.pool[0]]:'已选 '+config.pool.length+' 个玩法'
+    document.querySelector('.wordmark p').textContent=selected?VERBS[config.pool[0]]:findSeries(config.pool)?'五关连玩 · '+PLAY[config.pool[0]].name+' 开场':'已选 '+config.pool.length+' 个玩法'
   }
   $('menu').innerHTML=button('create',info.host,'btn primary','plus')+button('join','输房间号','btn secondary','join')+button('quick',info.quick,'btn secondary',info.icon)+(fps?button('classic','经典 CS','btn secondary','scope'):'')+button('custom','练习设置',fps?'btn secondary':'custom','sliders')
   $('extras').innerHTML=button('guide',info.guide,'glass','book')+button('records','我的战绩','glass','medal')
@@ -237,7 +254,16 @@ function settings(){
 }
 const entry=c=>`<div class="guide"><span class="badge t${c.tier||1}">${icon(c.icon||'star')}</span><div><h3>${c.name}</h3><p>${c.desc}</p></div></div>`
 function guide(){
-  if(single==='market')return modal('guide','抢年货怎么玩',`<div class="stack soft">
+  const pool=room?.settings?.pool??config.pool
+  if(game==='party'&&pool?.length===1&&isGather(pool[0])){
+    const id=pool[0],a=GATHER_CARDS[id]
+    return modal('guide',a.name+'怎么玩',`<div class="gGuide">
+      ${picture(id)}<strong>${a.kind} · ${a.min}～10 人 · ${a.seconds} 秒</strong>
+      <h3>${a.rule}</h3><p>${GATHER_GUIDE[id]}</p>
+      <small>${['auction','seats','harvest'].includes(id)?'':'WASD 或摇杆移动。'}J 或左键${a.j}，K 或右键${a.k}。手机点动作键，换岗后按钮会变。</small>
+    </div>`)
+  }
+  if(single==='market'&&!room)return modal('guide','抢年货怎么玩',`<div class="stack soft">
     <div><b>先跑一趟</b>　普通年货一次交三件得 6 分，五件得 15 分。货越多越怕急转弯，按住护货能扶稳。</div>
     <div><b>操作</b>　${marketGuide(prefs.touch||matchMedia('(pointer:coarse)').matches)}</div>
     <div><b>限时订单</b>　姥姥点菜后 17 秒内把指定年货送回家。首位额外得 20 分，其他人额外得 10 分，每人限一次。</div>
@@ -245,7 +271,8 @@ function guide(){
   </div>`)
   if(!info.runes)return modal('guide',info.guideTitle,`<div class="group">${button('guideTab:modes','玩法',fieldGuide==='modes'?'selected':'')}${button('guideTab:1',game==='feast'?'祖传秘方':'强化卡',fieldGuide==='modes'?'':'selected')}</div>
     ${fieldGuide==='modes'?`<div class="stack soft"><div>${info.desc}</div><div><b>电脑　</b>${controls(false)}</div><div><b>手机　</b>${controls(true)}</div></div>`:''}
-    <div class="modeGrid">${(fieldGuide==='modes'?info.rules():info.cards()).map(entry).join('')}</div>`,true)
+    ${game==='party'&&fieldGuide==='modes'?GROUPS.map(g=>'<details class="gShelf"><summary>'+g.name+'</summary>'+g.ids.map(id=>'<div>'+picture(id)+'<span><b>'+PLAY[id].name+'</b><p>'+GATHER_GUIDE[id]+'</p></span></div>').join('')+'</details>').join(''):''}
+    <div class="modeGrid">${(fieldGuide==='modes'?info.rules().filter(q=>!isGather(q.icon)):info.cards()).map(entry).join('')}</div>`,true)
   const deck=book(game)
   const effects=Object.entries(deck).filter(([k,c])=>c.tier===Number(fieldGuide)).map(([k,c])=>`<div class="guide"><span class="badge t${c.tier}">${icon(c.icon)}</span><div><h3>${c.name}</h3><p>${c.desc}</p></div></div>`).join('')
   const explanation=`<div class="stack soft">
@@ -303,21 +330,38 @@ function gameOptions(){
   if(game==='feast')return `<div class="setting"><span>席面</span>${group('length',[['quick','快席三幕'],['full','整席五幕']],edit.length||'full')}</div>
     <small class="note">${edit.length==='quick'?'约五分钟。前面两幕随机抽、随机排，年兽压轴。最后一幕算两份。':'约八分钟。前四幕换顺序，年兽压轴。最后一幕算两份。'}</small>`
   if(game!=='party')return maps
-  const turns=turnsFor(edit.pool,edit.turns)
-  return `<div class="poolLine"><b>打几局</b>${group('turns',[['3','3 局'],['5','5 局'],['7','7 局'],['0','全部']],String(edit.turns??5))}</div>
-    <small class="note">今晚打 ${turns} 局。投票没选上的玩法，这晚可能就不出现。</small>
-    <div class="poolLine"><b>下一局</b>${group('order',[['vote','大家投票'],['random','随机抽取']],edit.order)}</div>
-    <div class="poolLine"><b>玩法 · 已选 ${edit.pool.length} / ${PROGRAM.length}</b>${group('preset',[['all','全选'],['classic','经典七关'],['clear','清空']])}</div>
-    <div class="gamePool">${PROGRAM.map(id=>button('pool:'+id,PLAY[id].name,edit.pool.includes(id)?'selected':'')).join('')}</div>${maps}`
+  const turns=edit.pool.length?turnsFor(edit.pool,edit.turns):0
+  const source=room?room.players.filter(p=>!p.bot).length:1
+  const n=source+edit.bots
+  const needs=Math.max(n,...edit.pool.filter(isGather).map(id=>seatsFor(id,n)))-n
+  const set=findSeries(edit.pool)
+  const headline=set&&edit.order==='fixed'&&turns===5?set.name+' · '+turns+' 局':'已选 '+edit.pool.length+' / '+PROGRAM.length+' 项'
+  const about=!edit.pool.length?'选一项或一组即可开始':needs?'部分关卡会临时补 '+needs+' 位电脑，结束后离场。':''
+  const list=tab===GROUPS.length?PROGRAM.filter(id=>!isGather(id)):GROUPS[tab].ids
+  const options=[...GROUPS.map(g=>g.name),'原有玩法']
+  return `<div class="gPlan">
+    <div class="gPresets"><b>选玩法</b><strong>${headline}</strong><div>
+      ${button('preset:all','全选')}${button('preset:classic','经典七关')}${button('playlist:mix','推荐混搭')}${button('preset:clear','清空')}</div></div>
+    <div class="gTabs" role="group" aria-label="玩法分类">${options.map((name,i)=>'<button data-act="shelf:'+i+'" data-slot="button" aria-pressed="'+(tab===i)+'">'+name+'</button>').join('')}</div>
+    <div class="gOptions${tab===GROUPS.length?' older':''}">${list.map(id=>{
+      const g=PLAY[id],picked=edit.pool.includes(id)
+      return '<button data-act="pool:'+id+'" data-slot="button" aria-pressed="'+picked+'">'+(picture(id)||icon(g.icon,21))+'<span><b>'+g.name+'</b>'+(isGather(id)?'<small>'+g.tag+'</small>':'')+'</span><i>'+icon('check',15)+'</i></button>'
+    }).join('')}</div>
+    <div class="gRun"><span>${about}</span>${tab<GROUPS.length?button('playlist:'+(tab+1),'只玩这五关','runThese','forward'):''}</div>
+  </div>
+  <div class="poolLine"><b>打几局</b>${group('turns',[['3','3 局'],['5','5 局'],['7','7 局'],['0','全部']],String(edit.turns??5))}</div>
+  <div class="poolLine"><b>依次开局</b>${group('order',[['vote','大家投票'],['random','随机抽取'],['fixed','按顺序']],edit.order)}</div>
+  ${edit.pool.length&&edit.order==='fixed'?'<small class="gSummary">'+edit.pool.slice(0,Math.min(turns,7)).map(id=>PLAY[id].name).join(' → ')+(turns>7?' …':'')+'</small>':''}${maps}`
 }
 function setup(){
   const maxBots=room?10-room.players.filter(p=>!p.bot).length:9
   edit.bots=Math.max(room?0:1,Math.min(maxBots,edit.bots))
-  modal('custom',room?'房间规则':'练习设置',`<div class="soft"><h3>${fps&&edit.rules==='classic'?'经典 CS':info.name} · ${fps?edit.rounds||12:game==='feast'?(edit.length==='quick'?3:5):game==='party'?turnsFor(edit.pool,edit.turns):info.rounds||edit.pool?.length||0} ${info.runes?'轮':info.rounds||game==='feast'?'幕':'局'}</h3><p class="note">${fps&&edit.rules==='classic'?'九张 CS 地图，五对五攻防。攒钱买枪，进 A 或 B 下包，守方拆除或守到时间耗尽。':info.desc}</p></div>
+  modal('custom',room?'房间规则':'练习设置',`<div class="soft"><h3>${fps&&edit.rules==='classic'?'经典 CS':info.name} · ${fps?edit.rounds||12:game==='feast'?(edit.length==='quick'?3:5):game==='party'?(edit.pool.length?turnsFor(edit.pool,edit.turns):0):info.rounds||edit.pool?.length||0} ${info.runes?'轮':info.rounds||game==='feast'?'幕':'局'}</h3><p class="note">${fps&&edit.rules==='classic'?'九张 CS 地图，五对五攻防。攒钱买枪，进 A 或 B 下包，守方拆除或守到时间耗尽。':info.desc}</p></div>
     ${gameOptions()}
     <div class="setting"><span>${info.festive?'电脑亲戚':'电脑玩家'}</span><div class="row">${button('bots:-1','','smallbtn','minus')}<b class="amount">${edit.bots} 位</b>${button('bots:1','','smallbtn','add')}</div></div>
     <div class="setting"><span>电脑脾气</span><div class="group">${Object.keys(diff).map(k=>button('difficulty:'+k,diff[k],edit.difficulty===k?'selected':'')).join('')}</div></div>
     ${button('apply',room?'就这么定':'开始','btn','forward')}`,true)
+  if(game==='party')$('overlay').querySelector('[data-act=apply]').disabled=edit.pool.length===0
 }
 const LINKS={server:'服务器',peer:'好友直连',tabs:'本机多窗口'}
 function network(){
@@ -423,7 +467,7 @@ const shareable=()=>!!room?.shareUrl&&/^https?:\/\//.test(room.shareUrl)
 function lobby(){
   const r=room,local=host(),people=r.players.filter(p=>!p.bot),bots=r.players.length-people.length,link=shareable()
   const slots=Array.from({length:10},(_,i)=>r.players[i])
-  const playlist=r.settings.pool?turnsFor(r.settings.pool,r.settings.turns)+' 局 · '+(r.settings.order==='random'?'随机抽取':'投票选关'):fps?(r.settings.rules==='classic'?'经典 CS · ':'')+(MAPS[r.settings.map]?.name||'随机地图')+' · '+(r.settings.rounds||4)+' 轮':game==='feast'?(r.settings.length==='quick'?'快席三幕':'整席五幕'):r.settings.modes.map(k=>MODES[k]?.name||info.name).join(' · ')
+  const playlist=r.settings.pool?turnsFor(r.settings.pool,r.settings.turns)+' 局 · '+(r.settings.pool.length===1?(PLAY[r.settings.pool[0]]?.name||'单项'):r.settings.order==='fixed'?(findSeries(r.settings.pool)?.name||'按顺序'):r.settings.order==='random'?'随机抽取':'投票选关'):fps?(r.settings.rules==='classic'?'经典 CS · ':'')+(MAPS[r.settings.map]?.name||'随机地图')+' · '+(r.settings.rounds||4)+' 轮':game==='feast'?(r.settings.length==='quick'?'快席三幕':'整席五幕'):r.settings.modes.map(k=>MODES[k]?.name||info.name).join(' · ')
   const owner=r.players.find(p=>p.id===r.host)
   show('room')
   $('room').innerHTML=`<section class="lobby">
@@ -510,8 +554,10 @@ function finish(s){
   const rank=p=>sorted.findIndex(q=>info.total(q)===info.total(p))+1
   const tally=s.raid?.teams
   const tied=fps&&tally[0]===tally[1]
-  const win=fps?tally[self.team]>tally[1-self.team]:rank(self)===1
-  const headline=fps?(tied?'平局':win?'我方胜利':'我方失利')+'　一队 '+tally[0]+' 比 '+tally[1]+' 二队':win?'今天你最大！':'你拿了第 '+rank(self)+' 名'
+  const verdict=self.verdict
+  const joint=s.joint===s.total&&s.joint>1
+  const win=verdict!=null?verdict>0:joint?s.cleared===s.total:fps?tally[self.team]>tally[1-self.team]:rank(self)===1
+  const headline=verdict!=null?(verdict===0?'平局':verdict>0?'挑战成功':'未达标，再试一局'):joint?'一起通过 '+s.cleared+' / '+s.total+' 关':fps?(tied?'平局':win?'我方胜利':'我方失利')+'　一队 '+tally[0]+' 比 '+tally[1]+' 二队':win?'今天你最大！':'你拿了第 '+rank(self)+' 名'
   const before=level()
   stats.games++;stats.wins+=+win;stats.rounds+=info.runes?s.stage:s.total;stats.xp+=self.points;stats.best=Math.max(stats.best,self.points)
   stats.recents.unshift({room:!!room,total:info.runes?s.stage:s.total,points:info.total(self),rank:rank(self)})
@@ -520,10 +566,10 @@ function finish(s){
   const actions=`<div class="actions">${room&&host()?button('lobby','返回房间','btn blue'):button('quit',room?'离开房间':'返回主页','btn blue')}${room&&!host()?'<b class="wait"><span class="dots" aria-hidden="true"></span>等房主再开</b>':button('again','再来一局','btn','forward')}</div>`
   if(battle.banquet)return battle.banquet(s,actions)
   sound.play(win?'win':'lose')
-  const body=`<div class="setting"><h3>${headline}</h3><b>个人第 ${rank(self)} 名 · ${info.total(self)} 分</b></div>
+  const body=`<div class="setting"><h3>${headline}</h3><b>${verdict!=null||joint?'':'个人第 '+rank(self)+' 名 · '}${info.total(self)} 分</b></div>
     ${fps&&s.raid?.history?`<div class="armHistory">${s.raid.history.map((r,i)=>`<span class="${r.team===self.team?'won':''}" title="${r.reason}">${i+1} ${r.team===self.team?'胜':'负'}</span>`).join('')}</div><small>击倒 / 阵亡 / 助攻　·　爆头 ${self.headshots}　安装 ${self.plants}　拆除 ${self.defuses}</small>`:''}
     <div class="reward">+${self.points} 经验　·　${level().n>before.n?'升级！':''}${info.runes?self.augments.map(id=>RUNES[id].name).join(' · '):esc(self.title||'')}</div>
-    <div class="scoreList">${sorted.map(p=>`<div class="scoreRow ${p===self?'self':''}"><strong>${rank(p)===1?icon('medal'):rank(p)}</strong>${portrait(p.skin)}<b>${esc(p.name)}${p===self?' · 我':''}</b><small>${!info.runes?esc(p.title||''):fps?(p.team?'二队':'一队')+' · '+p.kills+' / '+p.deaths+' / '+p.assists:p.hauled+' 件 · 截胡 '+p.snatches}</small><strong>${info.total(p)}</strong></div>`).join('')}</div>${actions}`
+    <div class="scoreList">${sorted.map(p=>`<div class="scoreRow ${p===self?'self':''}"><strong>${p.verdict!=null?(p.verdict>0?icon('check'):p.verdict===0?'平':'—'):joint?icon('join'):rank(p)===1?icon('medal'):rank(p)}</strong>${portrait(p.skin)}<b>${esc(p.name)}${p===self?' · 我':''}</b><small>${!info.runes?esc(p.title||''):fps?(p.team?'二队':'一队')+' · '+p.kills+' / '+p.deaths+' / '+p.assists:p.hauled+' 件 · 截胡 '+p.snatches}</small><strong>${info.total(p)}</strong></div>`).join('')}</div>${actions}`
   $('phase').innerHTML=panel('本场战绩',body,true,null)
 }
 // Leaving a live match restores its menu entry asynchronously. Neither entry
@@ -568,6 +614,11 @@ function action(act,arg,el){
       const opt=room?room.settings:config
       edit={...opt,modes:opt.modes.slice()}
       if(game==='party')Object.assign(edit,{modes:['relay'],pool:poolFor(opt.pool),order:opt.order||'vote',turns:[0,3,5,7].includes(Number(opt.turns))?Number(opt.turns):5})
+      if(game==='party'){
+        const first=edit.pool[0],preset=findSeries(edit.pool)
+        tab=isGather(first)?GATHER_CARDS[first].group:edit.pool.length===PROGRAM.length?0:GROUPS.length
+        if(preset&&preset.name==='推荐混搭')tab=0
+      }
       setup();break
     }
     case 'bots':edit.bots+=+arg;setup();break
@@ -590,13 +641,24 @@ function action(act,arg,el){
       if(room)net.send({type:'input',input:{wrap:true}})
       else battle.submit({wrap:true})
       break
-    case 'preset':edit.pool=arg==='clear'?[]:arg==='classic'?[...CLASSICS]:[...PROGRAM];setup();break
+    case 'shelf':tab=Number(arg);setup();break
+    case 'playlist':{
+      const g=seriesFor(arg)
+      if(!g)return
+      edit.pool=g.ids.slice();edit.order='fixed';edit.turns=0
+      setup();break
+    }
+    case 'preset':
+      edit.pool=arg==='clear'?[]:arg==='classic'?[...CLASSICS]:[...PROGRAM]
+      if(arg==='classic')tab=GROUPS.length
+      if(arg==='all'){edit.turns=5;edit.order='vote'}
+      setup();break
     case 'pool':edit.pool=PROGRAM.filter(k=>k===arg?!edit.pool.includes(k):edit.pool.includes(k));setup();break
     case 'nextVote':battle.vote?.(+arg);break
     case 'difficulty':edit.difficulty=arg;setup();break
     case 'apply':
       if(!edit.modes.length||edit.pool?.length===0)return toast('至少留一个玩法')
-      config=edit;if(!single)write('config',config);hide()
+      config=edit;if(!single&&!series)write('config',config);hide()
       if(room)net.send({type:'settings',settings:edit})
       else startPractice(edit)
       break

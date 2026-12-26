@@ -1,0 +1,393 @@
+/* Gathering HUD. One clock, one situation line and two actions. */
+#battle [data-gather]{
+  --lagoon:#86edd6;--honey:#ffcf73;--coal:#101c2cef;--cream:#fff6e4;
+  --gside:max(18px,env(safe-area-inset-left),env(safe-area-inset-right));
+  --gtop:max(16px,env(safe-area-inset-top));--gfoot:max(16px,env(safe-area-inset-bottom));
+  --dur-instant:120ms;--scale-press:.96;--control-md:44px;--radius-control:14px;
+  color:var(--cream);font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  letter-spacing:0;line-height:1.3;font-variant-numeric:tabular-nums;text-shadow:none;
+}
+#battle [data-gather] [data-slot=button]{
+  display:inline-flex;max-width:100%;flex-shrink:0;align-items:center;justify-content:center;gap:8px;
+  border:0;white-space:nowrap;user-select:none;-webkit-tap-highlight-color:transparent;
+  transition:background-color var(--dur-instant) ease-out,color var(--dur-instant) ease-out,scale var(--dur-instant) ease-out
+}
+#battle [data-gather] [data-slot=button]:is(:active,.pressing){scale:var(--scale-press)}
+#battle [data-gather] [data-slot=button] svg{pointer-events:none;flex-shrink:0}
+.gTop{position:absolute;top:var(--gtop);left:var(--gside);right:var(--gside);display:flex;align-items:flex-start;justify-content:space-between}
+.gSelf,.gPause,.gClock,.gBottom>*{background:var(--coal);box-shadow:0 2px 3px #0c0b201e}
+#hud .gSelf{gap:9px;text-align:left;padding:6px 14px 6px 6px;border-radius:18px;color:white;border:none;display:flex;align-items:center;max-width:36%}
+#hud .gSelf>.portrait{width:38px;height:38px;min-width:38px;border:0;border-radius:12px;box-shadow:none;margin:0}
+.gSelf span{display:grid;gap:2px;min-width:0}
+.gSelf b{font-size:16px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.25}
+.gSelf small{font-size:12px;font-weight:530;color:#d5e4e8}
+#hud .gPause{width:var(--control-md);height:var(--control-md);border-radius:var(--radius-control);color:white}
+#hud .gPause:hover,#hud .gSelf:hover{background:#23384c}
+.gClock{position:absolute;left:50%;transform:translateX(-50%);top:0;text-align:center;min-width:145px;max-width:48%;padding:0 0 7px;border-radius:16px;overflow:hidden}
+.gClock>div{display:flex;align-items:center;justify-content:center;gap:13px;padding:0 12px;min-height:36px;font-weight:650;font-size:14px}
+.gClock span:empty,.gClock p:empty,.gBottom p:empty{display:none}
+.gClock strong{font:780 25px/1 system-ui,sans-serif;color:white;min-width:1.47em}
+.gClock strong.urgent{color:#ff996f}
+.gClock span{white-space:nowrap}
+.gClock span.red,.gClock span.blue{font-size:16px;font-weight:750}
+.gClock span.red{color:#ff9684}.gClock span.blue{color:#89cfff}
+.gClock p{font-size:14px;font-weight:580;margin:0;line-height:1.37;color:var(--cream);padding:0 15px;white-space:nowrap}
+.gClock>i{display:block;position:absolute;bottom:0;left:0;height:4px;background:var(--honey);width:100%;transform-origin:left}
+.gBottom{position:absolute;left:50%;translate:-50% 0;bottom:var(--gfoot);display:flex;align-items:center;justify-content:center;gap:9px;width:max-content;max-width:calc(100% - 32px)}
+.gBottom p{padding:11px 15px;border-radius:14px;line-height:21px;font-size:14px;font-weight:600;white-space:nowrap;color:#ffdf9e;margin:0}
+.gBottom p.warn{color:#ffd8c9;background:#8e3528f2}
+.gBottom.touch{max-width:calc(100% - 285px);bottom:calc(var(--gfoot) + 8px);flex-wrap:wrap;gap:5px}
+.gVerbs{display:flex;align-items:center;gap:5px;border-radius:15px;padding:5px}
+.gVerbs em,.gVerbs span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:14px;line-height:1.3}
+.gVerbs em{font-weight:500;font-style:normal;padding-inline:7px;color:#eff1f7}
+.gVerbs span{height:33px;border-radius:10px;padding:0 10px;color:#fff;font-weight:650;background:#ffffff13;transition:background-color .12s,scale .11s}
+.gVerbs kbd{background:transparent;box-shadow:none;padding:0;line-height:1.1;font:inherit;font-weight:600;color:#c0cbd6;border:0;letter-spacing:0}
+.gVerbs span.ready{background:var(--honey);color:#372318}.gVerbs .ready kbd{color:#6a4522}
+.gVerbs span.pressing{scale:.94;background:var(--lagoon);color:#14242d}
+.gVerbs span.pressing kbd{color:#183a32}
+#mobile[data-gather] #joystick{border:1px solid #ffffff75;background:#101c2c50;box-shadow:inset 0 1px 2px #12223232}
+#mobile[data-gather] #stick{background:#fffffdbd;box-shadow:0 2px 8px #101a2d22}
+#mobile[data-gather] button[data-pad]{isolation:isolate;border-radius:50%;box-shadow:0 2px 7px #13233233,inset 0 0 0 1px #fff4;background:#152636ec;color:#fff;font-size:16px}
+#mobile[data-gather] #fireKey{background:#ae402deb}
+#battle #mobile[data-gather] button.ready{background:var(--honey)!important;color:#2b1c12}
+#battle #mobile[data-gather] button.pressing{background:var(--lagoon)!important;color:#102129}
+#gRank{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(92vw,376px);max-height:85%;overflow:auto;background:#101c2cf7;border-radius:20px;padding:15px 20px;pointer-events:auto}
+#gRank h3{font-size:16px;text-align:center;margin:6px 0 9px}
+#gRank>div{display:grid;align-items:center;grid-template-columns:28px 1fr auto auto;gap:10px;padding-block:4px}
+#gRank b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+#gRank .portrait{width:28px;height:28px;border-radius:9px}
+#gRank small{color:#e0e5ed;font-size:13px}#gRank strong{min-width:2em;text-align:right}
+#gRank .self{color:var(--lagoon)}
+#phase[data-gather].intro{background:#0c142449;align-items:center}
+.gBrief{background:#101c2cf5;border-radius:28px;width:max-content;max-width:min(95%,680px);text-align:center;padding:28px 40px;display:grid;justify-items:center;gap:11px}
+.gSeal{color:var(--honey);display:flex;align-items:center;justify-content:center}
+.gBrief h1{margin:0;color:#fff;font:800 clamp(25px,4.2vw,38px)/1.2 "PingFang SC",sans-serif;letter-spacing:.03em}
+.gBrief p{font-size:clamp(15px,1.4vw,20px);font-weight:540;line-height:1.55;margin:0;text-wrap:balance}
+.gBrief .gVerbs{padding:0;gap:8px}
+.gBrief .gVerbs span{padding:0 14px;height:40px;font-size:15px}
+#gBeat{font-size:25px;font-weight:800;color:var(--honey)}
+#phase[data-gather].recap{align-items:end;background:#0c14242b;pointer-events:none}
+.gRecap{margin-bottom:5vh;text-align:center;display:grid;justify-items:center;gap:24px;width:100%}
+.gRecap>div:not(.csw-stage){border-radius:20px;padding:17px 26px;background:var(--coal)}
+.gRecap h2{font-weight:800;letter-spacing:.02em;font-size:26px}
+.gRecap p{margin:4px 0 0;font-size:16px;color:var(--honey)}
+.gRecord{display:flex;justify-content:center;gap:6px;margin-top:12px}
+.gRecord i{background:#202f43;border-radius:50%;display:grid;place-items:center;width:22px;height:22px;color:#b9c0c8}
+.gRecord .ok{background:#164540;color:var(--lagoon)}
+/* Compact, non-interactive adaptations of the Bencho counter columns
+   and photo slabs. The action buttons remain the actual game controls. */
+.gMedian{display:flex;align-items:center;justify-content:center;white-space:nowrap;border-radius:14px;padding-inline:12px;min-height:43px;font-size:14px;color:var(--cream)}
+.rct-num{display:flex;justify-content:center;padding:0 5px;--rct-cell:31px;height:var(--rct-cell);font-size:22px;line-height:var(--rct-cell);font-weight:720;color:var(--honey);mask-image:linear-gradient(transparent,#000 20%,#000 80%,transparent)}
+.rct-col{width:0;opacity:0;overflow:hidden;height:var(--rct-cell);transition:width .32s cubic-bezier(.3,1.2,.4,1),opacity .22s;font-style:normal}
+.rct-col[data-on]{width:.64em;opacity:1}
+.rct-strip{display:flex;flex-direction:column;align-items:center;transition:transform .18s cubic-bezier(.3,.9,.4,1);font-style:normal}
+.rct-strip>span{height:var(--rct-cell)}
+.csw-stage{display:flex;align-items:center;justify-content:center;max-width:min(93vw,1160px);min-height:40vh;perspective:1000px}
+.csw-card{position:relative;margin:0 -.85vw;padding:4px;border-radius:17px;background:#fff6de;color:#21182c;box-shadow:0 0 0 1px #17181a1f;transform:rotate(var(--turn));width:20%;transition:transform .6s cubic-bezier(.22,1,.36,1);backface-visibility:hidden}
+.csw-photo{width:100%;display:block;border-radius:13px}
+.csw-card figcaption{font-size:13px;padding:.5em .25em;font-weight:700}
+@media(max-width:760px),(max-height:510px){
+  #battle [data-gather]{--gside:max(10px,env(safe-area-inset-left),env(safe-area-inset-right));--gtop:max(8px,env(safe-area-inset-top));--control-md:39px}
+  #hud .gSelf{padding:4px;gap:5px;border-radius:14px}
+  #hud .gSelf>.portrait{width:30px;height:30px;min-width:30px;border-radius:10px}
+  .gSelf b{font-size:13px}.gSelf small{font-size:11px}
+  .gClock{min-width:120px;padding-bottom:5px;border-radius:13px}
+  .gClock>div{min-height:29px;gap:8px;font-size:12px}
+  .gClock strong{font-size:20px}.gClock span.red,.gClock span.blue{font-size:13px}
+  .gClock p{font-size:12px;padding:0 9px}
+  .gBottom p{font-size:12px;line-height:1.4;white-space:normal;padding:7px 9px;text-align:center}
+  .gVerbs em,.gVerbs span{font-size:12px}
+  .gVerbs span{padding:0 6px;height:28px}
+  .gBrief{padding:19px 22px;gap:8px}
+  .gMedian{min-height:32px;font-size:12px}
+  .csw-card figcaption{font-size:10px}
+  #mobile[data-gather] button[data-pad]{font-size:14px}
+}
+@media(max-width:600px){
+  #hud .gSelf{max-width:24%;padding-right:8px}
+  .gSelf b{display:none}.gSelf small{font-size:11px;text-wrap:balance}
+  .gClock{max-width:55%;min-width:128px;left:54%}
+  .gClock p{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+  .gBottom{flex-direction:column;gap:4px}
+  .gBottom.touch{bottom:calc(var(--gfoot) + 125px);max-width:calc(100% - 32px)}
+  .gBrief{max-width:96%;gap:14px}
+  .gBrief .gVerbs span{font-size:13px;padding:0 9px}
+  .csw-stage{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 0;justify-items:center}
+  .csw-card{width:93%;margin:0}
+  .csw-card:nth-child(4){grid-column:1/3;grid-row:2;width:48%}
+  .csw-card:nth-child(5){grid-column:2/4;grid-row:2;width:48%}
+  .csw-photo{max-height:22vh;object-fit:cover}
+}
+@media(max-height:460px){
+  .gBrief{gap:6px;padding-block:14px}
+  .gBrief p{font-size:14px}
+  .gBrief h1{font-size:25px}
+  .gRecap{margin:0;gap:17px}.gRecap>div:not(.csw-stage){padding:12px 18px}
+  .gRecap h2{font-size:22px}
+  .gBottom.touch{max-width:calc(100% - 330px)}
+}
+@media(prefers-reduced-motion:reduce){.gTop *,.gBottom *,.gRecap *{transition:none!important}}
+#battle #mobile[data-gather] #fireKey.ready{background:#ffcf73!important;color:#33251b;box-shadow:inset 0 1px 1px #fff8,0 2px 7px #13233233}
+#battle #mobile[data-gather] #fireKey.pressing{background:#86edd6!important}
+#battle [data-gather] .gTop .gClock{min-width:0;width:max-content}
+#battle [data-gather] .gTop .gClock>div{min-width:125px}
+@media(max-width:600px){
+  #battle .gBottom.touch:has(.gMedian){flex-direction:row;bottom:calc(var(--gfoot) + 100px);max-width:calc(100% - 32px);flex-wrap:nowrap}
+}
+
+/* Single-game and five-round entrances. */
+[data-game=party] .gWordmark h1{font-size:min(calc(42vw / var(--glyphs)),14.5vh,128px)}
+[data-game=party] .gWordmark h1 i{--n:3;--r:-2deg}
+[data-game=party] .gWordmark h1 i:nth-child(even){--r:3deg}
+@media(max-width:760px),(max-aspect-ratio:1/1){
+  [data-game=party] .gWordmark h1{font-size:min(calc(81vw / var(--glyphs)),11.5vh)!important}
+}
+@media(orientation:landscape) and (max-height:570px){
+  [data-game=party] .gWordmark h1{font-size:min(calc(43vw / var(--glyphs)),17vh)!important}
+}
+.villagePic{display:inline-block;width:52px;height:52px;flex:none;background-image:url(covers/gather.webp);background-size:600% 500%;background-repeat:no-repeat}
+.gSeal .villagePic{width:88px;height:88px}
+.gGuide{display:grid;justify-items:center;text-align:center;gap:15px}
+.gGuide .villagePic{width:140px;height:140px}
+.gGuide strong,.gGuide small{color:#814b3b}
+.gGuide h3{font-size:20px;line-height:1.43;text-wrap:balance}
+.gGuide p,.gGuide small{text-align:left;line-height:1.65;margin:0}
+.gShelf{border-radius:14px;background:#3d141209;padding:0 15px}
+.gShelf summary{font-weight:700;cursor:pointer;padding:14px 3px}
+.gShelf>div{display:flex;align-items:center;gap:16px;margin:0 0 12px}
+.gShelf p{margin:4px 0 0;font-size:14px;line-height:1.5;color:#6c4434}
+.gPlan{display:grid;gap:10px}
+.gPresets,.gPresets>div,.gTabs,.gRun{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.gPresets strong{font-size:14px;color:#94582c;font-weight:580;margin-right:auto}
+.gPresets>div button,.gRun button{font-weight:650;font-size:14px;line-height:1.2;min-height:31px;background:#6626200d;border:0;border-radius:10px;padding:7px 12px;color:#59232d}
+.gTabs{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.gPlan [data-slot=button]{min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;font-size:14px;font-weight:620;background:transparent;border-radius:12px;color:var(--inkred);transition:background-color 80ms ease-out,scale 80ms ease-out}
+.gPlan [data-slot=button]:active{scale:.98}
+.gTabs [data-slot=button]{padding:5px 2px}
+.gTabs button:hover,.gPresets>div button:hover,.gRun button:hover{background:#54203816}
+.gTabs button[aria-pressed=true]{background:#582338;color:#fff3d8}
+.gOptions{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+.gOptions [data-slot=button]{min-width:0;position:relative;flex-direction:column;gap:4px;font-size:15px;letter-spacing:0;padding:9px 6px;background:#3f1e2a0e}
+.gOptions [data-slot=button] span{display:grid;text-align:center;gap:4px;justify-items:center}
+.gOptions [data-slot=button] small{color:#8f5744;font-size:12px;line-height:1.5}
+.gOptions [data-slot=button]>i:last-child{width:18px;height:18px;position:absolute;right:8px;top:8px;background:#fff3d1;border-radius:50%;display:grid;place-items:center;box-shadow:inset 0 0 0 1px #65262f45}
+.gOptions [data-slot=button][aria-pressed=false]>i:last-child svg{display:none}
+.gOptions [data-slot=button][aria-pressed=true]>i:last-child{background:#9c352a;color:white;box-shadow:none}
+.gOptions [data-slot=button][aria-pressed=true]{background:#ffdc92}
+.gOptions [data-slot=button]:hover{box-shadow:inset 0 0 0 1px #ab642e66}
+.gOptions.older{grid-template-columns:repeat(4,minmax(0,1fr))}
+.gOptions.older [data-slot=button]{flex-direction:row;font-size:13px;padding:7px;justify-content:flex-start;gap:6px}
+.gOptions.older [data-slot=button]>i:last-child{top:50%;transform:translateY(-50%)}
+.gRun{justify-content:space-between;font-size:13px;color:#774536;min-height:19px}
+.gRun button.runThese{display:flex;align-items:center;gap:4px;color:#983520;background:transparent;padding:3px 5px;min-height:30px;font-size:14px;font-weight:710}
+.gSummary{color:#713636;font-size:13px}
+@media(max-width:730px){
+  .gTabs{grid-template-columns:repeat(4,1fr)}
+  .gTabs button[data-slot=button]{font-size:12px;min-height:34px}
+  .gOptions{grid-template-columns:1fr 1fr}
+  .gOptions [data-slot=button]{padding:7px 6px;gap:5px;font-size:13px;flex-direction:row;justify-content:flex-start}
+  .gOptions .villagePic{width:32px;height:32px}
+  .gOptions [data-slot=button] span{justify-items:start;text-align:left;gap:2px}
+  .gOptions [data-slot=button]>i:last-child{right:5px;top:5px;width:14px;height:14px}
+  .gOptions [data-slot=button]>i:last-child svg{width:11px;height:11px}
+  .gOptions [data-slot=button] small{font-size:11px}
+  .gPresets>div{width:100%;gap:5px}.gPresets>div button{padding:5px 9px;font-size:13px}
+  .gOptions.older{grid-template-columns:1fr 1fr}
+  .gPresets strong{margin-left:auto;margin-right:0}
+  .gRun button.runThese{margin-left:auto}
+}
+@media(max-width:405px){
+ .gOptions .villagePic{width:27px;height:27px}
+ .gOptions [data-slot=button] b{font-size:12px;max-width:6.2em}
+ .gOptions button[data-slot=button]:last-child:nth-child(odd){grid-column:1/-1;justify-content:center}
+ .gOptions button[data-slot=button]:last-child:nth-child(odd) b{max-width:none}
+}
+@media(max-height:470px){
+  .gSeal .villagePic{width:48px;height:48px}
+  .gShelf>div{gap:9px}
+}
+
+/* Keep the shadow screen clear of the clock at low landscape heights. */
+@media(orientation:landscape) and (max-height:540px) and (min-aspect-ratio:17/10){
+  #hud[data-gather=shadow] .gClock{left:0;transform:none;top:53px;max-width:23%}
+  #hud[data-gather=shadow] .gClock p{white-space:normal}
+}
+#battle #mobile[data-gather] button.inactive,#hud[data-gather] .gVerbs span.inactive{
+  opacity:.63;box-shadow:none;scale:1
+}
+
+/* Leave the stage in focus for the bow, the village and the parade. */
+#battle #phase[data-gather].recap{backdrop-filter:none;background:transparent;padding-block:max(12px,env(safe-area-inset-bottom))}
+#battle #phase[data-gather=album].recap{background:#09142567;backdrop-filter:blur(3px)}
+#battle #phase[data-gather] .gRecap{margin-bottom:1.5vh}
+.gRecap h2{margin:0;line-height:1.15}
+.gRecap small{display:block;margin-top:5px;font-size:13px}
+@media(min-width:601px){
+  #phase[data-gather] .gRecap>div:not(.csw-stage){display:grid;grid-template-columns:auto auto;align-items:center;padding:12px 22px;gap:4px 15px}
+  .gRecap h2{font-size:21px;grid-row:1/3}
+  .gRecap p,.gRecord,.gRecap small{margin:0}
+  .gRecap p{font-size:15px}
+  .gRecord{grid-column:2}
+}
+@media(max-height:490px){
+  #battle #phase[data-gather] .gRecap>div:not(.csw-stage){display:flex;gap:10px;padding:8px 14px;border-radius:14px}
+  #battle #phase[data-gather] .gRecap{margin:0}
+  .gRecap :is(p,small,.gRecord){margin:0}
+  .gRecap h2{font-size:16px}
+  .gRecap p,.gRecap small{font-size:12px}
+  .gRecord i{width:18px;height:18px}
+  .gRecord{gap:4px}
+}
+
+/* Landscape phones have room beside the list for host settings. Keep
+   the confirm button available when changing groups or adding bots. */
+#overlay[data-kind=custom] .content:has(>.gPlan) .gOptions.older [data-slot=button]{padding-right:28px}
+#overlay[data-kind=custom] .gPlan [data-slot=button]:focus-visible{outline:3px solid #1c7764;outline-offset:1px}
+@media(max-height:600px) and (min-width:536px){
+  #overlay:has(.gGuide),#overlay[data-kind=custom]:has(.gPlan){padding:7px max(12px,env(safe-area-inset-right),env(safe-area-inset-left))}
+  #overlay .panel:has(.gGuide),#overlay .panel:has(.gPlan){width:min(100%,945px)}
+  #overlay .panel:has(.gGuide)>header,#overlay[data-kind=custom] .panel:has(.gPlan)>header{padding:6px 12px 12px 14px}
+  #overlay .panel:has(.gGuide)>header h2,#overlay .panel:has(.gPlan)>header h2{font-size:16px}
+  #overlay .panel:has(.gGuide) .content{padding:14px 18px 18px}
+  .gGuide{grid-template-columns:116px minmax(0,1fr);gap:9px 18px;align-items:center;justify-items:start;text-align:left}
+  .gGuide .villagePic{width:108px;height:108px;grid-row:1/5}
+  .gGuide h3{font-size:18px;margin:0}
+  .gGuide p,.gGuide small{font-size:14px}
+  #overlay[data-kind=custom] .content:has(>.gPlan){
+    grid-template-columns:minmax(0,1.43fr) minmax(235px,1fr);gap:6px 15px;padding:11px 14px 15px;
+    align-items:center;font-size:13px
+  }
+  #overlay[data-kind=custom] .content:has(>.gPlan)>:not(.gPlan){grid-column:2}
+  #overlay[data-kind=custom] .content:has(>.gPlan)>.soft{display:none}
+  .gPlan{grid-column:1;grid-row:1/span 8;gap:6px;align-content:start;align-self:start}
+  .gPresets>div{display:flex;gap:3px;width:auto}
+  .gPresets>div button{font-size:12px;padding:6px 7px}
+  .gPresets strong{font-size:12px;margin-left:auto;margin-right:0}
+  .gPresets b{display:none}
+  .gTabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
+  .gTabs [data-slot=button]{padding:4px;font-size:12px;min-height:31px}
+  .gOptions{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  .gOptions.older{grid-template-columns:repeat(2,minmax(0,1fr));max-height:125px;overflow:auto}
+  .gOptions [data-slot=button],.gOptions.older [data-slot=button]{font-size:12px;min-height:39px;gap:4px;padding:4px 6px}
+  .gOptions .villagePic{width:31px;height:31px}
+  .gOptions [data-slot=button] small{display:none}
+  .gOptions [data-slot=button]>i:last-child{width:13px;height:13px;top:4px;right:4px}
+  .gOptions [data-slot=button]>i:last-child svg{width:10px;height:10px}
+  .gOptions button[data-slot=button]:last-child:nth-child(odd){grid-column:auto}
+  .gRun{font-size:12px;min-height:22px}
+  .gRun button.runThese{min-height:26px;font-size:13px}
+  .gRun span{max-width:60%}
+  #overlay[data-kind=custom] .content:has(>.gPlan) :is(.poolLine,.setting){flex-wrap:nowrap;min-height:32px;gap:4px}
+  #overlay[data-kind=custom] .content:has(>.gPlan) .group button{padding:6px 7px;font-size:12px;min-height:30px;white-space:nowrap}
+  #overlay[data-kind=custom] .content:has(>.gPlan) .group{padding:2px}
+  #overlay[data-kind=custom] .content:has(>.gPlan) .smallbtn{width:33px;height:33px}
+  #overlay[data-kind=custom] .content:has(>.gPlan)>.btn{min-height:38px;padding:8px}
+  .gSummary{font-size:12px;line-height:1.36}
+}
+@media(max-height:600px) and (max-width:730px) and (min-width:536px){
+  .gPresets{justify-content:space-between;gap:3px}
+  .gPresets strong{margin:0;width:auto;font-size:11px}
+  .gPresets>div button{font-size:11px;padding:4px 5px}
+  .gOptions{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .gOptions .villagePic{width:25px;height:25px}
+  .gOptions [data-slot=button]{font-size:11px}
+  .gTabs [data-slot=button]{padding:4px 0}
+}
+@media(max-width:535px){
+  #overlay[data-kind=custom] .content:has(>.gPlan)>.soft p{display:none}
+  #overlay[data-kind=custom] .content:has(>.gPlan)>.soft{padding-block:7px}
+  #overlay[data-kind=custom] .content:has(>.gPlan)>.btn{
+    position:sticky;bottom:0;z-index:1;min-height:44px
+  }
+  .gGuide .villagePic{width:96px;height:96px}
+  .gGuide{gap:12px}
+}
+
+/* The score page keeps photographs local to the current party. */
+#phase .gPhotosOpen{
+  display:flex;align-items:center;justify-content:center;gap:9px;min-height:42px;
+  color:#542136;border:1px solid #572b321a;background:#ffdf9a;border-radius:13px;
+  font-size:15px;font-weight:700;box-shadow:none
+}
+#phase .gPhotosOpen b{font-size:14px;font-weight:550}
+#phase .gPhotosOpen:hover{background:#ffd481}
+#phase .gPhotoViewer{
+  border:none;max-height:94dvh;background:#151f2c;color:#fff4df;
+  padding:14px 18px 16px;width:min(94vw,930px);border-radius:20px;overflow:auto;
+  font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;margin:auto
+}
+#phase .gPhotoViewer::backdrop{background:#050815bd}
+#phase .gPhotoViewer header,#phase .gPhotoViewer footer{
+  display:flex;align-items:center;justify-content:space-between;gap:9px;margin:0
+}
+#phase .gPhotoViewer h2{font-size:18px;font-weight:670;letter-spacing:0;margin:0;color:#fff3de}
+#phase .gPhotoViewer button,#phase .gPhotoViewer a{
+  color:white;background:#ffffff17;border:0;border-radius:12px;width:43px;height:43px;
+  display:inline-flex;align-items:center;justify-content:center;box-shadow:none;text-decoration:none
+}
+#phase .gPhotoViewer button[hidden]{display:none}
+#phase .gPhotoViewer button:hover{background:#ffffff30}
+#phase .gPhotoViewer a{width:auto;background:#ffcf75;color:#351e18;font-size:15px;font-weight:700;padding-inline:16px;margin-left:auto}
+#phase .gPhotoViewer footer span{min-width:4em;text-align:center;font-size:15px;font-weight:600}
+#phase .gPhotoViewer figure{padding:0;margin:11px 0 15px;display:grid;justify-items:center}
+#phase .gPhotoViewer canvas{
+  position:static;inset:auto;max-height:calc(92dvh - 152px);height:auto;
+  max-width:100%;width:auto;border-radius:9px;display:block
+}
+@media(max-width:480px){
+  #phase .gPhotoViewer{padding:11px}
+  #phase .gPhotoViewer h2{font-size:16px}
+}
+
+/* Narrow phones put the check on the metadata row to leave the title intact. */
+@media(max-width:405px){
+  #overlay[data-kind=custom] .gOptions:not(.older) [data-slot=button]>i:last-child{top:auto;bottom:6px;right:6px}
+  #overlay[data-kind=custom] .gOptions:not(.older) [data-slot=button] b{max-width:100%;font-size:12px;line-height:1.36}
+  #overlay[data-kind=custom] .gOptions:not(.older) [data-slot=button]{gap:4px}
+  #overlay[data-kind=custom] .gOptions:not(.older) [data-slot=button] small{padding-right:13px;font-size:10px}
+}
+@media(max-width:360px){
+  #overlay[data-kind=custom]:has(.gPlan){padding:9px}
+  #overlay[data-kind=custom] .content:has(>.gPlan){padding:9px 10px 13px;gap:9px}
+  #overlay[data-kind=custom] .content:has(>.gPlan)>.soft{display:none}
+  #overlay[data-kind=custom] .gTabs [data-slot=button]{font-size:11px}
+  #overlay[data-kind=custom] .gOptions:not(.older) .villagePic{width:22px;height:22px}
+  #overlay[data-kind=custom] .gOptions:not(.older) [data-slot=button] b{font-size:11.5px}
+  #overlay[data-kind=custom] .gOptions.older [data-slot=button]{font-size:12px}
+  #overlay[data-kind=custom] .gPresets>div button{padding:6px 8px}
+}
+@media(min-width:536px) and (max-height:340px){
+  #overlay[data-kind=custom]:has(.gPlan){padding:5px 9px}
+  #overlay[data-kind=custom] .content:has(>.gPlan){padding:7px 11px;gap:4px 11px}
+  .gPlan{gap:3px}
+  .gTabs [data-slot=button]{font-size:11px;min-height:29px}
+  .gPresets{flex-wrap:nowrap}
+  .gPresets strong{font-size:11px}
+  .gPresets>div button{padding:5px 4px;font-size:11px}
+  .gOptions button[data-slot=button]{padding:3px;min-height:35px}
+}
+@media(min-width:536px) and (max-width:729px) and (max-height:600px){
+  #overlay[data-kind=custom] .content:has(>.gPlan)>.setting>span,
+  #overlay[data-kind=custom] .content:has(>.gPlan)>div.poolLine>b{font-size:12px;white-space:nowrap}
+  #overlay[data-kind=custom] .content:has(>.gPlan)>.setting .group,
+  #overlay[data-kind=custom] .content:has(>.gPlan)>div.poolLine .group{flex-wrap:nowrap;min-width:0}
+  #overlay[data-kind=custom] .content:has(>.gPlan) .group button{padding:5px;font-size:11.5px}
+  #overlay[data-kind=custom] .content:has(>.gPlan) .smallbtn{width:32px;height:32px}
+}
+@media(min-width:536px) and (max-height:340px){
+  #overlay[data-kind=custom] .content:has(>.gPlan){grid-template-columns:minmax(0,1.33fr) minmax(224px,1fr)}
+  #overlay[data-kind=custom] .gPlan .gOptions [data-slot=button]{padding:3px 5px;min-height:34px;font-size:11.5px}
+  #overlay[data-kind=custom] .gRun{min-height:21px}
+  #overlay[data-kind=custom] .gRun .runThese{min-height:24px;font-size:12px;padding:2px 5px}
+}
+#hud[data-gather] #gRank h3{position:relative;line-height:29px}
+#hud[data-gather] #gRank h3 button{
+  display:grid;place-items:center;position:absolute;right:0;top:-2px;width:34px;height:34px;
+  border:0;border-radius:11px;background:#ffffff13;color:white;box-shadow:none
+}
+#overlay[data-kind=custom] .content:has(>.gPlan)>.btn:disabled{opacity:.5;cursor:default;box-shadow:none}
+@media(min-width:536px) and (max-height:340px){
+  #overlay[data-kind=custom] .panel:has(.gPlan)>header{padding-block:3px 9px}
+  #overlay[data-kind=custom] .content:has(>.gPlan){padding-block:4px}
+  #overlay[data-kind=custom] .panel:has(.gPlan) .gPlan{gap:2px}
+}

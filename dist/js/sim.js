@@ -1,3 +1,4 @@
+import {GAMES as gatherings,createGather,stepGather,gatherSnapshot,isGather} from './gather/index.js'
 import {createRelay,stepRelay,snapshotRelay} from './relay.js'
 // One simulation for the room server and local practice. Times are seconds.
 import {SPECIAL,dealAugments,selectAugments,market} from './expansion.js'
@@ -211,6 +212,10 @@ function beginRound(s,roster) {
 export function createGame(roster, settings={}) {
   if (!Array.isArray(roster) || !roster.length || roster.length>10) throw new RangeError('每局支持 1 到 10 位玩家');
   if (settings.modes?.[0]==='relay')return createRelay(roster,settings,randomSequence(settings.seed??Math.random()*4294967296),createGame)
+  if(isGather(settings.modes?.[0])){
+    const rng=randomSequence(settings.seed??Math.random()*4294967296)
+    return createGather(roster,settings,rng,gatherings[settings.modes[0]])
+  }
   if (settings.modes?.[0]==='feast') return createFeast(roster,settings);
   let playlist = Array.isArray(settings.modes) ? settings.modes.filter(k=>Object.hasOwn(MODES,k)).slice(0,9) : [];
   if (!playlist.length) playlist=['loot','bomb','ball'];
@@ -337,12 +342,17 @@ function draft(s,inputs) {
   beginRound(s,s.players);
 }
 
-// Match-private internals live on non-enumerable properties. The only viewer-
-// specific public fields are hidden roles and votes during the boss encounter.
-// Hidden choices and roles must reach only the player who owns them.
-export const isPrivate = s => s.mode==='relay' ? (s._.game?isPrivate(s._.game):s.phase==='intermission') : s.mode==='feast' ? isPrivateFeast(s) : s.phase==='augment' || s.mode==='boss' && !s.reveal;
+// Private roles, puzzles, sealed votes and bids need a view per seat.
+// The engine and helper memories live on non-enumerable properties.
+export function isPrivate(s){
+  if(s.mode==='relay')return s._.game?isPrivate(s._.game):s.phase==='intermission'
+  if(isGather(s.mode))return !!gatherings[s.mode].view
+  if(s.mode==='feast')return isPrivateFeast(s)
+  return s.phase==='augment'||s.mode==='boss'&&!s.reveal
+}
 export function snapshot(s,viewerId) {
   if(s.mode==='relay')return snapshotRelay(s,viewerId,snapshot)
+  if(isGather(s.mode))return gatherSnapshot(s,viewerId)
   if(s.mode==='feast') return snapshotFeast(s,viewerId);
   const state={...s};
   if(s.phase==='augment'){
@@ -422,7 +432,7 @@ function botInput(s,p,dt) {
 }
 
 function updatePlayer(s,p,k,dt) {
-  const m=p._, {api}=s._;
+  const m=p._;
   for(const key of ['stun','inv','fireCd','dashCd']) p[key]=Math.max(0,p[key]-dt);
   if(!p.shield && has(p,'shield')){
     m.shieldWait-=dt;
@@ -565,6 +575,7 @@ export function step(game,inputs={},dt=1/30) {
   const n=Math.ceil(dt*30);
   for(let i=0;i<n&&game.phase!=='result';++i){
     if(game.mode==='relay')stepRelay(game,inputs,dt/n,step)
+    else if(isGather(game.mode))stepGather(game,inputs,dt/n)
     else tick(game,inputs,dt/n)
   }
   return game;

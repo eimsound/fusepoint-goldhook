@@ -7,7 +7,7 @@
 | 页面 | 内容 | 代码 |
 | --- | --- | --- |
 | `feast.html` | 新游戏《开席！》 | `dist/js/feast/` |
-| `party.html` | 年味派对，14 项任选，投票或随机接力 | 排程与计分 `relay.js`，场景切换 `pages/party.js`，经典关卡 `classic/` |
+| `party.html` | 年味派对，44 项任选，按顺序、投票或随机接力 | 排程与计分 `relay.js`，场景切换 `pages/party.js`，经典关卡 `classic/`，团建关 `gather/` |
 | `fuse.html` | 海克斯爆破，四轮换边，一人一命 | 规则 `fuse.js`，地图 `fuse-map.js`，画面 `dist/js/fuse3d/` |
 | `mine.html` | 金钩夺宝，六轮抢矿 | 规则 `mine.js`，画面 `dist/js/mine3d/` |
 
@@ -26,6 +26,17 @@
 - 动作有预备、挤压拉伸和跟随。被撞飞必须好笑。
 - 不出现裸露的方块、纯色塑料感和漂浮物体。
 - 共享场景支持 `high`、`medium`、`low` 三档固定画质。自动模式在持续掉帧时先减少天气和阴影开销，再逐步下调分辨率，帧率稳定后逐档恢复。中端手机以 30 帧为目标，同屏绘制调用不超过 180 次。
+
+## 年味派对的 30 款团建关
+
+[玩法与入口](team-games.md)分六组。房主可以选一组五关、推荐混搭或任意子集。每局保留原房间成员和总分，电脑按需临时补位。共同目标、双人达标和两队胜负分别结算。搭档优先配真人，两队按真人数均分。
+
+- `gather/cards.js` 定义入口、动作、时长、补位与推荐顺序。`gather/index.js` 和 `gather/views/index.js` 分别注册规则与画面。练习、本机房主和服务器使用同一套规则。
+- `gather/round.js` 按 30 Hz 采样按下、保持和松开，处理岗位轮换、休息接替、阶段结束和局内计分。`relay.js` 只在最后一局翻倍，结算前剔除临时席位。
+- 各关的 `games/<id>.js` 提供 `start`、`tick` 和 `bot`。有私有线索时，答案只存放在 `s._.secret`，用 `view` 向指定席位提供可见部分。电脑读取相同的席位视图。不要把答案通过坐标、动作、事件或电脑目标发给其他席位。
+- `direction.js` 为每款设置灯光、地面、人物比例和镜头。`views/camera.js` 用实际角色位置保护近景边缘，地面点选复用相机和站位变换。场景只改显示坐标，不能把船、坐席或塔楼的偏移写回下一帧的运动坐标。
+- `controls.js` 按当前身份产生两枚动作键和一条个人提示。`hud.js` 更新常驻信息，目标范围、热度和时机放在相应物件旁。只有本机游戏画布能进入赛后相册，不传到房间服务器。
+- 运行 `node --test test/gather/*.test.mjs` 验证玩法和画面约束，再检查真实网页的桌面、手机横竖屏、联机和离线版。
 
 ## 《开席！》
 
@@ -99,7 +110,7 @@ export default {
 | A 美术工具与角色 | `kit/*`（`sound.js` 除外）、`cast.js`、`scripts/vendor.cjs` |
 | B 海克斯爆破画面 | `fuse-*.js`、`port*.js`、`fuse3d/`、`duel.js` 中 fuse 的绘制部分 |
 | C 金钩夺宝画面 | `mine-*.js`、`mine3d/`、`duel.js` 中 mine 的绘制部分 |
-| D 年味派对画面 | `classic/`、`pages/party.js`、`relay.css` |
+| D 年味派对画面 | `classic/`、`gather/`、`pages/party.js`、`relay.css`、`gather.css` |
 | E 至 I 五幕 | `feast/acts/<id>.js`、`feast/views/<id>.js`、`feast/views/<id>/`、`test/feast-<id>.test.mjs` |
 | J 外壳 | `launch.js`、`catalog.js`、`index.html`、`steel.css`、`festive.css`、`duo.cjs`、`play/base.js`、`feast/battle.js`、`kit/sound.js`、`industrial-audio.js` |
 | 主代理 | `feast/{core,cards,index,view}.js`、`sim.js`、`room.js`、`server.mjs`、`localnet.js`、整合 |

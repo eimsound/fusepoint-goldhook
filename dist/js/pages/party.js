@@ -1,4 +1,9 @@
 import {attach} from '../launch.js'
+import {exhibit} from '../gather/views/showcase.js'
+import {PartyPhotos} from '../gather/photos.js'
+import {GatheringBattle} from '../gather/battle.js'
+import {gatherGuide} from '../gather/guide.js'
+import {isGather} from '../gather/cards.js'
 import {ClassicBattle,classicGuide} from '../classic/battle.js'
 import {FeastBattle,feastGuide} from '../feast/battle.js'
 import {Battle,controlGuide} from '../duel.js'
@@ -11,13 +16,14 @@ import {icon} from '../icons.js'
 
 const $=id=>document.getElementById(id)
 const query=new URLSearchParams(location.search)
-const category=mode=>mode==='feast'?'feast':mode==='mine'||mode==='fuse'?'duel':'classic'
+const category=mode=>isGather(mode)?'gather':mode==='feast'?'feast':mode==='mine'||mode==='fuse'?'duel':'classic'
 
 // Keep one controller per input scheme. Each renderer owns its GL state and
 // canvas. The HUD and the input field stay mounted when a round changes.
 export class PartyBattle{
   constructor(svc){
     this.svc=svc;this.controllers=new Map()
+    this.photos=new PartyPhotos()
     this.ports=new Map()
     this.loop=t=>this.frame(t)
     addEventListener('keydown',e=>{
@@ -25,6 +31,7 @@ export class PartyBattle{
     })
     if(query.has('debug'))globalThis.relay=this
   }
+  exhibit({pool,order}){return pool?.length===1||order==='fixed'?exhibit(pool[0]):undefined}
   get person(){return this.state?.players.find(p=>p.id===this.me)}
   get scoresOpen(){return this.child?.scoresOpen}
   get touchMode(){return this.child?.touchMode}
@@ -57,7 +64,7 @@ export class PartyBattle{
     for(const id of ['phase','hud','mobile']){$(id).hidden=true;$(id).replaceChildren()}
   }
   stop(){
-    cancelAnimationFrame(this.raf);this.retire()
+    cancelAnimationFrame(this.raf);this.retire();this.photos.reset()
     this.game=this.state=null;this.phase='';this.paused=false
   }
   online(me,settings){
@@ -84,7 +91,7 @@ export class PartyBattle{
   open(s){
     const kind=category(s.mode)
     this.retire()
-    this.theme(kind==='classic'?'party':s.mode)
+    this.theme(kind==='classic'||kind==='gather'?'party':s.mode)
     this.turn=s.relay?.turn||1
     let port=this.ports.get(kind)
     if(!port){
@@ -93,21 +100,24 @@ export class PartyBattle{
     }
     if($('port')!==port)$('port').replaceWith(port)
     if(!this.controllers.has(kind)){
-      const Controller={classic:ClassicBattle,feast:FeastBattle,duel:Battle}[kind]
-      this.controllers.set(kind,new Controller({...this.svc,send:i=>this.submit(i)}))
+      const Controller={gather:GatheringBattle,classic:ClassicBattle,feast:FeastBattle,duel:Battle}[kind]
+      const services={...this.svc,send:i=>this.submit(i)}
+      if(kind==='gather')services.keepsakes=this.photos
+      this.controllers.set(kind,new Controller(services))
     }
     this.child=this.controllers.get(kind)
     this.child.online(this.me,this.settings,!!this.game)
   }
   accept(s){
     const before=this.phase
+    if(before==='result'&&s.phase!=='result')this.photos.reset()
     this.state=s;this.phase=s.phase
     if(s.phase==='result'||s.phase==='intermission'){
       if(before!==s.phase){
         this.retire();this.svc.onPhase(s)
         $('phase').className=s.phase;$('phase').hidden=false
         this.svc.sound.scene(s.phase==='result'?'result':'lobby')
-        if(s.phase==='result'){this.svc.results(s);return}
+        if(s.phase==='result'){this.svc.results(s);this.photos.mount($('phase'));return}
         this.ballot(s)
       }
       if(s.phase==='intermission')this.tally(s)
@@ -129,7 +139,7 @@ export class PartyBattle{
     const gain=p=>s.lastModeResult.find(r=>r.id===p.id).gain
     $('phase').innerHTML=`<section class="lanternBallot">
       <header><div><small>第 ${s.round} / ${s.total} 局　·　${PLAY[s.current].name}</small>
-      <h1>${vote?'下一局玩什么？':'下一局已抽出'}</h1></div>
+      <h1>${vote?'下一局玩什么？':s.ballot.fixed?'下一关':'下一局已抽出'}</h1></div>
       <strong id="voteSecs"></strong><button class="round" data-act="pause" aria-label="暂停">${icon('pause')}</button></header>
       <div class="voteOptions">${options.map((id,i)=>`<button data-act="nextVote:${i}" ${vote?'':'disabled'}>
         <span>${icon(PLAY[id].icon,34)}</span><b>${PLAY[id].name}</b>
@@ -149,5 +159,5 @@ export class PartyBattle{
     })
   }
 }
-const guide=(touch,mode,s,p)=>mode==='feast'?feastGuide(touch,mode,s,p):category(mode)==='duel'?controlGuide(mode==='fuse',touch):classicGuide(touch,mode,s,p)
+const guide=(touch,mode,s,p)=>isGather(mode)?gatherGuide(touch,mode,s,p):mode==='feast'?feastGuide(touch,mode,s,p):category(mode)==='duel'?controlGuide(mode==='fuse',touch):classicGuide(touch,mode,s,p)
 attach({make:svc=>new PartyBattle(svc),controls:guide,backdrop:village})

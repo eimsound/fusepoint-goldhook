@@ -11,6 +11,7 @@
 | [town.blend](studio/town.blend) | 66 个建筑、摊位、年货、交通工具、矿车组件、港区设施和饺子兵等网格 | `kit/town.js`、`feast/views/dumpling/soldiers.js` |
 | [party.blend](studio/party.blend) | 七关共用的 39 个模型与效果网格，包括戏楼、赛门、锦鲤灯、竹马和炮塔 | `classic/sculpt.js`、`classic/pieces.js` |
 | [lantern.blend](studio/lantern.blend) · [GLB](studio/lantern.glb) | 102 个网格，涵盖爆破、街区、饭桌、春运、庆典和矿洞 | `kit/lantern.js` |
+| [gather.blend](studio/gather.blend) · [GLB](studio/gather.glb) | 团建 30 关的 72 个独立网格，包括醒狮、天平、锅盖、道岔、冰壶与灯楼 | `gather/views/workshop.js`、`gather/views/showcase.js` |
 | [districts.blend](studio/districts.blend) | 三张爆破地图的可编辑场景 | `fuse-map.js`、`fuse3d/` |
 | [armory.blend](studio/armory.blend) | 黑铁武器库，34 款枪械、短刃、电击器和 5 种投掷物 | `art/armory.js`、`fuse3d/armory.js` |
 | [beast.blend](studio/beast.blend) | 年兽，12,984 个三角面，46 个骨骼节点 | `feast/views/nian/beast.js` |
@@ -18,6 +19,19 @@
 角色、年兽沿游戏的 +X 朝前，建筑沿 +Z 临街。Blender 使用 Z 向上，游戏使用 Y 向上。场景打开时默认隐藏叠加层，按 Shift + Alt + Z 可切换骨架和编辑辅助显示。贴图已打包。要同时看顶点色和贴图，可用材质预览模式。模型库都有同名的 GLB 互换文件。三张地图共用一个多场景 Blender 工程。
 
 角色和年兽以静止绑定姿势导出。比赛状态驱动跑步、跌倒、投掷、年兽四足落点、鬃毛弹性和受击效果。饺子兵按网格顶点携带部位、队色、表面类型三个标记，游戏按兵种进行实例化。三轮车、姥姥、矿车等模型的可动件保留各自枢轴，图鉴中可以单独检查。
+
+## 团建关道具
+
+[团建道具库](studio/gather.blend)保留道具的运动枢轴。狮头、下颌和狮身能独立运动，天平的秤杆和两只秤盘随称重结果倾斜。舞龙、花砖和福袋通过逐面标记切换颜色，金边和五官保持原色。可以在[图鉴中查看醒狮头](../standalone/Models-3D.html#gather-lionHead)，或从破冰、游艺、谜坊、救场、过招、赶集六个分类挑选模型。
+
+在项目根目录运行以下命令可单独更新。建模脚本复用 `lantern.py` 的网格工具，第二步从刚导出的工程渲染 6 列 5 行透明图集，供大厅和选关界面使用。
+
+```sh
+GLB=1 blender -b --factory-startup -t 6 --python-exit-code 1 -P art/gather.py
+blender -b --factory-startup -t 6 --python-exit-code 1 -P art/gather_icons.py
+node --test test/gather/presentation.test.mjs
+npm run build
+```
 
 ## 新道具与爆破地图
 
@@ -61,7 +75,7 @@
 
 ```sh
 set -e
-for name in cast idle town beast party lantern proof
+for name in cast idle town beast party lantern gather gather_icons proof
 do
   GLB=1 blender -b -t 6 --python-exit-code 1 -P "art/$name.py"
 done

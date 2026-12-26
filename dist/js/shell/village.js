@@ -65,13 +65,15 @@ class Actor{
 // keeps the subject clear of the menu. Wide first, then upright phones.
 const POSES={
   home:[{eye:[.6,1.5,7.4],look:[0,1.25,0],fov:36,shift:[.19,.05]},{eye:[.35,1.5,9],look:[0,1.1,0],fov:36,shift:[0,-.235]}],
+  showcase:[{eye:[.48,1.63,7.73],look:[0,1.19,0],fov:36,shift:[.134,.051]},
+    {eye:[.2,1.54,9.77],look:[0,1.07,0],fov:36,shift:[-.088,-.225]}],
   mirror:[{eye:[.25,1.35,5.5],look:[0,1,0],fov:34,shift:[.22,.04]},{eye:[.2,1.4,9.4],look:[0,1,0],fov:36,shift:[0,-.285]}],
   crowd:[{eye:[.3,2.9,13.4],look:[0,.95,-.6],fov:36,shift:[.262,.02]},{eye:[0,3.5,17],look:[0,.9,-.9],fov:36,shift:[0,-.3]}]
 }
 class Village{
   // `drawn` runs once a real picture is up, `failed` when there will never be one. `picky`
   // also gives up on a device too slow to be worth it.
-  constructor(el,{drawn,failed,picky,sound}={}){
+  constructor(el,{drawn,failed,picky,sound,exhibit}={}){
     this.sound=sound
     this.drawn=drawn;this.failed=failed;this.picky=picky
     this.canvas=document.createElement('canvas');this.canvas.className='villageView';el.append(this.canvas)
@@ -79,11 +81,11 @@ class Village{
     this.stage=new Stage(this.canvas,{quality:q,mood:'night'});this.scene=this.stage.scene;this.fx=new Fx(this.scene)
     this.view={eye:new THREE.Vector3(0,3,14),look:new THREE.Vector3(0,1,0),fov:40,shift:[0,0]};this.fresh=true
     this.extras=[];this.junk=[];this.guests=new Map();this.pose='home';this.next=2.2;this.t=0;this.pointer=0
-    this.build()
+    this.build(exhibit)
     this.move=e=>{this.pointer=(e.clientX/innerWidth-.5)*2};addEventListener('pointermove',this.move,{passive:true})
     this.prev=performance.now();this.frame=this.frame.bind(this);this.raf=requestAnimationFrame(this.frame)
   }
-  build(){
+  build(exhibit){
     const s=this.scene,set=this.set=new THREE.Group();s.add(set)
     set.add(solid(model('flurry'),material('snow')))
     const yard=solid(model('yard'),material('snow',{color:'#c9cde0',wear:'#8f8fae'}),0,.012,.3)
@@ -93,9 +95,12 @@ class Village{
       const {x,y=0,z,a=0,s=1,w}=home
       place(set,i===1?'inn':'home',x,y,z,a,[s*w/6.4,s,s])
     }
-    place(set,'table',2.35,0,-1.05,.3)
-    for(const [x,z,ry] of [[1.2,-.35,.4],[3.5,-.6,1.2],[2.7,-2.4,.1]])place(set,'stool',x,0,z,ry)
-    for(const [x,z,key] of [[1.65,-.89,'bun'],[2.35,-1,'duck'],[3.06,-1.23,'wine']])place(set,key,x,.85,z,.28)
+    this.exhibit=exhibit?.(set)
+    if(!this.exhibit){
+      place(set,'table',2.35,0,-1.05,.3)
+      for(const [x,z,ry] of [[1.2,-.35,.4],[3.5,-.6,1.2],[2.7,-2.4,.1]])place(set,'stool',x,0,z,ry)
+      for(const [x,z,key] of [[1.65,-.89,'bun'],[2.35,-1,'duck'],[3.06,-1.23,'wine']])place(set,key,x,.85,z,.28)
+    }
     place(set,'snowman',-1.95,0,-2.3,.42,.86)
     for(const x of [-7,3.9,9])place(set,'post',x,0,-2.9,0,[.74,1.23,.74])
     this.lamps=[]
@@ -128,7 +133,8 @@ class Village{
     const dt=Math.min(.06,(now-this.prev)/1000);this.prev=now
     if(this.stage.lost)return
     this.t+=dt;const t=this.t
-    if(!calm.matches)this.direct(dt)
+    if(!calm.matches&&(!this.exhibit||this.pose!=='home'))this.direct(dt)
+    this.exhibit?.(this.pose,calm.matches?0:t,...this.size())
     const crowd=this.pose==='crowd',face=FRONT-this.pointer*.5
     this.star.hero.group.visible=!crowd
     if(!crowd)this.star.step(dt,t,this.pose==='mirror'?FRONT+Math.sin(t*.7)*.55:face)
@@ -147,7 +153,7 @@ class Village{
     if(this.drawn)this.judge(now)
   }
   aim(dt){
-    const [w,h,tall]=this.size(),to=POSES[this.pose][+tall],v=this.view,k=this.fresh?1:1-Math.exp(-dt*3.6),c=this.stage.camera
+    const [w,h,tall]=this.size(),to=POSES[this.exhibit&&this.pose==='home'?'showcase':this.pose][+tall],v=this.view,k=this.fresh?1:1-Math.exp(-dt*3.6),c=this.stage.camera
     // A squat landscape phone has room for less, so step back a little.
     const back=!tall&&h<480?1.12:1
     v.eye.lerp(new THREE.Vector3(to.eye[0]+this.pointer*.22,to.eye[1],to.eye[2]*back),k);v.look.lerp(new THREE.Vector3(...to.look),k)

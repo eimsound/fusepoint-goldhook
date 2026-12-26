@@ -34,9 +34,9 @@ def save(stem,rig=False):
             a.spaces.active.overlay.show_overlays=False
             view=a.spaces.active.region_3d
             view.view_perspective='ORTHO'
-            view.view_rotation=Vector({'lantern':(.095,-.8,1),'cast':(1,0,.05),'town':(.14,-1,1.1),'party':(.29,-1,.92),'beast':(1,-.55,.23)}[stem]).to_track_quat('Z','Y')
-            view.view_distance={'lantern':57,'cast':7.7,'town':87,'party':85,'beast':5.5}[stem]
-            view.view_location={'lantern':(0,-8.1,.6),'cast':(0,0,.84),'town':(0,15,1),'party':(0,3,1),'beast':(0,0,2.18)}[stem]
+            view.view_rotation=Vector({'gather':(.08,-.72,1),'lantern':(.095,-.8,1),'cast':(1,0,.05),'town':(.14,-1,1.1),'party':(.29,-1,.92),'beast':(1,-.55,.23)}[stem]).to_track_quat('Z','Y')
+            view.view_distance={'gather':55,'lantern':57,'cast':7.7,'town':87,'party':85,'beast':5.5}[stem]
+            view.view_location={'gather':(0,3,.6),'lantern':(0,-8.1,.6),'cast':(0,0,.84),'town':(0,15,1),'party':(0,3,1),'beast':(0,0,2.18)}[stem]
     bpy.ops.object.select_all(action='DESELECT')
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT/(stem+'.blend')),compress=True)
     if os.environ.get('GLB'):

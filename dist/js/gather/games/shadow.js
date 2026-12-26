@@ -1,0 +1,65 @@
+import {clamp,distance,fx,go,pick,place,pose,walk} from '../rules.js'
+import {stencil,castPiece,comparePapers,WIDTH,HEIGHT,standAt,U} from '../stencil.js'
+
+// Infer a fit from the ink outlines, not from the correct pose. Compare
+// both faces and all quarter-turns against the visible cut on the cloth.
+function tracePaper(s,i){
+  const art=stencil(s.part,s.players.length)
+  let count=0,x=0,y=0
+  art.target.forEach((n,j)=>{
+    if(n!==i+1)return
+    x+=j%WIDTH-WIDTH/2;y+=Math.floor(j/WIDTH)-HEIGHT/2;count++
+  })
+  const point=standAt(Math.round(x/count)/U,Math.round(y/count)/U)
+  let best=null
+  for(const flip of [false,true])for(let angle=0;angle<4;angle++){
+    let fit=0
+    castPiece(art.parts[i],point,angle,flip,j=>{if(art.target[j]===i+1)fit++})
+    if(!best||fit>best.fit)best={point,angle,flip,fit}
+  }
+  return best
+}
+export const shadow={
+  pace:.54,
+  start(s){
+    const f=s.field,n=s.players.length,art=stencil(s.part,n)
+    f.rotation=[];f.flip=[];f.held=0;f.ratio=0
+    s._.secret.mask=new Uint16Array(WIDTH*HEIGHT)
+    for(const p of s.players){
+      const cut=art.parts[p.i]
+      place(p,{x:clamp(cut.home.x+(s._.rng()<.5?-1:1)*(1.4+s._.rng()*1.65),-7.8,7.8),
+        z:clamp(cut.home.z+(s._.rng()<.5?-1:1)*(1.15+s._.rng()*1.4),-4.3,4.3)},-Math.PI/2)
+      f.rotation.push((cut.angle+pick(s,[1,2,3]))%4)
+      f.flip.push(s._.rng()<.5)
+    }
+  },
+  tick(s,keys,dt){
+    const f=s.field
+    for(const p of s.players){
+      const i=p.i,c=keys[i]
+      walk(p,c,dt,[-8.25,8.25,-4.45,4.45],3.95)
+      // The hanging screen narrows the reachable strip near the lamp.
+      // Keep the registration pin on the lit fabric in every pose.
+      const bound=7.94/(1+.065*p.z)
+      p.x=clamp(p.x,-bound,bound)
+      if(c.j||c.k){
+        if(c.j)f.rotation[i]=(f.rotation[i]+1)%4
+        if(c.k)f.flip[i]=!f.flip[i]
+        fx(s,'turn',p,0,i);pose(p,'raise')
+      }
+      // Tiny magnetic catch at the registration pin lets a keyboard or a
+      // thumb settle on the same sample without fighting sub-pixel jitter.
+      const home=stencil(s.part,s.players.length).parts[i].home
+      if(!c.move&&distance(p,home)<.21){p.x=home.x;p.z=home.z}
+    }
+    f.ratio=comparePapers(s,s._.secret.mask)
+    f.held=f.ratio>=.8?f.held+dt:0
+    if(f.held>=1-1e-6)s._.skip=true
+  },
+  end:s=>s.field.held>=1-1e-6,
+  bot(s,p,b){
+    if(s.time<2.6+p.i*.58)return {}
+    const f=s.field,i=p.i,{point,flip,angle}=b.fit??=tracePaper(s,i)
+    return go(p,point,.145,{fire:f.rotation[i]!==angle,dash:f.rotation[i]===angle&&f.flip[i]!==flip})
+  }
+}
